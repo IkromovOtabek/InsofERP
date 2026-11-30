@@ -151,7 +151,7 @@ export function Softphone() {
       {/* Telefon tugmasi va klaviatura */}
       <div className="fixed bottom-24 right-4 z-[45] flex flex-col items-end gap-2 lg:bottom-6 print:hidden">
         {open && (
-          <div className="w-[min(18rem,calc(100vw-2rem))] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" role="dialog" aria-label="Telefon">
+          <div className="w-[min(18rem,calc(100vw-2rem))] max-h-[calc(100vh-8rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" role="dialog" aria-label="Telefon">
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
               <span className={cn("h-2 w-2 rounded-full", dot)} />
               <span className="min-w-0 flex-1 truncate">{statusText}</span>
@@ -160,11 +160,11 @@ export function Softphone() {
               )}
               <button type="button" aria-label="Yopish" onClick={() => setOpen(false)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={15} /></button>
             </div>
-            <form onSubmit={(e) => { e.preventDefault(); void dial(); }} className="grid gap-2">
+            <form onSubmit={(e) => { e.preventDefault(); void dial(); }} className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <div className="flex items-center gap-1">
                 <input value={num} onChange={(e) => setNum(e.target.value.replace(/[^\d+*#\s()-]/g, ""))} inputMode="tel" autoFocus
-                  placeholder="Raqam" aria-label="Telefon raqami"
-                  className="h-12 min-w-0 flex-1 rounded-lg border border-slate-200 px-3 text-center text-xl font-semibold tabular tracking-wide text-slate-900 outline-none focus:border-slate-400" />
+                  placeholder="Raqam" aria-label="Telefon raqami" size={1}
+                  className="h-12 w-0 min-w-0 flex-1 rounded-lg border border-slate-200 px-3 text-center text-xl font-semibold tabular tracking-wide text-slate-900 outline-none focus:border-slate-400" />
                 {num && <button type="button" aria-label="O'chirish" onClick={() => setNum((v) => v.slice(0, -1))} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Delete size={20} /></button>}
               </div>
               <Keypad onKey={(k) => setNum((v) => v + k)} />
