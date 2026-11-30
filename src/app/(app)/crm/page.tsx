@@ -1,16 +1,20 @@
 import Link from "next/link";
-import { MessageCircle, Settings } from "lucide-react";
+import { MessageCircle, PhoneIncoming, PhoneMissed, PhoneOutgoing, Settings } from "lucide-react";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { crmUsers, telLink } from "@/lib/crm/clients";
-import { fullIso, shortIso } from "@/lib/crm/dates";
+import { fullIso, shortIso, tzTime } from "@/lib/crm/dates";
+import { callJournal } from "@/lib/crm/callcenter";
+import { db } from "@/lib/db";
+import { mmss } from "@/lib/pbx/me";
 import { STATUS_COLOR, STATUS_LABEL, T } from "@/lib/crm/labels";
 import { todayList, type TodayBucket } from "@/lib/crm/today";
 import { refreshStaleStatuses } from "@/lib/crm/orders";
 import { canPbxCall } from "@/lib/pbx/me";
+import { CallNumber } from "./callcenter/ui";
 import { CallButton } from "./call-button";
 import { FilterSelect } from "./mijozlar/filters";
 
@@ -18,7 +22,7 @@ const VIEWS = ["now", "overdue", "today", "tomorrow", "later"] as const;
 type View = (typeof VIEWS)[number];
 
 /** Bosh ekran (CRM_SPEC 5.1): bugun kimga qo'ng'iroq qilish kerak. Operator — o'z mijozlari (xohlasa hammasi), menejer — hammasi, xodim filtri bilan. */
-export default async function CrmToday({ searchParams }: { searchParams: Promise<{ v?: string; kim?: string; xodim?: string }> }) {
+export default async function CrmToday({ searchParams }: { searchParams: Promise<{ v?: string; kim?: string; xodim?: string; q?: string }> }) {
   const s = await requirePage("/crm");
   const sp = await searchParams;
   const manager = canDo(s, "crm", "manage");
@@ -30,10 +34,27 @@ export default async function CrmToday({ searchParams }: { searchParams: Promise
   const shown = rows.filter((r) => (view === "now" ? r.bucket === "overdue" || r.bucket === "today" : r.bucket === view));
   const canWrite = canDo(s, "crm", "contact");
 
-  const href = (v: View, kim = sp.kim) => {
-    const p = new URLSearchParams(Object.entries({ v: v === "now" ? undefined : v, kim, xodim: sp.xodim }).filter((e): e is [string, string] => !!e[1]));
+  // Bugungi qo'ng'iroqlar filtri (Chiquvchi / Kiruvchi / O'tkazib yuborilgan): o'zinikilar yoki tanlangan xodim; o'tkazib
+  // yuborilganlar hech kimga bog'lanmagan — hammaga ko'rinadi
+  const qDir = sp.q === "out" ? "OUT" : sp.q === "in" ? "IN" : sp.q === "missed" ? "MISSED" : null;
+  const callUser = mineOnly ? s.userId : manager && sp.xodim ? sp.xodim : null;
+  const dayStart = new Date(`${today}T00:00:00+05:00`);
+  const grouped = await db.crmCall.groupBy({
+    by: ["direction"], _count: { _all: true },
+    where: { startedAt: { gte: dayStart }, OR: [{ direction: "MISSED" }, { direction: { in: ["IN", "OUT"] }, ...(callUser ? { userId: callUser } : {}) }] },
+  });
+  const callN = (d: string) => grouped.find((g) => g.direction === d)?._count._all ?? 0;
+  const calls = qDir ? (await callJournal({ from: today, to: today, dir: qDir, userId: qDir === "MISSED" ? null : callUser })).rows : [];
+
+  const href = (v: View, kim = sp.kim, q?: string) => {
+    const p = new URLSearchParams(Object.entries({ v: v === "now" ? undefined : v, kim, xodim: sp.xodim, q }).filter((e): e is [string, string] => !!e[1]));
     return `/crm${p.size ? `?${p}` : ""}`;
   };
+  const callChips = [
+    { key: "out", label: "Chiquvchi", n: callN("OUT"), Icon: PhoneOutgoing, tone: "border-blue-200 bg-blue-50 text-blue-700" },
+    { key: "in", label: "Kiruvchi", n: callN("IN"), Icon: PhoneIncoming, tone: "border-emerald-200 bg-emerald-50 text-emerald-700" },
+    { key: "missed", label: "O'tkazib yuborilgan", n: callN("MISSED"), Icon: PhoneMissed, tone: "border-red-200 bg-red-50 text-red-700" },
+  ];
   const chips: { key: View; label: string; n: number; tone: string }[] = [
     { key: "overdue", label: T.today.overdue, n: counts.overdue, tone: "border-red-200 bg-red-50 text-red-700" },
     { key: "today", label: T.today.today, n: counts.today, tone: "border-blue-200 bg-blue-50 text-blue-700" },
@@ -42,7 +63,7 @@ export default async function CrmToday({ searchParams }: { searchParams: Promise
   ];
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <PageHeader title={T.today.title} back={false} subtitle={`${fullIso(today)} · ${T.today.count(counts.overdue + counts.today)}`}
         action={manager ? <LinkButton href="/crm/sozlamalar" variant="secondary" size="sm"><Settings size={14} /> Sozlamalar</LinkButton> : undefined} />
 
@@ -70,7 +91,52 @@ export default async function CrmToday({ searchParams }: { searchParams: Promise
         })}
       </div>
 
-      {shown.length === 0 ? <EmptyState title={view === "now" ? T.today.empty : T.today.emptyOther} /> : (
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1" aria-label="Bugungi qo'ng'iroqlar">
+        {callChips.map((c) => {
+          const on = sp.q === c.key;
+          return (
+            <Link key={c.key} href={on ? href(view) : href(view, sp.kim, c.key)} scroll={false} aria-current={on ? "page" : undefined}
+              className={cn("inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition", c.tone, on ? "ring-2 ring-current/30" : "opacity-70")}>
+              <c.Icon size={15} /> {c.label} <span className="tabular">· {c.n}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      {qDir ? (
+        calls.length === 0 ? <EmptyState title="Bugun bunday qo'ng'iroq yo'q" /> : (
+          <Card padded={false}>
+            <ul className="divide-y divide-slate-100">
+              {calls.map((k) => {
+                const Icon = k.direction === "MISSED" ? PhoneMissed : k.direction === "OUT" ? PhoneOutgoing : PhoneIncoming;
+                const bad = k.direction === "MISSED" || (k.direction === "OUT" && k.talkSec === 0 && k.state === "ENDED");
+                return (
+                  <li key={k.id} className="flex items-center gap-3 px-4 py-3">
+                    <Icon size={18} className={bad ? "text-red-500" : k.direction === "OUT" ? "text-blue-600" : "text-emerald-600"} />
+                    <Link href={`/crm/callcenter/${k.id}`} className="min-w-0 flex-1 hover:underline">
+                      <div className="truncate font-medium text-slate-900">{k.customer?.name ?? (k.phone ? formatPhone(k.phone) : "Raqam yashirin")}</div>
+                      <div className="truncate text-[13px] text-slate-500">
+                        {[tzTime(k.startedAt), k.customer && k.phone ? formatPhone(k.phone) : null, k.user?.fullName, k.talkSec > 0 ? `${mmss(k.talkSec)} gaplashildi` : k.state === "ENDED" ? "javob bo'lmadi" : "davom etmoqda"].filter(Boolean).join(" · ")}
+                      </div>
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {canWrite && k.customer && !k.contactId && (
+                        <Link href={`/crm/mijozlar/${k.customer.id}/aloqa?back=bugun`} aria-label={`${T.card.writeContact}: ${k.customer.name}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
+                          <MessageCircle size={18} />
+                        </Link>
+                      )}
+                      {k.phone && (k.customer
+                        ? <CallButton customerId={k.customer.id} tel={telLink(k.phone)} pbx={pbx} variant="round" label={`${T.card.call}: ${k.customer.name}`} />
+                        : <CallNumber phone={k.phone} pbx={pbx} label="Qayta" />)}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )
+      ) : shown.length === 0 ? <EmptyState title={view === "now" ? T.today.empty : T.today.emptyOther} /> : (
         <Card padded={false}>
           <ul className="divide-y divide-slate-100">
             {shown.map((r) => {

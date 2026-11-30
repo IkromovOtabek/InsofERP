@@ -34,7 +34,7 @@ export default async function WriteContactPage({ params, searchParams }: { param
   const cc = !!back && (back === "/crm/callcenter" || back.startsWith("/crm/callcenter?"));
   const backHref = back === "bugun" ? "/crm" : cc ? back : `/crm/mijozlar/${id}`;
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="w-full">
       <PageHeader title={T.contact.title} subtitle={c.name} back={{ href: backHref, label: back === "bugun" ? T.today.title : cc ? T.nav.callCenter : c.name }} />
       <Card>
         <ContactForm customerId={c.id} today={todayIso()} results={results} channels={opts.CHANNEL} products={opts.PRODUCT} sources={opts.SOURCE} back={backHref} suggest={suggest} />

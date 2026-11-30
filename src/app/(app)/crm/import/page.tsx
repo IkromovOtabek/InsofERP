@@ -18,7 +18,7 @@ export default async function CrmImportPage({ searchParams }: { searchParams: Pr
     db.user.findMany({ where: { isActive: true, role: { notIn: ["DRIVER", "BRIGADIER", "SUPERADMIN"] } }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true } }),
   ]);
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="w-full">
       <PageHeader title="CRM importi" back={{ href: "/crm/mijozlar", label: "Mijozlar" }}
         info="Avval «Tekshirish» — hech narsa yozilmaydi, faqat hisobot: nechta yangi mijoz, nechtasi mavjud kartaga bog'lanadi, nechta aloqa, qaysi qatorlarda muammo. Keyin «Import qilish». Qayta ishga tushirilsa dublikat yaratmaydi. Mavjud mijozda faqat bo'sh CRM maydonlari to'ldiriladi." />
       <Tabs current={tab} items={[

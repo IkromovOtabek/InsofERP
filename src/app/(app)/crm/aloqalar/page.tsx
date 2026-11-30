@@ -49,7 +49,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const groups = ["Hammasi", ...RESULT_SECTIONS.map((x) => x.label), "Natijasiz"];
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <PageHeader title="Aloqalar" back={false} subtitle={`${per.from === per.to ? fullIso(per.from) : `${fullIso(per.from)} — ${fullIso(per.to)}`} · ${total} ta${manager ? "" : " (mening)"}`} />
       <Tabs current={per.key} scroll={false} className="mb-3" items={[
         { key: "bugun", label: "Bugun", href: q({ davr: undefined, dan: undefined, gacha: undefined }) },

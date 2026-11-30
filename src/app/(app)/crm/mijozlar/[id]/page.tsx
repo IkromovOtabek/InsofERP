@@ -54,7 +54,7 @@ export default async function CrmClientCard({ params }: { params: Promise<{ id: 
   ]);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <PageHeader title={c.name} back={{ href: "/crm/mijozlar", label: T.clients.title }}
         subtitle={[c.source?.label, c.owner?.fullName].filter(Boolean).join(" · ") || undefined}
         action={canEdit ? <LinkButton href={`/crm/mijozlar/${id}/tahrir`} variant="secondary" size="sm"><Pencil size={14} /> {T.card.edit}</LinkButton> : undefined} />

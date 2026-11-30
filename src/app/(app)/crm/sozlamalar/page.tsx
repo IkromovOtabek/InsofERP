@@ -29,7 +29,7 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
     { key: "PBX", label: "Telefoniya", href: "/crm/sozlamalar?tab=PBX" },
   ];
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="w-full">
       <PageHeader title="CRM sozlamalari" back={{ href: "/crm", label: "Bugun" }} />
       <Tabs current={kind ? kind.key : tab} items={items} />
       {kind && <OptionsCard kind={kind.key} label={kind.label} />}

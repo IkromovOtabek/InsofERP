@@ -87,5 +87,5 @@ export const config = {
   // o'tsa, tizimga kirmagan mehmon uchun /login ga yo'naltiriladi va banner ochilmaydi.
   // `robots.txt`/`sitemap.xml` — Google shu yo'llarni mehmon sifatida o'qiydi.
   // `uploads` bu ro'yxatda yo'q: u hujjatlar uchun, himoyada qoladi.
-  matcher: ["/((?!_next/static|_next/image|media/|taqdimot/|favicon.ico|icon.svg|robots.txt|sitemap.xml).*)"],
+  matcher: ["/((?!_next/static|_next/image|media/|taqdimot/|pwa/|favicon.ico|icon.svg|robots.txt|sitemap.xml|manifest.webmanifest|pbx-sw.js).*)"],
 };

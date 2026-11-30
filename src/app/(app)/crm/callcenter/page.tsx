@@ -48,7 +48,7 @@ export default async function CallCenterPage({ searchParams }: { searchParams: P
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="w-full">
       <PageHeader title="Call-markaz" back={false}
         subtitle={enabled ? (pbx ? "onlinePBX ulangan — qo'ng'iroqlar kompyuterdan" : "onlinePBX ulangan, lekin sizga ichki raqam berilmagan") : "Telefoniya ulanmagan — qo'ng'iroqlar telefondan (tel:)"} />
       {enabled && <Card className="mb-4"><CallAlerts /></Card>}

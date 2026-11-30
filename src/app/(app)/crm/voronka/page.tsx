@@ -47,7 +47,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
   const monthLabel = (m: string) => (m ? `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : "Sanasiz");
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="w-full">
       <PageHeader title="Voronka" back={false} subtitle={per.from === per.to ? fullIso(per.from) : `${fullIso(per.from)} — ${fullIso(per.to)}`} />
 
       <Tabs current={per.key} scroll={false} className="mb-3" items={[

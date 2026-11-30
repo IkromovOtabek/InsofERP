@@ -48,6 +48,51 @@ export function Softphone() {
 
   useEffect(() => { void phone.start(); }, []);
 
+  // Kompyuter ekranidagi kartochka (service worker bildirishnomasi): ERP oynasi orqada bo'lsa ham «Javob berish» / «Rad etish»
+  const [perm, setPerm] = useState<NotificationPermission | "none">("none");
+  const swReg = useRef<ServiceWorkerRegistration | null>(null);
+  useEffect(() => {
+    setPerm(typeof Notification === "undefined" ? "none" : Notification.permission);
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/pbx-sw.js").then((r) => { swReg.current = r; }).catch(() => {});
+    const onMsg = (e: MessageEvent) => {
+      const m = e.data as { pbx?: string; id?: string };
+      if (!m?.pbx || !m.id) return;
+      if (m.pbx === "answer" || m.pbx === "open") { if (m.pbx === "answer") void phone.answer(m.id); }
+      else if (m.pbx === "reject") void phone.hangup(m.id);
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, []);
+  const ringIds = st.calls.filter((c) => c.direction === "in" && c.state === "ringing");
+  const ringKey = ringIds.map((c) => c.id).join(",");
+  useEffect(() => {
+    const reg = swReg.current;
+    if (!reg || perm !== "granted") return;
+    const live = new Set(ringKey ? ringKey.split(",") : []);
+    void reg.getNotifications().then((ns) => ns.forEach((n) => { if (n.tag.startsWith("pbx-") && !live.has(n.tag.slice(4))) n.close(); }));
+    // ERP oynasi oldinda va faol bo'lsa — kartochka shu yerda ko'rinib turibdi, ekranga chiqarilmaydi
+    if (document.visibilityState === "visible" && document.hasFocus()) return;
+    for (const c of phone.getSnapshot().calls) {
+      if (!live.has(c.id)) continue;
+      const who = c.name ?? fmtNum(c.number);
+      void reg.showNotification(`Kiruvchi qo'ng'iroq — ${who}`, {
+        body: `${fmtNum(c.number)}\nInsof ERP · ichki ${st.ext ?? ""}`, tag: `pbx-${c.id}`, requireInteraction: true, silent: true,
+        icon: "/pwa/icon-192.png", data: { id: c.id, url: "/crm" },
+        actions: [{ action: "answer", title: "Javob berish" }, { action: "reject", title: "Rad etish" }],
+      } as NotificationOptions);
+    }
+  }, [ringKey, perm, st.ext]);
+  const askPerm = async () => { if (typeof Notification !== "undefined") setPerm(await Notification.requestPermission()); };
+
+  // Kompyuterga ilova sifatida o'rnatish (Chrome/Edge taklifi)
+  const [install, setInstall] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { e.preventDefault(); setInstall(e as Event & { prompt: () => Promise<void> }); };
+    window.addEventListener("beforeinstallprompt", on);
+    return () => window.removeEventListener("beforeinstallprompt", on);
+  }, []);
+
   // Gaplashuv oynasini surish: joyi eslab qolinadi (brauzerda), ekrandan chiqib ketmaydi
   const boxRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -129,6 +174,13 @@ export function Softphone() {
               </button>
               {err && <p className="text-xs text-red-600">{err}</p>}
             </form>
+            {(perm === "default" || install) && (
+              <div className="mt-2 grid gap-1 border-t border-slate-100 pt-2 text-[12px]">
+                {perm === "default" && <button type="button" onClick={askPerm} className="text-left font-medium text-slate-700 underline">Qo&apos;ng&apos;iroq kartochkasini kompyuter ekranida ko&apos;rsatish</button>}
+                {install && <button type="button" onClick={() => { void install.prompt().finally(() => setInstall(null)); }} className="text-left font-medium text-slate-700 underline">Kompyuterga ilova sifatida o&apos;rnatish</button>}
+              </div>
+            )}
+            {perm === "denied" && <p className="mt-2 text-[11px] text-slate-500">Kompyuter bildirishnomalari brauzerda taqiqlangan — manzil qatoridagi belgidan ruxsat bering.</p>}
           </div>
         )}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-label={open ? "Telefonni yopish" : "Telefon — raqam terish"} title={statusText}
@@ -226,14 +278,14 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
       )}
 
       {ringing ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={async () => { setErr(await phone.answer(call.id)); }}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 font-semibold text-white hover:bg-emerald-600">
-            <Phone size={17} /> Javob berish
+        <div className="mt-4 flex items-start justify-around pb-1">
+          <button type="button" onClick={() => void phone.hangup(call.id)} className="flex flex-col items-center gap-1.5 text-[13px] font-medium text-slate-700" aria-label="Rad etish">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500 text-white shadow-lg shadow-red-500/30 transition hover:bg-red-600 active:scale-95"><PhoneOff size={26} /></span>
+            Rad etish
           </button>
-          <button type="button" onClick={() => void phone.hangup(call.id)}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-red-500 font-semibold text-white hover:bg-red-600">
-            <PhoneOff size={17} /> Rad etish
+          <button type="button" onClick={async () => { setErr(await phone.answer(call.id)); }} className="flex flex-col items-center gap-1.5 text-[13px] font-medium text-slate-700" aria-label="Javob berish">
+            <span className="flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 active:scale-95"><Phone size={26} /></span>
+            Javob berish
           </button>
         </div>
       ) : (

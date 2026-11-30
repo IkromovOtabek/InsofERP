@@ -52,7 +52,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
   const mine = call.takenBy?.id === s.userId;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="w-full">
       <PageHeader title={call.customer?.name ?? phone} back={{ href: "/crm/callcenter?tab=jurnal", label: "Jurnal" }}
         subtitle={<span className={cn("inline-flex items-center gap-1.5", missed || (call.direction === "OUT" && call.talkSec === 0 && !live) ? "text-red-600" : "text-emerald-700")}>
           <Icon size={15} /> {live ? (call.state === "TALKING" ? "Gaplashilmoqda" : "Jiringlayapti") : DIR_LABEL[call.direction] ?? call.direction} · {fullTz(call.startedAt)}
