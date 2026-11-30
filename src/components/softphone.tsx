@@ -351,11 +351,25 @@ function WrapUp({ call }: { call: PhoneCall }) {
   const talked = call.answeredAt && call.endedAt ? clock(call.endedAt - call.answeredAt) : null;
   const res = useMemo(() => data?.results.find((r) => r.id === resultId), [data, resultId]);
 
-  // Javobsiz chiquvchi — «Telefon ko'tarmadi» oldindan tanlanadi
+  // Javobsiz chiquvchi — «Telefon ko'tarmadi»: mijoz bazada bo'lsa aloqa avtomatik yoziladi (amoCRM'dagi «Клиент не ответил» kabi),
+  // bo'lmasa — oldindan tanlanadi. Darhol (3 soniyadan kam) uzilgan qo'ng'iroq hisobga olinmaydi.
+  const [auto, setAuto] = useState<"idle" | "saving" | "done">("idle");
   useEffect(() => {
-    if (!data || resultId || call.answeredAt) return;
+    if (!data || resultId || call.answeredAt || call.direction !== "out") return;
     const na = data.results.find((r) => r.label.startsWith("Telefon ko'tarmadi"));
-    if (na) pick(na.id);
+    if (!na) return;
+    pick(na.id);
+    const long = (call.endedAt ?? 0) - call.startedAt >= 3_000;
+    if (!data.customer || !long) return;
+    setAuto("saving");
+    saveCallResultAction({
+      phone: call.number, direction: "out", customerId: data.customer.id, newName: null, resultId: na.id, note: "",
+      next: na.nextRule !== "NONE" && na.defaultDays != null ? skipSunday(addDaysIso(today, na.defaultDays)) : null, clientToken: token.current,
+    }).then((r) => {
+      if (r?.error) { setAuto("idle"); setMsg({ error: r.error }); return; }
+      setAuto("done");
+      setTimeout(() => phone.dismiss(call.id), 8_000);
+    }).catch(() => setAuto("idle"));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
@@ -382,6 +396,22 @@ function WrapUp({ call }: { call: PhoneCall }) {
         <div className="flex items-center gap-2 text-sm text-slate-600">
           <PhoneOff size={16} className="text-red-500" />
           <span className="flex-1">{call.cause === "CALL_REJECTED" ? "Rad etildi" : "Javob berilmadi"} · {fmtNum(call.number)}</span>
+          <button type="button" aria-label="Yopish" onClick={() => phone.dismiss(call.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={16} /></button>
+        </div>
+      </div>
+    );
+  }
+
+  if (auto !== "idle" && data?.customer) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+        <div className="flex items-start gap-2">
+          <PhoneOff size={16} className="mt-0.5 text-red-500" />
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-medium text-slate-900">Mijoz javob bermadi · {data.customer.name}</div>
+            <div className="text-[13px] text-slate-500">{auto === "saving" ? "Aloqa yozilmoqda…" : `«${res?.label ?? "Telefon ko'tarmadi"}» yozildi${next ? `, keyingi aloqa ${next.split("-").reverse().join(".")}` : ""}`}</div>
+            <Link href={`/crm/mijozlar/${data.customer.id}`} className="mt-1 inline-block text-[13px] font-medium text-slate-700 underline">Kartani ochish</Link>
+          </div>
           <button type="button" aria-label="Yopish" onClick={() => phone.dismiss(call.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={16} /></button>
         </div>
       </div>
