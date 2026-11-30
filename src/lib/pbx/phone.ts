@@ -33,7 +33,7 @@ class Phone {
   private sessid = uuid();
   private seq = 0;
   private pending = new Map<number, { ok: (v: Record<string, unknown>) => void; fail: (e: Error) => void }>();
-  private rtc = new Map<string, { pc: RTCPeerConnection; stream: MediaStream | null; offer?: string; remoteSet: boolean }>();
+  private rtc = new Map<string, { pc: RTCPeerConnection; stream: MediaStream | null; offer?: string; remoteSet: boolean; meter?: { ctx: AudioContext; an: AnalyserNode } }>();
   private audio: HTMLAudioElement | null = null;
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -242,6 +242,7 @@ class Phone {
   private finish(id: string, cause: string | null, error: string | null = null) {
     const r = this.rtc.get(id);
     if (r) {
+      void r.meter?.ctx.close().catch(() => {});
       r.stream?.getTracks().forEach((t) => t.stop());
       try { r.pc.close(); } catch { /* yopilgan */ }
       this.rtc.delete(id);
@@ -304,6 +305,26 @@ class Phone {
       cause: reject ? "CALL_REJECTED" : "NORMAL_CLEARING", causeCode: reject ? 21 : 16, dialogParams: this.dialog(id), sessid: this.sessid,
     }).catch(() => {});
     this.finish(id, isError ? null : cause ?? (reject ? "CALL_REJECTED" : "NORMAL_CLEARING"), isError ? cause ?? "Xato" : null);
+  }
+
+  /** Ovoz darajasi (diagramma uchun): suhbatdosh + o'z mikrofoni bitta analizatorda; ovoz kelmaguncha null */
+  meter(id: string): AnalyserNode | null {
+    const r = this.rtc.get(id);
+    if (!r) return null;
+    if (r.meter) return r.meter.an;
+    const tracks = [...r.pc.getReceivers().map((x) => x.track), ...(r.stream?.getAudioTracks() ?? [])].filter((t) => t && t.kind === "audio" && t.readyState === "live");
+    if (!tracks.length) return null;
+    try {
+      const A = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!A) return null;
+      const ctx = new A();
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      for (const t of tracks) ctx.createMediaStreamSource(new MediaStream([t])).connect(an);
+      void ctx.resume().catch(() => {});
+      r.meter = { ctx, an };
+      return an;
+    } catch { return null; }
   }
 
   dtmf(id: string, digit: string) {

@@ -48,6 +48,33 @@ export function Softphone() {
 
   useEffect(() => { void phone.start(); }, []);
 
+  // Gaplashuv oynasini surish: joyi eslab qolinadi (brauzerda), ekrandan chiqib ketmaydi
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem("pbx-card-pos") ?? "null"); if (v && typeof v.x === "number") setPos({ x: Math.min(Math.max(8, v.x), window.innerWidth - 400), y: Math.min(Math.max(8, v.y), window.innerHeight - 160) }); } catch { /* yo'q */ }
+  }, []);
+  const clamp = (x: number, y: number) => {
+    const el = boxRef.current;
+    const w = el?.offsetWidth ?? 384, h = el?.offsetHeight ?? 200;
+    return { x: Math.min(Math.max(8, x), window.innerWidth - w - 8), y: Math.min(Math.max(8, y), window.innerHeight - Math.min(h, 120)) };
+  };
+  const startDrag = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("a,button")) return;
+    const el = boxRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    let p = { x: r.left, y: r.top };
+    const move = (ev: PointerEvent) => { p = clamp(ev.clientX - dx, ev.clientY - dy); setPos(p); };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      try { localStorage.setItem("pbx-card-pos", JSON.stringify(p)); } catch { /* shaxsiy rejim */ }
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    e.preventDefault();
+  };
+
   // Boshqa joydan (mijoz kartasi, jurnal) qo'ng'iroq boshlansa — klaviatura yopiladi
   const live = st.calls.filter((c) => c.state !== "ended");
   const ringing = live.some((c) => c.direction === "in" && c.state === "ringing");
@@ -70,8 +97,9 @@ export function Softphone() {
     <>
       {/* Qo'ng'iroq oynalari — o'ng tepada (kiruvchi oynadan yuqorida) */}
       {st.calls.length > 0 && (
-        <div className="fixed inset-x-3 top-16 z-[60] grid gap-2 sm:inset-x-auto sm:right-4 sm:w-96 print:hidden">
-          {st.calls.map((c) => (c.state === "ended" ? <WrapUp key={c.id} call={c} /> : <CallCard key={c.id} call={c} />))}
+        <div ref={boxRef} style={pos ? { left: pos.x, top: pos.y, right: "auto" } : undefined}
+          className="fixed inset-x-3 top-16 z-[60] grid gap-2 sm:inset-x-auto sm:right-4 sm:w-96 print:hidden">
+          {st.calls.map((c) => (c.state === "ended" ? <WrapUp key={c.id} call={c} /> : <CallCard key={c.id} call={c} onDrag={startDrag} />))}
         </div>
       )}
 
@@ -125,7 +153,46 @@ function useWrap(number: string) {
   return data;
 }
 
-function CallCard({ call }: { call: PhoneCall }) {
+/** Ovoz diagrammasi: so'nggi ~3 soniya darajasi ustunchalar bilan (suhbatdosh + o'z mikrofoni); ovoz bo'lmasa — tekis chiziq */
+function Wave({ id, active }: { id: string; active: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const g = c.getContext("2d");
+    if (!g) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = c.clientWidth, H = c.clientHeight;
+    c.width = W * dpr; c.height = H * dpr; g.scale(dpr, dpr);
+    const bars = Math.floor(W / 5);
+    const hist: number[] = Array(bars).fill(0);
+    const buf = new Uint8Array(512);
+    let raf = 0, last = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (t - last < 60) return;
+      last = t;
+      let v = 0;
+      const an = active ? phone.meter(id) : null;
+      if (an) {
+        an.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < an.fftSize; i++) { const x = (buf[i] - 128) / 128; sum += x * x; }
+        v = Math.min(1, Math.sqrt(sum / an.fftSize) * 4);
+      }
+      hist.push(v); hist.shift();
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = active ? "#10b981" : "#cbd5e1";
+      hist.forEach((lv, i) => { const h = Math.max(2, lv * H); g.fillRect(i * 5, (H - h) / 2, 3, h); });
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [id, active]);
+  return <canvas ref={ref} className="h-9 w-full" aria-hidden="true" />;
+}
+
+/** Gaplashuv oynasi (1-shablon): ixcham karta — kim, vaqt, yozilmoqda belgisi, ovoz diagrammasi, tugmalar; sarlavhasidan suriladi */
+function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.PointerEvent) => void }) {
   const data = useWrap(call.number);
   const [now, setNow] = useState(() => Date.now());
   const [pad, setPad] = useState(false);
@@ -133,25 +200,30 @@ function CallCard({ call }: { call: PhoneCall }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const In = call.direction === "in";
   const ringing = In && call.state === "ringing";
+  const active = call.state === "active";
   const who = data?.customer?.name ?? call.name ?? fmtNum(call.number);
-  const label = ringing ? "Kiruvchi qo'ng'iroq" : call.state === "active" ? (call.held ? "Kutishda" : "Gaplashilmoqda") : "Chaqirilmoqda…";
-  const btn = "flex flex-col items-center gap-1 text-[11px] font-medium text-slate-600";
-  const circle = "flex h-11 w-11 items-center justify-center rounded-full ring-1 ring-slate-200 transition hover:bg-slate-100";
+  const label = ringing ? "Kiruvchi qo'ng'iroq" : active ? (call.held ? "Kutishda" : "Gaplashilmoqda") : call.state === "early" ? "Jiringlayapti…" : "Chaqirilmoqda…";
+  const round = "flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-slate-200 transition hover:bg-slate-100 disabled:opacity-40";
   return (
     <div className={cn("rounded-xl border bg-white p-3 shadow-xl ring-1", In ? "border-emerald-200 ring-emerald-100" : "border-blue-200 ring-blue-100")} role="status" aria-live="polite">
-      <div className="flex items-start gap-3">
-        <span className={cn("mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white", In ? "bg-emerald-500" : "bg-blue-500", ringing && "animate-pulse")}>
+      <div className="flex cursor-grab touch-none select-none items-center gap-3 active:cursor-grabbing" onPointerDown={onDrag} title="Surish uchun ushlab torting">
+        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", In ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-blue-600", ringing && "animate-pulse")}>
           {In ? <PhoneIncoming size={18} /> : <PhoneOutgoing size={18} />}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[12px] font-medium text-slate-500">{label}{call.answeredAt ? ` · ${clock(now - call.answeredAt)}` : ""}</div>
+          <div className="text-[12px] font-medium text-slate-500">{label}{call.answeredAt ? <> · <span className="tabular">{clock(now - call.answeredAt)}</span></> : !ringing ? <> · <span className="tabular">{clock(now - call.startedAt)}</span></> : null}</div>
           <div className="truncate font-semibold text-slate-900">{who}</div>
-          {who !== fmtNum(call.number) && <div className="text-[13px] text-slate-500">{fmtNum(call.number)}</div>}
-          {data?.customer?.status && <div className="mt-1"><Badge color={STATUS_COLOR[data.customer.status as CrmClientStatus]}>{STATUS_LABEL[data.customer.status as CrmClientStatus]}</Badge></div>}
-          {data && !data.customer && <div className="text-[13px] text-slate-500">Bazada yo&apos;q — yangi raqam</div>}
-          {data?.customer && <Link href={`/crm/mijozlar/${data.customer.id}`} className="mt-1 inline-block text-[13px] font-medium text-slate-700 underline">Kartani ochish</Link>}
+          {who !== fmtNum(call.number) && <div className="text-[12px] text-slate-500">{fmtNum(call.number)}</div>}
         </div>
+        {active && <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-red-600"><span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />yozilmoqda</span>}
       </div>
+      {(data?.customer?.status || (data && !data.customer)) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-[3.25rem] text-[12px] text-slate-500">
+          {data?.customer?.status && <Badge color={STATUS_COLOR[data.customer.status as CrmClientStatus]}>{STATUS_LABEL[data.customer.status as CrmClientStatus]}</Badge>}
+          {data && !data.customer && <span>Bazada yo&apos;q — yangi raqam</span>}
+          {data?.customer && <Link href={`/crm/mijozlar/${data.customer.id}`} className="font-medium text-slate-700 underline">Kartani ochish</Link>}
+        </div>
+      )}
 
       {ringing ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -166,22 +238,22 @@ function CallCard({ call }: { call: PhoneCall }) {
         </div>
       ) : (
         <>
-          <div className="mt-3 flex items-end justify-around">
-            <button type="button" className={btn} disabled={call.state !== "active"} onClick={() => phone.toggleMute(call.id)}>
-              <span className={cn(circle, call.muted && "bg-slate-900 text-white hover:bg-slate-800")}>{call.muted ? <MicOff size={18} /> : <Mic size={18} />}</span>
-              {call.muted ? "Ovoz yoqish" : "Mikrofon"}
+          <div className="my-2"><Wave id={call.id} active={active && !call.held} /></div>
+          <div className="flex items-center justify-around">
+            <button type="button" className={cn(round, call.muted && "bg-slate-900 text-white ring-slate-900 hover:bg-slate-800")} disabled={!active}
+              onClick={() => phone.toggleMute(call.id)} aria-label={call.muted ? "Mikrofonni yoqish" : "Mikrofonni o'chirish"} title={call.muted ? "Mikrofonni yoqish" : "Mikrofonni o'chirish"}>
+              {call.muted ? <MicOff size={18} /> : <Mic size={18} />}
             </button>
-            <button type="button" className={btn} disabled={call.state !== "active"} onClick={() => void phone.toggleHold(call.id)}>
-              <span className={cn(circle, call.held && "bg-amber-500 text-white hover:bg-amber-600")}>{call.held ? <Play size={18} /> : <Pause size={18} />}</span>
-              {call.held ? "Davom" : "Kutish"}
+            <button type="button" className={cn(round, call.held && "bg-amber-500 text-white ring-amber-500 hover:bg-amber-600")} disabled={!active}
+              onClick={() => void phone.toggleHold(call.id)} aria-label={call.held ? "Davom ettirish" : "Kutishga qo'yish"} title={call.held ? "Davom ettirish" : "Kutishga qo'yish"}>
+              {call.held ? <Play size={18} /> : <Pause size={18} />}
             </button>
-            <button type="button" className={btn} onClick={() => setPad((v) => !v)}>
-              <span className={cn(circle, pad && "bg-slate-100")}><Grid3x3 size={18} /></span>
-              Tugmalar
+            <button type="button" className={cn(round, pad && "bg-slate-100")} onClick={() => setPad((v) => !v)} aria-label="Raqam tugmalari" title="Raqam tugmalari (tonal terish)">
+              <Grid3x3 size={18} />
             </button>
-            <button type="button" className={btn} onClick={() => void phone.hangup(call.id)}>
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"><PhoneOff size={18} /></span>
-              Tugatish
+            <button type="button" className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
+              onClick={() => void phone.hangup(call.id)} aria-label="Tugatish" title="Tugatish">
+              <PhoneOff size={18} />
             </button>
           </div>
           {pad && <div className="mt-3"><Keypad onKey={(k) => phone.dtmf(call.id, k)} /></div>}
