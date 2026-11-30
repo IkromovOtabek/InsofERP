@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { phone, phoneFallback } from "@/lib/pbx/phone";
+import { phone, phoneFallback, phoneNotReady } from "@/lib/pbx/phone";
 import { callClientAction } from "./actions";
 
 /**
@@ -33,6 +33,8 @@ export function CallButton({ customerId, tel, pbx, variant, label }: {
             return;
           }
           // Ichki raqam yo'q: telefonda — tel:, kompyuterda — sababi (macOS «Телефон» ilovasi ochilmaydi)
+          const nr = phoneNotReady();
+          if (nr) { fail(nr); return; }
           if (!pbx) { const e = phoneFallback(tel); if (e) fail(e); return; }
           const r = await callClientAction(customerId);
           setMsg(r?.error ? { ok: false, text: r.error } : { ok: true, text: r?.note ?? "" });

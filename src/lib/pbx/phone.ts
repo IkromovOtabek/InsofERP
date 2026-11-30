@@ -376,6 +376,14 @@ export function usePhone(): Snapshot {
  * Brauzer telefoni ulanmagan bo'lsa: telefonda (sensorli ekran) — oddiy `tel:` qo'ng'iroq; kompyuterda — hech qayerga
  * yo'naltirilmaydi (macOS «Телефон» ilovasi ochilmasin), sababi qaytariladi.
  */
+/** Brauzer telefoni sozlangan (parol bor), lekin hali ulanmagan — eski click-to-call o'rniga holatini aytamiz */
+export function phoneNotReady(): string | null {
+  const st = phone.snapshotStatus;
+  if (st === "off" || st === "ready") return null;
+  if (st === "connecting") return "Telefon ulanmoqda — bir necha soniyadan keyin qayta bosing";
+  return phone.getSnapshot().error ?? "Telefon ulanmagan — pastki o'ngdagi telefon tugmasidan «Qayta ulash»";
+}
+
 export function phoneFallback(tel: string | null): string | null {
   if (typeof window !== "undefined" && tel && window.matchMedia?.("(pointer: coarse)").matches) {
     window.location.href = tel.startsWith("tel:") ? tel : `tel:${tel}`;

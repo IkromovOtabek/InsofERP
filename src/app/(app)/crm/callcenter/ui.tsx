@@ -6,7 +6,7 @@ import { CheckCheck, Hand, Phone } from "lucide-react";
 import { Button, FormError, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/action";
-import { phone as softphone, phoneFallback } from "@/lib/pbx/phone";
+import { phone as softphone, phoneFallback, phoneNotReady } from "@/lib/pbx/phone";
 import { dialAction, handleCallAction, lookupPhoneAction, takeCallAction } from "./actions";
 
 /** Navbat qatoridagi «Men olaman» / «Hal qilindi» */
@@ -46,6 +46,8 @@ export function CallNumber({ phone, pbx, label = "Qo'ng'iroq" }: { phone: string
           if (e) fail(e);
           return;
         }
+        const nr = phoneNotReady();
+        if (nr) { fail(nr); return; }
         if (!pbx) { const e = phoneFallback(`tel:${phone}`); if (e) fail(e); return; }
         const fd = new FormData(); fd.set("phone", phone);
         const r = await dialAction(undefined, fd);
@@ -86,6 +88,8 @@ export function DialPad({ pbx }: { pbx: boolean }) {
           void softphone.call(d, found?.name ?? null).then((err) => { if (err) setLocalErr(err); else setPhone(""); });
           return;
         }
+        const nr = phoneNotReady();
+        if (nr) { setLocalErr(nr); return; }
         if (!pbx) { setLocalErr(phoneFallback(`tel:+${/^\d{9}$/.test(d) ? `998${d}` : d}`)); return; }
         const fd = new FormData(e.currentTarget); startTransition(() => action(fd));
       }}

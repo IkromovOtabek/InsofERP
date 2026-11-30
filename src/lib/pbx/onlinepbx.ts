@@ -41,7 +41,12 @@ const ERRORS: Record<string, string> = {
   FORBIDDEN_IP: "onlinePBX: server IP manzili ruxsat ro'yxatida yo'q (onlinePBX kabinetida API → ruxsat etilgan IP)",
   WRONG_GATEWAY: "onlinePBX: tashqi raqam (trunk) topilmadi",
 };
-const errText = (r: Resp<unknown>) => (r.errorCode && ERRORS[r.errorCode]) || `onlinePBX xatosi: ${r.comment || r.errorCode || "noma'lum"}`;
+const errText = (r: Resp<unknown>) => {
+  if (r.errorCode && ERRORS[r.errorCode]) return ERRORS[r.errorCode];
+  // call/now: ichki raqamga hech qaysi qurilma (softfon, ilova, amoCRM vidjeti, ERP brauzer telefoni) ulanmagan
+  if (/no registered user/i.test(r.comment ?? "")) return "Ichki raqamingiz hech qayerda ulanmagan — ERP telefoni (pastki o'ngdagi tugma) yashil bo'lishini kuting yoki onlinePBX ilovasini oching";
+  return `onlinePBX xatosi: ${r.comment || r.errorCode || "noma'lum"}`;
+};
 
 async function post<T>(url: string, form: Record<string, string>, headers: Record<string, string> = {}): Promise<Resp<T>> {
   if (!externalAllowed(url)) throw new PbxError("Test rejimida onlinePBX'ga so'rov yuborilmaydi");
