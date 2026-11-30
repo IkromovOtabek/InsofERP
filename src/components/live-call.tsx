@@ -53,7 +53,7 @@ export const RINGTONES: Tone[] = [
 ];
 const TONE_KEY = "pbx-ringtone";
 export function ringtone(id?: string): Tone {
-  const want = id ?? store.get(TONE_KEY) ?? "klassik";
+  const want = id ?? store.get(TONE_KEY) ?? "elektron";
   return RINGTONES.find((t) => t.id === want) ?? RINGTONES[0];
 }
 export const setRingtone = (id: string) => store.set(TONE_KEY, id);
@@ -269,7 +269,7 @@ export function LiveCall() {
 export function CallAlerts() {
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   const [muted, setMuted] = useState(false);
-  const [tone, setTone] = useState("klassik");
+  const [tone, setTone] = useState("elektron");
   const ringer = useRinger();
   useEffect(() => {
     setPerm(typeof Notification === "undefined" ? "none" : Notification.permission);
