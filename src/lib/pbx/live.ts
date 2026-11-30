@@ -108,7 +108,7 @@ async function applyHook(h: PbxHook): Promise<"ok" | "skip"> {
 
 export type LiveCall = {
   uuid: string; direction: "IN" | "OUT"; state: "RINGING" | "TALKING"; phone: string | null; ext: string | null; mine: boolean; startedAt: string;
-  customer: { id: string; name: string; status: string | null; owner: string | null; lastNote: string | null } | null;
+  customer: { id: string; name: string; status: string | null; owner: string | null; lastNote: string | null; blocked: string | null } | null;
 };
 
 /**
@@ -127,7 +127,7 @@ export async function liveCalls(userId: string): Promise<LiveCall[]> {
       uuid: true, direction: true, state: true, phone: true, ext: true, userId: true, startedAt: true,
       customer: {
         select: {
-          id: true, name: true, crmStatus: true, owner: { select: { fullName: true } },
+          id: true, name: true, crmStatus: true, crmBlockedAt: true, crmBlockReason: true, owner: { select: { fullName: true } },
           crmContacts: { where: { cancelledAt: null }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 1, select: { note: true, result: { select: { label: true } } } },
         },
       },
@@ -139,6 +139,7 @@ export async function liveCalls(userId: string): Promise<LiveCall[]> {
     customer: r.customer ? {
       id: r.customer.id, name: r.customer.name, status: r.customer.crmStatus, owner: r.customer.owner?.fullName ?? null,
       lastNote: [r.customer.crmContacts[0]?.result?.label, r.customer.crmContacts[0]?.note].filter(Boolean).join(" — ") || null,
+      blocked: r.customer.crmBlockedAt ? r.customer.crmBlockReason || "sababi yozilmagan" : null,
     } : null,
   }));
 }

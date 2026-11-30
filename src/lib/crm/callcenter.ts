@@ -22,7 +22,8 @@ export type QueueRow = {
 /** O'tkazib yuborilgan, hali hal qilinmagan qo'ng'iroqlar — raqam bo'yicha jamlab, eng uzoq kutgani tepada */
 export async function callQueue(): Promise<QueueRow[]> {
   const rows = await db.crmCall.findMany({
-    where: { direction: "MISSED", handledAt: null, state: "ENDED", startedAt: { gte: new Date(Date.now() - QUEUE_DAYS * 86_400_000) } },
+    // Bloklangan mijozning o'tkazib yuborilgan qo'ng'irog'i navbatga tushmaydi
+    where: { direction: "MISSED", handledAt: null, state: "ENDED", startedAt: { gte: new Date(Date.now() - QUEUE_DAYS * 86_400_000) }, OR: [{ customerId: null }, { customer: { crmBlockedAt: null } }] },
     orderBy: { startedAt: "asc" }, take: 500,
     select: {
       id: true, phone: true, startedAt: true, takenAt: true,

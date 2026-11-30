@@ -40,6 +40,24 @@ const ddmm = (d: Date) => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}`;
 
 const RULES: Rule[] = [
   {
+    // Sotuv CRM vazifasi: muddatiga 30 daqiqa qolganda (yoki o'tib ketgan, hali eslatilmagan) — mas'ulga, Telegram bilan.
+    // Har vazifaga bir marta (`remindedAt`); muddati keyin o'zgarsa (yangi vazifa) — yana.
+    type: "REMIND_CRM_TASK",
+    find: async (now) => {
+      const rows = await db.crmTask.findMany({
+        where: { doneAt: null, cancelledAt: null, remindedAt: null, dueAt: { lte: new Date(now.getTime() + 30 * 60_000) } },
+        take: 100, select: { id: true, kind: true, text: true, dueAt: true, assigneeId: true, customer: { select: { id: true, name: true } } },
+      });
+      if (rows.length) await db.crmTask.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { remindedAt: now } });
+      const hm = (d: Date) => { const t = new Date(d.getTime() + 5 * H); return `${pad2(t.getUTCHours())}:${pad2(t.getUTCMinutes())}`; };
+      return rows.map((r) => ({
+        id: r.id, link: { key: "crm-client", id: r.customer.id }, users: [r.assigneeId], tg: true,
+        title: r.dueAt < now ? "Vazifa muddati o'tdi" : `Vazifa ${hm(r.dueAt)} da`,
+        body: `${r.customer.name} — ${r.text}`,
+      }));
+    },
+  },
+  {
     // Ertalab (12:00 gacha): kecha ishlab chiqarish qayd etilmagan — sex hisoboti («Qayd etish») yo'q yoki ochiq topshirig'i
     // bor brigada kecha bitta ham mahsulot qayd qilmagan. Dam olish kuni o'tkaziladi. Kuniga bitta (id — sana).
     type: "REMIND_PRODUCTION_UNRECORDED",

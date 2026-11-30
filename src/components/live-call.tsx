@@ -197,6 +197,7 @@ export function LiveCall() {
                 </div>
                 <div className="truncate font-semibold text-slate-900">{c.customer?.name ?? phone}</div>
                 {c.customer && <div className="truncate text-[13px] text-slate-500">{[phone, c.customer.owner].filter(Boolean).join(" · ")}</div>}
+                {c.customer?.blocked && <div className="mt-1 rounded-md bg-red-50 px-2 py-1 text-[12px] font-medium text-red-700">Blokda: {c.customer.blocked}</div>}
                 {c.customer?.status && <div className="mt-1"><Badge color={STATUS_COLOR[c.customer.status as CrmClientStatus]}>{STATUS_LABEL[c.customer.status as CrmClientStatus]}</Badge></div>}
                 {c.customer?.lastNote && <p className="mt-1 line-clamp-2 text-[13px] text-slate-600">Oxirgi aloqa: {c.customer.lastNote}</p>}
                 {!c.customer && <p className="mt-0.5 text-[13px] text-slate-500">Bazada yo&apos;q — yangi raqam</p>}

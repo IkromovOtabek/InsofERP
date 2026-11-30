@@ -53,7 +53,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: P
       ) : (
         <Card padded={false}>
           <ClientsTable manager={canDo(s, "crm", "manage")} users={users.map((u) => ({ id: u.id, label: u.fullName }))} notCrmLabel={T.clients.notCrm}
-            rows={rows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, status: c.status, inCrm: c.inCrm, owner: c.owner, source: c.source, region: c.region, next: c.nextContactAt ? dbToIso(c.nextContactAt) : null }))} />
+            rows={rows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, status: c.status, inCrm: c.inCrm, owner: c.owner, source: c.source, region: c.region, next: c.nextContactAt ? dbToIso(c.nextContactAt) : null, blocked: c.blocked }))} />
           {total > LIST_LIMIT && <p className="border-t border-slate-100 px-4 py-3 text-center text-sm text-slate-500">{T.clients.more(total - LIST_LIMIT)}</p>}
         </Card>
       )}

@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit";
 
 /** CRM sozlamalari (CRM_SPEC 3.5, 4.4, 4.5) — faqat menejer (crm.manage). Yozuvlar o'chirilmaydi, nofaol qilinadi. */
 
-const KINDS = ["SOURCE", "CLIENT_TYPE", "PRODUCT", "CHANNEL"] as const;
+const KINDS = ["SOURCE", "CLIENT_TYPE", "PRODUCT", "CHANNEL", "TAG"] as const;
 const on = z.string().optional().transform((v) => v === "on" || v === "1");
 const zInt = (min: number, max: number, msg: string) => z.coerce.number({ message: msg }).int(msg).min(min, msg).max(max, msg);
 
@@ -21,8 +21,18 @@ const optionSchema = z.object({
   isActive: on,
 });
 
+/** CRM menejerimi (sessiya bo'yicha) — belgilar uchun «manage» yoki «tag_settings» yetadi */
+async function canManage(): Promise<boolean> {
+  const { getSession } = await import("@/lib/auth");
+  const { canDo } = await import("@/lib/permissions");
+  const s = await getSession();
+  return !!s && canDo(s, "crm", "manage");
+}
+
 export async function saveOption(id: string | null, _p: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("crm", "manage");
+  // Mijoz belgilari (bosqichlar) — alohida «Belgilarni sozlash» huquqi bilan ham; qolgan ro'yxatlar — CRM menejeri
+  const isTag = fd.get("kind") === "TAG";
+  const s = await requireAction("crm", isTag && !(await canManage()) ? "tag_settings" : "manage");
   const r = parseForm(optionSchema, fd);
   if ("error" in r) return { error: r.error };
   const d = r.data;

@@ -179,3 +179,6 @@ export const ACTIVITY_LABEL: Record<Activity, string> = {
   OLD: "Eski: qayta aloqa kerak",
 };
 export const ACTIVITY_COLOR: Record<Activity, BadgeColor> = { NONE: "slate", ACTIVE: "green", COOLING: "amber", OLD: "red" };
+
+/** CRM vazifasi turi (`CrmTask.kind`) */
+export const TASK_KIND_LABEL: Record<string, string> = { CALL: "Qo'ng'iroq", MEETING: "Uchrashuv", REMIND: "Eslatma", OTHER: "Boshqa" };

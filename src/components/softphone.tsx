@@ -11,7 +11,7 @@ import { phone, usePhone, type PhoneCall } from "@/lib/pbx/phone";
 import { GROUP_COLOR, RESULT_SECTIONS, STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import { addDaysIso, skipSunday, todayIso } from "@/lib/crm/dates";
 import type { CrmClientStatus, CrmResultGroup } from "@/generated/prisma";
-import { callWrapData, lastCallRecord, saveCallResultAction, type WrapData } from "@/app/(app)/crm/callcenter/actions";
+import { callWrapData, dialSearchAction, lastCallRecord, saveCallResultAction, type DialHit, type WrapData } from "@/app/(app)/crm/callcenter/actions";
 import { useRinger } from "./live-call";
 
 /**
@@ -44,6 +44,15 @@ export function Softphone() {
   const [open, setOpen] = useState(false);
   const [num, setNum] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  // Terish paytida takliflar: bazadagi mijozlar va qo'ng'iroqlar jurnalidagi raqamlar (Samsung telefonidagi kabi)
+  const [hits, setHits] = useState<DialHit[]>([]);
+  useEffect(() => {
+    const q = num.trim();
+    if (q.replace(/\D/g, "").length < 3 && q.length < 2) { setHits([]); return; }
+    let off = false;
+    const t = setTimeout(() => { dialSearchAction(q).then((h) => { if (!off) setHits(h); }).catch(() => {}); }, 200);
+    return () => { off = true; clearTimeout(t); };
+  }, [num]);
   const ringer = useRinger();
 
   useEffect(() => { void phone.start(); }, []);
@@ -176,11 +185,27 @@ export function Softphone() {
             </div>
             <form onSubmit={(e) => { e.preventDefault(); void dial(); }} className="grid grid-cols-[minmax(0,1fr)] gap-2">
               <div className="flex items-center gap-1">
-                <input value={num} onChange={(e) => setNum(e.target.value.replace(/[^\d+*#\s()-]/g, ""))} inputMode="tel" autoFocus
-                  placeholder="Raqam" aria-label="Telefon raqami" size={1}
+                <input value={num} onChange={(e) => setNum(e.target.value.slice(0, 40))} inputMode="tel" autoFocus
+                  placeholder="Raqam yoki ism" aria-label="Telefon raqami yoki mijoz nomi" size={1}
                   className="h-12 w-0 min-w-0 flex-1 rounded-lg border border-slate-200 px-3 text-center text-xl font-semibold tabular tracking-wide text-slate-900 outline-none focus:border-slate-400" />
                 {num && <button type="button" aria-label="O'chirish" onClick={() => setNum((v) => v.slice(0, -1))} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Delete size={20} /></button>}
               </div>
+              {hits.length > 0 && (
+                <ul className="max-h-48 overflow-y-auto rounded-lg border border-slate-100" aria-label="Mos raqamlar">
+                  {hits.map((h) => (
+                    <li key={h.phone}>
+                      <button type="button" onClick={async () => { setErr(null); const e = await phone.call(h.phone, h.name); if (e) setErr(e); else { setNum(""); setHits([]); } }}
+                        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-slate-50">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium text-slate-900">{h.name ?? "Saqlanmagan raqam"}{h.blocked && <span className="ml-1 text-[11px] font-semibold text-red-600">· blokda</span>}</span>
+                          <span className="block truncate text-[12px] tabular text-slate-500">{fmtNum(h.phone.replace(/\D/g, ""))}{h.last ? ` · oxirgi ${h.last}` : ""}</span>
+                        </span>
+                        <Phone size={15} className="shrink-0 text-emerald-600" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <Keypad onKey={(k) => setNum((v) => v + k)} />
               <button type="submit" disabled={st.status !== "ready" || !num.trim()} aria-label="Qo'ng'iroq qilish" title="Qo'ng'iroq qilish"
                 className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md transition hover:bg-emerald-600 disabled:opacity-50">
@@ -283,6 +308,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
         </div>
         {active && <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-red-600"><span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />yozilmoqda</span>}
       </div>
+      {data?.customer?.blocked && <div className="mt-1.5 rounded-md bg-red-50 px-2 py-1 text-[12px] font-medium text-red-700">Mijoz blokda: {data.customer.blocked}</div>}
       {(data?.customer?.status || (data && !data.customer)) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-[3.25rem] text-[12px] text-slate-500">
           {data?.customer?.status && <Badge color={STATUS_COLOR[data.customer.status as CrmClientStatus]}>{STATUS_LABEL[data.customer.status as CrmClientStatus]}</Badge>}

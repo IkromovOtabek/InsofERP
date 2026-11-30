@@ -81,7 +81,11 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
   ],
   // Sotuv CRM (`/crm`, docs/CRM_SPEC.md 4.5): operator — mijoz va aloqa; menejer — qolgani
   crm: [
-    { key: "client",  label: "CRM mijozini qo'shish / tahrirlash", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"] },
+    { key: "client",  label: "Lid / CRM mijozini qo'shish va tahrirlash", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"] },
+    { key: "task",    label: "Mijozga vazifa va izoh yozish, vazifani bajarish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"], hint: "Qo'ng'iroq, uchrashuv, eslatma — muddat va mas'ul bilan; boshqa xodimga vazifa qo'yish — faqat menejer" },
+    { key: "tags",    label: "Mijoz belgilarini qo'yish (Doimiy, Prays berilgan…)", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"] },
+    { key: "tag_settings", label: "Belgilar ro'yxatini sozlash (lid bosqichlari)", roles: ["SUPERVISOR"], hint: "CRM → Sozlamalar → Belgilar: yangi belgi qo'shish, nomini o'zgartirish, nofaol qilish" },
+    { key: "block",   label: "Mijozni blokka qo'yish / blokdan chiqarish", roles: ["SUPERVISOR"], hint: "Bloklangan raqamdan qo'ng'iroqda ogohlantirish, avtomatik lid ochilmaydi" },
     { key: "contact", label: "Aloqa (qo'ng'iroq natijasi) yozish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"] },
     { key: "calls",   label: "Call-markaz: qo'ng'iroqlar navbati, jurnal va raqam terish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"], hint: "O'tkazib yuborilgan qo'ng'iroqni «Men olaman» / «Hal qilindi», istalgan raqamga onlinePBX orqali qo'ng'iroq" },
     { key: "records", label: "Qo'ng'iroq yozuvlarini (audiozapis) tinglash va yuklab olish", roles: ["SUPERVISOR"], hint: "Jurnal, qo'ng'iroq sahifasi va mijoz kartasidagi yozuvlar; huquqi yo'q xodimga pleer ko'rinmaydi" },

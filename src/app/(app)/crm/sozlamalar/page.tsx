@@ -14,20 +14,24 @@ const KINDS = [
   { key: "CLIENT_TYPE", label: "Mijoz turi", count: "typeCustomers" },
   { key: "PRODUCT", label: "Mahsulot", count: "productContacts" },
   { key: "CHANNEL", label: "Aloqa turi", count: "channelContacts" },
+  { key: "TAG", label: "Belgilar", count: "tagClients" },
 ] as const;
 
 /** CRM sozlamalari (menejer): ro'yxatlar, natijalar, faollik chegaralari. O'chirish yo'q — nofaol qilinadi (tarix saqlansin). */
 export default async function CrmSettings({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const s = await requirePage("/crm/sozlamalar");
-  if (!canDo(s, "crm", "manage")) notFound();
-  const { tab = "SOURCE" } = await searchParams;
+  const manager = canDo(s, "crm", "manage");
+  // «Belgilarni sozlash» huquqi bor xodim — faqat Belgilar ro'yxati
+  if (!manager && !canDo(s, "crm", "tag_settings")) notFound();
+  const sp = await searchParams;
+  const tab = manager ? sp.tab ?? "SOURCE" : "TAG";
   const kind = KINDS.find((k) => k.key === tab);
-  const items = [
+  const items = manager ? [
     ...KINDS.map((k) => ({ key: k.key, label: k.label, href: `/crm/sozlamalar?tab=${k.key}` })),
     { key: "RESULT", label: "Natijalar", href: "/crm/sozlamalar?tab=RESULT" },
     { key: "ACTIVITY", label: "Faollik", href: "/crm/sozlamalar?tab=ACTIVITY" },
     { key: "PBX", label: "Telefoniya", href: "/crm/sozlamalar?tab=PBX" },
-  ];
+  ] : [{ key: "TAG", label: "Belgilar", href: "/crm/sozlamalar?tab=TAG" }];
   return (
     <div className="w-full">
       <PageHeader title="CRM sozlamalari" back={{ href: "/crm", label: "Bugun" }} />
@@ -43,9 +47,9 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
 async function OptionsCard({ kind, label }: { kind: (typeof KINDS)[number]["key"]; label: string }) {
   const rows = await db.crmOption.findMany({
     where: { kind }, orderBy: [{ isActive: "desc" }, { sort: "asc" }, { label: "asc" }],
-    include: { _count: { select: { sourceCustomers: true, typeCustomers: true, productContacts: true, channelContacts: true, leadSourceContacts: true } } },
+    include: { _count: { select: { sourceCustomers: true, typeCustomers: true, productContacts: true, channelContacts: true, leadSourceContacts: true, tagClients: true } } },
   });
-  const used = (r: (typeof rows)[number]) => r._count.sourceCustomers + r._count.typeCustomers + r._count.productContacts + r._count.channelContacts + r._count.leadSourceContacts;
+  const used = (r: (typeof rows)[number]) => r._count.sourceCustomers + r._count.typeCustomers + r._count.productContacts + r._count.channelContacts + r._count.leadSourceContacts + r._count.tagClients;
   return (
     <Card>
       <CardHeader title={label} description="Tartib — kichik son tepada. Ishlatilgan qiymat o'chirilmaydi, nofaol qilinadi (yangi tanlovlarda chiqmaydi)" />

@@ -20,7 +20,7 @@ export async function crmOptions(keep: (string | null | undefined)[] = []): Prom
     where: { OR: [{ isActive: true }, ...(ids.length ? [{ id: { in: ids } }] : [])] },
     orderBy: [{ sort: "asc" }, { label: "asc" }],
   });
-  const out: CrmOptions = { SOURCE: [], CLIENT_TYPE: [], PRODUCT: [], CHANNEL: [] };
+  const out: CrmOptions = { SOURCE: [], CLIENT_TYPE: [], PRODUCT: [], CHANNEL: [], TAG: [] };
   for (const r of rows) out[r.kind].push({ id: r.id, code: r.code, label: r.label });
   return out;
 }
@@ -105,7 +105,7 @@ export type ClientFilter = "all" | "new" | "active" | "waiting" | "refusal";
 
 export type ClientRow = {
   id: string; name: string; region: string | null; source: string | null; owner: string | null;
-  status: CrmClientStatus; inCrm: boolean; phone: string | null; nextContactAt: Date | null;
+  status: CrmClientStatus; inCrm: boolean; phone: string | null; nextContactAt: Date | null; blocked: boolean;
 };
 
 export const LIST_LIMIT = 300;
@@ -143,7 +143,7 @@ export async function listClients(p: { q?: string; filter: ClientFilter; sourceI
   const base = await db.customer.findMany({
     where,
     select: {
-      id: true, name: true, region: true, phone: true, crmStatus: true, crmAt: true, nextContactAt: true,
+      id: true, name: true, region: true, phone: true, crmStatus: true, crmAt: true, nextContactAt: true, crmBlockedAt: true,
       source: { select: { label: true } }, owner: { select: { fullName: true } },
     },
     orderBy: [{ crmAt: { sort: "desc", nulls: "last" } }, { name: "asc" }],
@@ -165,7 +165,7 @@ export async function listClients(p: { q?: string; filter: ClientFilter; sourceI
     rows: list.slice(0, LIST_LIMIT).map((c) => ({
       id: c.id, name: c.name, region: c.region, phone: c.phone, nextContactAt: c.nextContactAt,
       source: c.source?.label ?? null, owner: c.owner?.fullName ?? null,
-      status: c.crmStatus ?? "NEW", inCrm: !!c.crmAt,
+      status: c.crmStatus ?? "NEW", inCrm: !!c.crmAt, blocked: !!c.crmBlockedAt,
     })),
   };
 }

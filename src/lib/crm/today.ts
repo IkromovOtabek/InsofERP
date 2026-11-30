@@ -18,7 +18,7 @@ export async function todayList(p: { ownerId?: string | null }): Promise<{ today
   const tomorrow = addDaysIso(today, 1);
   const horizon = addDaysIso(today, 7);
   const where: Prisma.CustomerWhereInput = {
-    isInternal: false, isActive: true, crmAt: { not: null },
+    isInternal: false, isActive: true, crmAt: { not: null }, crmBlockedAt: null,
     nextContactAt: { not: null, lte: isoToDb(horizon) },
     OR: [{ crmStatus: null }, { crmStatus: { not: "LOST" } }],
     ...(p.ownerId ? { ownerId: p.ownerId } : {}),

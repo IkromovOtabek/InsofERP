@@ -6,7 +6,7 @@ import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { crmUsers, telLink } from "@/lib/crm/clients";
-import { fullIso, shortIso, tzTime } from "@/lib/crm/dates";
+import { fullIso, shortIso, tzDateTime, tzTime } from "@/lib/crm/dates";
 import { callJournal } from "@/lib/crm/callcenter";
 import { db } from "@/lib/db";
 import { mmss } from "@/lib/pbx/me";
@@ -15,6 +15,8 @@ import { todayList, type TodayBucket } from "@/lib/crm/today";
 import { refreshStaleStatuses } from "@/lib/crm/orders";
 import { canPbxCall } from "@/lib/pbx/me";
 import { CallNumber } from "./callcenter/ui";
+import { UnsavedCard } from "./unsaved-card";
+import { unsavedNumbers } from "@/lib/crm/unsaved";
 import { CallButton } from "./call-button";
 import { FilterSelect } from "./mijozlar/filters";
 
@@ -45,6 +47,7 @@ export default async function CrmToday({ searchParams }: { searchParams: Promise
   });
   const callN = (d: string) => grouped.find((g) => g.direction === d)?._count._all ?? 0;
   const calls = qDir ? (await callJournal({ from: today, to: today, dir: qDir, userId: qDir === "MISSED" ? null : callUser })).rows : [];
+  const unsaved = await unsavedNumbers();
 
   const href = (v: View, kim = sp.kim, q?: string) => {
     const p = new URLSearchParams(Object.entries({ v: v === "now" ? undefined : v, kim, xodim: sp.xodim, q }).filter((e): e is [string, string] => !!e[1]));
@@ -90,6 +93,9 @@ export default async function CrmToday({ searchParams }: { searchParams: Promise
           );
         })}
       </div>
+
+      {unsaved.total > 0 && <UnsavedCard key={unsaved.total} total={unsaved.total} canSave={canDo(s, "crm", "client")}
+        rows={unsaved.rows.map((r) => ({ phone: r.phone, customerId: r.customerId, calls: r.calls, last: tzDateTime(r.lastAt), lastDir: r.lastDir }))} />}
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1" aria-label="Bugungi qo'ng'iroqlar">
         {callChips.map((c) => {

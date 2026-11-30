@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, Filter, Headset, LayoutDashboard, MessagesSquare, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Filter, Headset, LayoutDashboard, ListTodo, MessagesSquare, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/lib/crm/labels";
 
@@ -11,6 +11,7 @@ const ITEMS: { href: string; label: string; icon: LucideIcon; ready: boolean }[]
   { href: "/crm/bosh", label: "Bosh sahifa", icon: LayoutDashboard, ready: true },
   { href: "/crm", label: T.nav.today, icon: CalendarCheck, ready: true },
   { href: "/crm/mijozlar", label: T.nav.clients, icon: Users, ready: true },
+  { href: "/crm/vazifalar", label: "Vazifalar", icon: ListTodo, ready: true },
   { href: "/crm/voronka", label: T.nav.funnel, icon: Filter, ready: true },
   { href: "/crm/aloqalar", label: T.nav.contacts, icon: MessagesSquare, ready: true },
   { href: "/crm/callcenter", label: T.nav.callCenter, icon: Headset, ready: true },

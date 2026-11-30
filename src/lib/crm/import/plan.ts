@@ -88,7 +88,7 @@ export type OptionIndex = {
   newOnes: () => string[];
 };
 
-const KIND_LABEL: Record<CrmOptionKind, string> = { SOURCE: "Manba", CLIENT_TYPE: "Mijoz turi", PRODUCT: "Mahsulot", CHANNEL: "Aloqa turi" };
+const KIND_LABEL: Record<CrmOptionKind, string> = { SOURCE: "Manba", CLIENT_TYPE: "Mijoz turi", PRODUCT: "Mahsulot", CHANNEL: "Aloqa turi", TAG: "Belgi" };
 
 export async function optionIndex(): Promise<OptionIndex> {
   const all = await db.crmOption.findMany();

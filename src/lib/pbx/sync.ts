@@ -131,7 +131,9 @@ export async function ingestCall(p: ParsedCall, live = true): Promise<boolean> {
   }
 
   // O'tkazib yuborilgan — qayta qo'ng'iroq qilish uchun «Bugun»ga tushsin
-  if (live && p.direction === "MISSED" && customerId) {
+  // Bloklangan mijozdan o'tkazib yuborilgan qo'ng'iroq — «Bugun»ga tushmaydi (qayta qo'ng'iroq qilinmaydi)
+  const blocked = customerId ? !!(await db.customer.findUnique({ where: { id: customerId }, select: { crmBlockedAt: true } }))?.crmBlockedAt : false;
+  if (live && p.direction === "MISSED" && customerId && !blocked) {
     const channel = await db.crmOption.findUnique({ where: { kind_code: { kind: "CHANNEL", code: "incoming" } }, select: { id: true } });
     const owner = (await db.customer.findUnique({ where: { id: customerId }, select: { ownerId: true } }))?.ownerId;
     const userId = user?.id ?? owner ?? (await systemUserId());

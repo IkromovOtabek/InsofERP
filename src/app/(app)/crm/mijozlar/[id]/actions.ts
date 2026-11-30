@@ -1,0 +1,171 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAction } from "@/lib/auth";
+import { canDo } from "@/lib/permissions";
+import { audit } from "@/lib/audit";
+import { db } from "@/lib/db";
+import type { ActionState } from "@/lib/action";
+
+/**
+ * Mijoz kartasi (amoCRM kabi): izoh, vazifa (qo'yish / bajarish / bekor qilish), belgilar, blok.
+ * Hammasi `AuditLog` ga yoziladi va kartadagi tarix lentasida ko'rinadi.
+ */
+
+const TASK_KINDS = ["CALL", "MEETING", "REMIND", "OTHER"] as const;
+const refresh = (customerId: string) => { revalidatePath(`/crm/mijozlar/${customerId}`); revalidatePath("/crm/vazifalar"); revalidatePath("/crm"); };
+const live = (id: string) => db.customer.findFirst({ where: { id, isInternal: false }, select: { id: true } });
+
+export async function addNoteAction(customerId: string, text: string): Promise<ActionState> {
+  const s = await requireAction("crm", "task");
+  const t = text.trim();
+  if (!t) return { error: "Izoh yozing", field: "text" };
+  if (t.length > 4000) return { error: "Izoh juda uzun (4000 belgigacha)", field: "text" };
+  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  const n = await db.crmNote.create({ data: { customerId, userId: s.userId, text: t } });
+  await audit(db, s.userId, "CREATE", "CrmNote", n.id, undefined, { customerId, text: t });
+  refresh(customerId);
+  return { ok: true, note: "Izoh saqlandi" };
+}
+
+/** `due` — Toshkent vaqti `yyyy-mm-ddThh:mm` (datetime-local). Boshqa xodimga — faqat menejer */
+export async function addTaskAction(customerId: string, input: { kind: string; text: string; due: string; assigneeId?: string | null }): Promise<ActionState> {
+  const s = await requireAction("crm", "task");
+  const kind = (TASK_KINDS as readonly string[]).includes(input.kind) ? input.kind : "CALL";
+  const text = input.text.trim();
+  if (!text) return { error: "Vazifani yozing", field: "text" };
+  if (text.length > 1000) return { error: "Vazifa matni juda uzun", field: "text" };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.due)) return { error: "Muddatni tanlang", field: "due" };
+  const dueAt = new Date(`${input.due}:00+05:00`);
+  if (Number.isNaN(dueAt.getTime())) return { error: "Muddat noto'g'ri", field: "due" };
+  let assigneeId = s.userId;
+  if (input.assigneeId && input.assigneeId !== s.userId) {
+    if (!canDo(s, "crm", "manage")) return { error: "Boshqa xodimga vazifani faqat CRM menejeri qo'yadi" };
+    const u = await db.user.findFirst({ where: { id: input.assigneeId, isActive: true }, select: { id: true } });
+    if (!u) return { error: "Xodim topilmadi" };
+    assigneeId = u.id;
+  }
+  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId } });
+  await audit(db, s.userId, "CREATE", "CrmTask", t.id, undefined, t);
+  if (assigneeId !== s.userId) {
+    const { notifyUsers } = await import("@/lib/notify");
+    const c = await db.customer.findUnique({ where: { id: customerId }, select: { name: true } });
+    await notifyUsers([assigneeId], { type: "CRM_TASK", title: "Sizga yangi vazifa", body: `${c?.name ?? ""} — ${text}`, link: { key: "crm-client", id: customerId } }).catch(() => {});
+  }
+  refresh(customerId);
+  return { ok: true, note: "Vazifa qo'yildi" };
+}
+
+/** Bajarildi — natija bilan (shartli: ikki marta bosilsa ham bitta) */
+export async function doneTaskAction(taskId: string, result: string): Promise<ActionState> {
+  const s = await requireAction("crm", "task");
+  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true } });
+  if (!t) return { error: "Vazifa topilmadi" };
+  if (t.assigneeId !== s.userId && !canDo(s, "crm", "manage")) return { error: "Bu vazifa sizga qo'yilmagan" };
+  const r = await db.crmTask.updateMany({
+    where: { id: taskId, doneAt: null, cancelledAt: null },
+    data: { doneAt: new Date(), doneById: s.userId, result: result.trim().slice(0, 2000) || null },
+  });
+  if (r.count === 0) return { error: "Vazifa allaqachon yopilgan" };
+  await audit(db, s.userId, "STATUS_CHANGE", "CrmTask", taskId, { doneAt: null }, { doneAt: new Date(), result: result.trim() || null });
+  refresh(t.customerId);
+  return { ok: true, note: "Bajarildi" };
+}
+
+export async function cancelTaskAction(taskId: string): Promise<ActionState> {
+  const s = await requireAction("crm", "task");
+  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true, createdById: true } });
+  if (!t) return { error: "Vazifa topilmadi" };
+  if (![t.assigneeId, t.createdById].includes(s.userId) && !canDo(s, "crm", "manage")) return { error: "Bu vazifani bekor qila olmaysiz" };
+  const r = await db.crmTask.updateMany({ where: { id: taskId, doneAt: null, cancelledAt: null }, data: { cancelledAt: new Date() } });
+  if (r.count === 0) return { error: "Vazifa allaqachon yopilgan" };
+  await audit(db, s.userId, "STATUS_CHANGE", "CrmTask", taskId, { cancelledAt: null }, { cancelledAt: new Date() });
+  refresh(t.customerId);
+  return { ok: true, note: "Bekor qilindi" };
+}
+
+/** Belgini qo'yish / olish */
+export async function setTagAction(customerId: string, optionId: string, on: boolean): Promise<ActionState> {
+  const s = await requireAction("crm", "tags");
+  const opt = await db.crmOption.findFirst({ where: { id: optionId, kind: "TAG" }, select: { id: true, label: true, isActive: true } });
+  if (!opt) return { error: "Belgi topilmadi" };
+  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  if (on) {
+    if (!opt.isActive) return { error: "Bu belgi nofaol" };
+    await db.crmClientTag.upsert({ where: { customerId_optionId: { customerId, optionId } }, create: { customerId, optionId }, update: {} });
+  } else {
+    await db.crmClientTag.deleteMany({ where: { customerId, optionId } });
+  }
+  await audit(db, s.userId, "UPDATE", "Customer", customerId, { tags: on ? null : opt.label }, { tags: on ? opt.label : null });
+  refresh(customerId);
+  return { ok: true };
+}
+
+export async function blockClientAction(customerId: string, reason: string): Promise<ActionState> {
+  const s = await requireAction("crm", "block");
+  const why = reason.trim();
+  if (why.length < 3) return { error: "Blok sababini yozing", field: "reason" };
+  const r = await db.customer.updateMany({
+    where: { id: customerId, isInternal: false, crmBlockedAt: null },
+    data: { crmBlockedAt: new Date(), crmBlockReason: why.slice(0, 500), crmBlockedById: s.userId },
+  });
+  if (r.count === 0) return { error: "Mijoz topilmadi yoki allaqachon blokda" };
+  await audit(db, s.userId, "STATUS_CHANGE", "Customer", customerId, { crmBlockedAt: null }, { crmBlockedAt: new Date(), crmBlockReason: why });
+  refresh(customerId);
+  revalidatePath("/crm/mijozlar");
+  return { ok: true, note: "Blokka qo'yildi" };
+}
+
+export async function unblockClientAction(customerId: string): Promise<ActionState> {
+  const s = await requireAction("crm", "block");
+  const before = await db.customer.findUnique({ where: { id: customerId }, select: { crmBlockedAt: true, crmBlockReason: true } });
+  const r = await db.customer.updateMany({ where: { id: customerId, crmBlockedAt: { not: null } }, data: { crmBlockedAt: null, crmBlockReason: null, crmBlockedById: null } });
+  if (r.count === 0) return { error: "Mijoz blokda emas" };
+  await audit(db, s.userId, "STATUS_CHANGE", "Customer", customerId, before, { crmBlockedAt: null, crmBlockReason: null });
+  refresh(customerId);
+  revalidatePath("/crm/mijozlar");
+  return { ok: true, note: "Blokdan chiqarildi" };
+}
+
+/**
+ * Saqlanmagan raqamni mijoz qilib saqlash (Bugun → «Saqlanmagan raqamlar»): avtomatik ochilgan lid bo'lsa — nomi
+ * yangilanadi, bo'lmasa yangi mijoz ochiladi; «Saqlangan» belgisi qo'yiladi, shu raqamning qo'ng'iroqlari bog'lanadi.
+ */
+export async function saveUnsavedAction(input: { phone: string; customerId: string | null; name: string }): Promise<ActionState & { id?: string }> {
+  const s = await requireAction("crm", "client");
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (name.length < 2) return { error: "Nomini yozing", field: "name" };
+  const { normalizePhone } = await import("@/lib/phone");
+  const { SAVED_TAG_ID } = await import("@/lib/crm/unsaved");
+  const phone = normalizePhone(input.phone) ?? input.phone;
+  let id = input.customerId;
+  if (id) {
+    const before = await db.customer.findFirst({ where: { id, isInternal: false }, select: { name: true } });
+    if (!before) return { error: "Mijoz topilmadi" };
+    const { findSameNameCustomer } = await import("@/lib/customer-name");
+    if (await findSameNameCustomer(name, id)) return { error: `«${name}» nomli mijoz bor — boshqacha yozing`, field: "name" };
+    await db.customer.update({ where: { id }, data: { name: name.slice(0, 200) } });
+    await audit(db, s.userId, "UPDATE", "Customer", id, { name: before.name }, { name });
+  } else {
+    const { findDuplicates } = await import("@/lib/crm/clients");
+    const dup = (await findDuplicates({ phone }))[0];
+    if (dup) id = dup.id;
+    else {
+      const { createClient } = await import("@/lib/crm/import/apply");
+      const { defaultCreditLimit } = await import("@/lib/finance");
+      id = await createClient(
+        { key: "", name: name.slice(0, 200), inn: null, phone, rawPhone: input.phone, contactPerson: null, region: null, district: null,
+          objectType: null, foremanName: null, foremanPhone: null, clientType: null, source: null, ownerId: null, link: null, note: null },
+        { ownerId: s.userId, crmNote: "Saqlanmagan raqamdan saqlandi" }, await defaultCreditLimit(), s.userId,
+      );
+    }
+  }
+  const tag = await db.crmOption.findFirst({ where: { id: SAVED_TAG_ID, kind: "TAG" }, select: { id: true } });
+  if (tag) await db.crmClientTag.upsert({ where: { customerId_optionId: { customerId: id, optionId: tag.id } }, create: { customerId: id, optionId: tag.id }, update: {} });
+  const tail = phone.replace(/\D/g, "").slice(-9);
+  if (tail.length === 9) await db.crmCall.updateMany({ where: { customerId: null, phone: { endsWith: tail } }, data: { customerId: id } });
+  revalidatePath("/crm");
+  revalidatePath(`/crm/mijozlar/${id}`);
+  return { ok: true, note: "Saqlandi", id };
+}

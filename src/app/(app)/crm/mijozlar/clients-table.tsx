@@ -13,7 +13,7 @@ import { bulkClientsAction } from "./actions";
 
 export type TableRow = {
   id: string; name: string; phone: string | null; status: CrmClientStatus; inCrm: boolean;
-  owner: string | null; source: string | null; region: string | null; next: string | null;
+  owner: string | null; source: string | null; region: string | null; next: string | null; blocked?: boolean;
 };
 
 const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join(".") : "");
@@ -106,7 +106,7 @@ export function ClientsTable({ rows, manager, users, notCrmLabel }: {
                   </span>
                 </span>
                 <span className="hidden truncate text-[13px] tabular text-slate-700 md:block">{c.phone ? formatPhone(c.phone) : "—"}</span>
-                <span>{c.inCrm ? <Badge color={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge> : null}</span>
+                <span>{c.blocked ? <Badge color="red">Blokda</Badge> : c.inCrm ? <Badge color={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge> : null}</span>
                 <span className="hidden truncate text-[13px] text-slate-600 md:block">{c.owner ?? "—"}</span>
                 <span className="hidden text-[13px] tabular text-slate-600 md:block">{dmy(c.next) || "—"}</span>
               </Link>

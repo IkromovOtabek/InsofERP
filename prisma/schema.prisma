@@ -120,6 +120,10 @@ model User {
   crmCalls               CrmCall[]
   crmCallsTaken          CrmCall[]                @relation("CrmCallTaken")
   crmCallsHandled        CrmCall[]                @relation("CrmCallHandled")
+  crmTasksAssigned       CrmTask[]                @relation("CrmTaskAssignee")
+  crmTasksCreated        CrmTask[]                @relation("CrmTaskCreatedBy")
+  crmTasksDone           CrmTask[]                @relation("CrmTaskDoneBy")
+  crmNotes               CrmNote[]
   /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi)
   pbxExt                 String?                  @unique
   /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat egasining brauzeriga beriladi
@@ -314,6 +318,10 @@ model Customer {
   /// Avtomatik holat (`lib/crm/status.ts`); `crmStatusManual` — menejer qo'lda qo'ygan, avto ustidan yozmaydi
   crmStatus       CrmClientStatus?
   crmStatusManual Boolean          @default(false)
+  /// Sotuv CRM bloki: qo'ng'iroq qilinmaydi / lid ochilmaydi (sababi bilan); bo'sh — blokda emas
+  crmBlockedAt    DateTime?
+  crmBlockReason  String?
+  crmBlockedById  String?
   /// Mas'ul xodim (standart — yaratgan xodim)
   ownerId         String?
   /// Tender sahifasi havolasi
@@ -347,6 +355,9 @@ model Customer {
   source       CrmOption?             @relation("CustomerSource", fields: [sourceId], references: [id])
   crmContacts  CrmContact[]
   crmCalls     CrmCall[]
+  crmTasks     CrmTask[]
+  crmNotes     CrmNote[]
+  crmTags      CrmClientTag[]
 
   @@index([agentId])
   @@index([phoneNorm])
@@ -5358,6 +5369,7 @@ enum CrmOptionKind {
   CLIENT_TYPE // Mijoz turi
   PRODUCT // Mahsulot
   CHANNEL // Aloqa turi
+  TAG // Mijoz belgisi (bosqich): Doimiy, Prays berilgan… — bir mijozda bir nechta
 }
 
 enum CrmClientStatus {
@@ -5400,6 +5412,7 @@ model CrmOption {
   channelContacts    CrmContact[] @relation("CrmContactChannel")
   productContacts    CrmContact[] @relation("CrmContactProduct")
   leadSourceContacts CrmContact[] @relation("CrmContactLeadSource")
+  tagClients         CrmClientTag[]
 
   @@unique([kind, code])
 }
@@ -5501,4 +5514,58 @@ model CrmCall {
   @@index([startedAt])
   @@index([direction, handledAt])
   @@index([state])
+}
+
+/// Sotuv CRM vazifasi (amoCRM «Задача»): mijozga bog'liq — qo'ng'iroq, uchrashuv, eslatma. Bajarilganda natija yoziladi;
+/// muddatidan oldin mas'ulga bildirishnoma (`lib/reminders.ts`). O'chirilmaydi — bekor qilinadi.
+model CrmTask {
+  id          String    @id @default(cuid())
+  customerId  String
+  /// CALL — qo'ng'iroq, MEETING — uchrashuv, REMIND — eslatma, OTHER — boshqa
+  kind        String    @default("CALL")
+  text        String
+  dueAt       DateTime
+  assigneeId  String
+  createdById String
+  doneAt      DateTime?
+  doneById    String?
+  result      String?
+  remindedAt  DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  customer  Customer @relation(fields: [customerId], references: [id])
+  assignee  User     @relation("CrmTaskAssignee", fields: [assigneeId], references: [id])
+  createdBy User     @relation("CrmTaskCreatedBy", fields: [createdById], references: [id])
+  doneBy    User?    @relation("CrmTaskDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([assigneeId, doneAt, dueAt])
+  @@index([customerId, dueAt])
+}
+
+/// Mijoz kartasidagi erkin izoh (amoCRM «Примечание») — aloqa natijasisiz
+model CrmNote {
+  id         String   @id @default(cuid())
+  customerId String
+  userId     String
+  text       String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@index([customerId, createdAt])
+}
+
+/// Mijoz ↔ belgi (CrmOption kind=TAG), bir mijozda bir nechta
+model CrmClientTag {
+  customerId String
+  optionId   String
+  createdAt  DateTime @default(now())
+
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  option   CrmOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, optionId])
+  @@index([optionId])
 }
