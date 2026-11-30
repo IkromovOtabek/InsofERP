@@ -3,8 +3,8 @@ import Link from "next/link";
 import { PRODUCTS as SEO_PRODUCTS } from "@/lib/seo-content/products";
 import { articlePath, productPath } from "@/lib/seo-content/lang";
 import {
-  Boxes, CalendarClock, ClipboardList, Factory, FileCheck2, FlaskConical, LogIn,
-  Download, Mail, MapPin, Phone, QrCode, Ruler, ShieldCheck, Smartphone, Timer, Truck, Wallet, ArrowUpRight,
+  ArrowRight, Boxes, CalendarClock, ChevronRight, ClipboardList, Factory, FileCheck2, Gem, Handshake, Headset, HardHat, LogIn,
+  Download, Mail, MapPin, Phone, Ruler, Send, ShieldCheck, Smartphone, Timer, Truck, Wallet, ArrowUpRight,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCompany } from "@/lib/company";
@@ -12,13 +12,12 @@ import { fmtNum } from "@/lib/format";
 import { SITE_URL } from "@/lib/site";
 import { apkInfo, apkSize, iosAppUrl } from "@/lib/apk";
 import { CinematicHero } from "./hero";
-import { PartnersSection } from "./tour/sections";
 import { LeadForm } from "./lead-form";
-import { Showreel, type Clip } from "./showreel";
+import { FeatureVideo } from "./showreel";
 import { Catalog, type CatalogGroup, type CatalogProduct } from "./catalog";
 import { PlantLocation } from "./plant-map";
-import { GrowLine, Lift, Reveal, StatValue } from "./motion";
-import { AggregateIcon, IconTile, MixerIcon, SlabIcon } from "./icons";
+import { GrowLine, Lift, Reveal } from "./motion";
+import { IconTile } from "./icons";
 import { VolumeCalculator } from "./calculator";
 import { MobileBar } from "./mobile-bar";
 
@@ -26,25 +25,14 @@ import { MobileBar } from "./mobile-bar";
  *  Ko'rsatish kerak bo'lsa shu yerni `true` qilish kifoya. */
 const SHOW_PRICES = false;
 
-const CLIPS: Clip[] = [
-  { src: "/media/zavod.mp4", poster: "/media/zavod.jpg", title: "Zavod va mikser parki", text: "Avtomatlashtirilgan tugun, o'z transportimiz", meta: "Tugun · mikser parki" },
-  { src: "/media/maydon.mp4", poster: "/media/maydon.jpg", title: "Tayyor mahsulot maydoni", text: "Yig'ma plitalar, ustun va rigellar", meta: "Tayyor mahsulot · kran" },
-  { src: "/media/xomashyo.mp4", poster: "/media/xomashyo.jpg", title: "Xomashyo bazasi", text: "Qum, shag'al — o'z bazamizdan", meta: "Qum · shag'al · sement" },
-];
+/** «Bizning mahsulotlar» kartalari — SEO mahsulot sahifalariga olib boradi (har biri o'z surati bilan). */
+const FEATURED_SLUGS = ["beton", "plity-perekrytiya", "fbs-bloki", "inertnye"] as const;
 
-const DIRECTIONS = [
-  { img: "/media/zavod.jpg", icon: MixerIcon, tag: "Tayyor beton", title: "Mikserlarda obyektga", text: "Turli markadagi beton. Hajm va soat oldindan kelishiladi, quyish uzilmaydi." },
-  { img: "/media/maydon.jpg", icon: SlabIcon, tag: "Temir-beton", title: "Yig'ma konstruksiyalar", text: "Plita, ustun, rigel va boshqalar — kran bilan yuklab beriladi." },
-  { img: "/media/xomashyo.jpg", icon: AggregateIcon, tag: "Xomashyo", title: "Qum va shag'al", text: "Baza o'zimizda, yuk transporti ham o'zimizniki — muddat cho'zilmaydi." },
-];
-
-const ADVANTAGES = [
-  { icon: Factory, title: "O'z zavodimiz", text: "Vositachisiz — mahsulot zavoddan to'g'ridan-to'g'ri obyektingizga ketadi." },
-  { icon: FlaskConical, title: "Retsept va laboratoriya", text: "Har bir partiya tasdiqlangan retsept bo'yicha tayyorlanadi va nazoratdan o'tadi." },
-  { icon: Truck, title: "O'z transport parki", text: "Mikserlar va yuk mashinalari — yetkazib berishni boshqa firmaga bog'lab qo'ymaymiz." },
-  { icon: QrCode, title: "QR-nakladnoy", text: "Har bir yuk hujjatidagi QR kodni telefoningizdan tekshirasiz: hajm, marka, sana." },
-  { icon: FileCheck2, title: "Rasmiy shartnoma", text: "Shartnoma, schyot-faktura, bank orqali hisob-kitob — yuridik shaxslar bilan to'liq rasmiy." },
-  { icon: Wallet, title: "To'lov muddati", text: "Doimiy mijozlar uchun kelishilgan limit va to'lov muddati beriladi." },
+const WHY_US = [
+  { icon: Gem, title: "Yuqori sifat standartlari" },
+  { icon: Handshake, title: "O'z vaqtida yetkazib berish" },
+  { icon: Wallet, title: "Qulay narxlar" },
+  { icon: Headset, title: "Doimiy qo'llab-quvvatlash" },
 ];
 
 const STEPS = [
@@ -85,22 +73,15 @@ export default async function LandingPage() {
   const hours = company.workingHours?.trim() || null;
   const years = company.foundedYear ? new Date().getFullYear() - company.foundedYear : null;
   const capacity = company.dailyCapacityM3 ? fmtNum(company.dailyCapacityM3) : null;
+  const telHref = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : "#ariza";
+  const featured = FEATURED_SLUGS.map((s) => SEO_PRODUCTS.find((p) => p.slug === s)).filter((p) => p !== undefined);
 
-  // Hero markalari — tayyor beton (m³) kodlari; bo'lmasa umumiy ro'yxat
-  const markalar = (products.filter((p) => p.unit === "m3").length > 0 ? products.filter((p) => p.unit === "m3") : products)
-    .map((p) => p.code)
-    .slice(0, 5);
-
-  // Yugurma lenta: marka + guruh nomlari + asosiy va'dalar
-  const ticker = [
-    ...markalar.map((m) => `Beton ${m}`),
-    ...groups.map((g) => g.name),
-    capacity ? `Kunlik ${capacity} m³` : "Katta hajm",
-    "QR-nakladnoy",
-    "O'z mikser parki",
-    "Laboratoriya nazorati",
-    "Rasmiy shartnoma",
-  ];
+  // «Biz haqimizda» raqamlari — faqat sozlamada borlari
+  const aboutStats = [
+    years && years > 0 ? { icon: CalendarClock, value: `${years}+`, label: "Yillik tajriba" } : null,
+    capacity ? { icon: Factory, value: `${capacity} m³`, label: "Kunlik quvvat" } : null,
+    products.length > 0 ? { icon: Boxes, value: String(products.length), label: "Marka va mahsulot turi" } : null,
+  ].filter((s) => s !== null);
 
   const groupName = new Map(groups.map((g) => [g.id, g.name]));
   const catalogProducts: CatalogProduct[] = products.map((p) => ({
@@ -149,123 +130,148 @@ export default async function LandingPage() {
       {/* JSON-LD xavfsiz satrga aylantiriladi (safeJsonLd): sozlamalardagi matnda "</script>" bo'lsa ham
           skript tegi yopilib, sahifaga HTML/JS kiritib bo'lmasin */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      {/* ───────── Hero: kinematografik foto (avvalgi 3D tur o'rniga) ───────── */}
-      <CinematicHero />
+      {/* ───────── Hero: to'q ko'k + sariq maket ───────── */}
+      <CinematicHero phone={phone} hours={hours} />
       <main>
-      {/* ───────── Yugurma lenta ───────── */}
-      <div className="marka overflow-hidden border-y border-white/10 bg-insof-900 py-3.5" aria-hidden>
-        <div className="marka-run flex w-max whitespace-nowrap font-mono text-[12px] tracking-[0.16em] text-white/55 uppercase">
-          {[...ticker, ...ticker].map((t, i) => (
-            <span key={i} className="flex items-center">
-              <span className="px-6">{t}</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-signal" />
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* ───────── Raqamlar — bento plitkalar ───────── */}
-      <section className="relative bg-white">
-        <div className="mx-auto max-w-[1680px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat accent icon={Factory} value={company.dailyCapacityM3 ? Number(company.dailyCapacityM3) : null} suffix=" m³" fallback="Katta hajm" label="Kunlik ishlab chiqarish quvvati" delay={0} />
-            <Stat icon={CalendarClock} value={years && years > 0 ? years : null} suffix=" yil" fallback="Tajriba" label={company.foundedYear ? `${company.foundedYear} yildan beri ishlaymiz` : "Sanoat qurilishi tajribasi"} delay={0.08} />
-            <Stat icon={Boxes} value={products.length} fallback="" label="Marka va mahsulot turi" delay={0.16} />
-            <Stat icon={QrCode} value={null} fallback="QR" label="Har bir nakladnoyni tekshirish mumkin" delay={0.24} />
-          </dl>
+      {/* ───────── Bizning mahsulotlar ───────── */}
+      <section id="mahsulotlar" className="scroll-mt-24 bg-beton-50 py-14 lg:py-16">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="flex items-end justify-between gap-4">
+            <BarTitle>Bizning mahsulotlar</BarTitle>
+            <a href="#katalog" className="inline-flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-beton-900 transition hover:text-amber-600">
+              Barchasini ko&apos;rish <ArrowRight size={16} />
+            </a>
+          </div>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {featured.map((p, i) => (
+              <Reveal key={p.slug} delay={i * 0.08} y={14}>
+                <Lift>
+                  <Link href={productPath("uz", p.slug)} className="group block h-full overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_10px_30px_-18px_rgba(27,42,76,0.45)] ring-1 ring-beton-200">
+                    <div className="relative aspect-[16/10] overflow-hidden rounded-xl">
+                      <Image src={p.image} alt={p.name.uz} fill sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+                    </div>
+                    <div className="flex items-end justify-between gap-3 px-3.5 pt-4 pb-3.5">
+                      <div className="min-w-0">
+                        <h3 className="text-[16px] font-bold text-beton-900">{p.name.uz}</h3>
+                        <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-beton-600">{p.short.uz}</p>
+                      </div>
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-insof-900 text-white transition group-hover:bg-amber-400 group-hover:text-insof-900">
+                        <ChevronRight size={16} />
+                      </span>
+                    </div>
+                  </Link>
+                </Lift>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ───────── Hamkorlik (dizayndan) ───────── */}
-      <PartnersSection />
+      {/* ───────── Nega bizni tanlashadi ───────── */}
+      <section id="nega-biz" className="border-y border-beton-200 bg-beton-100">
+        <div className="mx-auto grid max-w-[1280px] items-center gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[1.2fr_repeat(4,1fr)] lg:gap-0 lg:px-8">
+          <div>
+            <span className="block h-1 w-10 rounded-full bg-amber-400" />
+            <h2 className="mt-3 text-[26px] leading-[1.1] font-extrabold text-beton-900 lg:text-[30px]">Nega bizni<br className="hidden lg:block" /> tanlashadi?</h2>
+          </div>
+          <ul className="contents">
+            {WHY_US.map((w) => (
+              <li key={w.title} className="flex items-center gap-3 lg:h-16 lg:flex-col lg:justify-center lg:gap-2 lg:border-l lg:border-beton-300 lg:text-center">
+                <w.icon size={28} strokeWidth={1.6} className="shrink-0 text-insof-900" />
+                <span className="text-[14px] leading-snug font-semibold text-beton-900">{w.title}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
-      {/* ───────── Yo'nalishlar ───────── */}
-      <Section id="mahsulotlar" eyebrow="Nima ishlab chiqaramiz" title="Uch yo'nalish — bitta zavod" grid>
-        <div className="grid gap-5 lg:grid-cols-3">
-          {DIRECTIONS.map((d, i) => (
-            <Reveal key={d.tag} delay={i * 0.12}>
-              <Lift>
-                <article className="group relative isolate min-h-80 overflow-hidden rounded-3xl bg-insof-900 ring-1 ring-black/5">
-                  <Image src={d.img} alt="" fill sizes="(min-width: 1024px) 33vw, 100vw" className="-z-20 object-cover transition-transform duration-700 group-hover:scale-105" />
-                  <div className="absolute inset-0 -z-10 bg-linear-to-t from-insof-900 via-insof-900/65 to-insof-900/5" />
-                  <div className="flex h-full flex-col justify-between p-6">
-                    <IconTile tone="glass" size="lg"><d.icon size={26} /></IconTile>
+      {/* ───────── Biz haqimizda ───────── */}
+      <section id="biz-haqimizda" className="scroll-mt-24 bg-white py-14 lg:py-16">
+        <div className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-[1.15fr_1fr_auto] lg:gap-12 lg:px-8">
+          <Reveal>
+            <FeatureVideo src="/media/zavod.mp4" poster="/media/zavod.jpg" />
+          </Reveal>
+          <Reveal delay={0.08}>
+            <p className="flex items-center gap-3 text-[13px] font-semibold text-beton-700">
+              <span className="h-1 w-10 rounded-full bg-amber-400" />Biz haqimizda
+            </p>
+            <h2 className="mt-3 text-[26px] leading-[1.15] font-extrabold text-beton-900 sm:text-[32px]">
+              {company.name} — qurilish sohasida ishonchli hamkoringiz
+            </h2>
+            <p className="mt-4 text-[15px] leading-relaxed text-beton-600">
+              {company.about ?? "Biz o'z zavodimizda tayyor beton va temir-beton mahsulotlarini ishlab chiqaramiz. O'z mikser parki, laboratoriya nazorati va QR-nakladnoy bilan mijozlarimiz ishonchini qozonganmiz."}
+            </p>
+            <a href="#jarayon" className="mt-6 inline-flex items-center gap-2 rounded-full bg-amber-400 px-6 py-3 text-[14px] font-semibold text-insof-900 transition hover:bg-amber-300">
+              Biz haqimizda batafsil <ArrowRight size={16} />
+            </a>
+          </Reveal>
+          {aboutStats.length > 0 && (
+            <Reveal delay={0.16}>
+              <dl className="grid gap-6 sm:grid-cols-3 lg:grid-cols-1 lg:border-l lg:border-beton-200 lg:pl-10">
+                {aboutStats.map((s) => (
+                  <div key={s.label} className="flex items-center gap-4">
+                    <s.icon size={34} strokeWidth={1.6} className="shrink-0 text-amber-500" />
                     <div>
-                      <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 font-mono text-[11px] tracking-[0.14em] text-white/85 uppercase ring-1 ring-white/15">
-                        <span className="h-1.5 w-1.5 rounded-full bg-signal" />{d.tag}
-                      </span>
-                      <h3 className="mt-3 font-display text-xl font-semibold text-white sm:text-2xl">{d.title}</h3>
-                      <p className="mt-2 text-[15px] leading-relaxed text-white/70">{d.text}</p>
+                      <dt className="text-[24px] leading-none font-extrabold text-beton-900 tabular-nums">{s.value}</dt>
+                      <dd className="mt-1 text-[13px] text-beton-600">{s.label}</dd>
                     </div>
                   </div>
-                </article>
-              </Lift>
+                ))}
+              </dl>
             </Reveal>
-          ))}
-        </div>
-
-        {/* Mahsulot sahifalari (SEO): GOST jadvallari, kalkulyator, savol-javob — uz va ru */}
-        <nav aria-label="Mahsulot sahifalari" className="mt-10 flex flex-wrap gap-2">
-          {SEO_PRODUCTS.map((p) => (
-            <Link key={p.slug} href={productPath("uz", p.slug)} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-beton-800 ring-1 ring-beton-200 transition hover:text-insof-700 hover:ring-insof-500">
-              {p.name.uz} <ArrowUpRight size={14} />
-            </Link>
-          ))}
-          <Link href={articlePath("uz")} className="inline-flex items-center gap-2 rounded-full bg-insof-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-insof-700">
-            Maqolalar <ArrowUpRight size={14} />
-          </Link>
-        </nav>
-
-        {catalogProducts.length > 0 && (
-          <div className="mt-14">
-            <h3 className="mb-6 font-display text-xl font-semibold text-beton-900">Mahsulotlar ro&apos;yxati</h3>
-            <Catalog products={catalogProducts} groups={catalogGroups} showPrices={SHOW_PRICES} />
-          </div>
-        )}
-      </Section>
-
-      {/* ───────── Zavod videolari ───────── */}
-      <section id="zavod" className="grain relative isolate scroll-mt-24 overflow-hidden bg-insof-900 py-20 lg:py-24">
-        <div className="blueprint-dark absolute inset-0 -z-10" aria-hidden />
-        <div className="absolute -top-40 left-1/2 -z-10 h-[32rem] w-[48rem] -translate-x-1/2 rounded-full bg-insof-500/25 blur-3xl" aria-hidden />
-        <div className="relative z-10 mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
-          <Heading
-            eyebrow="Zavod"
-            title="Ishimizni o'z ko'zingiz bilan ko'ring"
-            text="Tugun, tayyor mahsulot maydoni va xomashyo bazasi — hammasi bitta hududda."
-            dark
-          />
-          <Reveal delay={0.1} className="mt-12">
-            <Showreel clips={CLIPS} />
-          </Reveal>
+          )}
         </div>
       </section>
 
-      {/* ───────── Nega biz ───────── */}
-      <Section id="nega-biz" eyebrow="Nega Insof" title="Qurilishchi nimaga e'tibor beradi — shuning ustida ishlaymiz" grid>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {ADVANTAGES.map((a, i) => (
-            <Reveal key={a.title} delay={(i % 3) * 0.08 + Math.floor(i / 3) * 0.06} y={16}>
-              <div className="group relative h-full overflow-hidden rounded-2xl bg-white p-6 ring-1 ring-beton-200 transition-shadow duration-300 hover:shadow-[0_24px_48px_-24px_rgba(27,42,76,0.35)]">
-                <span className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 bg-signal transition-transform duration-500 group-hover:scale-x-100" />
-                <IconTile tone="solid"><a.icon size={22} strokeWidth={1.5} /></IconTile>
-                <h3 className="mt-5 font-display text-[15px] font-semibold text-beton-900">{a.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-beton-600">{a.text}</p>
+      {/* ───────── Qo'ng'iroq banneri ───────── */}
+      <section className="bg-white pb-14 lg:pb-16">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="relative isolate flex flex-col gap-6 overflow-hidden rounded-2xl bg-insof-900 px-6 py-7 text-white sm:px-10 lg:flex-row lg:items-center lg:justify-between">
+            <Image src="/media/maydon.jpg" alt="" fill sizes="50vw" className="-z-20 object-cover object-right opacity-30" />
+            <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-r from-insof-900 via-insof-900/90 to-insof-900/40" />
+            <div className="flex items-center gap-5">
+              <HardHat size={52} strokeWidth={1.4} className="hidden shrink-0 text-amber-400 sm:block" />
+              <div>
+                <h2 className="text-[22px] font-extrabold sm:text-[26px]">Loyihangiz uchun eng yaxshi yechim!</h2>
+                <p className="mt-1 text-[14px] text-white/70">Hozir biz bilan bog&apos;laning va professional maslahat oling.</p>
               </div>
-            </Reveal>
-          ))}
-        </div>
-
-        <Reveal delay={0.15} className="mt-6">
-          <div className="flex flex-col gap-5 rounded-2xl border border-dashed border-insof-500/40 bg-white p-6 sm:flex-row sm:items-center">
-            <IconTile tone="soft" size="lg" dot><QrCode size={26} strokeWidth={1.5} /></IconTile>
-            <p className="text-[15px] leading-relaxed text-beton-700">
-              <span className="font-semibold text-beton-900">Hujjatni tekshirib ko&apos;ring.</span> Bizdan mahsulot olgan bo&apos;lsangiz,
-              nakladnoydagi QR kodni telefon kamerasida oching — hajm, marka va sana bevosita zavod tizimidan chiqadi.
-            </p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              {phone && (
+                <a href={telHref} className="inline-flex items-center justify-center gap-2.5 rounded-full bg-amber-400 px-7 py-3.5 text-[15px] font-semibold text-insof-900 tabular-nums transition hover:bg-amber-300">
+                  <Phone size={18} /> {phone}
+                </a>
+              )}
+              <a href="#ariza" className="inline-flex items-center justify-center gap-2.5 rounded-full border-2 border-white/80 px-7 py-3.5 text-[15px] font-semibold transition hover:bg-white hover:text-insof-900">
+                <Send size={17} /> Xabar yuborish
+              </a>
+            </div>
           </div>
-        </Reveal>
-      </Section>
+        </div>
+      </section>
+
+      {/* ───────── To'liq katalog ───────── */}
+      <section id="katalog" className="relative scroll-mt-24 bg-beton-100 py-16 lg:py-20">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <BarTitle>Mahsulotlar ro&apos;yxati</BarTitle>
+          {/* Mahsulot sahifalari (SEO): GOST jadvallari, kalkulyator, savol-javob — uz va ru */}
+          <nav aria-label="Mahsulot sahifalari" className="mt-6 flex flex-wrap gap-2">
+            {SEO_PRODUCTS.map((p) => (
+              <Link key={p.slug} href={productPath("uz", p.slug)} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-beton-800 ring-1 ring-beton-200 transition hover:ring-amber-400">
+                {p.name.uz} <ArrowUpRight size={14} />
+              </Link>
+            ))}
+            <Link href={articlePath("uz")} className="inline-flex items-center gap-2 rounded-full bg-insof-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-insof-700">
+              Maqolalar <ArrowUpRight size={14} />
+            </Link>
+          </nav>
+          {catalogProducts.length > 0 && (
+            <div className="mt-8">
+              <Catalog products={catalogProducts} groups={catalogGroups} showPrices={SHOW_PRICES} />
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* ───────── Ish tartibi ───────── */}
       <Section id="jarayon" eyebrow="Ish tartibi" title="Arizadan yetkazib berishgacha — to'rt qadam" tone="white">
@@ -290,7 +296,7 @@ export default async function LandingPage() {
       {/* ───────── Kalkulyator ───────── */}
       <section id="kalkulyator" className="relative scroll-mt-24 overflow-hidden bg-beton-100 py-20 lg:py-24">
         <div className="blueprint absolute inset-0" aria-hidden />
-        <div className="relative mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-16">
             <div>
               <Heading eyebrow="Kalkulyator" title="Qancha beton kerak?" text="Bir daqiqada hisoblang: o'lchamlarni metrda kiriting — hajm kub metrda chiqadi, ustiga 5 % zaxira qo'shiladi. Natijani bir bosishda arizaga uzatasiz." />
@@ -309,7 +315,7 @@ export default async function LandingPage() {
 
       {/* ───────── Aloqa va ariza ───────── */}
       <section id="aloqa" className="scroll-mt-24 bg-white py-20 lg:py-24">
-        <div className="mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <Heading eyebrow="Aloqa" title="Hajmni ayting — narx va muddatni aytamiz" text="Ish vaqtida qo'ng'iroq qiling yoki formani to'ldiring. Sotuv bo'limi bog'lanib, hisob-kitobni tayyorlaydi." />
 
           <div className="mt-12 grid gap-8 lg:grid-cols-[1fr_1.15fr] lg:gap-14">
@@ -358,7 +364,7 @@ export default async function LandingPage() {
       <section id="ilova" className="grain relative isolate scroll-mt-24 overflow-hidden bg-insof-900 py-20 lg:py-24">
         <div className="blueprint-dark absolute inset-0 -z-10" aria-hidden />
         <div className="absolute -top-40 left-1/2 -z-10 h-[32rem] w-[48rem] -translate-x-1/2 rounded-full bg-insof-500/25 blur-3xl" aria-hidden />
-        <div className="relative z-10 mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <Heading
             eyebrow="Mobil ilova"
             title="Insof ECO — buyurtma va yetkazib berish telefoningizda"
@@ -370,12 +376,12 @@ export default async function LandingPage() {
               <a
                 href="/api/public/app/android"
                 download
-                className="group inline-flex h-16 items-center gap-4 rounded-2xl bg-signal pr-6 pl-5 text-white transition-[background-color,transform] duration-200 hover:bg-signal-600 active:scale-[0.98]"
+                className="group inline-flex h-16 items-center gap-4 rounded-2xl bg-amber-400 pr-6 pl-5 text-insof-900 transition-[background-color,transform] duration-200 hover:bg-amber-300 active:scale-[0.98]"
               >
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20"><Download size={20} /></span>
                 <span className="min-w-0 text-left">
                   <span className="block text-base font-semibold">Android uchun yuklab olish</span>
-                  <span className="block text-[13px] text-white/75">APK fayl · {androidSize}</span>
+                  <span className="block text-[13px] text-insof-900/70">APK fayl · {androidSize}</span>
                 </span>
               </a>
             )}
@@ -405,7 +411,7 @@ export default async function LandingPage() {
       {/* ───────── Joylashuv ───────── */}
       <section className="relative overflow-hidden border-t border-beton-200 bg-beton-100 py-20 lg:py-24">
         <div className="blueprint absolute inset-0" aria-hidden />
-        <div className="relative mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <Heading eyebrow="Joylashuv" title="Zavodimiz shu yerda" text="Mahsulotni o'zingiz olib ketmoqchi bo'lsangiz manzil shu — yetkazib berish masofasi ham shu nuqtadan hisoblanadi." />
           <Reveal delay={0.1} className="mt-12">
             <PlantLocation
@@ -423,7 +429,7 @@ export default async function LandingPage() {
       {/* ───────── Poydevor ───────── */}
       <footer className="relative overflow-hidden bg-insof-900 pt-14 pb-10 text-white/60">
         <div className="blueprint-dark absolute inset-0" aria-hidden />
-        <div className="relative mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-10 border-b border-white/10 pb-10 lg:flex-row lg:justify-between">
             <div>
               <Image src="/media/logo-light.png" alt="INSOF JBI — temir beton mahsulotlari" width={940} height={172} className="h-14 w-auto" />
@@ -447,7 +453,7 @@ export default async function LandingPage() {
               <div>
                 <h4 className="font-mono text-[11px] tracking-[0.16em] text-white/35 uppercase">Bog&apos;lanish</h4>
                 <div className="mt-4 space-y-2.5 text-[15px]">
-                  {phone && <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="block text-white tabular-nums transition-colors hover:text-signal">{phone}</a>}
+                  {phone && <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="block text-white tabular-nums transition-colors hover:text-amber-400">{phone}</a>}
                   {email && <a href={`mailto:${email}`} className="block transition-colors hover:text-white">{email}</a>}
                   {company.address && <p>{company.address}</p>}
                   <Link href="/login" className="inline-flex items-center gap-1.5 pt-2 transition-colors hover:text-white">
@@ -473,25 +479,6 @@ export default async function LandingPage() {
 
 /* ───────── Kichik bo'laklar ───────── */
 
-function Stat({ icon: Icon, value, suffix = "", fallback, label, delay = 0, accent = false }: {
-  icon: typeof Factory; value: number | null; suffix?: string; fallback: string; label: string; delay?: number; accent?: boolean;
-}) {
-  return (
-    <Reveal delay={delay} y={14} className={`relative overflow-hidden rounded-2xl p-6 ring-1 ${accent ? "bg-insof-900 text-white ring-insof-900" : "bg-beton-50 ring-beton-200"}`}>
-      {accent && <div className="blueprint-dark absolute inset-0" aria-hidden />}
-      <div className="relative flex items-start justify-between gap-4">
-        <div>
-          <dt className={`font-display text-3xl font-bold whitespace-nowrap tabular-nums ${accent ? "text-signal" : "text-beton-900"}`}>
-            {value !== null ? <StatValue value={value} suffix={suffix} /> : fallback}
-          </dt>
-          <dd className={`mt-2 text-sm leading-snug ${accent ? "text-white/65" : "text-beton-500"}`}>{label}</dd>
-        </div>
-        <IconTile tone={accent ? "glass" : "soft"} size="sm"><Icon size={18} strokeWidth={1.5} /></IconTile>
-      </div>
-    </Reveal>
-  );
-}
-
 function Tip({ icon: Icon, title, text }: { icon: typeof Ruler; title: string; text: string }) {
   return (
     <li className="flex gap-4">
@@ -507,11 +494,11 @@ function Tip({ icon: Icon, title, text }: { icon: typeof Ruler; title: string; t
 function Heading({ eyebrow, title, text, dark = false }: { eyebrow: string; title: string; text?: string; dark?: boolean }) {
   return (
     <Reveal className="max-w-3xl">
-      <p className={`inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[11px] tracking-[0.16em] uppercase ring-1 ${dark ? "bg-white/10 text-white/75 ring-white/15" : "bg-white text-insof-700 ring-beton-200"}`}>
-        <span className="h-1.5 w-1.5 rounded-full bg-signal" />
+      <p className={`flex items-center gap-3 text-[13px] font-semibold ${dark ? "text-white/75" : "text-beton-700"}`}>
+        <span className="h-1 w-10 rounded-full bg-amber-400" />
         {eyebrow}
       </p>
-      <h2 className={`mt-5 font-display text-[1.6rem] leading-[1.15] font-bold text-balance sm:text-3xl lg:text-[2.4rem] ${dark ? "text-white" : "text-beton-900"}`}>{title}</h2>
+      <h2 className={`mt-3 text-[1.6rem] leading-[1.15] font-extrabold text-balance sm:text-3xl lg:text-[2.4rem] ${dark ? "text-white" : "text-beton-900"}`}>{title}</h2>
       {text && <p className={`mt-4 text-lg ${dark ? "text-white/60" : "text-beton-600"}`}>{text}</p>}
     </Reveal>
   );
@@ -523,7 +510,7 @@ function Section({ id, eyebrow, title, text, children, tone = "light", grid = fa
   return (
     <section id={id} className={`relative scroll-mt-24 overflow-hidden py-20 lg:py-24 ${tone === "white" ? "bg-white" : "bg-beton-100"}`}>
       {grid && <div className="blueprint absolute inset-0" aria-hidden />}
-      <div className="relative mx-auto max-w-[1680px] px-4 sm:px-6 lg:px-8">
+      <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <Heading eyebrow={eyebrow} title={title} text={text} />
         <div className="mt-12">{children}</div>
       </div>
@@ -539,6 +526,16 @@ function Contact({ icon: Icon, label, children }: { icon: typeof Phone; label: s
         <dt className="font-mono text-[10px] tracking-[0.16em] text-beton-500 uppercase">{label}</dt>
         <dd className="mt-1">{children}</dd>
       </div>
+    </div>
+  );
+}
+
+/** Maketdagi bo'lim sarlavhasi: ustida qisqa sariq chiziq. */
+function BarTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <div>
+      <span className="block h-1 w-10 rounded-full bg-amber-400" />
+      <h2 className="mt-3 text-[26px] leading-tight font-extrabold text-beton-900 sm:text-[30px]">{children}</h2>
     </div>
   );
 }

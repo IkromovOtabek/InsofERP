@@ -46,7 +46,7 @@ export function MobileBar({ phone }: { phone: string | null }) {
             <Phone size={16} strokeWidth={1.75} /> Qo&apos;ng&apos;iroq
           </a>
         )}
-        <a href="#ariza" className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-signal text-sm font-semibold text-white">
+        <a href="#ariza" className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-amber-400 text-sm font-semibold text-insof-900">
           Narx so&apos;rash
         </a>
       </div>

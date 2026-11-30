@@ -34,7 +34,7 @@ export function PlantLocation({
       <div className="relative flex flex-col justify-center overflow-hidden rounded-3xl bg-insof-900 p-8">
         <div className="blueprint-dark absolute inset-0" aria-hidden />
         <div className="relative">
-        <span className="font-mono text-[11px] tracking-[0.16em] text-signal uppercase">Manzil</span>
+        <span className="font-mono text-[11px] tracking-[0.16em] text-amber-500 uppercase">Manzil</span>
         <p className="mt-3 text-xl leading-snug font-semibold text-white">{label}</p>
         {hours && <p className="mt-4 text-white/60">{hours}</p>}
         <div className="mt-8 flex flex-col gap-3">
@@ -42,7 +42,7 @@ export function PlantLocation({
             <button
               type="button"
               onClick={() => setPicker(true)}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-signal px-6 text-sm font-semibold text-white transition-colors hover:bg-signal-600"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-amber-400 px-6 text-sm font-semibold text-insof-900 transition-colors hover:bg-amber-300"
             >
               <Navigation size={16} /> Yo&apos;l ko&apos;rsatish
             </button>
@@ -129,7 +129,7 @@ function MapBox({ lat, lng, onPick }: { lat: number; lng: number; onPick: () => 
           onClick={onPick}
           className="absolute top-4 right-4 z-10 inline-flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-2 text-xs font-semibold text-beton-800 shadow-[0_2px_12px_rgba(23,35,61,0.18)] backdrop-blur-xs transition-colors hover:bg-white"
         >
-          <Smartphone size={14} className="text-signal-dim" /> Xarita ilovasida ochish
+          <Smartphone size={14} className="text-amber-600" /> Xarita ilovasida ochish
         </button>
       )}
       {ready && <MapLocateButton getMap={() => mapRef.current} className="absolute top-16 right-4 z-10" />}
@@ -141,7 +141,7 @@ function MapBox({ lat, lng, onPick }: { lat: number; lng: number; onPick: () => 
 function MapMissing({ address }: { address: string }) {
   return (
     <div className="flex h-full min-h-[380px] flex-col items-center justify-center rounded-3xl border border-beton-200 bg-beton-50 p-10 text-center">
-      <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-insof-900 text-signal">
+      <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-insof-900 text-amber-500">
         <MapPin size={24} />
       </span>
       <p className="mt-6 max-w-sm text-lg font-semibold text-beton-900">{address}</p>

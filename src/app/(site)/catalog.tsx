@@ -100,7 +100,7 @@ export function Catalog({ products, groups, showPrices }: { products: CatalogPro
                   <button
                     type="button"
                     onClick={() => request(p.id)}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-insof-900/5 px-3 text-[13px] font-semibold text-insof-700 transition-colors hover:bg-signal hover:text-white"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-insof-900/5 px-3 text-[13px] font-semibold text-insof-700 transition-colors hover:bg-amber-400 hover:text-insof-900"
                   >
                     So&apos;rash <ArrowUpRight size={13} className="transition-transform duration-200 group-hover:-translate-y-px group-hover:translate-x-px" />
                   </button>
@@ -141,7 +141,7 @@ function Chip({ label, count, active, onClick }: { label: string; count: number;
       }`}
     >
       {label}
-      <span className={active ? "text-signal" : "text-beton-400"}>{count}</span>
+      <span className={active ? "text-amber-500" : "text-beton-400"}>{count}</span>
     </button>
   );
 }

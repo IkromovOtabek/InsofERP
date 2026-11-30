@@ -97,7 +97,7 @@ export function VolumeCalculator() {
             type="button"
             onClick={send}
             disabled={total <= 0}
-            className="group inline-flex h-11 items-center gap-2 rounded-full bg-signal pr-2 pl-5 text-sm font-semibold text-white transition-colors hover:bg-signal-600 disabled:opacity-50"
+            className="group inline-flex h-11 items-center gap-2 rounded-full bg-amber-400 pr-2 pl-5 text-sm font-semibold text-insof-900 transition-colors hover:bg-amber-300 disabled:opacity-50"
           >
             Shu hajm bilan ariza
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">

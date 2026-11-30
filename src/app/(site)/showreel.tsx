@@ -19,6 +19,31 @@ export function Showreel({ clips }: { clips: Clip[] }) {
   );
 }
 
+/** «Biz haqimizda» bo'limidagi bitta katta video: bosilmaguncha faqat surat va «Videoni ko'rish» tugmasi. */
+export function FeatureVideo({ src, poster, label = "Videoni ko'rish" }: { src: string; poster: string; label?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [started, setStarted] = useState(false);
+  const start = () => {
+    const v = ref.current;
+    if (!v) return;
+    setStarted(true);
+    v.play().catch(() => setStarted(false));
+  };
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-insof-900 shadow-[0_24px_48px_-24px_rgba(27,42,76,0.45)]">
+      <video ref={ref} src={src} poster={poster} preload="none" playsInline controls={started} className="aspect-video w-full object-cover" />
+      {!started && (
+        <button type="button" onClick={start} className="group absolute inset-0 flex items-center justify-center bg-insof-900/25 transition-colors hover:bg-insof-900/10" aria-label={label}>
+          <span className="inline-flex items-center gap-3 rounded-full bg-insof-900/70 py-2 pr-5 pl-2 text-[15px] font-semibold text-white backdrop-blur-sm transition-transform group-hover:scale-105">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-insof-900"><Play size={18} fill="currentColor" /></span>
+            {label}
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ClipCard({ clip, index }: { clip: Clip; index: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);

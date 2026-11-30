@@ -81,7 +81,7 @@ export function IconTile({
   return (
     <span className={`relative inline-flex shrink-0 items-center justify-center ${dims} ${look} ${className}`}>
       {children}
-      {dot && <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-signal ring-2 ring-white" />}
+      {dot && <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white" />}
     </span>
   );
 }

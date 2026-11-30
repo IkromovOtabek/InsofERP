@@ -63,7 +63,7 @@ export function LeadForm({ products }: { products: LeadProduct[] }) {
   if (state?.ok) {
     return (
       <div className="flex min-h-80 flex-col justify-center rounded-2xl bg-beton-50 p-8 ring-1 ring-beton-200">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-signal text-white">
+        <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-400 text-insof-900">
           <Check size={22} strokeWidth={2.5} />
         </span>
         <h3 className="mt-6 font-display text-xl font-semibold text-beton-900 sm:text-2xl">
@@ -141,7 +141,7 @@ export function LeadForm({ products }: { products: LeadProduct[] }) {
         <button
           type="submit"
           disabled={pending}
-          className="group inline-flex h-13 items-center justify-center gap-3 rounded-full bg-signal pr-2 pl-7 text-base font-semibold text-white transition-colors hover:bg-signal-600 disabled:opacity-60"
+          className="group inline-flex h-13 items-center justify-center gap-3 rounded-full bg-amber-400 pr-2 pl-7 text-base font-semibold text-insof-900 transition-colors hover:bg-amber-300 disabled:opacity-60"
         >
           {pending ? "Yuborilmoqda…" : "Arizani yuborish"}
           {!pending && (
