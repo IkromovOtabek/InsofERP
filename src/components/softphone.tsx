@@ -85,6 +85,20 @@ export function Softphone() {
   }, [ringKey, perm, st.ext]);
   const askPerm = async () => { if (typeof Notification !== "undefined") setPerm(await Notification.requestPermission()); };
 
+  // Gaplashuv paytida tab sarlavhasi: «● 1:05 · Ism» (Chrome o'zi qizil mikrofon belgisini ham qo'yadi — mikrofon faqat qo'ng'iroqda ochiq)
+  const talking = st.calls.find((c) => c.state === "active" || c.state === "calling" || c.state === "early");
+  useEffect(() => {
+    if (!talking) return;
+    const base = document.title.replace(/^● [^·]*· [^—]*— /, "");
+    const tick = () => {
+      const t = talking.answeredAt ? clock(Date.now() - talking.answeredAt) : "qo'ng'iroq";
+      document.title = `● ${t} · ${talking.name ?? fmtNum(talking.number)} — ${base}`;
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => { clearInterval(id); document.title = base; };
+  }, [talking]);
+
   // Kompyuterga ilova sifatida o'rnatish (Chrome/Edge taklifi)
   const [install, setInstall] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
   useEffect(() => {
