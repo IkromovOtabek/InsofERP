@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet, Plus, Search } from "lucide-react";
-import { Avatar, Badge, Card, EmptyState, Input, LinkButton, PageHeader, Tabs } from "@/components/ui";
+import { FileSpreadsheet, Plus, Search } from "lucide-react";
+import { Card, EmptyState, Input, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { crmOptions, crmUsers, listClients, LIST_LIMIT, type ClientFilter } from "@/lib/crm/clients";
-import { STATUS_COLOR, STATUS_LABEL, T } from "@/lib/crm/labels";
+import { T } from "@/lib/crm/labels";
+import { dbToIso } from "@/lib/crm/dates";
+import { ClientsTable } from "./clients-table";
 import { FilterSelect } from "./filters";
 
 const FILTERS: ClientFilter[] = ["all", "new", "active", "waiting", "refusal"];
@@ -50,24 +52,8 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: P
         <EmptyState title={sp.q || filter !== "all" || sp.manba || sp.xodim ? T.clients.empty : T.clients.emptyCrm} />
       ) : (
         <Card padded={false}>
-          <ul className="divide-y divide-slate-100">
-            {rows.map((c) => (
-              <li key={c.id}>
-                <Link href={`/crm/mijozlar/${c.id}`} className="flex min-h-16 items-center gap-3 px-4 py-3 transition hover:bg-slate-50">
-                  <Avatar name={c.name} className="h-10 w-10" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-slate-900">{c.name}</div>
-                    <div className="truncate text-[13px] text-slate-500">
-                      {[c.region, c.source].filter(Boolean).join(" · ") || c.phone || "—"}
-                      {!c.inCrm && <span className="ml-1 text-slate-400">· {T.clients.notCrm}</span>}
-                    </div>
-                  </div>
-                  {c.inCrm && <Badge color={STATUS_COLOR[c.status]}>{STATUS_LABEL[c.status]}</Badge>}
-                  <ChevronRight size={16} className="shrink-0 text-slate-300" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <ClientsTable manager={canDo(s, "crm", "manage")} users={users.map((u) => ({ id: u.id, label: u.fullName }))} notCrmLabel={T.clients.notCrm}
+            rows={rows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, status: c.status, inCrm: c.inCrm, owner: c.owner, source: c.source, region: c.region, next: c.nextContactAt ? dbToIso(c.nextContactAt) : null }))} />
           {total > LIST_LIMIT && <p className="border-t border-slate-100 px-4 py-3 text-center text-sm text-slate-500">{T.clients.more(total - LIST_LIMIT)}</p>}
         </Card>
       )}

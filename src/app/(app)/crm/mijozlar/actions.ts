@@ -108,3 +108,32 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
   revalidatePath("/crm/mijozlar");
   redirect(`/crm/mijozlar/${core.id}`);
 }
+
+/**
+ * Ro'yxatdagi belgilangan mijozlar uchun ommaviy amal (amoCRM ro'yxatidagi kabi): mas'ul xodimni yoki holatni almashtirish.
+ * Faqat CRM menejeri. Holat qo'lda qo'yilgan deb belgilanadi (avtomatika ustidan yozmaydi). Har mijoz auditga yoziladi.
+ */
+export async function bulkClientsAction(ids: string[], op: { ownerId?: string | null; status?: string }): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const uniq = [...new Set(ids)].slice(0, 500);
+  if (!uniq.length) return { error: "Mijoz tanlanmagan" };
+  const data: { ownerId?: string | null; crmStatus?: CrmClientStatus; crmStatusManual?: boolean } = {};
+  if (op.ownerId !== undefined) {
+    if (op.ownerId && !(await db.user.findFirst({ where: { id: op.ownerId, isActive: true }, select: { id: true } }))) return { error: "Xodim topilmadi" };
+    data.ownerId = op.ownerId;
+  }
+  if (op.status !== undefined) {
+    if (!(CRM_STATUSES as string[]).includes(op.status)) return { error: "Holat noto'g'ri" };
+    data.crmStatus = op.status as CrmClientStatus;
+    data.crmStatusManual = true;
+  }
+  if (!Object.keys(data).length) return { error: "Amal tanlanmagan" };
+  const before = await db.customer.findMany({ where: { id: { in: uniq }, isInternal: false }, select: { id: true, ownerId: true, crmStatus: true } });
+  await db.$transaction(async (tx) => {
+    await tx.customer.updateMany({ where: { id: { in: before.map((b) => b.id) } }, data });
+    for (const b of before) await audit(tx, s.userId, "UPDATE", "Customer", b.id, { ownerId: b.ownerId, crmStatus: b.crmStatus }, { ...data, ommaviy: before.length });
+  });
+  revalidatePath("/crm/mijozlar");
+  revalidatePath("/crm");
+  return { ok: true, note: `${before.length} ta mijoz yangilandi` };
+}

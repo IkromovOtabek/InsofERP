@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, Filter, Headset, MessagesSquare, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, Filter, Headset, LayoutDashboard, MessagesSquare, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { T } from "@/lib/crm/labels";
 
 /** CRM bo'limlari (CRM_SPEC 5): telefonda — pastki menyu, kompyuterda — sahifa tepasida. Tayyor bo'lganlari qo'shib boriladi. */
 const ITEMS: { href: string; label: string; icon: LucideIcon; ready: boolean }[] = [
+  { href: "/crm/bosh", label: "Bosh sahifa", icon: LayoutDashboard, ready: true },
   { href: "/crm", label: T.nav.today, icon: CalendarCheck, ready: true },
   { href: "/crm/mijozlar", label: T.nav.clients, icon: Users, ready: true },
   { href: "/crm/voronka", label: T.nav.funnel, icon: Filter, ready: true },
