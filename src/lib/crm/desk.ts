@@ -46,7 +46,8 @@ export async function deskStats(from: string, to: string, userId: string | null)
     db.crmContact.count({ where: { ...by, result: { group: "WIN" } } }),
     db.order.count({ where: { crmContact: by } }),
     db.crmContact.groupBy({ by: ["userId"], where: by, _count: { _all: true } }),
-    db.crmCall.groupBy({ by: ["userId"], where: { startedAt: { gte: a, lt: b }, state: "ENDED", direction: { in: ["IN", "OUT"] }, userId: userId ?? { not: null } }, _count: { _all: true }, _sum: { talkSec: true } }),
+    // Ichki raqami xodimga biriktirilmagan qo'ng'iroqlar ham (userId bo'sh) — jami «Gaplashuv vaqti» kartasi bilan teng bo'lsin
+    db.crmCall.groupBy({ by: ["userId"], where: { startedAt: { gte: a, lt: b }, state: "ENDED", direction: { in: ["IN", "OUT"] }, ...(userId ? { userId } : {}) }, _count: { _all: true }, _sum: { talkSec: true } }),
   ]);
 
   const ids = [...new Set([...ownerRows.map((o) => o.ownerId), ...contactsBy.map((c) => c.userId), ...callsBy.map((c) => c.userId)].filter((x): x is string => !!x))];
@@ -69,6 +70,8 @@ export async function deskStats(from: string, to: string, userId: string | null)
     calls: callsBy.find((c) => c.userId === id)?._count._all ?? 0,
     talkSec: callsBy.find((c) => c.userId === id)?._sum.talkSec ?? 0,
   })).sort((x, y) => y.contacts + y.calls - (x.contacts + x.calls));
+  const orphan = callsBy.find((c) => c.userId === null);
+  if (orphan) people.push({ name: "Xodimga biriktirilmagan ichki raqam", contacts: 0, calls: orphan._count._all, talkSec: orphan._sum.talkSec ?? 0 });
 
   return {
     overdue, overdueNew, due, dueToday, done, noNext, noNextNew,
