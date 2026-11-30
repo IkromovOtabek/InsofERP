@@ -58,3 +58,15 @@ kompaniya raqamini (78 555 57 55) ko'radi. amoCRM'dagi onlinePBX integratsiyasi 
 - Qo'ng'iroq sahifasi `/crm/callcenter/<id yoki uuid>`: barcha maydonlar, mijoz, aloqa, shu raqamning boshqa qo'ng'iroqlari.
 - Audiozapis faqat `crm.records` huquqi bilan (sukut — Ish boshqaruvchi + direktor): jurnal, qo'ng'iroq sahifasi, mijoz kartasi
   va `/api/pbx/record/<uuid>`.
+
+## Brauzer telefoni (2026-11-30)
+
+- amoCRM'dagi onlinePBX vidjeti kabi: FreeSWITCH **Verto** (JSON-RPC WebSocket) `wss://<domen>:8082` + WebRTC ovoz —
+  `src/lib/pbx/phone.ts` (kutubxonasiz). Login `<ichki>@<domen>`, parol — onlinePBX → Настройка АТС → Входящие →
+  Пользователи → raqam → «Пароль». Boshqa manzil bo'lsa: `ONLINEPBX_WEBRTC_HOST`, `ONLINEPBX_WEBRTC_PORT`.
+- Parol: CRM → Sozlamalar → Telefoniya, ichki raqam yonida. `User.pbxSecret` (AES-GCM, `lib/pbx/secret.ts`),
+  faqat egasiga `/api/pbx/phone`. Noto'g'ri parolda server `-32001 Authentication Failure` qaytaradi — qayta urinilmaydi.
+- UI `components/softphone.tsx`: pastki o'ngda telefon + klaviatura; o'ng tepada Javob berish / Rad etish, gaplashuvda
+  mikrofon, kutish (verto.modify), DTMF (verto.info), tugatish; tugagach natija oynasi (`saveCallResultAction`).
+- Softfon ulangan bo'lsa barcha «Qo'ng'iroq» tugmalari undan foydalanadi; ulanmagan bo'lsa eski usul (call/now → ilova).
+- Chiquvchi raqam onlinePBX chiquvchi qoidasidan (hozir 998785555755).
