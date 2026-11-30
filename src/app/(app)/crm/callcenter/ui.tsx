@@ -83,7 +83,7 @@ export function DialPad({ pbx }: { pbx: boolean }) {
         const d = phone.replace(/[^\d]/g, "");
         if (!d) return;
         if (softphone.ready) {
-          void softphone.call(/^\d{9}$/.test(d) ? `998${d}` : d, found?.name ?? null).then((err) => { if (err) setLocalErr(err); else setPhone(""); });
+          void softphone.call(d, found?.name ?? null).then((err) => { if (err) setLocalErr(err); else setPhone(""); });
           return;
         }
         if (!pbx) { setLocalErr(phoneFallback(`tel:+${/^\d{9}$/.test(d) ? `998${d}` : d}`)); return; }

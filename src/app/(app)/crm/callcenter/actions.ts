@@ -119,3 +119,20 @@ export async function saveCallResultAction(input: {
   revalidatePath("/crm");
   return { ok: true, note: "Saqlandi", customerId };
 }
+
+/**
+ * Shu raqam bilan so'nggi 15 daqiqadagi tugagan suhbat yozuvi (natija oynasida tinglash uchun). onlinePBX yozuvni qo'ng'iroq
+ * tugagach bir necha soniyada beradi — oyna bir oz kutib qayta so'raydi. Faqat `crm.records` huquqi bilan.
+ */
+export async function lastCallRecord(raw: string): Promise<{ uuid: string; talkSec: number } | null | "denied"> {
+  const s = await requireAction("crm", "calls");
+  const { canDo } = await import("@/lib/permissions");
+  if (!canDo(s, "crm", "records")) return "denied";
+  const phone = normalizePhone(raw) ?? (raw.replace(/\D/g, "") ? `+${raw.replace(/\D/g, "")}` : null);
+  if (!phone) return null;
+  const c = await db.crmCall.findFirst({
+    where: { phone, state: "ENDED", talkSec: { gt: 0 }, startedAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+    orderBy: { startedAt: "desc" }, select: { uuid: true, talkSec: true },
+  });
+  return c;
+}

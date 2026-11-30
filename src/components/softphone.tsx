@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Delete, Grid3x3, Mic, MicOff, Pause, Phone, PhoneIncoming, PhoneOff, PhoneOutgoing, Play, RotateCw, X } from "lucide-react";
 import { Badge, Button, FormError, Input, Textarea } from "@/components/ui";
@@ -10,7 +11,7 @@ import { phone, usePhone, type PhoneCall } from "@/lib/pbx/phone";
 import { GROUP_COLOR, RESULT_SECTIONS, STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import { addDaysIso, skipSunday, todayIso } from "@/lib/crm/dates";
 import type { CrmClientStatus, CrmResultGroup } from "@/generated/prisma";
-import { callWrapData, saveCallResultAction, type WrapData } from "@/app/(app)/crm/callcenter/actions";
+import { callWrapData, lastCallRecord, saveCallResultAction, type WrapData } from "@/app/(app)/crm/callcenter/actions";
 import { useRinger } from "./live-call";
 
 /**
@@ -23,8 +24,6 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 const SUB: Record<string, string> = { "2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL", "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ", "0": "+" };
 const fmtNum = (n: string) => (/^998\d{9}$/.test(n) ? formatPhone(`+${n}`) : /^\d{9}$/.test(n) ? formatPhone(`+998${n}`) : n);
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-/** O'zbekiston raqami: 9 xonali — 998 qo'shiladi */
-const dialable = (raw: string) => { const d = raw.replace(/[^\d*#]/g, ""); return /^\d{9}$/.test(d) ? `998${d}` : d; };
 
 function Keypad({ onKey }: { onKey: (k: string) => void }) {
   return (
@@ -61,13 +60,13 @@ export function Softphone() {
 
   const dial = async () => {
     setErr(null);
-    const n = dialable(num);
-    if (!n) return;
-    const e = await phone.call(n);
+    if (!num.replace(/[^\d]/g, "")) return;
+    const e = await phone.call(num);
     if (e) setErr(e); else setNum("");
   };
 
-  return (
+  // Portal: ota elementlarning overflow/transform'i oynani kesmasin
+  return createPortal(
     <>
       {/* Qo'ng'iroq oynalari — o'ng tepada (kiruvchi oynadan yuqorida) */}
       {st.calls.length > 0 && (
@@ -79,7 +78,7 @@ export function Softphone() {
       {/* Telefon tugmasi va klaviatura */}
       <div className="fixed bottom-24 right-4 z-[45] flex flex-col items-end gap-2 lg:bottom-6 print:hidden">
         {open && (
-          <div className="w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" role="dialog" aria-label="Telefon">
+          <div className="w-[min(18rem,calc(100vw-2rem))] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" role="dialog" aria-label="Telefon">
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
               <span className={cn("h-2 w-2 rounded-full", dot)} />
               <span className="min-w-0 flex-1 truncate">{statusText}</span>
@@ -110,7 +109,8 @@ export function Softphone() {
           <span className={cn("absolute right-1 top-1 h-3 w-3 rounded-full ring-2 ring-white", dot)} />
         </button>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -192,6 +192,27 @@ function CallCard({ call }: { call: PhoneCall }) {
   );
 }
 
+/** Suhbat yozuvi: onlinePBX bir necha soniyada beradi — 5 s da bir, ko'pi bilan 2 daqiqa so'raladi (huquqi yo'q bo'lsa — ko'rinmaydi) */
+function CallRecord({ number }: { number: string }) {
+  const [rec, setRec] = useState<{ uuid: string } | null | "wait">("wait");
+  useEffect(() => {
+    let off = false, n = 0;
+    const tick = async () => {
+      const r = await lastCallRecord(number).catch(() => null);
+      if (off) return;
+      if (r === "denied") { setRec(null); return; }
+      if (r) { setRec(r); return; }
+      if (++n >= 24) { setRec(null); return; }
+      setTimeout(tick, 5_000);
+    };
+    void tick();
+    return () => { off = true; };
+  }, [number]);
+  if (rec === null) return null;
+  if (rec === "wait") return <p className="text-[12px] text-slate-400">Audiozapis tayyorlanmoqda…</p>;
+  return <audio controls preload="metadata" src={`/api/pbx/record/${rec.uuid}`} className="h-9 w-full" />;
+}
+
 /** Qo'ng'iroq tugagach: natija, izoh, keyingi aloqa — bir oynada saqlanadi (mijoz bo'lmasa — yangi mijoz nomi) */
 function WrapUp({ call }: { call: PhoneCall }) {
   const data = useWrap(call.number);
@@ -270,6 +291,7 @@ function WrapUp({ call }: { call: PhoneCall }) {
         <button type="button" aria-label="Saqlamasdan yopish" title="Saqlamasdan yopish" onClick={() => phone.dismiss(call.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={16} /></button>
       </div>
 
+      {call.answeredAt && <div className="mt-2"><CallRecord number={call.number} /></div>}
       {!data ? <p className="mt-3 text-sm text-slate-500">Yuklanmoqda…</p> : (
         <div className="mt-3 grid gap-3">
           {!data.customer && (

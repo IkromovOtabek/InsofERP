@@ -54,6 +54,16 @@ class Phone {
   // ——— ulanish
   async start(force = false) {
     if (typeof window === "undefined" || (this.started && !force)) return;
+    if (!this.started) {
+      // Sahifa yopilsa / boshqa saytga o'tilsa — davom etayotgan qo'ng'iroq uziladi (ochiq qolib ketmasin)
+      window.addEventListener("pagehide", () => {
+        for (const c of this.snap.calls) {
+          if (c.state === "ended" || !this.ws || this.ws.readyState !== WebSocket.OPEN) continue;
+          this.ws.send(JSON.stringify({ jsonrpc: "2.0", method: "verto.bye", id: ++this.seq,
+            params: { cause: "NORMAL_CLEARING", causeCode: 16, dialogParams: this.dialog(c.id), sessid: this.sessid } }));
+        }
+      });
+    }
     this.started = true;
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
     try {
@@ -242,7 +252,7 @@ class Phone {
   // ——— amallar
   /** Raqamga qo'ng'iroq: raqam faqat raqamlar bilan (998901234567) — onlinePBX chiquvchi qoidasi o'zi ulaydi */
   async call(raw: string, name?: string | null): Promise<string | null> {
-    const number = raw.replace(/[^\d*#]/g, "");
+    const number = dialNumber(raw);
     if (!number) return "Raqam kiritilmagan";
     if (!this.ready || !this.creds) return "Brauzer telefoni ulanmagan";
     if (this.snap.calls.some((c) => c.state !== "ended")) return "Avval joriy qo'ng'iroqni tugating";
@@ -320,6 +330,17 @@ class Phone {
 
   /** Tugagan qo'ng'iroqni ro'yxatdan olib tashlash (natija saqlangandan keyin) */
   dismiss(id: string) { this.set({ calls: this.snap.calls.filter((c) => c.id !== id) }); }
+}
+
+/**
+ * Terilgan raqam → onlinePBX formati: «99 829 60 02», «998296002» (9 xona) → 998998296002; «+998 99 829 60 02» → 998998296002;
+ * «8 99 829 60 02» → 998998296002. Qisqa ichki raqam (101) va * # o'zgarmaydi.
+ */
+export function dialNumber(raw: string): string {
+  const d = raw.replace(/[^\d*#]/g, "");
+  if (/^\d{9}$/.test(d)) return `998${d}`;
+  if (/^8\d{9}$/.test(d)) return `998${d.slice(1)}`;
+  return d;
 }
 
 const g = globalThis as unknown as { __insofPhone?: Phone };
