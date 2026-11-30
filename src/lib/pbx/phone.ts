@@ -49,6 +49,7 @@ class Phone {
     this.set({ calls: this.snap.calls.map((c) => (c.id === id ? { ...c, ...p } : c)) });
   }
   get ready() { return this.snap.status === "ready"; }
+  get snapshotStatus() { return this.snap.status; }
 
   // ——— ulanish
   async start(force = false) {
@@ -327,4 +328,18 @@ export const phone: Phone = typeof window === "undefined" ? new Phone() : (g.__i
 const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [] };
 export function usePhone(): Snapshot {
   return useSyncExternalStore(phone.subscribe, phone.getSnapshot, () => SERVER);
+}
+
+/**
+ * Brauzer telefoni ulanmagan bo'lsa: telefonda (sensorli ekran) — oddiy `tel:` qo'ng'iroq; kompyuterda — hech qayerga
+ * yo'naltirilmaydi (macOS «Телефон» ilovasi ochilmasin), sababi qaytariladi.
+ */
+export function phoneFallback(tel: string | null): string | null {
+  if (typeof window !== "undefined" && tel && window.matchMedia?.("(pointer: coarse)").matches) {
+    window.location.href = tel.startsWith("tel:") ? tel : `tel:${tel}`;
+    return null;
+  }
+  if (phone.snapshotStatus === "connecting") return "Telefon ulanmoqda — bir necha soniyadan keyin qayta bosing";
+  if (phone.snapshotStatus === "error" || phone.snapshotStatus === "kicked") return "Telefon ulanmagan — pastki o'ngdagi telefon tugmasidan «Qayta ulash»";
+  return "Kompyuterdan qo'ng'iroq uchun sizga ichki raqam va uning paroli berilishi kerak (CRM → Sozlamalar → Telefoniya)";
 }

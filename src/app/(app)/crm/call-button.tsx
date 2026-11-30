@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { phone } from "@/lib/pbx/phone";
+import { phone, phoneFallback } from "@/lib/pbx/phone";
 import { callClientAction } from "./actions";
 
 /**
@@ -20,10 +20,8 @@ export function CallButton({ customerId, tel, pbx, variant, label }: {
     : "flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-60";
   const inner = variant === "big" ? <><Phone size={20} className={cn(pending && "animate-pulse")} />{pending ? "Ulanmoqda…" : label}</> : <Phone size={20} className={cn(pending && "animate-pulse")} />;
 
-  if (!pbx) {
-    if (!tel) return variant === "big" ? <span className={cn(cls, "border-slate-200 bg-transparent text-slate-300")}><Phone size={20} />{label}</span> : null;
-    return <a href={tel} aria-label={label} className={cls}>{inner}</a>;
-  }
+  if (!tel && !pbx) return variant === "big" ? <span className={cn(cls, "border-slate-200 bg-transparent text-slate-300")}><Phone size={20} />{label}</span> : null;
+  const fail = (text: string) => { setMsg({ ok: false, text }); setTimeout(() => setMsg(null), 8000); };
   return (
     <div className="relative">
       <button type="button" aria-label={label} disabled={pending} className={cls}
@@ -31,9 +29,11 @@ export function CallButton({ customerId, tel, pbx, variant, label }: {
           // Brauzer telefoni ulangan bo'lsa — qo'ng'iroq saytning o'zidan (hech qayerga yo'naltirilmaydi)
           if (phone.ready && tel) {
             const e = await phone.call(tel.replace(/^tel:/, ""), label.replace(/^Qo'ng'iroq:\s*/, ""));
-            if (e) { setMsg({ ok: false, text: e }); setTimeout(() => setMsg(null), 8000); }
+            if (e) fail(e);
             return;
           }
+          // Ichki raqam yo'q: telefonda — tel:, kompyuterda — sababi (macOS «Телефон» ilovasi ochilmaydi)
+          if (!pbx) { const e = phoneFallback(tel); if (e) fail(e); return; }
           const r = await callClientAction(customerId);
           setMsg(r?.error ? { ok: false, text: r.error } : { ok: true, text: r?.note ?? "" });
           setTimeout(() => setMsg(null), 8000);

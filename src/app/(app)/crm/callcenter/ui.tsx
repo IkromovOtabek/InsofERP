@@ -6,7 +6,7 @@ import { CheckCheck, Hand, Phone } from "lucide-react";
 import { Button, FormError, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/action";
-import { phone as softphone } from "@/lib/pbx/phone";
+import { phone as softphone, phoneFallback } from "@/lib/pbx/phone";
 import { dialAction, handleCallAction, lookupPhoneAction, takeCallAction } from "./actions";
 
 /** Navbat qatoridagi «Men olaman» / «Hal qilindi» */
@@ -32,20 +32,21 @@ export function QueueButtons({ ids, takenByMe, takenByOther }: { ids: string[]; 
   );
 }
 
-/** Raqamga qo'ng'iroq (mijoz kartasi bo'lmasa ham): onlinePBX bo'lsa — kompyuterdan, aks holda `tel:` */
+/** Raqamga qo'ng'iroq (mijoz kartasi bo'lmasa ham): brauzer telefoni → onlinePBX click-to-call → telefonda `tel:` (kompyuterda yo'naltirilmaydi) */
 export function CallNumber({ phone, pbx, label = "Qo'ng'iroq" }: { phone: string; pbx: boolean; label?: string }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<ActionState>(undefined);
   const cls = "inline-flex min-h-9 items-center gap-1 rounded-lg bg-emerald-500 px-2.5 text-[13px] font-medium text-white hover:bg-emerald-600 disabled:opacity-60";
-  if (!pbx) return <a href={`tel:${phone}`} className={cls}><Phone size={14} /> {label}</a>;
   return (
     <span className="relative inline-flex">
       <button type="button" disabled={pending} className={cls} onClick={() => start(async () => {
+        const fail = (e: string) => { setMsg({ error: e }); setTimeout(() => setMsg(undefined), 8000); };
         if (softphone.ready) {
           const e = await softphone.call(phone);
-          if (e) { setMsg({ error: e }); setTimeout(() => setMsg(undefined), 8000); }
+          if (e) fail(e);
           return;
         }
+        if (!pbx) { const e = phoneFallback(`tel:${phone}`); if (e) fail(e); return; }
         const fd = new FormData(); fd.set("phone", phone);
         const r = await dialAction(undefined, fd);
         setMsg(r); setTimeout(() => setMsg(undefined), 8000);
@@ -67,6 +68,7 @@ export function DialPad({ pbx }: { pbx: boolean }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(dialAction, undefined);
   const [phone, setPhone] = useState("");
   const [found, setFound] = useState<{ id: string; name: string } | null | undefined>(undefined);
+  const [localErr, setLocalErr] = useState<string | null>(null);
   const [, startLookup] = useTransition();
   const lookup = (v: string) => {
     setFound(undefined);
@@ -77,11 +79,14 @@ export function DialPad({ pbx }: { pbx: boolean }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        setLocalErr(null);
+        const d = phone.replace(/[^\d]/g, "");
+        if (!d) return;
         if (softphone.ready) {
-          const d = phone.replace(/[^\d]/g, "");
-          void softphone.call(/^\d{9}$/.test(d) ? `998${d}` : d, found?.name ?? null).then((err) => { if (!err) setPhone(""); });
+          void softphone.call(/^\d{9}$/.test(d) ? `998${d}` : d, found?.name ?? null).then((err) => { if (err) setLocalErr(err); else setPhone(""); });
           return;
         }
+        if (!pbx) { setLocalErr(phoneFallback(`tel:+${/^\d{9}$/.test(d) ? `998${d}` : d}`)); return; }
         const fd = new FormData(e.currentTarget); startTransition(() => action(fd));
       }}
       className="grid gap-2"
@@ -89,20 +94,13 @@ export function DialPad({ pbx }: { pbx: boolean }) {
       <div className="flex gap-2">
         <Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="90 123 45 67" value={phone}
           onChange={(e) => { setPhone(e.target.value); lookup(e.target.value); }} aria-label="Telefon raqami" aria-invalid={state?.field === "phone"} className="text-base" />
-        {pbx ? (
-          <Button type="submit" disabled={pending || !phone.trim()}><Phone size={15} /> {pending ? "Ulanmoqda…" : "Qo'ng'iroq"}</Button>
-        ) : (
-          <a href={phone.trim() ? `tel:${phone.replace(/[^\d+]/g, "")}` : undefined}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white aria-disabled:opacity-50" aria-disabled={!phone.trim()}>
-            <Phone size={15} /> Qo&apos;ng&apos;iroq
-          </a>
-        )}
+        <Button type="submit" disabled={pending || !phone.trim()}><Phone size={15} /> {pending ? "Ulanmoqda…" : "Qo'ng'iroq"}</Button>
       </div>
       {found && <p className="text-sm text-slate-600">Bazada: <Link href={`/crm/mijozlar/${found.id}`} className="font-medium text-slate-900 underline">{found.name}</Link></p>}
       {found === null && <p className="text-sm text-slate-500">Bazada yo&apos;q — <Link href={`/crm/mijozlar/new?phone=${encodeURIComponent(phone)}`} className="font-medium text-slate-900 underline">mijoz yaratish</Link></p>}
       {state?.ok && <p role="status" className="text-sm text-emerald-700">{state.note}</p>}
-      <FormError error={state?.error} />
-      {!pbx && <p className="text-xs text-slate-500">onlinePBX ulanmagan yoki sizga ichki raqam berilmagan — qo&apos;ng&apos;iroq telefoningizdan ochiladi.</p>}
+      <FormError error={localErr ?? state?.error} />
+      {!pbx && <p className="text-xs text-slate-500">Sizga ichki raqam berilmagan — kompyuterdan qo&apos;ng&apos;iroq uchun CRM → Sozlamalar → Telefoniya&apos;da ichki raqam va parol yozilsin.</p>}
     </form>
   );
 }
