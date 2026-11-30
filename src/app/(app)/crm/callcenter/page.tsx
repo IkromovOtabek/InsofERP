@@ -16,6 +16,7 @@ import { CallButton } from "../call-button";
 import { FilterSelect } from "../mijozlar/filters";
 import { PeriodForm } from "../voronka/period-form";
 import { CallNumber, DialPad, QueueButtons } from "./ui";
+import { CallAlerts } from "@/components/live-call";
 
 type SP = { tab?: string; davr?: string; dan?: string; gacha?: string; xodim?: string; yo?: string; q?: string };
 const TABS = ["navbat", "jurnal", "statistika"] as const;
@@ -50,13 +51,14 @@ export default async function CallCenterPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Call-markaz" back={false}
         subtitle={enabled ? (pbx ? "onlinePBX ulangan — qo'ng'iroqlar kompyuterdan" : "onlinePBX ulangan, lekin sizga ichki raqam berilmagan") : "Telefoniya ulanmagan — qo'ng'iroqlar telefondan (tel:)"} />
+      {enabled && <Card className="mb-4"><CallAlerts /></Card>}
       <Tabs current={tab} scroll={false} className="mb-4" items={[
         { key: "navbat", label: "Navbat", href: q({ tab: undefined, davr: undefined, dan: undefined, gacha: undefined, yo: undefined, q: undefined }) },
         { key: "jurnal", label: "Jurnal", href: q({ tab: "jurnal" }) },
         ...(manager ? [{ key: "statistika", label: "Statistika", href: q({ tab: "statistika", yo: undefined, q: undefined }) }] : []),
       ]} />
       {tab === "navbat" && <Queue userId={s.userId} pbx={pbx} />}
-      {tab === "jurnal" && <Journal sp={sp} q={q} manager={manager} userId={s.userId} pbx={pbx} />}
+      {tab === "jurnal" && <Journal sp={sp} q={q} manager={manager} userId={s.userId} pbx={pbx} records={canDo(s, "crm", "records")} />}
       {tab === "statistika" && <Stats sp={sp} q={q} />}
     </div>
   );
@@ -115,7 +117,7 @@ const DIRS = [
   { key: "", label: "Hammasi" }, { key: "IN", label: "Kiruvchi" }, { key: "OUT", label: "Chiquvchi" }, { key: "MISSED", label: "O'tkazib yuborilgan" },
 ];
 
-async function Journal({ sp, q, manager, userId, pbx }: { sp: SP; q: (e: Partial<SP>) => string; manager: boolean; userId: string; pbx: boolean }) {
+async function Journal({ sp, q, manager, userId, pbx, records }: { sp: SP; q: (e: Partial<SP>) => string; manager: boolean; userId: string; pbx: boolean; records: boolean }) {
   const per = period(sp, todayIso());
   const [{ rows, total }, users] = await Promise.all([
     callJournal({ from: per.from, to: per.to, dir: sp.yo, userId: manager ? sp.xodim : sp.xodim === "men" ? userId : null, q: sp.q }),
@@ -153,7 +155,7 @@ async function Journal({ sp, q, manager, userId, pbx }: { sp: SP; q: (e: Partial
       </div>
       <p className="mb-2 text-[13px] text-slate-500">{per.from === per.to ? fullIso(per.from) : `${fullIso(per.from)} — ${fullIso(per.to)}`} · {total} ta{total > JOURNAL_LIMIT ? ` (oxirgi ${JOURNAL_LIMIT} tasi ko'rsatilgan)` : ""}</p>
       <Table>
-        <thead><tr><Th>Vaqt</Th><Th>Yo&apos;nalish</Th><Th>Mijoz / raqam</Th><Th>Operator</Th><Th right>Gaplashdi</Th><Th>Yozuv</Th><Th></Th></tr></thead>
+        <thead><tr><Th>Vaqt</Th><Th>Yo&apos;nalish</Th><Th>Mijoz / raqam</Th><Th>Operator</Th><Th right>Gaplashdi</Th>{records && <Th>Yozuv</Th>}<Th></Th></tr></thead>
         <tbody>
           {rows.length === 0 && <Empty text="Bu davrda qo'ng'iroq yo'q" />}
           {rows.map((r) => {
@@ -161,7 +163,7 @@ async function Journal({ sp, q, manager, userId, pbx }: { sp: SP; q: (e: Partial
             const live = r.state !== "ENDED";
             return (
               <Tr key={r.id}>
-                <Td className="whitespace-nowrap">{tzDateTime(r.startedAt)}</Td>
+                <Td className="whitespace-nowrap"><Link href={`/crm/callcenter/${r.id}`} className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{tzDateTime(r.startedAt)}</Link></Td>
                 <Td className="whitespace-nowrap">
                   <span className={cn("inline-flex items-center gap-1.5", r.direction === "MISSED" || (r.direction === "OUT" && r.talkSec === 0 && !live) ? "text-red-600" : "text-emerald-700")}>
                     <Icon size={15} /> {live ? "Davom etmoqda" : r.direction === "MISSED" ? "O'tkazib yuborilgan" : r.direction === "OUT" ? "Chiquvchi" : "Kiruvchi"}
@@ -174,7 +176,7 @@ async function Journal({ sp, q, manager, userId, pbx }: { sp: SP; q: (e: Partial
                 </Td>
                 <Td className="whitespace-nowrap">{r.user?.fullName ?? (r.ext ? `ichki ${r.ext}` : "—")}</Td>
                 <Td right>{r.talkSec > 0 ? mmss(r.talkSec) : "—"}</Td>
-                <Td>{r.talkSec > 0 && !live ? <audio controls preload="none" src={`/api/pbx/record/${r.uuid}`} className="h-8 w-56" /> : null}</Td>
+                {records && <Td>{r.talkSec > 0 && !live ? <audio controls preload="none" src={`/api/pbx/record/${r.uuid}`} className="h-8 w-56" /> : null}</Td>}
                 <Td>
                   <div className="flex items-center justify-end gap-1.5">
                     {r.phone && (r.customer

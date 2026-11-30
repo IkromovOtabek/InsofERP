@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { pbxChanged } from "./bus";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth";
@@ -112,6 +113,7 @@ export async function ingestCall(p: ParsedCall, live = true): Promise<boolean> {
       const r = await db.crmCall.updateMany({ where: { id: ex.id, state: { not: "ENDED" } }, data });
       if (r.count === 0) return false;
       callId = ex.id;
+      pbxChanged(); // jonli oyna yopilsin
     } else {
       callId = (await db.crmCall.create({ data: { uuid: p.uuid, ...data } })).id;
     }

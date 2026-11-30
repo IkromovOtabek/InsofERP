@@ -4,6 +4,7 @@ import { normalizePhone } from "@/lib/phone";
 import { findDuplicates } from "@/lib/crm/clients";
 import { pbxConfig } from "./onlinepbx";
 import { ingestCall, type ParsedCall } from "./sync";
+import { pbxChanged } from "./bus";
 
 /**
  * onlinePBX webhooklari (kabinet → Интеграция → Webhooks, manzil `/api/crm/pbx?k=<kalit>`) — qo'ng'iroq jonli holati.
@@ -43,6 +44,12 @@ export async function rotateHookKey(): Promise<string> {
 }
 
 export async function handleHook(h: PbxHook): Promise<"ok" | "skip"> {
+  const r = await applyHook(h);
+  if (r === "ok") pbxChanged();
+  return r;
+}
+
+async function applyHook(h: PbxHook): Promise<"ok" | "skip"> {
   const uuid = (h.uuid ?? "").trim();
   const event = (h.event ?? "").trim().toLowerCase();
   if (!uuid || !event) return "skip";

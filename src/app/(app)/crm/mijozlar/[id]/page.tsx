@@ -45,6 +45,7 @@ export default async function CrmClientCard({ params }: { params: Promise<{ id: 
   const canOrder = canDo(s, "orders", "create");
   const canContact = canDo(s, "crm", "contact");
   const manager = canDo(s, "crm", "manage");
+  const records = canDo(s, "crm", "records");
   const phone = c.phone ? formatPhone(c.phone) : null;
   const [pays, pbx, calls] = await Promise.all([
     orderPayments([id]),
@@ -141,12 +142,12 @@ export default async function CrmClientCard({ params }: { params: Promise<{ id: 
                 <li key={k.id} className="py-2.5">
                   <div className="flex items-center gap-2 text-sm">
                     <Icon size={16} className={tone} />
-                    <span className="font-medium text-slate-900">{k.direction === "MISSED" ? "O'tkazib yuborilgan" : k.direction === "OUT" ? "Chiquvchi" : "Kiruvchi"}</span>
+                    <Link href={`/crm/callcenter/${k.id}`} className="font-medium text-slate-900 hover:underline">{k.direction === "MISSED" ? "O'tkazib yuborilgan" : k.direction === "OUT" ? "Chiquvchi" : "Kiruvchi"}</Link>
                     <span className="text-slate-500">{dateTimeTz(k.startedAt)}</span>
                     <span className="ml-auto tabular text-slate-700">{k.talkSec > 0 ? mmss(k.talkSec) : "javob yo'q"}</span>
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">{[k.user?.fullName, k.ext ? `ichki ${k.ext}` : null, k.contactId ? "aloqaga bog'langan" : null].filter(Boolean).join(" · ")}</div>
-                  {k.talkSec > 0 && <audio controls preload="none" src={`/api/pbx/record/${k.uuid}`} className="mt-1.5 h-9 w-full" />}
+                  {records && k.talkSec > 0 && <audio controls preload="none" src={`/api/pbx/record/${k.uuid}`} className="mt-1.5 h-9 w-full" />}
                 </li>
               );
             })}

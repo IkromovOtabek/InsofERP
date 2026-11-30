@@ -47,3 +47,14 @@ kompaniya raqamini (78 555 57 55) ko'radi. amoCRM'dagi onlinePBX integratsiyasi 
 3. Qo'ng'iroq kelishi bilan CRM sahifalarida oyna chiqadi (kim, oxirgi aloqa, karta / mijoz yaratish), jurnal soniyalar
    ichida yangilanadi. Webhook bo'lmasa ham tarix har daqiqada olinadi (faqat oyna chiqmaydi). Kalit yangilansa eski manzil
    ishlamay qoladi.
+
+## Jonli oyna, ovoz va bildirishnoma (2026-11-30)
+
+- Oyna butun ERP'da, o'ng tepada (`components/live-call.tsx`), `crm.calls` huquqi bor xodimga. Ma'lumot `/api/pbx/stream`
+  (SSE) orqali: webhook kelishi bilan darhol (`lib/pbx/bus.ts`, jarayon ichidagi emitter), tab orqa fonda bo'lsa ham.
+  nginx uchun javobda `X-Accel-Buffering: no`, har 20 s yurak urishi.
+- Jiringlayotgan kiruvchi qo'ng'iroqda ovoz (Web Audio, fayl yo'q) — brauzer sahifada bir marta bosilgandan keyin ruxsat beradi;
+  bir nechta tab ochiq bo'lsa faqat bittasi jiringlaydi. Kompyuter bildirishnomasi — Call-markaz → «Yoqish».
+- Qo'ng'iroq sahifasi `/crm/callcenter/<id yoki uuid>`: barcha maydonlar, mijoz, aloqa, shu raqamning boshqa qo'ng'iroqlari.
+- Audiozapis faqat `crm.records` huquqi bilan (sukut — Ish boshqaruvchi + direktor): jurnal, qo'ng'iroq sahifasi, mijoz kartasi
+  va `/api/pbx/record/<uuid>`.
