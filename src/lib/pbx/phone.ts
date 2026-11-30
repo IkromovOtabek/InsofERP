@@ -378,10 +378,8 @@ export function usePhone(): Snapshot {
  */
 /** Brauzer telefoni sozlangan (parol bor), lekin hali ulanmagan — eski click-to-call o'rniga holatini aytamiz */
 export function phoneNotReady(): string | null {
-  const st = phone.snapshotStatus;
-  if (st === "off" || st === "ready") return null;
-  if (st === "connecting") return "Telefon ulanmoqda — bir necha soniyadan keyin qayta bosing";
-  return phone.getSnapshot().error ?? "Telefon ulanmagan — pastki o'ngdagi telefon tugmasidan «Qayta ulash»";
+  // Faqat ulanayotganda kutamiz; xato (masalan parol) bo'lsa — eski click-to-call ishlayversin (amoCRM/ilova ochiq bo'lsa ulanadi)
+  return phone.snapshotStatus === "connecting" ? "Telefon ulanmoqda — bir necha soniyadan keyin qayta bosing" : null;
 }
 
 export function phoneFallback(tel: string | null): string | null {
