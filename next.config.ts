@@ -7,6 +7,7 @@ const isProd = process.env.NODE_ENV === "production";
  * dev'da HMR uchun 'unsafe-eval' va ws:. Asosiy foydasi: begona sahifaga joylash (frame-ancestors),
  * plugin/obyekt (object-src), <base> almashtirish va formani chetga yuborish (form-action) yopiladi.
  * Tashqi manbalar: Leaflet (cdnjs), xarita plitkalari (Yandex/OSM — img), Google shriftlari next/font orqali o'zimizda.
+ * onlinePBX: brauzer telefoni `wss://<domen>.onpbx.ru:8082` (Verto), qo'ng'iroq yozuvi — onlinePBX'ning https mp3 havolasi (media).
  */
 const cspWith = (formAction: string) => [
   "default-src 'self'",
@@ -14,8 +15,8 @@ const cspWith = (formAction: string) => [
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: data:",
-  `connect-src 'self' https:${isProd ? "" : " ws: wss:"}`,
+  "media-src 'self' blob: data: https:",
+  `connect-src 'self' https: wss://*.onpbx.ru:*${isProd ? "" : " ws: wss:"}`,
   "worker-src 'self' blob:",
   "frame-src 'self'",
   "frame-ancestors 'self'",

@@ -182,9 +182,9 @@ export function Softphone() {
                 {num && <button type="button" aria-label="O'chirish" onClick={() => setNum((v) => v.slice(0, -1))} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Delete size={20} /></button>}
               </div>
               <Keypad onKey={(k) => setNum((v) => v + k)} />
-              <button type="submit" disabled={st.status !== "ready" || !num.trim()}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 font-semibold text-white transition hover:bg-emerald-600 disabled:opacity-50">
-                <Phone size={18} /> Qo&apos;ng&apos;iroq
+              <button type="submit" disabled={st.status !== "ready" || !num.trim()} aria-label="Qo'ng'iroq qilish" title="Qo'ng'iroq qilish"
+                className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md transition hover:bg-emerald-600 disabled:opacity-50">
+                <Phone size={24} />
               </button>
               {err && <p className="text-xs text-red-600">{err}</p>}
             </form>
