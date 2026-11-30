@@ -86,7 +86,7 @@ export function ExtForm({ userId, name, ext, hasSecret }: { userId: string; name
     <form ref={ref} onSubmit={onSubmit} className="grid grid-cols-[1fr_6rem_auto] items-center gap-2 py-2 sm:grid-cols-[1fr_6rem_11rem_auto]">
       <span className="min-w-0 truncate text-sm font-medium text-slate-900">{name}</span>
       <Input name="ext" defaultValue={ext} inputMode="numeric" placeholder="101" aria-label={`${name} — ichki raqam`} />
-      <Input name="secret" type="password" autoComplete="new-password" placeholder={hasSecret ? "parol saqlangan" : "ichki raqam paroli"}
+      <Input name="secret" type="password" autoComplete="new-password" placeholder={hasSecret ? "zaxira parol saqlangan" : "parol shart emas"}
         aria-label={`${name} — ichki raqam paroli (brauzer telefoni)`} className="col-span-2 sm:col-span-1" />
       <Button type="submit" variant="secondary" size="sm" disabled={pending} className="min-h-10">Saqlash</Button>
       <div className="col-span-full empty:hidden"><Status state={state} /></div>

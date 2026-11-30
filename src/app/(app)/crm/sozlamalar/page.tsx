@@ -122,8 +122,8 @@ async function PbxCard() {
         </Card>
       )}
       <Card>
-        <CardHeader title="Xodimlar va ichki raqamlar" description="Ichki raqam va uning paroli (onlinePBX → Настройка АТС → Входящие → Пользователи → raqam → «Пароль») — parol bo'lsa, xodim qo'ng'iroqni ERP'ning o'zidan qiladi va qabul qiladi"
-          info="Parol bazada shifrlangan holda saqlanadi va faqat shu xodimning brauzeriga beriladi; bu yerda ko'rsatilmaydi. Bo'sh qoldirilsa eski parol saqlanadi. Ichki raqam o'chirilsa, parol ham o'chadi. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi." />
+        <CardHeader title="Xodimlar va ichki raqamlar" description="Qo'ng'iroq qiladigan xodimga onlinePBX'dagi ichki raqamini yozing — brauzer telefoni (ERP'ning o'zidan qo'ng'iroq) avtomatik ulanadi"
+          info="Brauzer telefoni uchun parol onlinePBX API'dan avtomatik olinadi (WebRTC paroli) va faqat shu xodimning brauzeriga beriladi. Parol maydoni — faqat API ishlamagan holat uchun zaxira; odatda bo'sh qoldiring. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi." />
         <div className="divide-y divide-slate-100">
           {users.map((u) => <ExtForm key={u.id} userId={u.id} name={u.fullName} ext={extOf.get(u.id) ?? ""} hasSecret={secretOf.has(u.id)} />)}
         </div>
