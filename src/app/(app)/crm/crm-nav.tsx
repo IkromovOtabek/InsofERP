@@ -8,8 +8,8 @@ import { T } from "@/lib/crm/labels";
 
 /** CRM bo'limlari (CRM_SPEC 5): telefonda — pastki menyu, kompyuterda — sahifa tepasida. Tayyor bo'lganlari qo'shib boriladi. */
 const ITEMS: { href: string; label: string; icon: LucideIcon; ready: boolean }[] = [
-  { href: "/crm/bosh", label: "Bosh sahifa", icon: LayoutDashboard, ready: true },
-  { href: "/crm", label: T.nav.today, icon: CalendarCheck, ready: true },
+  { href: "/crm", label: "Bosh sahifa", icon: LayoutDashboard, ready: true },
+  { href: "/crm/jurnal", label: "Jurnal", icon: CalendarCheck, ready: true },
   { href: "/crm/mijozlar", label: T.nav.clients, icon: Users, ready: true },
   { href: "/crm/vazifalar", label: "Vazifalar", icon: ListTodo, ready: true },
   { href: "/crm/voronka", label: T.nav.funnel, icon: Filter, ready: true },

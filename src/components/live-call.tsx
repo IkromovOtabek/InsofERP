@@ -34,7 +34,43 @@ function ringOwner(): boolean {
   return false;
 }
 
-/** Jiringlash ovozi (fayl kerak emas): ikki ohangli qisqa signal, 3 s da bir */
+/**
+ * Qo'ng'iroq ohanglari (fayl kerak emas — Web Audio): 10 ta, Call-markaz → «Ovoz va bildirishnoma» da tanlanadi (brauzerda saqlanadi).
+ * `n` — [boshlanish s, chastota Hz, davomiyligi s]; `every` — takrorlash oralig'i (ms).
+ */
+type Tone = { id: string; name: string; wave: OscillatorType; vol: number; every: number; n: [number, number, number][] };
+export const RINGTONES: Tone[] = [
+  { id: "klassik", name: "Klassik", wave: "sine", vol: 0.18, every: 3000, n: [[0, 880, 0.16], [0.18, 660, 0.16], [0.5, 880, 0.16], [0.68, 660, 0.16]] },
+  { id: "qongiroqcha", name: "Qo'ng'iroqcha", wave: "sine", vol: 0.22, every: 2600, n: [[0, 1318, 0.5], [0.25, 1046, 0.5], [0.5, 1318, 0.6]] },
+  { id: "marimba", name: "Marimba", wave: "triangle", vol: 0.3, every: 2800, n: [[0, 523, 0.18], [0.15, 659, 0.18], [0.3, 784, 0.18], [0.45, 1046, 0.3], [0.9, 784, 0.18], [1.05, 1046, 0.35]] },
+  { id: "telefon", name: "Ofis telefoni", wave: "sine", vol: 0.16, every: 4000, n: [[0, 440, 1], [0, 480, 1]] },
+  { id: "arpedjio", name: "Arpedjio", wave: "triangle", vol: 0.28, every: 2400, n: [[0, 392, 0.14], [0.12, 523, 0.14], [0.24, 659, 0.14], [0.36, 784, 0.14], [0.48, 1046, 0.3]] },
+  { id: "yumshoq", name: "Yumshoq", wave: "sine", vol: 0.2, every: 3500, n: [[0, 523, 0.7], [0.6, 659, 0.9]] },
+  { id: "tezkor", name: "Tezkor", wave: "square", vol: 0.06, every: 2000, n: [[0, 1200, 0.08], [0.14, 1200, 0.08], [0.28, 1200, 0.08], [0.42, 1200, 0.08]] },
+  { id: "kuy", name: "Kuy", wave: "triangle", vol: 0.28, every: 3200, n: [[0, 587, 0.2], [0.2, 659, 0.2], [0.4, 784, 0.2], [0.6, 880, 0.35], [1.0, 784, 0.2], [1.2, 659, 0.4]] },
+  { id: "elektron", name: "Elektron", wave: "square", vol: 0.05, every: 2500, n: [[0, 700, 0.12], [0.15, 900, 0.12], [0.3, 700, 0.12], [0.45, 900, 0.12], [0.6, 700, 0.12], [0.75, 900, 0.12]] },
+  { id: "tinch", name: "Tinch", wave: "triangle", vol: 0.25, every: 4000, n: [[0, 392, 0.9], [0.9, 523, 1.1]] },
+];
+const TONE_KEY = "pbx-ringtone";
+export function ringtone(id?: string): Tone {
+  const want = id ?? store.get(TONE_KEY) ?? "klassik";
+  return RINGTONES.find((t) => t.id === want) ?? RINGTONES[0];
+}
+export const setRingtone = (id: string) => store.set(TONE_KEY, id);
+function playTone(c: AudioContext, t: Tone) {
+  const t0 = c.currentTime;
+  for (const [at, f, d] of t.n) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = t.wave; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t0 + at);
+    g.gain.linearRampToValueAtTime(t.vol, t0 + at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + d);
+    o.connect(g).connect(c.destination);
+    o.start(t0 + at); o.stop(t0 + at + d + 0.02);
+  }
+}
+
+/** Jiringlash ovozi (tanlangan ohang, takror) */
 export function useRinger() {
   const ctx = useRef<AudioContext | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -49,31 +85,20 @@ export function useRinger() {
     return ctx.current;
   }, []);
 
-  const play = useCallback((c: AudioContext) => {
-    const t0 = c.currentTime;
-    for (const [i, f] of [[0, 880], [0.18, 660], [0.5, 880], [0.68, 660]] as const) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = "sine"; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t0 + i);
-      g.gain.linearRampToValueAtTime(0.18, t0 + i + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i + 0.16);
-      o.connect(g).connect(c.destination);
-      o.start(t0 + i); o.stop(t0 + i + 0.17);
-    }
-  }, []);
+  const play = useCallback((c: AudioContext, id?: string) => playTone(c, ringtone(id)), []);
 
-  const burst = useCallback(() => {
+  const burst = useCallback((id?: string) => {
     const c = ensure();
     if (!c) return;
-    if (c.state === "running") play(c);
-    else void c.resume().then(() => { if (c.state === "running") play(c); }).catch(() => {});
+    if (c.state === "running") play(c, id);
+    else void c.resume().then(() => { if (c.state === "running") play(c, id); }).catch(() => {});
   }, [ensure, play]);
 
   const start = useCallback(() => {
     if (timer.current) return;
     const tick = () => { if (ringOwner()) burst(); };
     tick();
-    timer.current = setInterval(tick, 3_000);
+    timer.current = setInterval(tick, ringtone().every);
   }, [burst]);
 
   const stop = useCallback(() => {
@@ -244,10 +269,12 @@ export function LiveCall() {
 export function CallAlerts() {
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
   const [muted, setMuted] = useState(false);
+  const [tone, setTone] = useState("klassik");
   const ringer = useRinger();
   useEffect(() => {
     setPerm(typeof Notification === "undefined" ? "none" : Notification.permission);
     setMuted(store.get(MUTE_KEY) === "1");
+    setTone(ringtone().id);
   }, []);
   const enable = async () => {
     ringer.burst();
@@ -268,9 +295,19 @@ export function CallAlerts() {
           <BellRing size={14} /> Yoqish
         </button>
       )}
-      <button type="button" onClick={() => ringer.burst()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50">
-        <Volume2 size={14} /> Ovozni sinash
-      </button>
+      <div className="w-full">
+        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">Qo&apos;ng&apos;iroq ohangi — bosib eshiting va tanlang</div>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+          {RINGTONES.map((t) => (
+            <button key={t.id} type="button" aria-pressed={tone === t.id}
+              onClick={() => { setTone(t.id); setRingtone(t.id); ringer.burst(t.id); }}
+              className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition",
+                tone === t.id ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-slate-200 text-slate-700 hover:bg-slate-50")}>
+              <Volume2 size={14} /> {t.name}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

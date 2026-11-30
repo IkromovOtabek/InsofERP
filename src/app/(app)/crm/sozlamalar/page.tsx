@@ -34,7 +34,7 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
   ] : [{ key: "TAG", label: "Belgilar", href: "/crm/sozlamalar?tab=TAG" }];
   return (
     <div className="w-full">
-      <PageHeader title="CRM sozlamalari" back={{ href: "/crm", label: "Bugun" }} />
+      <PageHeader title="CRM sozlamalari" back={{ href: "/crm", label: "Bosh sahifa" }} />
       <Tabs current={kind ? kind.key : tab} items={items} />
       {kind && <OptionsCard kind={kind.key} label={kind.label} />}
       {tab === "RESULT" && <ResultsCard />}

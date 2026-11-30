@@ -26,13 +26,21 @@ const OVERLAP = 15 * 60;
 const isExt = (v: string) => /^\d{2,5}$/.test(v);
 
 export const PBX_LOGIN = "onlinepbx";
+/**
+ * Tizim foydalanuvchisi: mas'uli yo'q mijozning o'tkazib yuborilgan qo'ng'irog'i / yangi lid shu nomdan yoziladi (ishlay olmaydi —
+ * nofaol). Hisobotlarda xodim emasligi tushunarli bo'lsin — nomi «Avtomatik (onlinePBX)».
+ */
+const PBX_NAME = "Avtomatik (onlinePBX)";
 
 async function systemUserId(): Promise<string> {
-  const u = await db.user.findUnique({ where: { login: PBX_LOGIN }, select: { id: true } });
-  if (u) return u.id;
+  const u = await db.user.findUnique({ where: { login: PBX_LOGIN }, select: { id: true, fullName: true } });
+  if (u) {
+    if (u.fullName !== PBX_NAME) await db.user.update({ where: { id: u.id }, data: { fullName: PBX_NAME } }).catch(() => {});
+    return u.id;
+  }
   try {
     return (await db.user.create({
-      data: { login: PBX_LOGIN, fullName: "onlinePBX", role: "SALES", isActive: false, passwordHash: await hashPassword(randomBytes(24).toString("hex")) },
+      data: { login: PBX_LOGIN, fullName: PBX_NAME, role: "SALES", isActive: false, passwordHash: await hashPassword(randomBytes(24).toString("hex")) },
       select: { id: true },
     })).id;
   } catch {
