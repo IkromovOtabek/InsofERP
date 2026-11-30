@@ -63,8 +63,8 @@ export const NAV: NavItem[] = [
   { href: "/agent",       label: "Sotuv agentlari",    roles: ["AGENT", "HR", "SALES"], group: "Sotuv", menuHide: ["HR"] },
   // Saytdagi (`/`) formadan tushgan so'rovlar — mijozga aylantirilgandan keyingina Customer yaratiladi
   { href: "/leads",       label: "Sayt arizalari",     roles: ["SALES"], group: "Sotuv" },
-  // amoCRM — savdo voronkasi; ERP'ga tushgan kelishuvlar va ulanish sozlamasi (`lib/amocrm`)
-  { href: "/amocrm",      label: "amoCRM",             roles: ["SALES"], group: "Sotuv" },
+  // amoCRM menyudan olib tashlandi (2026-11-30): o'rnini Sotuv CRM bosdi. Sahifa va kod qoldi (`/amocrm`, `lib/amocrm`) —
+  // eski kelishuvlar va CRM importi uchun; menyuda ko'rinmaydi.
   // Tijorat takliflari (KP) — rasmiy narx hujjati, zayavkasiz ham tuziladi; QR → ommaviy /taklif/<№>. Boshqa xodimga direktor «offers» moduli orqali beradi
   { href: "/takliflar",   label: "Tijorat takliflari", roles: ["SALES", "ACCOUNTING"], group: "Sotuv", menuHide: ["ACCOUNTING"] },
   // Insof ECO ilovasidagi do'kon: qaysi mahsulot ko'rinadi, surat/narx, ilovadan tushgan buyurtmalar
