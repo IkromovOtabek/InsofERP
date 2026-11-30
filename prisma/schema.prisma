@@ -122,6 +122,8 @@ model User {
   crmCallsHandled        CrmCall[]                @relation("CrmCallHandled")
   /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi)
   pbxExt                 String?                  @unique
+  /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat egasining brauzeriga beriladi
+  pbxSecret              String?
   /// Modul bo'yicha qo'shimcha ruxsat (direktor beradi): { "modul": "view" | "write" }. Rol ustiga qo'shiladi/cheklaydi.
   perms                  Json?
 }

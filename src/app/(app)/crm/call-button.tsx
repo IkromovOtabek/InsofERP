@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { phone } from "@/lib/pbx/phone";
 import { callClientAction } from "./actions";
 
 /**
@@ -27,6 +28,12 @@ export function CallButton({ customerId, tel, pbx, variant, label }: {
     <div className="relative">
       <button type="button" aria-label={label} disabled={pending} className={cls}
         onClick={() => start(async () => {
+          // Brauzer telefoni ulangan bo'lsa — qo'ng'iroq saytning o'zidan (hech qayerga yo'naltirilmaydi)
+          if (phone.ready && tel) {
+            const e = await phone.call(tel.replace(/^tel:/, ""), label.replace(/^Qo'ng'iroq:\s*/, ""));
+            if (e) { setMsg({ ok: false, text: e }); setTimeout(() => setMsg(null), 8000); }
+            return;
+          }
           const r = await callClientAction(customerId);
           setMsg(r?.error ? { ok: false, text: r.error } : { ok: true, text: r?.note ?? "" });
           setTimeout(() => setMsg(null), 8000);

@@ -1,0 +1,330 @@
+"use client";
+
+/**
+ * Brauzer telefoni: onlinePBX (FreeSWITCH) bilan Verto protokoli orqali — JSON-RPC WebSocket (`wss://<domen>:8082`) + WebRTC ovoz.
+ * amoCRM'dagi onlinePBX vidjeti ham shu usulda ishlaydi. Qo'shimcha kutubxona yo'q. Ulanish ma'lumoti `/api/pbx/phone` dan
+ * (faqat o'z ichki raqami). Holat — modul darajasidagi bitta nusxa; React komponentlar `usePhone()` orqali kuzatadi.
+ *
+ * Verto: login → verto.invite (chiquvchi, SDP offer) / serverdan verto.invite (kiruvchi) → verto.answer / verto.media (erta ovoz)
+ * → verto.bye. Serverning har so'roviga `{result: {method}}` bilan javob beriladi. verto.punt — sessiya boshqa joyda ochildi.
+ */
+
+import { useSyncExternalStore } from "react";
+
+export type PhoneStatus = "off" | "connecting" | "ready" | "error" | "kicked";
+export type CallState = "ringing" | "calling" | "early" | "active" | "ended";
+export type PhoneCall = {
+  id: string; direction: "in" | "out"; number: string; name: string | null; state: CallState;
+  startedAt: number; answeredAt: number | null; endedAt: number | null; muted: boolean; held: boolean; cause: string | null;
+  /** Bizning tomondagi xato (mikrofon, ulanish) — natija oynasi chiqmaydi, xato ko'rsatiladi */
+  error: string | null;
+};
+type Creds = { url: string; login: string; password: string; ext: string; domain: string; name: string };
+type Snapshot = { status: PhoneStatus; error: string | null; ext: string | null; calls: PhoneCall[] };
+
+const ICE: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+const uuid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+
+class Phone {
+  private snap: Snapshot = { status: "off", error: null, ext: null, calls: [] };
+  private subs = new Set<() => void>();
+  private ws: WebSocket | null = null;
+  private creds: Creds | null = null;
+  private sessid = uuid();
+  private seq = 0;
+  private pending = new Map<number, { ok: (v: Record<string, unknown>) => void; fail: (e: Error) => void }>();
+  private rtc = new Map<string, { pc: RTCPeerConnection; stream: MediaStream | null; offer?: string; remoteSet: boolean }>();
+  private audio: HTMLAudioElement | null = null;
+  private retry = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
+  /** Parol noto'g'ri — qayta-qayta urinmaymiz (PBX IP'ni bloklab qo'ymasin); «Qayta ulash» yoki sahifa yangilanganda qayta */
+  private authFailed = false;
+
+  // ——— kuzatuv
+  subscribe = (fn: () => void) => { this.subs.add(fn); return () => { this.subs.delete(fn); }; };
+  getSnapshot = () => this.snap;
+  private set(p: Partial<Snapshot>) { this.snap = { ...this.snap, ...p }; this.subs.forEach((f) => f()); }
+  private patch(id: string, p: Partial<PhoneCall>) {
+    this.set({ calls: this.snap.calls.map((c) => (c.id === id ? { ...c, ...p } : c)) });
+  }
+  get ready() { return this.snap.status === "ready"; }
+
+  // ——— ulanish
+  async start(force = false) {
+    if (typeof window === "undefined" || (this.started && !force)) return;
+    this.started = true;
+    if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+    try {
+      const r = await fetch("/api/pbx/phone", { cache: "no-store" });
+      const j = (await r.json()) as { creds: Creds | null };
+      if (!j.creds) { this.set({ status: "off", error: null, ext: null }); return; }
+      this.creds = j.creds;
+      this.set({ ext: j.creds.ext });
+      this.connect();
+    } catch {
+      this.set({ status: "error", error: "Ulanish ma'lumoti olinmadi" });
+      this.scheduleRetry();
+    }
+  }
+
+  private connect() {
+    const c = this.creds;
+    if (!c) return;
+    this.ws?.close();
+    this.set({ status: "connecting", error: null });
+    const ws = new WebSocket(c.url);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.rpc("login", { login: c.login, passwd: c.password, sessid: this.sessid, loginParams: {}, userVariables: {} })
+        .then(() => { this.retry = 0; this.set({ status: "ready", error: null }); })
+        .catch((e: Error) => {
+          this.authFailed = /auth|-32001/i.test(e.message);
+          this.set({ status: "error", error: this.authFailed ? "Ichki raqam paroli noto'g'ri (CRM → Sozlamalar → Telefoniya)" : e.message });
+          ws.close();
+        });
+    };
+    ws.onmessage = (ev) => this.onMessage(String(ev.data));
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      for (const [, p] of this.pending) p.fail(new Error("Ulanish uzildi"));
+      this.pending.clear();
+      if (this.snap.status === "kicked" || this.authFailed) return;
+      if (this.snap.status !== "error") this.set({ status: "connecting" });
+      this.scheduleRetry();
+    };
+  }
+
+  private scheduleRetry() {
+    if (this.retryTimer) return;
+    const wait = Math.min(30_000, 2_000 * 2 ** Math.min(this.retry++, 4));
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; if (this.creds) this.connect(); else void this.start(true); }, wait);
+  }
+
+  /** Qayta ulanish (masalan, sessiya boshqa joyda ochilgandan keyin) */
+  reconnect() { this.retry = 0; this.authFailed = false; void this.start(true); }
+
+  private rpc(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const ws = this.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Telefon ulanmagan"));
+    const id = ++this.seq;
+    return new Promise((ok, fail) => {
+      this.pending.set(id, { ok, fail });
+      ws.send(JSON.stringify({ jsonrpc: "2.0", method, params, id }));
+      setTimeout(() => { if (this.pending.delete(id)) fail(new Error("Javob kelmadi")); }, 15_000);
+    });
+  }
+
+  private onMessage(raw: string) {
+    let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown>; error?: { code?: number; message?: string } };
+    try { m = JSON.parse(raw); } catch { return; }
+    if (m.method) {
+      // Server so'rovi — avval tasdiq
+      if (m.id != null) this.ws?.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { method: m.method } }));
+      void this.onServer(m.method, m.params ?? {});
+      return;
+    }
+    if (m.id == null) return;
+    const p = this.pending.get(m.id);
+    if (!p) return;
+    this.pending.delete(m.id);
+    if (m.error) p.fail(new Error(`${m.error.message ?? "Xato"} (${m.error.code ?? ""})`));
+    else p.ok(m.result ?? {});
+  }
+
+  private async onServer(method: string, p: Record<string, unknown>) {
+    const callID = String(p.callID ?? "");
+    switch (method) {
+      case "verto.invite": {
+        if (!callID || this.snap.calls.some((c) => c.id === callID)) return;
+        const number = String(p.caller_id_number ?? "");
+        const name = p.caller_id_name && String(p.caller_id_name) !== number ? String(p.caller_id_name) : null;
+        this.rtc.set(callID, { pc: this.newPc(callID), stream: null, offer: String(p.sdp ?? ""), remoteSet: false });
+        this.addCall({ id: callID, direction: "in", number, name, state: "ringing" });
+        return;
+      }
+      case "verto.media":
+      case "verto.answer": {
+        const r = this.rtc.get(callID);
+        if (r && p.sdp && !r.remoteSet) {
+          try { await r.pc.setRemoteDescription({ type: "answer", sdp: String(p.sdp) }); r.remoteSet = true; } catch { /* takror */ }
+        }
+        if (method === "verto.answer") this.patch(callID, { state: "active", answeredAt: Date.now() });
+        else this.patch(callID, { state: "early" });
+        return;
+      }
+      case "verto.bye":
+        this.finish(callID, String(p.cause ?? "NORMAL_CLEARING"));
+        return;
+      case "verto.attach":
+        // Qayta ulanishdan keyingi eski qo'ng'iroq — uzib qo'yamiz (holatini tiklab bo'lmaydi)
+        if (callID) void this.rpc("verto.bye", { cause: "NORMAL_CLEARING", causeCode: 16, dialogParams: { callID }, sessid: this.sessid }).catch(() => {});
+        return;
+      case "verto.punt":
+        this.set({ status: "kicked", error: "Telefon boshqa joyda (boshqa tab yoki dastur) ochildi" });
+        this.ws?.close();
+        return;
+      default:
+        return;
+    }
+  }
+
+  // ——— ovoz
+  private remoteAudio() {
+    if (!this.audio) {
+      const a = document.createElement("audio");
+      a.autoplay = true;
+      a.setAttribute("playsinline", "");
+      a.style.display = "none";
+      document.body.appendChild(a);
+      this.audio = a;
+    }
+    return this.audio;
+  }
+
+  private newPc(callID: string) {
+    const pc = new RTCPeerConnection({ iceServers: ICE });
+    pc.ontrack = (e) => {
+      const a = this.remoteAudio();
+      a.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+      void a.play().catch(() => {});
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed") void this.hangup(callID, "Ovoz ulanmadi", true);
+    };
+    return pc;
+  }
+
+  private async mic() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Brauzer mikrofonni qo'llamaydi (https kerak)");
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false }); }
+    catch { throw new Error("Mikrofonga ruxsat berilmadi — manzil qatoridagi belgidan ruxsat bering"); }
+  }
+
+  /** ICE nomzodlari yig'ilguncha kutish (Verto to'liq SDP kutadi), ko'pi bilan 3 s */
+  private iceDone(pc: RTCPeerConnection) {
+    if (pc.iceGatheringState === "complete") return Promise.resolve();
+    return new Promise<void>((done) => {
+      const t = setTimeout(done, 3_000);
+      pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); done(); } });
+    });
+  }
+
+  private dialog(id: string, extra: Record<string, unknown> = {}) {
+    const c = this.creds!;
+    const call = this.snap.calls.find((x) => x.id === id);
+    return {
+      callID: id, login: c.login, destination_number: call?.number ?? "", caller_id_name: c.name, caller_id_number: c.ext,
+      remote_caller_id_name: call?.name ?? "", remote_caller_id_number: call?.number ?? "",
+      useVideo: false, useStereo: false, screenShare: false, dedEnc: false, mirrorInput: false, userVariables: {}, tag: "", localTag: null, ...extra,
+    };
+  }
+
+  private addCall(c: Pick<PhoneCall, "id" | "direction" | "number" | "name" | "state">) {
+    this.set({
+      calls: [...this.snap.calls.filter((x) => x.state !== "ended"),
+        { ...c, startedAt: Date.now(), answeredAt: null, endedAt: null, muted: false, held: false, cause: null, error: null }],
+    });
+  }
+
+  private finish(id: string, cause: string | null, error: string | null = null) {
+    const r = this.rtc.get(id);
+    if (r) {
+      r.stream?.getTracks().forEach((t) => t.stop());
+      try { r.pc.close(); } catch { /* yopilgan */ }
+      this.rtc.delete(id);
+    }
+    if (this.snap.calls.some((c) => c.id === id && c.state !== "ended")) this.patch(id, { state: "ended", endedAt: Date.now(), cause, error });
+  }
+
+  // ——— amallar
+  /** Raqamga qo'ng'iroq: raqam faqat raqamlar bilan (998901234567) — onlinePBX chiquvchi qoidasi o'zi ulaydi */
+  async call(raw: string, name?: string | null): Promise<string | null> {
+    const number = raw.replace(/[^\d*#]/g, "");
+    if (!number) return "Raqam kiritilmagan";
+    if (!this.ready || !this.creds) return "Brauzer telefoni ulanmagan";
+    if (this.snap.calls.some((c) => c.state !== "ended")) return "Avval joriy qo'ng'iroqni tugating";
+    const id = uuid();
+    this.addCall({ id, direction: "out", number, name: name ?? null, state: "calling" });
+    try {
+      const stream = await this.mic();
+      const pc = this.newPc(id);
+      this.rtc.set(id, { pc, stream, remoteSet: false });
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      await pc.setLocalDescription(await pc.createOffer({ offerToReceiveAudio: true }));
+      await this.iceDone(pc);
+      await this.rpc("verto.invite", { sdp: pc.localDescription?.sdp, dialogParams: this.dialog(id), sessid: this.sessid });
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Qo'ng'iroq boshlanmadi";
+      this.finish(id, null, msg);
+      return msg;
+    }
+  }
+
+  async answer(id: string): Promise<string | null> {
+    const r = this.rtc.get(id);
+    if (!r?.offer) return "Qo'ng'iroq topilmadi";
+    try {
+      const stream = await this.mic();
+      r.stream = stream;
+      await r.pc.setRemoteDescription({ type: "offer", sdp: r.offer });
+      r.remoteSet = true;
+      stream.getTracks().forEach((t) => r.pc.addTrack(t, stream));
+      await r.pc.setLocalDescription(await r.pc.createAnswer());
+      await this.iceDone(r.pc);
+      await this.rpc("verto.answer", { sdp: r.pc.localDescription?.sdp, dialogParams: this.dialog(id), sessid: this.sessid });
+      this.patch(id, { state: "active", answeredAt: Date.now() });
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Javob berilmadi";
+      await this.hangup(id, msg, true);
+      return msg;
+    }
+  }
+
+  /** Tugatish yoki rad etish (jiringlayotgan kiruvchida — CALL_REJECTED) */
+  async hangup(id: string, cause?: string, isError = false) {
+    const c = this.snap.calls.find((x) => x.id === id);
+    if (!c || c.state === "ended") return;
+    const reject = c.direction === "in" && c.state === "ringing";
+    await this.rpc("verto.bye", {
+      cause: reject ? "CALL_REJECTED" : "NORMAL_CLEARING", causeCode: reject ? 21 : 16, dialogParams: this.dialog(id), sessid: this.sessid,
+    }).catch(() => {});
+    this.finish(id, isError ? null : cause ?? (reject ? "CALL_REJECTED" : "NORMAL_CLEARING"), isError ? cause ?? "Xato" : null);
+  }
+
+  dtmf(id: string, digit: string) {
+    void this.rpc("verto.info", { dtmf: digit, dialogParams: this.dialog(id), sessid: this.sessid }).catch(() => {});
+  }
+
+  toggleMute(id: string) {
+    const r = this.rtc.get(id), c = this.snap.calls.find((x) => x.id === id);
+    if (!r?.stream || !c) return;
+    const muted = !c.muted;
+    r.stream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+    this.patch(id, { muted });
+  }
+
+  async toggleHold(id: string) {
+    const c = this.snap.calls.find((x) => x.id === id);
+    if (!c || c.state !== "active") return;
+    const held = !c.held;
+    try {
+      await this.rpc("verto.modify", { action: held ? "hold" : "unhold", dialogParams: this.dialog(id), sessid: this.sessid });
+      this.patch(id, { held });
+    } catch { /* server qo'llamasa — o'zgarmaydi */ }
+  }
+
+  /** Tugagan qo'ng'iroqni ro'yxatdan olib tashlash (natija saqlangandan keyin) */
+  dismiss(id: string) { this.set({ calls: this.snap.calls.filter((c) => c.id !== id) }); }
+}
+
+const g = globalThis as unknown as { __insofPhone?: Phone };
+export const phone: Phone = typeof window === "undefined" ? new Phone() : (g.__insofPhone ??= new Phone());
+
+const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [] };
+export function usePhone(): Snapshot {
+  return useSyncExternalStore(phone.subscribe, phone.getSnapshot, () => SERVER);
+}

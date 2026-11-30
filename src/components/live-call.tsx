@@ -10,6 +10,7 @@ import { formatPhone } from "@/lib/phone";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
 import type { LiveCall as Call } from "@/lib/pbx/live";
+import { usePhone } from "@/lib/pbx/phone";
 
 /**
  * Kiruvchi / davom etayotgan qo'ng'iroq oynasi — butun ERP'da, o'ng tepada (onlinePBX webhook → `/api/pbx/stream`, SSE).
@@ -34,7 +35,7 @@ function ringOwner(): boolean {
 }
 
 /** Jiringlash ovozi (fayl kerak emas): ikki ohangli qisqa signal, 3 s da bir */
-function useRinger() {
+export function useRinger() {
   const ctx = useRef<AudioContext | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -120,8 +121,13 @@ export function LiveCall() {
     return () => es.close();
   }, []);
 
-  const shown = calls.filter((c) => !hidden.includes(c.uuid));
-  const ringing = shown.filter((c) => c.direction === "IN" && c.state === "RINGING");
+  // Brauzer telefoni ulangan bo'lsa: o'sha qo'ng'iroqning oynasi (Javob berish / Rad etish) softfonda — bu yerda takrorlanmaydi,
+  // jiringlash ovozini ham softfon chiqaradi (faqat shu xodimga kelgan qo'ng'iroqda)
+  const ph = usePhone();
+  const own = new Set(ph.calls.filter((c) => c.state !== "ended").map((c) => c.number.replace(/\D/g, "").slice(-9)));
+  const shown = calls.filter((c) => !hidden.includes(c.uuid) && !(c.phone && own.has(c.phone.replace(/\D/g, "").slice(-9))));
+  const phoneReady = ph.status === "ready";
+  const ringing = useMemo(() => (phoneReady ? [] : shown.filter((c) => c.direction === "IN" && c.state === "RINGING")), [phoneReady, shown]);
   const ringKey = ringing.map((c) => c.uuid).join(",");
 
   // Ovoz

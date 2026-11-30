@@ -101,8 +101,17 @@ export async function saveExt(userId: string, _p: ActionState, fd: FormData): Pr
     const taken = await db.user.findFirst({ where: { pbxExt: ext, id: { not: userId } }, select: { fullName: true } });
     if (taken) return { error: `${ext} — ${taken.fullName} da` };
   }
-  await db.user.update({ where: { id: userId }, data: { pbxExt: ext || null } });
-  await audit(db, s.userId, "UPDATE", "UserPbxExt", userId, { pbxExt: before.pbxExt }, { pbxExt: ext || null, xodim: before.fullName });
+  // Brauzer telefoni paroli: bo'sh qoldirilsa — eskisi saqlanadi; ichki raqam olib tashlansa — parol ham o'chadi. Qiymat auditga yozilmaydi
+  const secret = String(fd.get("secret") ?? "");
+  if (secret && (secret.length > 128 || /\s/.test(secret))) return { error: "Parol noto'g'ri (bo'sh joysiz, 128 belgigacha)" };
+  if (secret && !ext) return { error: "Avval ichki raqamni yozing" };
+  const { sealPbxSecret } = await import("@/lib/pbx/secret");
+  await db.user.update({
+    where: { id: userId },
+    data: { pbxExt: ext || null, ...(!ext ? { pbxSecret: null } : secret ? { pbxSecret: sealPbxSecret(secret) } : {}) },
+  });
+  await audit(db, s.userId, "UPDATE", "UserPbxExt", userId, { pbxExt: before.pbxExt },
+    { pbxExt: ext || null, xodim: before.fullName, ...(secret ? { parol: "yangilandi" } : !ext ? { parol: "o'chirildi" } : {}) });
   revalidatePath("/crm/sozlamalar");
   return { ok: true, note: "Saqlandi" };
 }

@@ -6,6 +6,7 @@ import { CheckCheck, Hand, Phone } from "lucide-react";
 import { Button, FormError, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/action";
+import { phone as softphone } from "@/lib/pbx/phone";
 import { dialAction, handleCallAction, lookupPhoneAction, takeCallAction } from "./actions";
 
 /** Navbat qatoridagi «Men olaman» / «Hal qilindi» */
@@ -40,6 +41,11 @@ export function CallNumber({ phone, pbx, label = "Qo'ng'iroq" }: { phone: string
   return (
     <span className="relative inline-flex">
       <button type="button" disabled={pending} className={cls} onClick={() => start(async () => {
+        if (softphone.ready) {
+          const e = await softphone.call(phone);
+          if (e) { setMsg({ error: e }); setTimeout(() => setMsg(undefined), 8000); }
+          return;
+        }
         const fd = new FormData(); fd.set("phone", phone);
         const r = await dialAction(undefined, fd);
         setMsg(r); setTimeout(() => setMsg(undefined), 8000);
@@ -69,7 +75,15 @@ export function DialPad({ pbx }: { pbx: boolean }) {
   };
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (softphone.ready) {
+          const d = phone.replace(/[^\d]/g, "");
+          void softphone.call(/^\d{9}$/.test(d) ? `998${d}` : d, found?.name ?? null).then((err) => { if (!err) setPhone(""); });
+          return;
+        }
+        const fd = new FormData(e.currentTarget); startTransition(() => action(fd));
+      }}
       className="grid gap-2"
     >
       <div className="flex gap-2">

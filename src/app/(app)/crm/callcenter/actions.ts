@@ -62,3 +62,60 @@ export async function lookupPhoneAction(raw: string): Promise<{ id: string; name
   const d = (await findDuplicates({ phone }))[0];
   return d ? { id: d.id, name: d.name } : null;
 }
+
+export type WrapResult = { id: string; label: string; group: string; nextRule: string; defaultDays: number | null };
+export type WrapData = { customer: { id: string; name: string; status: string | null } | null; results: WrapResult[]; canClient: boolean };
+
+/** Qo'ng'iroqdan keyingi «Natijani saqlash» oynasi uchun: raqam bo'yicha mijoz va natijalar ro'yxati */
+export async function callWrapData(raw: string): Promise<WrapData> {
+  const s = await requireAction("crm", "calls");
+  const phone = normalizePhone(raw);
+  const [dup, results] = await Promise.all([
+    phone ? findDuplicates({ phone }).then((d) => d.find((x) => x.inCrm) ?? d[0] ?? null) : null,
+    db.crmResult.findMany({ where: { isActive: true }, orderBy: [{ sort: "asc" }], select: { id: true, label: true, group: true, nextRule: true, defaultDays: true } }),
+  ]);
+  const cust = dup ? await db.customer.findUnique({ where: { id: dup.id }, select: { id: true, name: true, crmStatus: true } }) : null;
+  const { canDo } = await import("@/lib/permissions");
+  return { customer: cust ? { id: cust.id, name: cust.name, status: cust.crmStatus } : null, results, canClient: canDo(s, "crm", "client") };
+}
+
+/**
+ * Qo'ng'iroq natijasini saqlash (amoCRM kabi, qo'ng'iroq tugashi bilan): mijoz bo'lmasa — nomi bilan yangi mijoz ochiladi,
+ * keyin aloqa yoziladi (kanal — qo'ng'iroq). Qo'ng'iroq yozuvi `saveContact` ichida shu aloqaga bog'lanadi.
+ */
+export async function saveCallResultAction(input: {
+  phone: string; direction: "in" | "out"; customerId: string | null; newName: string | null;
+  resultId: string; note: string; next: string | null; clientToken: string;
+}): Promise<ActionState & { customerId?: string }> {
+  const s = await requireAction("crm", "contact");
+  const phone = normalizePhone(input.phone);
+  let customerId = input.customerId;
+  if (!customerId) {
+    const name = (input.newName ?? "").trim().replace(/\s+/g, " ");
+    if (name.length < 2) return { error: "Mijoz nomini yozing", field: "newName" };
+    const { canDo } = await import("@/lib/permissions");
+    if (!canDo(s, "crm", "client")) return { error: "Mijoz qo'shish huquqi yo'q" };
+    const dup = phone ? (await findDuplicates({ phone }))[0] : undefined;
+    if (dup) customerId = dup.id;
+    else {
+      const { createClient } = await import("@/lib/crm/import/apply");
+      const { defaultCreditLimit } = await import("@/lib/finance");
+      customerId = await createClient(
+        { key: "", name: name.slice(0, 200), inn: null, phone, rawPhone: input.phone, contactPerson: null, region: null, district: null,
+          objectType: null, foremanName: null, foremanPhone: null, clientType: null, source: null, ownerId: null, link: null, note: null },
+        { ownerId: s.userId, crmNote: "Qo'ng'iroqdan (brauzer telefoni)" }, await defaultCreditLimit(), s.userId,
+      );
+    }
+  }
+  const channel = await db.crmOption.findUnique({ where: { kind_code: { kind: "CHANNEL", code: input.direction === "in" ? "incoming" : "call" } }, select: { id: true } });
+  const { saveContact } = await import("@/lib/crm/contacts");
+  const { todayIso } = await import("@/lib/crm/dates");
+  const r = await saveContact({
+    customerId, date: todayIso(), channelId: channel?.id ?? null, resultId: input.resultId, productId: null, offeredPrice: null,
+    nextContactDate: input.next || null, leadSourceId: null, objectName: null, objectArea: null,
+    note: input.note.trim().slice(0, 2000) || null, clientToken: input.clientToken,
+  }, s.userId);
+  if (!r.ok) return { error: r.error, field: r.field };
+  revalidatePath("/crm");
+  return { ok: true, note: "Saqlandi", customerId };
+}

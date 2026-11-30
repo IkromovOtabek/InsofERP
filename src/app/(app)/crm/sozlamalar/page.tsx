@@ -87,8 +87,9 @@ async function PbxCard() {
     db.companySettings.findUnique({ where: { id: "main" }, select: { pbxSyncedAt: true, pbxWebhookKey: true, pbxWebhookAt: true } }),
     db.crmCall.count(),
   ]);
-  const withExt = await db.user.findMany({ where: { id: { in: users.map((u) => u.id) } }, select: { id: true, pbxExt: true } });
+  const withExt = await db.user.findMany({ where: { id: { in: users.map((u) => u.id) } }, select: { id: true, pbxExt: true, pbxSecret: true } });
   const extOf = new Map(withExt.map((u) => [u.id, u.pbxExt ?? ""]));
+  const secretOf = new Set(withExt.filter((u) => u.pbxSecret).map((u) => u.id));
   let pbxExts: { num: string; name: string }[] = [];
   let pbxErr: string | null = null;
   if (cfg) { try { pbxExts = await extensions(); } catch (e) { pbxErr = e instanceof Error ? e.message : String(e); } }
@@ -121,9 +122,10 @@ async function PbxCard() {
         </Card>
       )}
       <Card>
-        <CardHeader title="Xodimlar va ichki raqamlar" description="Qo'ng'iroq qiladigan xodimga onlinePBX'dagi ichki raqamini yozing (masalan Mushtariy — 101)" />
+        <CardHeader title="Xodimlar va ichki raqamlar" description="Ichki raqam va uning paroli (onlinePBX → Настройка АТС → Входящие → Пользователи → raqam → «Пароль») — parol bo'lsa, xodim qo'ng'iroqni ERP'ning o'zidan qiladi va qabul qiladi"
+          info="Parol bazada shifrlangan holda saqlanadi va faqat shu xodimning brauzeriga beriladi; bu yerda ko'rsatilmaydi. Bo'sh qoldirilsa eski parol saqlanadi. Ichki raqam o'chirilsa, parol ham o'chadi. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi." />
         <div className="divide-y divide-slate-100">
-          {users.map((u) => <ExtForm key={u.id} userId={u.id} name={u.fullName} ext={extOf.get(u.id) ?? ""} />)}
+          {users.map((u) => <ExtForm key={u.id} userId={u.id} name={u.fullName} ext={extOf.get(u.id) ?? ""} hasSecret={secretOf.has(u.id)} />)}
         </div>
       </Card>
     </div>

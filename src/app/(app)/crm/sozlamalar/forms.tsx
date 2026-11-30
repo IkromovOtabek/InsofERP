@@ -75,13 +75,19 @@ export function ActivityForm({ active, cold }: { active: number; cold: number })
   );
 }
 
-/** Telefoniya: xodimning onlinePBX ichki raqami */
-export function ExtForm({ userId, name, ext }: { userId: string; name: string; ext: string }) {
+/** Telefoniya: xodimning onlinePBX ichki raqami va brauzer telefoni paroli (parol ko'rsatilmaydi — faqat yangisi yoziladi) */
+export function ExtForm({ userId, name, ext, hasSecret }: { userId: string; name: string; ext: string; hasSecret: boolean }) {
   const { state, pending, onSubmit, ref } = useForm(saveExt.bind(null, userId));
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLInputElement>("input[name=secret]");
+    if (state?.ok && el) el.value = "";
+  }, [state, ref]);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="grid grid-cols-[1fr_6rem_auto] items-center gap-2 py-2">
+    <form ref={ref} onSubmit={onSubmit} className="grid grid-cols-[1fr_6rem_auto] items-center gap-2 py-2 sm:grid-cols-[1fr_6rem_11rem_auto]">
       <span className="min-w-0 truncate text-sm font-medium text-slate-900">{name}</span>
       <Input name="ext" defaultValue={ext} inputMode="numeric" placeholder="101" aria-label={`${name} — ichki raqam`} />
+      <Input name="secret" type="password" autoComplete="new-password" placeholder={hasSecret ? "parol saqlangan" : "ichki raqam paroli"}
+        aria-label={`${name} — ichki raqam paroli (brauzer telefoni)`} className="col-span-2 sm:col-span-1" />
       <Button type="submit" variant="secondary" size="sm" disabled={pending} className="min-h-10">Saqlash</Button>
       <div className="col-span-full empty:hidden"><Status state={state} /></div>
     </form>
