@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Printer, Send } from "lucide-react";
+import { db } from "@/lib/db";
+import { requirePage } from "@/lib/page-guard";
+import { canDo } from "@/lib/permissions";
+import { dateTime, isoDate } from "@/lib/format";
+import { WAYBILL_STATUS } from "@/lib/waybill";
+import { Badge, Callout, LinkButton, PageHeader } from "@/components/ui";
+import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
+import { TtnForm } from "../ttn-form";
+import { ttnOptions } from "../data";
+import { cancelWaybillAction, postWaybillAction, reopenWaybillAction } from "../actions";
+
+export default async function TtnCard({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ xato?: string }> }) {
+  const s = await requirePage("/logistika/ttn");
+  const { id } = await params;
+  const { xato } = await searchParams;
+  const w = await db.waybill.findUnique({ where: { id }, include: { lines: { orderBy: { pos: "asc" } } } });
+  if (!w) notFound();
+  const can = canDo(s, "logistika", "ttn");
+  const options = await ttnOptions();
+  // Tanlangan zayavka ochiq ro'yxatdan chiqib ketgan bo'lsa ham ko'rinsin
+  if (w.orderId && !options.orders.some((o) => o.id === w.orderId)) {
+    const o = await db.order.findUnique({ where: { id: w.orderId }, select: { orderNo: true, customer: { select: { name: true } } } });
+    if (o) options.orders.unshift({ id: w.orderId, label: `${o.orderNo} · ${o.customer.name}`, customerName: o.customer.name, destination: "", payGroup: w.payGroup, lines: [] });
+  }
+  const st = WAYBILL_STATUS[w.status]!;
+  const users = await db.user.findMany({ where: { id: { in: [w.createdById, w.postedById, w.cancelledById].filter((x): x is string => !!x) } }, select: { id: true, fullName: true } });
+  const who = (uid: string | null) => users.find((u) => u.id === uid)?.fullName ?? "—";
+  const draft = w.status === "DRAFT";
+  return (
+    <div className="space-y-4">
+      <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title={`Yuk xati №${w.no}`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge>
+            {w.status !== "CANCELLED" && <LinkButton variant="secondary" href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton>}
+            {can && draft && w.lines.length > 0 && (
+              <ConfirmButton action={postWaybillAction.bind(null, w.id)} question="Saqlangan qatorlar realizatsiyaga yozilsinmi?" icon={<Send size={16} />} label="Realizatsiyaga yozish" />
+            )}
+            {can && w.status === "POSTED" && (
+              <ConfirmButton action={reopenWaybillAction.bind(null, w.id)} question="Realizatsiya qatorlari o'chadi (sklad va Hisob varag'i ham qaytadi), yuk xati qoralamaga qaytadi. Davom etilsinmi?" label="Tahrirga qaytarish" okText="Qaytarildi" />
+            )}
+            {can && w.status !== "CANCELLED" && (
+              <ConfirmButton action={cancelWaybillAction.bind(null, w.id)} reason="required" question="Yuk xatini bekor qilish sababi?" label="Bekor qilish" okText="Bekor qilindi" />
+            )}
+          </div>
+        } />
+      {xato && <Callout tone="danger" title="Realizatsiyaga yozilmadi">{xato}</Callout>}
+      {w.status === "POSTED" && (
+        <Callout tone="success">
+          Realizatsiyaga yozilgan: {dateTime(w.postedAt!)}, {who(w.postedById)}.{" "}
+          <Link className="font-medium underline" href={`/sales/realizatsiya?from=${isoDate(w.date)}&to=${isoDate(w.date)}&q=${encodeURIComponent(w.no)}`}>Realizatsiyada ko&apos;rish</Link>
+        </Callout>
+      )}
+      {w.status === "CANCELLED" && <Callout tone="danger">Bekor qilingan: {dateTime(w.cancelledAt!)}, {who(w.cancelledById)} — {w.cancelReason}</Callout>}
+      <TtnForm id={w.id} options={options} readOnly={!can || !draft} initial={{
+        no: w.no, date: isoDate(w.date), orderId: w.orderId ?? "", customerName: w.customerName, refName: w.refName ?? "", loadPlace: w.loadPlace ?? "",
+        destination: w.destination ?? "", vehicle: w.vehicle ?? "", driverId: w.driverId ?? "", driverName: w.driverName ?? "", payGroup: w.payGroup,
+        seller: w.seller ?? "", note: w.note ?? "",
+        lines: w.lines.map((l) => ({ productName: l.productName, unit: l.unit, qty: String(Number(l.qty)), price: String(Number(l.price)), note: l.note ?? "" })),
+      }} />
+      <p className="text-xs text-slate-500">Yozgan: {who(w.createdById)}, {dateTime(w.createdAt)}</p>
+    </div>
+  );
+}

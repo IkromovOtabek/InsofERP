@@ -1,0 +1,211 @@
+import { z } from "zod";
+import { Prisma } from "@/generated/prisma";
+import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { PAY_KEYS, insertEntriesTx, prepareEntries, removeEntriesTx, type EntryInput } from "@/lib/realization-log";
+import { notifyShortSales, saleWarnText } from "@/lib/realization-stock";
+import { dayField } from "@/lib/logistics-admin";
+import { entryNds } from "@/lib/nds";
+import { fmtNum } from "@/lib/format";
+
+/**
+ * Logistika → TTN (transport yuk xati), 2026-12-01. «Insof — Sotuv» Google jadvalining «Yuk xati» varag'i o'rnida:
+ * sariq kataklar (kimga, ortish/tushirish joyi, mashina, haydovchi, yuk qatorlari) + o'ng tomonda chop etilmaydigan narxlar.
+ *
+ * Holatlar: DRAFT (qoralama, tahrirlanadi) → «Realizatsiyaga yozish» → POSTED. Yozilganda har yuk qatori — realizatsiyaning
+ * qo'lda qatori (`RealizationEntry`, TTN raqami bilan): mijoz debitorkasi, dona mahsulot sklad chiqimi va Hisob varag'ida
+ * bitta qator (mashina + haydovchi) shu yerdan o'zi tushadi (`lib/realization-log.ts` → `insertEntriesTx`).
+ * Reys (Trip) ochilmaydi — «yuklandi / yo'lga chiqdi» bosqichlari yo'q. Zayavka tanlansa faqat to'ldirish va bog'lash uchun,
+ * zayavka holati o'zgarmaydi (zayavkaning o'zi realizatsiyaga ikkinchi marta tushmasin).
+ * «Tahrirga qaytarish» va «Bekor qilish» realizatsiya qatorlarini o'chiradi (sklad, Hisob varag'i ham qaytadi).
+ */
+
+export const WAYBILL_STATUS: Record<string, { label: string; tone: "gray" | "green" | "red" }> = {
+  DRAFT: { label: "Qoralama", tone: "gray" },
+  POSTED: { label: "Realizatsiyada", tone: "green" },
+  CANCELLED: { label: "Bekor qilingan", tone: "red" },
+};
+
+export const MAX_LINES = 20;
+
+const text = (max: number) => z.string().trim().max(max, `ko'pi bilan ${max} belgi`).optional().transform((v) => (v ? v.replace(/\s+/g, " ") : null));
+const num = z.union([z.string(), z.number()]).transform((v) => {
+  const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+});
+
+export const lineSchema = z.object({
+  productName: z.string().trim().max(200).transform((v) => v.replace(/\s+/g, " ")),
+  unit: z.string().trim().max(10).optional().transform((v) => v || "dona"),
+  qty: num,
+  price: num.optional(),
+  note: text(200),
+});
+
+export const waybillSchema = z.object({
+  no: z.string().trim().min(1, "TTN raqamini yozing").max(40),
+  date: dayField.refine((d) => d !== null, "Sanani kiriting"),
+  orderId: z.string().trim().optional().transform((v) => v || null),
+  customerName: z.string().trim().min(2, "«Kimga» ni yozing").max(200).transform((v) => v.replace(/\s+/g, " ")),
+  refName: text(200),
+  loadPlace: text(60),
+  destination: text(200),
+  vehicle: text(40),
+  driverId: z.string().trim().optional().transform((v) => v || null),
+  driverName: text(120),
+  payGroup: z.enum(PAY_KEYS, { message: "To'lov turini tanlang" }),
+  seller: text(100),
+  note: text(300),
+  clientToken: z.string().trim().max(64).optional().transform((v) => v || null),
+  lines: z.string().transform((s, ctx) => {
+    let raw: unknown;
+    try { raw = JSON.parse(s || "[]"); } catch { ctx.addIssue({ code: "custom", message: "Yuk qatorlari o'qilmadi" }); return z.NEVER; }
+    const arr = z.array(lineSchema).safeParse(raw);
+    if (!arr.success) { ctx.addIssue({ code: "custom", message: "Yuk qatorlari noto'g'ri" }); return z.NEVER; }
+    const rows = arr.data.filter((l) => l.productName || (Number.isFinite(l.qty) && l.qty > 0));
+    for (const [n, l] of rows.entries()) {
+      if (!l.productName) { ctx.addIssue({ code: "custom", message: `${n + 1}-qator: yuk nomini yozing` }); return z.NEVER; }
+      if (!Number.isFinite(l.qty) || l.qty <= 0) { ctx.addIssue({ code: "custom", message: `${n + 1}-qator: miqdorni kiriting` }); return z.NEVER; }
+      if (l.price !== undefined && (!Number.isFinite(l.price) || l.price < 0)) { ctx.addIssue({ code: "custom", message: `${n + 1}-qator: narx noto'g'ri` }); return z.NEVER; }
+    }
+    if (!rows.length) { ctx.addIssue({ code: "custom", message: "Kamida bitta yuk qatorini to'ldiring" }); return z.NEVER; }
+    if (rows.length > MAX_LINES) { ctx.addIssue({ code: "custom", message: `Ko'pi bilan ${MAX_LINES} qator` }); return z.NEVER; }
+    return rows;
+  }),
+});
+export type WaybillInput = z.infer<typeof waybillSchema>;
+
+type Result = { ok: true; id: string; warn?: string } | { error: string };
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** «751», «№751», «ТТН-751» — bitta raqam. */
+const noKey = (v: string | null | undefined) => (v ?? "").replace(/^.*-0*(?=\d)/, "").toLowerCase().replace(/[^0-9a-zа-яё]/g, "").replace(/^0+(?=\d)/, "");
+
+/** Keyingi TTN raqami: faol yuk xatlaridagi eng katta raqamdan keyingisi (qog'ozdagi raqamni foydalanuvchi o'zgartira oladi). */
+export async function nextWaybillNo(): Promise<string> {
+  const rows = await db.waybill.findMany({ where: { status: { not: "CANCELLED" } }, select: { no: true }, orderBy: { createdAt: "desc" }, take: 500 });
+  const max = rows.reduce((m, r) => Math.max(m, Number(r.no.replace(/\D/g, "")) || 0), 0);
+  return String(max + 1);
+}
+
+/** Shu raqamli boshqa faol yuk xati yoki reys bormi. */
+async function noTaken(tx: Prisma.TransactionClient, no: string, exceptId: string | null): Promise<string | null> {
+  const k = noKey(no);
+  if (!k) return null;
+  const same = await tx.waybill.findMany({ where: { status: { not: "CANCELLED" }, ...(exceptId ? { id: { not: exceptId } } : {}), no: { contains: k, mode: "insensitive" } }, select: { no: true } });
+  if (same.some((w) => noKey(w.no) === k)) return `TTN №${no} allaqachon yozilgan`;
+  const trips = await tx.trip.findMany({ where: { status: { not: "CANCELLED" }, ttn: { contains: k, mode: "insensitive" } }, select: { ttn: true, deliveryNoteNo: true } });
+  const t = trips.find((x) => noKey(x.ttn) === k);
+  return t ? `TTN №${no} reysda bor (${t.deliveryNoteNo})` : null;
+}
+
+const headerData = (d: WaybillInput) => ({
+  no: d.no, date: d.date!, orderId: d.orderId, customerName: d.customerName, refName: d.refName, loadPlace: d.loadPlace,
+  destination: d.destination, vehicle: d.vehicle, driverId: d.driverId, driverName: d.driverName, payGroup: d.payGroup, seller: d.seller, note: d.note,
+});
+const lineData = (d: WaybillInput) => d.lines.map((l, i) => ({ pos: i + 1, productName: l.productName, unit: l.unit, qty: r3(l.qty), price: r3(l.price ?? 0), note: l.note }));
+
+/** Yangi yuk xati yoki qoralamani saqlash. Yozilgan (POSTED) yuk xati avval «Tahrirga qaytarish» bilan ochiladi. */
+export async function saveWaybill(id: string | null, d: WaybillInput, userId: string): Promise<Result> {
+  if (d.date!.getTime() > Date.now() + 86_400_000) return { error: "Sana kelajakda bo'lmasin" };
+  if (!id && d.clientToken) {
+    const dup = await db.waybill.findUnique({ where: { clientToken: d.clientToken }, select: { id: true } });
+    if (dup) return { ok: true, id: dup.id };
+  }
+  try {
+    return await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"waybill-no"}))`;
+      const busy = await noTaken(tx, d.no, id);
+      if (busy) return { error: busy };
+      if (!id) {
+        const w = await tx.waybill.create({ data: { ...headerData(d), clientToken: d.clientToken, createdById: userId, lines: { create: lineData(d) } }, include: { lines: true } });
+        await audit(tx, userId, "CREATE", "Waybill", w.id, undefined, w);
+        return { ok: true, id: w.id } as const;
+      }
+      const before = await tx.waybill.findUnique({ where: { id }, include: { lines: true } });
+      if (!before) return { error: "Yuk xati topilmadi" };
+      if (before.status !== "DRAFT") return { error: "Realizatsiyaga yozilgan yuk xati — avval «Tahrirga qaytarish»" };
+      const u = await tx.waybill.updateMany({ where: { id, status: "DRAFT", updatedAt: before.updatedAt }, data: headerData(d) });
+      if (u.count !== 1) return { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
+      await tx.waybillLine.deleteMany({ where: { waybillId: id } });
+      await tx.waybillLine.createMany({ data: lineData(d).map((l) => ({ ...l, waybillId: id })) });
+      const after = await tx.waybill.findUnique({ where: { id }, include: { lines: true } });
+      await audit(tx, userId, "UPDATE", "Waybill", id, before, after);
+      return { ok: true, id } as const;
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && d.clientToken) {
+      const dup = await db.waybill.findUnique({ where: { clientToken: d.clientToken }, select: { id: true } });
+      if (dup) return { ok: true, id: dup.id };
+    }
+    throw e;
+  }
+}
+
+/**
+ * «Realizatsiyaga yozish»: har yuk qatori — realizatsiya qatori (TTN raqami, mashina, ortish/tushirish joyi bilan), birinchi
+ * qatordan Hisob varag'iga bitta qator (haydovchi shu yerdan). Holat shartli (DRAFT → POSTED) — ikki marta bosilsa ikki marta yozilmaydi.
+ */
+export async function postWaybill(id: string, userId: string): Promise<Result> {
+  const w = await db.waybill.findUnique({ where: { id }, include: { lines: { orderBy: { pos: "asc" } } } });
+  if (!w) return { error: "Yuk xati topilmadi" };
+  if (w.status === "POSTED") return { ok: true, id };
+  if (w.status !== "DRAFT") return { error: "Bekor qilingan yuk xati" };
+  if (!w.lines.length) return { error: "Yuk qatorlari yo'q" };
+  const inputs: EntryInput[] = w.lines.map((l) => ({
+    date: w.date, payGroup: w.payGroup as EntryInput["payGroup"], seller: w.seller, customerName: w.customerName, productName: l.productName,
+    groupName: null, unit: l.unit, ttn: w.no, vehicle: w.vehicle, qty: Number(l.qty), price: Number(l.price), delivery: 0,
+    loadPlace: w.loadPlace, destination: w.destination, note: [l.note, w.note].filter(Boolean).join(" · ") || null, refName: w.refName, clientToken: null,
+  }));
+  const prep = await prepareEntries(inputs);
+  if ("error" in prep) return { error: prep.error };
+  const r = await db.$transaction(async (tx) => {
+    const u = await tx.waybill.updateMany({ where: { id, status: "DRAFT", updatedAt: w.updatedAt }, data: { status: "POSTED", postedAt: new Date(), postedById: userId } });
+    if (u.count !== 1) return null;
+    const { ids, syncs } = await insertEntriesTx(tx, prep.rows, w.lines.map((l) => `wb:${l.id}`), userId);
+    for (const [n, l] of w.lines.entries()) await tx.waybillLine.update({ where: { id: l.id }, data: { realizationEntryId: ids[n] } });
+    // Hisob varag'idagi qator: haydovchi va butun yuk (bir mashina — bir reys)
+    const cargo = w.lines.map((l) => `${l.productName} · ${fmtNum(Number(l.qty), 3)} ${l.unit === "m3" ? "m³" : l.unit}`).join("; ").slice(0, 120);
+    await tx.logisticsEntry.updateMany({ where: { realizationEntryId: ids[0], cancelledAt: null }, data: { cargo, ...(w.driverId ? { driverId: w.driverId } : {}) } });
+    await audit(tx, userId, "STATUS_CHANGE", "Waybill", id, { status: "DRAFT" }, { status: "POSTED", realizationEntryIds: ids });
+    return syncs;
+  });
+  if (!r) return { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
+  notifyShortSales(r, userId);
+  return { ok: true, id, warn: saleWarnText(r) };
+}
+
+/** Yozilgan yuk xatini qaytarish: realizatsiya qatorlari o'chadi; `cancel` — bekor, aks holda qoralamaga (tahrir uchun). */
+export async function unpostWaybill(id: string, reason: string, userId: string, cancel: boolean): Promise<Result> {
+  const why = reason.trim().slice(0, 300);
+  if (cancel && why.length < 3) return { error: "Bekor qilish sababini yozing" };
+  const w = await db.waybill.findUnique({ where: { id }, include: { lines: true } });
+  if (!w) return { error: "Yuk xati topilmadi" };
+  if (w.status === "CANCELLED") return { error: "Allaqachon bekor qilingan" };
+  if (!cancel && w.status === "DRAFT") return { ok: true, id };
+  const ok = await db.$transaction(async (tx) => {
+    const now = new Date();
+    const data = cancel
+      ? { status: "CANCELLED" as const, cancelledAt: now, cancelledById: userId, cancelReason: why }
+      : { status: "DRAFT" as const, postedAt: null, postedById: null };
+    const u = await tx.waybill.updateMany({ where: { id, status: w.status, updatedAt: w.updatedAt }, data });
+    if (u.count !== 1) return false;
+    const ids = w.lines.map((l) => l.realizationEntryId).filter((x): x is string => !!x);
+    await removeEntriesTx(tx, ids, cancel ? `TTN №${w.no} bekor: ${why}` : `TTN №${w.no} tahrirga qaytarildi`, userId);
+    await tx.waybillLine.updateMany({ where: { waybillId: id }, data: { realizationEntryId: null } });
+    await audit(tx, userId, "STATUS_CHANGE", "Waybill", id, { status: w.status }, { status: data.status, reason: why || undefined, removedEntries: ids });
+    return true;
+  });
+  return ok ? { ok: true, id } : { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
+}
+
+/** Yuk xati summalari (o'ng panel va ro'yxat): QQS realizatsiya qoidasi bilan — faqat perechisleniyeda 12%. */
+export function waybillTotals(payGroup: string, lines: { qty: number; price: number }[]) {
+  const rows = lines.map((l) => {
+    const sum = r3(l.qty * l.price);
+    const vat = entryNds(payGroup, l.qty, l.price, 0).goods;
+    return { sum, vat, total: r3(sum + vat) };
+  });
+  const t = rows.reduce((a, r) => ({ sum: a.sum + r.sum, vat: a.vat + r.vat, total: a.total + r.total }), { sum: 0, vat: 0, total: 0 });
+  return { rows, sum: r3(t.sum), vat: r3(t.vat), total: r3(t.total) };
+}

@@ -14,7 +14,7 @@ import { defaultCreditLimit } from "@/lib/credit-default";
 import { customerNameKey, lockCustomerName } from "@/lib/customer-name";
 import { normalizeProductName, productNameKey } from "@/lib/product-name";
 import { lockProductName, resolveProductGroup } from "@/lib/product-name-db";
-import { notifyShortSales, saleWarnText, syncNewRealizationSales, syncRealizationSale } from "@/lib/realization-stock";
+import { notifyShortSales, saleWarnText, syncNewRealizationSales, syncRealizationSale, type SaleSync } from "@/lib/realization-stock";
 import { ensureSite } from "@/lib/logistics";
 import { STOCK_EPS, lockStock } from "@/lib/stock-lock";
 import { eco, ecoEnabled } from "@/lib/eco/client";
@@ -1242,5 +1242,59 @@ export async function saveSourceLineField(key: string, field: SourceLineCell, va
         await dropLine(tx, [`${o!.id}-${item!.id}`, ...o!.trips.map((t) => `${t.id}-${item!.id}`)], ["productName", "groupName", "unit"]);
       });
     }, key, field);
+  }
+}
+
+// ───────────────────────── TTN (yuk xati) qatorlari ─────────────────────────
+
+/** Ro'yxatga bog'langan, yozishga tayyor realizatsiya qatori (`entryData` natijasi). */
+export type EntryData = Extract<ReturnType<typeof entryData>, { data: unknown }>["data"];
+
+/**
+ * Logistika → TTN: yuk xatining qatorlari qo'lda qator qoidalari bilan tekshiriladi va mijoz/mahsulotga bog'lanadi.
+ * Tranzaksiyadan oldin (ro'yxatlar `db` dan o'qiladi). Xato — qaysi qatorda ekani bilan.
+ */
+export async function prepareEntries(inputs: EntryInput[]): Promise<{ rows: EntryData[] } | { error: string }> {
+  const lk = await entryLookup(inputs.map((i) => i.customerName), inputs.map((i) => i.productName));
+  const rows: EntryData[] = [];
+  for (const [n, d] of inputs.entries()) {
+    if (future(d.date!)) return { error: "Sana kelajakda bo'lmasin" };
+    const r = entryData(d, lk);
+    if ("error" in r) return { error: `${n + 1}-qator: ${r.error}` };
+    rows.push(r.data);
+  }
+  return { rows };
+}
+
+/**
+ * Tayyor qatorlarni chaqiruvchi tranzaksiyasida yozadi (qo'lda qatordagidek): ro'yxatda yo'q xaridor qo'shiladi, dona mahsulot
+ * skladdan chiqadi (`syncRealizationSale`). Hisob varag'iga bitta qator — bitta mashina bitta reys: faqat `ledgerIdx` qatori.
+ * `clientTokens[i]` — takror yozilmasin (TTN qatori id si).
+ */
+export async function insertEntriesTx(
+  tx: Prisma.TransactionClient, rows: readonly EntryData[], clientTokens: readonly string[], userId: string, ledgerIdx = 0,
+): Promise<{ ids: string[]; syncs: SaleSync[] }> {
+  const added = await addMissingCustomers(tx, rows, userId);
+  const ids: string[] = [], syncs: SaleSync[] = [];
+  for (const [n, d] of rows.entries()) {
+    const customerId = d.customerId ?? added.idOf(d.customerName);
+    const row = await tx.realizationEntry.create({ data: { ...d, customerId, clientToken: clientTokens[n] ?? null, createdById: userId } });
+    await audit(tx, userId, "CREATE", "RealizationEntry", row.id, undefined, { ...row, via: "ttn" });
+    if (n === ledgerIdx) await syncRealizationLedgerTx(tx, row.id, userId);
+    syncs.push(await syncRealizationSale(tx, row.id, row, userId));
+    ids.push(row.id);
+  }
+  return { ids, syncs };
+}
+
+/** TTN bekor qilinganda / tahrirga qaytarilganda uning realizatsiya qatorlari o'chadi (sklad, Hisob varag'i ham qaytadi). */
+export async function removeEntriesTx(tx: Prisma.TransactionClient, ids: readonly string[], reason: string, userId: string): Promise<void> {
+  for (const id of ids) {
+    const row = await tx.realizationEntry.findUnique({ where: { id } });
+    if (!row) continue;
+    await tx.realizationEntry.delete({ where: { id } });
+    await audit(tx, userId, "DELETE", "RealizationEntry", id, row, { reason, via: "ttn" });
+    await syncRealizationLedgerTx(tx, id, userId);
+    await syncRealizationSale(tx, id, null, userId);
   }
 }

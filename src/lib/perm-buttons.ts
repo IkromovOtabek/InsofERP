@@ -80,6 +80,7 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
   ],
   logistika: [
     { key: "buyurtmalar", label: "Buyurtmalar", paths: ["/logistika/buyurtmalar"], actions: ["order_edit"] },
+    { key: "ttn", label: "TTN (yuk xati)", paths: ["/logistika/ttn"], actions: ["ttn"] },
     { key: "kalendar", label: "Dispetcher kalendari", paths: ["/logistika/kalendar"], actions: [] },
     { key: "transport", label: "Transport", paths: ["/logistika/transport"], actions: ["vehicle", "service"] },
     { key: "yoqilgi", label: "Yoqilg'i", paths: ["/logistika/yoqilgi"], actions: ["fuel"] },

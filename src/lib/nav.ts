@@ -87,6 +87,8 @@ export const NAV: NavItem[] = [
   // ── Logistika kabineti (Biton Logistika TZ, 2-bo'lim). Bosh sahifa — /dashboard (LOGISTICS uchun logistika paneli) ──
   { href: "/logistika/buyurtmalar", label: "Buyurtmalar",        roles: LOGI, group: "Logistika" },
   // Dispetcher — faqat ko'radi va muammoni hal qiladi (reys ochish/yopish logistikada)
+  // TTN (transport yuk xati) — reys o'rniga: yozilgach realizatsiyaga o'tadi (`lib/waybill.ts`, 2026-12-01)
+  { href: "/logistika/ttn",         label: "TTN (yuk xati)",     roles: [...LOGI, "DISPATCHER", "SALES"], group: "Logistika", menuHide: ["SALES"] },
   { href: "/trips",                 label: "Reyslar",            roles: ["LOGISTICS", "PRODUCTION", "SUPERVISOR", "MECHANIC", "DISPATCHER"], group: "Logistika" },
   { href: "/logistika/kalendar",    label: "Dispetcher kalendari", roles: LOGI, group: "Logistika" },
   // Dispetcher kabineti — faqat haydovchilar va transport (kartochka, holat, texnik xizmat, ECO ilovasi)

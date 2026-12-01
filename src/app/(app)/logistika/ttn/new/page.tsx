@@ -1,0 +1,26 @@
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { requirePage } from "@/lib/page-guard";
+import { canDo } from "@/lib/permissions";
+import { isoDate } from "@/lib/format";
+import { nextWaybillNo } from "@/lib/waybill";
+import { PageHeader } from "@/components/ui";
+import { TtnForm } from "../ttn-form";
+import { ttnOptions } from "../data";
+
+export default async function NewTtn() {
+  const s = await requirePage("/logistika/ttn");
+  if (!canDo(s, "logistika", "ttn")) redirect("/logistika/ttn");
+  const [options, no, me] = await Promise.all([
+    ttnOptions(), nextWaybillNo(), db.user.findUnique({ where: { id: s.userId }, select: { fullName: true } }),
+  ]);
+  return (
+    <div className="space-y-4">
+      <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title="Yangi yuk xati" info="Sariq kataklarni to'ldiring. «Realizatsiyaga yozish» — saqlaydi va qatorlarni realizatsiyaga o'tkazadi; chop etish TTN kartasida." />
+      <TtnForm id={null} options={options} initial={{
+        no, date: isoDate(), orderId: "", customerName: "", refName: "", loadPlace: "", destination: "", vehicle: "", driverId: "", driverName: "",
+        payGroup: "BANK", seller: me?.fullName ?? "", note: "", lines: [],
+      }} />
+    </div>
+  );
+}

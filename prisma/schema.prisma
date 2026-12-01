@@ -5682,3 +5682,59 @@ model CrmDeal {
   @@index([ownerId])
   @@index([closedAt])
 }
+
+enum WaybillStatus {
+  DRAFT // qoralama — tahrirlanadi, realizatsiyaga tushmagan
+  POSTED // «Realizatsiyaga yozish» bosilgan: har qator — `RealizationEntry`
+  CANCELLED // bekor: realizatsiya qatorlari o'chirilgan
+}
+
+/// Transport yuk xati (TTN) — Logistika → TTN (2026-12-01, «Insof — Sotuv» Google jadvalining «Yuk xati» varag'i o'rnida).
+/// Reys o'rniga ishlatiladi: yozilganda qatorlari realizatsiyaga (sklad, debitorka, Hisob varag'i) tushadi — `lib/waybill.ts`.
+model Waybill {
+  id            String        @id @default(cuid())
+  no            String // qog'ozdagi TTN raqami (751…); faol yuk xatlari orasida takrorlanmaydi
+  date          DateTime
+  status        WaybillStatus @default(DRAFT)
+  orderId       String? // ixtiyoriy zayavka — faqat to'ldirish va bog'lash uchun, zayavka holati o'zgarmaydi
+  customerName  String // Kimga
+  refName       String? // Mijoz (spravka nomi)
+  loadPlace     String? // Ortish joyi
+  destination   String? // Tushirish joyi
+  vehicle       String? // Avtomashina raqami
+  driverId      String?
+  driverName    String?
+  payGroup      String // BANK | CASH | DEBT — realizatsiya to'lov turi
+  seller        String? // Sotuv operatori
+  note          String?
+  clientToken   String?       @unique
+  createdById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  postedAt      DateTime?
+  postedById    String?
+  cancelledAt   DateTime?
+  cancelledById String?
+  cancelReason  String?
+  lines         WaybillLine[]
+
+  @@index([date])
+  @@index([no])
+  @@index([orderId])
+}
+
+model WaybillLine {
+  id                 String   @id @default(cuid())
+  waybillId          String
+  pos                Int
+  productName        String
+  unit               String // m3 | dona | … (mahsulotdan)
+  qty                Decimal  @db.Decimal(18, 3)
+  price              Decimal  @default(0) @db.Decimal(18, 3) // QQSsiz narx — realizatsiyaga yoziladi
+  note               String?
+  /// Yozilgandan keyin — realizatsiya qatori
+  realizationEntryId String?  @unique
+  waybill            Waybill  @relation(fields: [waybillId], references: [id], onDelete: Cascade)
+
+  @@index([waybillId])
+}

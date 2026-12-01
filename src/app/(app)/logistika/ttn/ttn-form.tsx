@@ -1,0 +1,245 @@
+"use client";
+
+import { startTransition, useActionState, useMemo, useState } from "react";
+import { Plus, Send, Trash2 } from "lucide-react";
+import { saveWaybillAction } from "./actions";
+import { Button, FormError, FormSuccess, Select } from "@/components/ui";
+import { fmtNum, fmtTiyin } from "@/lib/format";
+import { NDS_RATE } from "@/lib/nds";
+import { PRODUCT_UNITS } from "@/lib/unit";
+import { cn } from "@/lib/utils";
+
+export type TtnLine = { productName: string; unit: string; qty: string; price: string; note: string };
+export type TtnValues = {
+  no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
+  vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; note: string; lines: TtnLine[];
+};
+export type TtnOrder = { id: string; label: string; customerName: string; destination: string; payGroup: string; lines: TtnLine[] };
+export type TtnOptions = {
+  customers: string[]; products: { name: string; unit: string }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
+  drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
+};
+
+const EMPTY_LINE: TtnLine = { productName: "", unit: "dona", qty: "", price: "", note: "" };
+const MIN_ROWS = 9;
+const toNum = (v: string) => { const n = Number(v.replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
+
+/** Sariq katak — jadvaldagi to'ldiriladigan joy. */
+const cell = "h-9 w-full rounded-md border border-amber-200 bg-amber-50 px-2 text-sm font-semibold text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:bg-slate-50 disabled:font-normal";
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="grid grid-cols-[7rem_1fr] items-center gap-2 sm:grid-cols-[8.5rem_1fr]">
+      <span className="text-sm font-semibold text-slate-800">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/**
+ * TTN blankasi — «Insof — Sotuv» jadvalidagi «Yuk xati» ko'rinishi: chapda chop etiladigan yuk xati (sariq kataklar),
+ * o'ngda chop etilmaydigan narxlar paneli. «Realizatsiyaga yozish» — saqlaydi va darhol realizatsiyaga o'tkazadi.
+ */
+export function TtnForm({ id, initial, options, readOnly }: { id: string | null; initial: TtnValues; options: TtnOptions; readOnly?: boolean }) {
+  const [v, setV] = useState<TtnValues>(() => ({ ...initial, lines: pad(initial.lines) }));
+  const [token] = useState(() => (id ? "" : crypto.randomUUID()));
+  const [state, run, pending] = useActionState(saveWaybillAction.bind(null, id), undefined);
+  const set = <K extends keyof TtnValues>(k: K, val: TtnValues[K]) => setV((p) => ({ ...p, [k]: val }));
+  const setLine = (i: number, patch: Partial<TtnLine>) => setV((p) => ({ ...p, lines: p.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
+
+  const productUnit = useMemo(() => new Map(options.products.map((p) => [p.name.toLowerCase(), p.unit])), [options.products]);
+  const vat = v.payGroup === "BANK" ? NDS_RATE : 0;
+  const calc = v.lines.map((l) => { const sum = r3(toNum(l.qty) * toNum(l.price)); const t = r3(sum * vat); return { sum, vat: t, total: r3(sum + t) }; });
+  const filled = v.lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0);
+  const totalQty = r3(filled.reduce((s, l) => s + toNum(l.qty), 0));
+  const units = [...new Set(filled.map((l) => l.unit))];
+  const tot = calc.reduce((a, c) => ({ sum: a.sum + c.sum, vat: a.vat + c.vat, total: a.total + c.total }), { sum: 0, vat: 0, total: 0 });
+
+  const pickOrder = (orderId: string) => {
+    const o = options.orders.find((x) => x.id === orderId);
+    if (!o) { set("orderId", ""); return; }
+    setV((p) => ({
+      ...p, orderId, customerName: o.customerName, refName: p.refName || o.customerName, destination: o.destination || p.destination,
+      payGroup: o.payGroup, lines: pad(o.lines),
+    }));
+  };
+  const pickVehicle = (plate: string) => {
+    const d = options.drivers.find((x) => x.plate && x.plate.replace(/\s/g, "").toLowerCase() === plate.replace(/\s/g, "").toLowerCase());
+    setV((p) => ({ ...p, vehicle: plate, ...(d && !p.driverId ? { driverId: d.id, driverName: d.name } : {}) }));
+  };
+  const pickDriver = (name: string) => {
+    const d = options.drivers.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+    setV((p) => ({ ...p, driverName: name, driverId: d?.id ?? "", ...(d?.plate && !p.vehicle ? { vehicle: d.plate } : {}) }));
+  };
+
+  const submit = (intent: "save" | "post") => (e: React.MouseEvent) => {
+    e.preventDefault();
+    const fd = new FormData();
+    const { lines, ...head } = v;
+    for (const [k, val] of Object.entries(head)) fd.set(k, val);
+    fd.set("lines", JSON.stringify(lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0).map((l) => ({ ...l, qty: l.qty || "0", price: l.price || "0" }))));
+    fd.set("intent", intent);
+    if (token) fd.set("clientToken", token);
+    startTransition(() => run(fd));
+  };
+
+  const dis = readOnly || pending;
+  return (
+    <form className="space-y-4">
+      <datalist id="ttn-customers">{options.customers.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id="ttn-products">{options.products.map((x) => <option key={x.name} value={x.name} />)}</datalist>
+      <datalist id="ttn-vehicles">{options.vehicles.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id="ttn-drivers">{options.drivers.map((x) => <option key={x.id} value={x.name} />)}</datalist>
+      <datalist id="ttn-load">{options.loadPlaces.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id="ttn-dest">{options.destinations.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id="ttn-sellers">{options.sellers.map((x) => <option key={x} value={x} />)}</datalist>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
+        {/* ── Chop etiladigan yuk xati ── */}
+        <div className="space-y-4 rounded-(--radius-card) border border-slate-300 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-200 pb-3">
+            <span className="text-xl font-bold tracking-tight">Transport yuk xati №</span>
+            <input value={v.no} onChange={(e) => set("no", e.target.value)} disabled={dis} aria-label="TTN raqami" className={cn(cell, "w-24 text-center text-lg")} />
+          </div>
+          <div className="space-y-2">
+            <Row label="Sana:"><input type="date" value={v.date} onChange={(e) => set("date", e.target.value)} disabled={dis} className={cn(cell, "w-44")} /></Row>
+            <Row label="Kimga:"><input list="ttn-customers" value={v.customerName} onChange={(e) => set("customerName", e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Ortish joyi:"><input list="ttn-load" value={v.loadPlace} onChange={(e) => set("loadPlace", e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Tushirish joyi:"><input list="ttn-dest" value={v.destination} onChange={(e) => set("destination", e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Avtomashina:"><input list="ttn-vehicles" value={v.vehicle} onChange={(e) => pickVehicle(e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Haydovchi:"><input list="ttn-drivers" value={v.driverName} onChange={(e) => pickDriver(e.target.value)} disabled={dis} className={cell} /></Row>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-100 text-xs font-semibold text-slate-700">
+                  <th className="w-10 border border-slate-300 px-2 py-2">№</th>
+                  <th className="border border-slate-300 px-2 py-2">Yuk nomi</th>
+                  <th className="w-24 border border-slate-300 px-2 py-2">O&apos;lchov</th>
+                  <th className="w-28 border border-slate-300 px-2 py-2">Miqdori</th>
+                  <th className="border border-slate-300 px-2 py-2">Izoh</th>
+                  {!dis && <th className="w-9 border border-slate-300" />}
+                </tr>
+              </thead>
+              <tbody>
+                {v.lines.map((l, i) => (
+                  <tr key={i}>
+                    <td className="border border-slate-300 px-2 text-center font-semibold">{i + 1}</td>
+                    <td className="border border-slate-300 p-1">
+                      <input list="ttn-products" value={l.productName} disabled={dis} aria-label={`${i + 1}-qator yuk nomi`}
+                        onChange={(e) => { const u = productUnit.get(e.target.value.trim().toLowerCase()); setLine(i, { productName: e.target.value, ...(u ? { unit: u } : {}) }); }} className={cell} />
+                    </td>
+                    <td className="border border-slate-300 p-1">
+                      <select value={l.unit} disabled={dis} onChange={(e) => setLine(i, { unit: e.target.value })} aria-label={`${i + 1}-qator o'lchov`} className={cn(cell, "px-1")}>
+                        {PRODUCT_UNITS.map(([k]) => <option key={k} value={k}>{unitShort(k)}</option>)}
+                      </select>
+                    </td>
+                    <td className="border border-slate-300 p-1"><input inputMode="decimal" value={l.qty} disabled={dis} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`${i + 1}-qator miqdor`} className={cn(cell, "text-right")} /></td>
+                    <td className="border border-slate-300 p-1"><input value={l.note} disabled={dis} onChange={(e) => setLine(i, { note: e.target.value })} aria-label={`${i + 1}-qator izoh`} className={cn(cell, "font-normal")} /></td>
+                    {!dis && (
+                      <td className="border border-slate-300 text-center">
+                        <button type="button" onClick={() => setV((p) => ({ ...p, lines: pad(p.lines.filter((_, n) => n !== i)) }))} className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`${i + 1}-qatorni tozalash`}><Trash2 size={14} /></button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+                <tr className="font-semibold">
+                  <td colSpan={2} className="border border-slate-300 px-2 py-2 text-right">Jami:</td>
+                  <td className="border border-slate-300 px-2 text-center">{units.length === 1 ? unitShort(units[0]!) : ""}</td>
+                  <td className="border border-slate-300 px-2 text-right tabular-nums">{units.length === 1 ? fmtNum(totalQty, 3) : "—"}</td>
+                  <td className="border border-slate-300" colSpan={dis ? 1 : 2} />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {!dis && v.lines.length < 20 && (
+            <button type="button" onClick={() => setV((p) => ({ ...p, lines: [...p.lines, { ...EMPTY_LINE }] }))} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+              <Plus size={14} /> Qator qo&apos;shish
+            </button>
+          )}
+          <div className="grid gap-4 pt-2 text-sm sm:grid-cols-3">
+            <div className="space-y-1">
+              <div className="font-semibold">Sotuv operatori:</div>
+              <input list="ttn-sellers" aria-label="Sotuv operatori" value={v.seller} onChange={(e) => set("seller", e.target.value)} disabled={dis} className={cell} />
+            </div>
+            <div className="space-y-1"><div className="font-semibold">Haydovchi:</div><div className="h-9 border-b border-slate-400 pt-2">{v.driverName}</div></div>
+            <div className="space-y-1"><div className="font-semibold">Qabul qildi:</div><div className="h-9 border-b border-slate-400" /></div>
+          </div>
+        </div>
+
+        {/* ── Narxlar — chop etilmaydi, realizatsiyaga yoziladi ── */}
+        <div className="space-y-3 rounded-(--radius-card) border border-sky-200 bg-sky-50/60 p-4">
+          <div className="text-sm font-semibold text-sky-900">Narxlar — chop etilmaydi, realizatsiyaga yoziladi</div>
+          <label className="block space-y-1 text-xs font-medium text-slate-600">
+            Zayavka (ixtiyoriy)
+            <Select value={v.orderId} onChange={(e) => pickOrder(e.target.value)} disabled={dis}>
+              <option value="">— zayavkasiz —</option>
+              {options.orders.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </Select>
+          </label>
+          <label className="block space-y-1 text-xs font-medium text-slate-600">
+            To&apos;lov turi
+            <Select value={v.payGroup} onChange={(e) => set("payGroup", e.target.value)} disabled={dis}>
+              {options.pays.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </Select>
+          </label>
+          <label className="block space-y-1 text-xs font-medium text-slate-600">
+            Mijoz (spravka nomi)
+            <input list="ttn-customers" value={v.refName} onChange={(e) => set("refName", e.target.value)} disabled={dis} className={cell} />
+          </label>
+
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="text-slate-600">
+                <th className="border border-sky-200 px-1 py-1">№</th>
+                <th className="border border-sky-200 px-1 py-1">Narxi (QQSsiz)</th>
+                <th className="border border-sky-200 px-1 py-1">Summa</th>
+                <th className="border border-sky-200 px-1 py-1">QQS {vat ? "12%" : "0"}</th>
+                <th className="border border-sky-200 px-1 py-1">Jami</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.lines.map((l, i) => (
+                <tr key={i} className={cn(!l.productName.trim() && "opacity-50")}>
+                  <td className="border border-sky-200 px-1 text-center">{i + 1}</td>
+                  <td className="border border-sky-200 p-0.5"><input inputMode="decimal" value={l.price} disabled={dis} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`${i + 1}-qator narxi`} className={cn(cell, "h-7 text-right text-xs")} /></td>
+                  <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.sum ? fmtTiyin(calc[i]!.sum) : ""}</td>
+                  <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.vat ? fmtTiyin(calc[i]!.vat) : ""}</td>
+                  <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.total ? fmtTiyin(calc[i]!.total) : ""}</td>
+                </tr>
+              ))}
+              <tr className="font-semibold">
+                <td className="border border-sky-200 px-1 text-right" colSpan={2}>Jami:</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{fmtTiyin(r3(tot.sum))}</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{fmtTiyin(r3(tot.vat))}</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{fmtTiyin(r3(tot.total))}</td>
+              </tr>
+            </tbody>
+          </table>
+          <label className="block space-y-1 text-xs font-medium text-slate-600">
+            Izoh (realizatsiyaga)
+            <input value={v.note} onChange={(e) => set("note", e.target.value)} disabled={dis} className={cn(cell, "font-normal")} />
+          </label>
+        </div>
+      </div>
+
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={submit("post")} disabled={pending}><Send size={16} /> Realizatsiyaga yozish</Button>
+          <Button variant="secondary" onClick={submit("save")} disabled={pending}>Qoralama saqlash</Button>
+          <FormError error={state?.error} />
+          <FormSuccess text={state?.ok ? state.note : undefined} />
+        </div>
+      )}
+    </form>
+  );
+}
+
+function pad(lines: TtnLine[]): TtnLine[] {
+  const out = lines.map((l) => ({ ...l }));
+  while (out.length < MIN_ROWS) out.push({ ...EMPTY_LINE });
+  return out;
+}
