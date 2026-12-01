@@ -3,8 +3,9 @@
 import { X, Plus, Search, UserPlus, Users, ShieldAlert, ChevronDown, FileSignature, Truck, Star, Wallet, FileText, Check, Smartphone, Building2 } from "lucide-react";
 import { AddressPicker, type SavedPlace } from "@/components/address-picker";
 import { fmtNum, isoDate, moneyShort, date as fmtDate } from "@/lib/format";
-import { startTransition, useActionState, useMemo, useState, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createOrder } from "./actions";
+import { customerDefaults, type CustomerDefaults } from "./customer-defaults-action";
 import { TripPlanPanel } from "./trip-plan-panel";
 import { lookupAppByPhone } from "../customers/app-actions";
 import { Badge, Button, Callout, Field, FormError, InfoButton, Input, LinkButton, Textarea, FormActions } from "@/components/ui";
@@ -221,6 +222,12 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
     void lookupAppByPhone(phone).then((r) => setAppHint(r && r.registered ? r : null)).catch(() => setAppHint(null));
   };
   const [customer, setCustomer] = useState<CustomerOpt | null>(customers.find((c) => c.id === preselectCustomer) ?? null);
+  // Mijoz tanlanganda — har mahsulotga shu mijozning oxirgi narxi (QQS'siz, oxirgi zayavkadan). Narx katagiga tushadi
+  // (spravochnik narxi o'zgartirilmagan bo'lsa); katak tepasida spravochnik (katalog) narxi, ostida — oxirgi narx qayerdan
+  const [lastInfo, setLastInfo] = useState<{ id: string; d: CustomerDefaults } | null>(null);
+  const custId = customer?.id ?? null;
+  const last = lastInfo && lastInfo.id === custId ? lastInfo.d : null;
+  const lastPriceOf = (productId: string) => { const v = last?.prices[productId]; return v != null ? String(v) : null; };
   // «Obyekt» katagi mijoz almashganda qayta ochiladi (key) va uning obyekti bilan to'ladi;
   // obyekti ham, manzili ham yo'q mijozda yozilgan manzil o'chmaydi. Birinchi ochilishda ariza/amoCRM manzili (prefill) ustun.
   const [site, setSite] = useState(() => (prefill?.address ? { address: prefill.address, lat: null, lng: null } : defaultSite(customer, preselectSite)));
@@ -265,6 +272,21 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
       : st.canMake != null ? `xomashyodan ${fmtNum(st.canMake)} ${x.unit}` : null;
   };
 
+  useEffect(() => {
+    if (!custId) return;
+    let live = true;
+    void customerDefaults(custId).then((d) => {
+      if (!live || !d) return;
+      setLastInfo({ id: custId, d });
+      // Spravochnik narxida turgan (qo'lda o'zgartirilmagan) qatorlar — mijozning oxirgi narxiga
+      setRows((rs) => rs.map((r) => {
+        const lp = d.prices[r.productId];
+        const cat = products.find((p) => p.id === r.productId)?.price ?? "0";
+        return lp != null && (!r.price || r.price === "0" || r.price === cat) ? { ...r, price: String(lp) } : r;
+      }));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [custId, products]);
   const update = (key: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const setAllNds = (on: boolean) => { setRows((rs) => rs.map((r) => ({ ...r, nds: on }))); setTripNds(on); };
@@ -286,7 +308,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
   const depBank = kind === "bank" || (kind === "credit" && depMethod === "BANK");
   // Mahsulot almashsa «Brigadadan olish» tanlovi tushadi — boshqa mahsulotning omborlari boshqa
   const onProduct = (key: number, productId: string) =>
-    update(key, { productId, price: products.find((p) => p.id === productId)?.price ?? "0", src: false, srcId: "" });
+    update(key, { productId, price: lastPriceOf(productId) ?? products.find((p) => p.id === productId)?.price ?? "0", src: false, srcId: "" });
   /** «Brigadadan olish»: yoqilganda erkin qoldig'i eng ko'p brigada tanlanadi */
   const toggleSource = (r: Row, on: boolean) => update(r.key, { src: on, srcId: on ? (brigadeStock[r.productId]?.[0]?.brigadeId ?? "") : "" });
   /** Boshqa qatorlar shu mahsulotdan brigadalar bo'yicha olgani — katakdagi «erkin» shu ayirilib ko'rsatiladi */
@@ -553,7 +575,17 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
                         value={r.qtyM3} onChange={(e) => update(r.key, { qtyM3: e.target.value })} required
                         className="h-9 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
                     </td>
-                    <td className={cell}><MoneyInput name="price[]" value={r.price} onChange={(v) => update(r.key, { price: v })} placeholder="0" suffix={null} required ariaLabel={`Narxi / ${unit}`} className="h-9" /></td>
+                    <td className={cell}>
+                      {/* Tepada — spravochnik (katalog) narxi, ostida — shu mijozning oxirgi narxi qaysi zayavkadan */}
+                      {p && <div className="mb-0.5 text-right text-[10px] leading-3 text-slate-400" title="Mahsulot spravochnikidagi narx">Katalog: {fmtNum(Number(p.price) || 0)}</div>}
+                      <MoneyInput name="price[]" value={r.price} onChange={(v) => update(r.key, { price: v })} placeholder="0" suffix={null} required ariaLabel={`Narxi / ${unit}`} className="h-9" />
+                      {last?.priceFrom[r.productId] && (
+                        <div className={cn("mt-0.5 text-right text-[10px] leading-3", String(last.prices[r.productId]) === r.price ? "text-emerald-700" : "text-amber-700")}
+                          title={`Shu mijoz oxirgi marta ${last.priceFrom[r.productId]!.orderNo} zayavkada shu narxda olgan`}>
+                          Oxirgi: {fmtNum(last.prices[r.productId]!)} · {fmtDate(new Date(last.priceFrom[r.productId]!.date))}
+                        </div>
+                      )}
+                    </td>
                     <td className={cn(num, "pt-3")}>{fmtNum(l.sum)}</td>
                     {showVat && (
                       <td className={cn(num, "pt-2")}>

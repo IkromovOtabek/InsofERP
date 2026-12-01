@@ -8,7 +8,7 @@ import type { TtnOptions } from "./ttn-form";
 
 /** TTN formasi ro'yxatlari: realizatsiya takliflari + haydovchilar (mashinasi bilan) + ochiq zayavkalar (to'ldirish uchun). */
 export async function ttnOptions(): Promise<TtnOptions> {
-  const [base, employees, driverNames, orders] = await Promise.all([
+  const [base, employees, driverNames, orders, catalog] = await Promise.all([
     realizationOptions(),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, vehicle: { select: { plate: true } }, mainOfVehicles: { select: { plate: true }, take: 1 } } }),
     driverPositionNames(),
@@ -20,12 +20,15 @@ export async function ttnOptions(): Promise<TtnOptions> {
         items: { orderBy: { id: "asc" }, select: { qtyM3: true, price: true, nds: true, product: { select: { name: true, unit: true } } } },
       },
     }),
+    // Katalog narxi (QQS'siz) — mahsulot tanlanganda, mijozning oxirgi narxi bo'lmasa shu tushadi
+    db.product.findMany({ where: { isActive: true }, select: { name: true, price: true } }),
   ]);
+  const catPrice = new Map(catalog.map((p) => [p.name.toLowerCase(), Number(p.price)]));
   const names = new Set(driverNames.map((n) => n.trim().toLowerCase()));
   const drivers = employees.filter((e) => names.has(e.position.trim().toLowerCase()))
     .map((e) => ({ id: e.id, name: e.fullName, plate: e.mainOfVehicles[0]?.plate ?? e.vehicle?.plate ?? null }));
   return {
-    customers: base.customers, products: base.products.map((p) => ({ name: p.name, unit: p.unit })), sellers: base.sellers,
+    customers: base.customers, products: base.products.map((p) => ({ name: p.name, unit: p.unit, price: catPrice.get(p.name.toLowerCase()) ?? 0 })), sellers: base.sellers,
     vehicles: base.vehicles, loadPlaces: base.loadPlaces, destinations: base.destinations, drivers,
     pays: PAY_GROUPS.map((g) => ({ key: g.key, label: g.label })),
     orders: orders.map((o) => ({

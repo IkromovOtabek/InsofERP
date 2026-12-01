@@ -6,7 +6,7 @@ import { requireAction } from "@/lib/auth";
 import { parseForm, type ActionState } from "@/lib/action";
 import { isoDate } from "@/lib/format";
 import { db } from "@/lib/db";
-import { postWaybill, saveWaybill, unpostWaybill, waybillSchema } from "@/lib/waybill";
+import { lastPricesFor, postWaybill, saveWaybill, unpostWaybill, waybillSchema } from "@/lib/waybill";
 
 /** Logistika → TTN amallari (`lib/waybill.ts`). Ruxsat — `logistika.ttn`. */
 
@@ -62,4 +62,11 @@ export async function cancelWaybillAction(id: string, reason: string): Promise<A
 /** Tahrirga qaytarish — realizatsiya qatorlari o'chadi, yuk xati qoralamaga qaytadi. */
 export async function reopenWaybillAction(id: string, reason: string): Promise<ActionState> {
   return unpost(id, reason, false);
+}
+
+/** TTN formasi: «Kimga» yozilganda — shu xaridorning har mahsulotga oxirgi narxi (`lib/waybill.ts` → `lastPricesFor`). */
+export async function ttnLastPricesAction(customerName: string): Promise<Record<string, { price: number; date: string }>> {
+  await requireAction("logistika", "ttn");
+  const name = String(customerName ?? "").trim().slice(0, 200);
+  return name.length >= 2 ? lastPricesFor(name) : {};
 }

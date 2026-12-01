@@ -698,10 +698,21 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
                 // Beton qatori — BRU belgisi (majburiy)
                 const showBru = f === "product" && p?.unit === "m³" && brus.length > 0;
                 const bruName = showBru ? brus.find((b) => b.id === bruOf(r))?.name ?? "" : "";
+                // Narx katagi: tepada — spravochnik (katalog) narxi; qiymat — mijozning oxirgi narxi (to'lsa), qayerdanligi title'da
+                const ci0 = f === "price" && p ? custInfo[c?.id ?? ""] : undefined;
+                const lastFrom = ci0 && p ? ci0.priceFrom?.[p.id] : undefined;
+                const priceTitle = f === "price" && p
+                  ? [`Katalog narxi: ${fmtNum(p.price, 2)}`, lastFrom && ci0 ? `Oxirgi narx: ${fmtNum(ci0.prices[p.id]!, 2)} — ${lastFrom.orderNo}, ${dateRu(new Date(lastFrom.date))}` : "Bu mijoz bu mahsulotni hali olmagan"].join("\n")
+                  : undefined;
                 return (
                   <td key={ci} className={cn(cell, "relative", col.w, (prepayBad || badDate || badTime) && "bg-red-50", off && "bg-slate-50")}
                     title={prepayBad ? "Bosh to'lov zayavka summasidan katta"
-                      : badDate ? "Sana noto'g'ri — masalan 10.11.2026 yoki «aniq emas»" : badTime ? "Vaqt noto'g'ri — masalan 9:00" : undefined}>
+                      : badDate ? "Sana noto'g'ri — masalan 10.11.2026 yoki «aniq emas»" : badTime ? "Vaqt noto'g'ri — masalan 9:00" : priceTitle}>
+                    {f === "price" && p && (
+                      <span className={cn("pointer-events-none absolute left-1 top-0 text-[8.5px] leading-[9px]", lastFrom ? "text-emerald-700" : "text-slate-400")}>
+                        kat. {fmtNum(p.price)}{lastFrom ? " · oxirgi" : ""}
+                      </span>
+                    )}
                     <input
                       value={r[f]} list={list} autoComplete="off" aria-label={`${title}, ${no}-qator: ${col.label}`}
                       data-sec={sec} data-row={i} data-col={ei} disabled={off}

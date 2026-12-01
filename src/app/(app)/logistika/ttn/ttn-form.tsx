@@ -1,10 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
 import { Plus, Send, Trash2 } from "lucide-react";
-import { saveWaybillAction } from "./actions";
+import { saveWaybillAction, ttnLastPricesAction } from "./actions";
+import { productNameKey } from "@/lib/product-name";
 import { Button, FormError, FormSuccess, Select } from "@/components/ui";
-import { fmtNum, fmtTiyin } from "@/lib/format";
+import { dateRu, fmtNum, fmtTiyin } from "@/lib/format";
 import { NDS_RATE } from "@/lib/nds";
 import { PRODUCT_UNITS } from "@/lib/unit";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ export type TtnValues = {
 };
 export type TtnOrder = { id: string; label: string; customerName: string; destination: string; payGroup: string; lines: TtnLine[] };
 export type TtnOptions = {
-  customers: string[]; products: { name: string; unit: string }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
+  customers: string[]; products: { name: string; unit: string; price: number }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
 };
 
@@ -49,12 +50,35 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
   const set = <K extends keyof TtnValues>(k: K, val: TtnValues[K]) => setV((p) => ({ ...p, [k]: val }));
   const setLine = (i: number, patch: Partial<TtnLine>) => setV((p) => ({ ...p, lines: p.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
 
-  const productUnit = useMemo(() => new Map(options.products.map((p) => [p.name.toLowerCase(), p.unit])), [options.products]);
+  const productOf = useMemo(() => new Map(options.products.map((p) => [p.name.toLowerCase(), p])), [options.products]);
+  // «Kimga» bo'yicha — shu xaridorning har mahsulotga oxirgi narxi (realizatsiya va zayavkalardan, QQS'siz)
+  const [last, setLast] = useState<{ name: string; prices: Record<string, { price: number; date: string }> } | null>(null);
+  const custName = v.customerName.trim();
+  useEffect(() => {
+    if (readOnly || custName.length < 2) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void ttnLastPricesAction(custName).then((prices) => {
+        if (!live) return;
+        setLast({ name: custName, prices });
+        // Narxi bo'sh qatorlar — mijozning oxirgi narxi bilan
+        setV((p) => ({ ...p, lines: p.lines.map((l) => {
+          const lp = prices[productNameKey(l.productName)];
+          return l.productName.trim() && !l.price.trim() && lp ? { ...l, price: String(lp.price) } : l;
+        }) }));
+      }).catch(() => {});
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [custName, readOnly]);
+  const lastOf = (name: string) => (last && last.name === custName ? last.prices[productNameKey(name)] : undefined);
+  /** Mahsulot tanlanganda narx: mijozning oxirgi narxi, bo'lmasa katalog narxi */
+  const priceFor = (name: string) => { const lp = lastOf(name); const cat = productOf.get(name.trim().toLowerCase())?.price ?? 0; return lp ? lp.price : cat; };
   const vat = v.payGroup === "BANK" ? NDS_RATE : 0;
   const calc = v.lines.map((l) => { const sum = r3(toNum(l.qty) * toNum(l.price)); const t = r3(sum * vat); return { sum, vat: t, total: r3(sum + t) }; });
   const filled = v.lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0);
-  const totalQty = r3(filled.reduce((s, l) => s + toNum(l.qty), 0));
   const units = [...new Set(filled.map((l) => l.unit))];
+  /** Jami har birlik bo'yicha: «12 m³ · 30 dona» */
+  const qtyBy = units.map((u) => `${fmtNum(r3(filled.filter((l) => l.unit === u).reduce((s, l) => s + toNum(l.qty), 0)), 3)} ${unitShort(u)}`);
   const tot = calc.reduce((a, c) => ({ sum: a.sum + c.sum, vat: a.vat + c.vat, total: a.total + c.total }), { sum: 0, vat: 0, total: 0 });
 
   const pickOrder = (orderId: string) => {
@@ -130,7 +154,10 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
                     <td className="border border-slate-300 px-2 text-center font-semibold">{i + 1}</td>
                     <td className="border border-slate-300 p-1">
                       <input list="ttn-products" value={l.productName} disabled={dis} aria-label={`${i + 1}-qator yuk nomi`}
-                        onChange={(e) => { const u = productUnit.get(e.target.value.trim().toLowerCase()); setLine(i, { productName: e.target.value, ...(u ? { unit: u } : {}) }); }} className={cell} />
+                        onChange={(e) => {
+                          const pr = productOf.get(e.target.value.trim().toLowerCase()), price = pr ? priceFor(e.target.value) : 0;
+                          setLine(i, { productName: e.target.value, ...(pr ? { unit: pr.unit } : {}), ...(pr && price > 0 && (!l.price.trim() || l.productName !== e.target.value) ? { price: String(price) } : {}) });
+                        }} className={cell} />
                     </td>
                     <td className="border border-slate-300 p-1">
                       <select value={l.unit} disabled={dis} onChange={(e) => setLine(i, { unit: e.target.value })} aria-label={`${i + 1}-qator o'lchov`} className={cn(cell, "px-1")}>
@@ -148,8 +175,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
                 ))}
                 <tr className="font-semibold">
                   <td colSpan={2} className="border border-slate-300 px-2 py-2 text-right">Jami:</td>
-                  <td className="border border-slate-300 px-2 text-center">{units.length === 1 ? unitShort(units[0]!) : ""}</td>
-                  <td className="border border-slate-300 px-2 text-right tabular-nums">{units.length === 1 ? fmtNum(totalQty, 3) : "—"}</td>
+                  <td colSpan={2} className="border border-slate-300 px-2 text-right tabular-nums">{qtyBy.join(" · ") || "—"}</td>
                   <td className="border border-slate-300" colSpan={dis ? 1 : 2} />
                 </tr>
               </tbody>
@@ -205,7 +231,16 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
               {v.lines.map((l, i) => (
                 <tr key={i} className={cn(!l.productName.trim() && "opacity-50")}>
                   <td className="border border-sky-200 px-1 text-center">{i + 1}</td>
-                  <td className="border border-sky-200 p-0.5"><input inputMode="decimal" value={l.price} disabled={dis} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`${i + 1}-qator narxi`} className={cn(cell, "h-7 text-right text-xs")} /></td>
+                  <td className="border border-sky-200 p-0.5">
+                    <input inputMode="decimal" value={l.price} disabled={dis} onChange={(e) => setLine(i, { price: e.target.value })} aria-label={`${i + 1}-qator narxi`} className={cn(cell, "h-7 text-right text-xs")} />
+                    {l.productName.trim() && (() => {
+                      const lp = lastOf(l.productName), cat = productOf.get(l.productName.trim().toLowerCase())?.price;
+                      if (!lp && !cat) return null;
+                      return <div className="px-0.5 text-right text-[9px] leading-3 text-slate-500" title={lp ? `Shu mijoz oxirgi marta ${dateRu(new Date(lp.date))} da shu narxda olgan` : "Mahsulot spravochnikidagi narx"}>
+                        {lp ? `oxirgi ${fmtNum(lp.price)}` : `katalog ${fmtNum(cat!)}`}
+                      </div>;
+                    })()}
+                  </td>
                   <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.sum ? fmtTiyin(calc[i]!.sum) : ""}</td>
                   <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.vat ? fmtTiyin(calc[i]!.vat) : ""}</td>
                   <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.total ? fmtTiyin(calc[i]!.total) : ""}</td>

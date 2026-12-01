@@ -19,6 +19,8 @@ export type CustomerDefaults = {
   last: { orderNo: string; date: string } | null;
   /** mahsulot id → shu mijozga oxirgi narx (QQS'siz) */
   prices: Record<string, number>;
+  /** mahsulot id → oxirgi narx qaysi zayavkadan (raqami, yetkazish sanasi ISO) — katak ostidagi izoh uchun */
+  priceFrom: Record<string, { orderNo: string; date: string }>;
 };
 
 export async function customerDefaults(customerId: string): Promise<CustomerDefaults | null> {
@@ -40,9 +42,11 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
   const last = orders[0] ?? null;
   const ni = noteInfo(last?.note ?? null);
   const prices: Record<string, number> = {};
+  const priceFrom: CustomerDefaults["priceFrom"] = {};
   for (const o of orders) for (const i of o.items) {
     if (i.productId in prices) continue; // eng yangi zayavkadagisi
     prices[i.productId] = i.nds ? withoutNds(Number(i.price)) : Number(i.price);
+    priceFrom[i.productId] = { orderNo: o.orderNo, date: o.deliveryDate.toISOString() };
   }
   return {
     receiver: ni.receiver || last?.site?.contactName || c.contactPerson || null,
@@ -50,5 +54,6 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
     siteId: last?.site?.isActive ? last.site.id : null,
     last: last ? { orderNo: last.orderNo, date: last.deliveryDate.toISOString() } : null,
     prices,
+    priceFrom,
   };
 }

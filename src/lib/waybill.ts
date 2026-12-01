@@ -5,7 +5,9 @@ import { audit } from "@/lib/audit";
 import { PAY_KEYS, insertEntriesTx, prepareEntries, removeEntriesTx, type EntryInput } from "@/lib/realization-log";
 import { notifyShortSales, saleWarnText } from "@/lib/realization-stock";
 import { dayField } from "@/lib/logistics-admin";
-import { entryNds } from "@/lib/nds";
+import { entryNds, withoutNds } from "@/lib/nds";
+import { customerNameKey } from "@/lib/customer-name";
+import { productNameKey } from "@/lib/product-name";
 import { fmtNum } from "@/lib/format";
 
 /**
@@ -208,4 +210,33 @@ export function waybillTotals(payGroup: string, lines: { qty: number; price: num
   });
   const t = rows.reduce((a, r) => ({ sum: a.sum + r.sum, vat: a.vat + r.vat, total: a.total + r.total }), { sum: 0, vat: 0, total: 0 });
   return { rows, sum: r3(t.sum), vat: r3(t.vat), total: r3(t.total) };
+}
+
+/**
+ * TTN formasi uchun: shu xaridorning har mahsulotga oxirgi narxi (QQS'siz) — avval realizatsiya qatorlaridan (TTN, qo'lda,
+ * Excel), keyin zayavkalardan. Kalit — mahsulot nom kaliti (`productNameKey`), formada yozilgan nom bilan solishtiriladi.
+ */
+export async function lastPricesFor(customerName: string): Promise<Record<string, { price: number; date: string }>> {
+  const key = customerNameKey(customerName);
+  if (!key) return {};
+  const customers = await db.customer.findMany({ where: { isInternal: false }, select: { id: true, name: true, aliases: true } });
+  const ids = customers.filter((c) => customerNameKey(c.name) === key || c.aliases.some((a) => customerNameKey(a) === key)).map((c) => c.id);
+  const out: Record<string, { price: number; date: string }> = {};
+  const put = (name: string, price: number, date: Date) => {
+    const k = productNameKey(name);
+    if (k && price > 0 && (!out[k] || out[k]!.date < date.toISOString())) out[k] = { price, date: date.toISOString() };
+  };
+  const [entries, orders] = await Promise.all([
+    db.realizationEntry.findMany({
+      where: { cancelledAt: null, OR: [...(ids.length ? [{ customerId: { in: ids } }] : []), { customerName: { equals: customerName.trim(), mode: "insensitive" } }] },
+      orderBy: { date: "desc" }, take: 200, select: { productName: true, price: true, date: true },
+    }),
+    ids.length ? db.order.findMany({
+      where: { customerId: { in: ids }, kind: "SALE", status: { not: "CANCELLED" } }, orderBy: { deliveryDate: "desc" }, take: 40,
+      select: { deliveryDate: true, items: { select: { price: true, nds: true, product: { select: { name: true } } } } },
+    }) : [],
+  ]);
+  for (const e of entries) put(e.productName, Number(e.price), e.date);
+  for (const o of orders) for (const i of o.items) put(i.product.name, i.nds ? withoutNds(Number(i.price)) : Number(i.price), o.deliveryDate);
+  return out;
 }
