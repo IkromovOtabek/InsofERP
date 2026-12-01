@@ -29,6 +29,7 @@ export const firstOpenStage = (p: PipelineRow) => p.stages.find((s) => s.kind ==
 export type BoardDeal = {
   id: string; name: string; amount: number; customerId: string; customer: string; owner: string | null;
   stageId: string; days: number; nextTaskAt: Date | null; lateTask: boolean; product: string | null;
+  phone: string | null; updatedAt: Date; tags: string[];
 };
 export type BoardColumn = { id: string; name: string; kind: CrmStageKind; color: string; count: number; sum: number; deals: BoardDeal[] };
 export type Board = { columns: BoardColumn[]; closed: { won: { count: number; sum: number; stageId: string | null }; lost: { count: number; sum: number; stageId: string | null } } };
@@ -48,8 +49,9 @@ export async function board(p: PipelineRow, opts: { ownerId?: string | null; q?:
     Promise.all(open.map((s) => db.crmDeal.findMany({
       where: { ...base, stageId: s.id }, orderBy: { stageChangedAt: "desc" }, take: PER_COLUMN,
       select: {
-        id: true, name: true, amount: true, customerId: true, stageId: true, stageChangedAt: true,
-        customer: { select: { name: true } }, owner: { select: { fullName: true } }, product: { select: { label: true } },
+        id: true, name: true, amount: true, customerId: true, stageId: true, stageChangedAt: true, updatedAt: true,
+        customer: { select: { name: true, phone: true, crmTags: { select: { option: { select: { label: true } } }, take: 3 } } },
+        owner: { select: { fullName: true } }, product: { select: { label: true } },
         tasks: { where: { doneAt: null, cancelledAt: null }, orderBy: { dueAt: "asc" }, take: 1, select: { dueAt: true } },
       },
     }))),
@@ -67,6 +69,7 @@ export async function board(p: PipelineRow, opts: { ownerId?: string | null; q?:
         id: d.id, name: d.name, amount: Number(d.amount), customerId: d.customerId, customer: d.customer.name, owner: d.owner?.fullName ?? null,
         stageId: d.stageId, days: Math.floor((now - d.stageChangedAt.getTime()) / 86_400_000),
         nextTaskAt: d.tasks[0]?.dueAt ?? null, lateTask: !!d.tasks[0] && d.tasks[0].dueAt.getTime() < now, product: d.product?.label ?? null,
+        phone: d.customer.phone, updatedAt: d.updatedAt, tags: d.customer.crmTags.map((t) => t.option.label),
       })),
     };
   });

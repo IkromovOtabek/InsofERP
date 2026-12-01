@@ -8,6 +8,7 @@ import { Button, FormError, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { moneyShort } from "@/lib/format";
 import { tzDateTime } from "@/lib/crm/dates";
+import { formatPhone } from "@/lib/phone";
 import type { BoardColumn, BoardDeal } from "@/lib/crm/deals";
 import { moveDealAction } from "./actions";
 
@@ -77,8 +78,17 @@ export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId }
               {c.deals.map((d) => (
                 <li key={d.id} draggable={canMove} onDragStart={() => setDrag(d)} onDragEnd={() => { setDrag(null); setOver(null); }}
                   className={cn("rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm", canMove && "cursor-grab active:cursor-grabbing", drag?.id === d.id && "opacity-40")}>
-                  <Link href={`/crm/sdelkalar/${d.id}`} className="block text-sm font-medium text-slate-900 hover:underline">{d.name}</Link>
-                  {d.customer !== d.name && <div className="truncate text-[12px] text-slate-600">{d.customer}</div>}
+                  <div className="flex items-start justify-between gap-2 text-[12px] text-slate-600">
+                    <span className="truncate">{d.customer}</span>
+                    <span className="shrink-0 tabular text-slate-400">{tzDateTime(d.updatedAt)}</span>
+                  </div>
+                  <Link href={`/crm/sdelkalar/${d.id}`} className="mt-0.5 block text-sm font-medium text-blue-700 hover:underline">{d.name}</Link>
+                  {d.phone && <div className="text-[12px] tabular text-slate-600">{formatPhone(d.phone)}</div>}
+                  {d.tags.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {d.tags.map((t) => <span key={t} className="rounded border border-violet-200 bg-violet-50 px-1.5 py-px text-[11px] text-violet-800">{t}</span>)}
+                    </div>
+                  )}
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-slate-500">
                     {d.amount > 0 && <span className="font-semibold tabular text-slate-800">{moneyShort(d.amount)}</span>}
                     {d.product && <span>{d.product}</span>}
