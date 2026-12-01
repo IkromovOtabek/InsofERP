@@ -124,6 +124,8 @@ model User {
   crmTasksCreated        CrmTask[]                @relation("CrmTaskCreatedBy")
   crmTasksDone           CrmTask[]                @relation("CrmTaskDoneBy")
   crmNotes               CrmNote[]
+  crmDealsOwned          CrmDeal[]                @relation("CrmDealOwner")
+  crmDealsCreated        CrmDeal[]                @relation("CrmDealCreatedBy")
   /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi)
   pbxExt                 String?                  @unique
   /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat egasining brauzeriga beriladi
@@ -358,6 +360,7 @@ model Customer {
   crmTasks     CrmTask[]
   crmNotes     CrmNote[]
   crmTags      CrmClientTag[]
+  crmDeals     CrmDeal[]
 
   @@index([agentId])
   @@index([phoneNorm])
@@ -5375,6 +5378,7 @@ enum CrmOptionKind {
   PRODUCT // Mahsulot
   CHANNEL // Aloqa turi
   TAG // Mijoz belgisi (bosqich): Doimiy, Prays berilgan… — bir mijozda bir nechta
+  LOSS_REASON // Sdelka rad sababi: Juda qimmat, Boshqani tanladi…
 }
 
 enum CrmClientStatus {
@@ -5418,6 +5422,9 @@ model CrmOption {
   productContacts    CrmContact[] @relation("CrmContactProduct")
   leadSourceContacts CrmContact[] @relation("CrmContactLeadSource")
   tagClients         CrmClientTag[]
+  sourceDeals        CrmDeal[]    @relation("CrmDealSource")
+  productDeals       CrmDeal[]    @relation("CrmDealProduct")
+  lossDeals          CrmDeal[]    @relation("CrmDealLoss")
 
   @@unique([kind, code])
 }
@@ -5537,15 +5544,21 @@ model CrmTask {
   result      String?
   remindedAt  DateTime?
   cancelledAt DateTime?
+  /// Sdelkaga bog'liq vazifa (bo'sh — faqat mijozga)
+  dealId      String?
+  /// Import kaliti (amoCRM vazifasi) — qayta importda dublikat bo'lmaydi
+  importKey   String?   @unique
   createdAt   DateTime  @default(now())
 
   customer  Customer @relation(fields: [customerId], references: [id])
+  deal      CrmDeal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
   assignee  User     @relation("CrmTaskAssignee", fields: [assigneeId], references: [id])
   createdBy User     @relation("CrmTaskCreatedBy", fields: [createdById], references: [id])
   doneBy    User?    @relation("CrmTaskDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
 
   @@index([assigneeId, doneAt, dueAt])
   @@index([customerId, dueAt])
+  @@index([dealId])
 }
 
 /// Mijoz kartasidagi erkin izoh (amoCRM «Примечание») — aloqa natijasisiz
@@ -5554,12 +5567,17 @@ model CrmNote {
   customerId String
   userId     String
   text       String
+  dealId     String?
+  /// Import kaliti (amoCRM izohi)
+  importKey  String?  @unique
   createdAt  DateTime @default(now())
 
   customer Customer @relation(fields: [customerId], references: [id])
   user     User     @relation(fields: [userId], references: [id])
+  deal     CrmDeal? @relation(fields: [dealId], references: [id], onDelete: SetNull)
 
   @@index([customerId, createdAt])
+  @@index([dealId])
 }
 
 /// Mijoz ↔ belgi (CrmOption kind=TAG), bir mijozda bir nechta
@@ -5573,4 +5591,94 @@ model CrmClientTag {
 
   @@id([customerId, optionId])
   @@index([optionId])
+}
+
+/// Sdelka bosqichi turi: UNSORTED — saralanmagan (kiruvchi lid), OPEN — ishda, WON — muvaffaqiyatli, LOST — yopildi (rad)
+enum CrmStageKind {
+  UNSORTED
+  OPEN
+  WON
+  LOST
+}
+
+/// Sotuv voronkasi (amoCRM «Воронка»): Asosiy, Beton, JBI… Har voronkaning o'z bosqichlari. O'chirilmaydi — nofaol qilinadi.
+model CrmPipeline {
+  id        String   @id @default(cuid())
+  name      String
+  sort      Int      @default(0)
+  isActive  Boolean  @default(true)
+  /// amoCRM voronka id (import moslamasi)
+  amoId     Int?     @unique
+  createdAt DateTime @default(now())
+
+  stages CrmStage[]
+  deals  CrmDeal[]
+}
+
+/// Voronka bosqichi. Har voronkada bitta WON va bitta LOST bosqich bo'ladi (yopish tugmalari shularga o'tkazadi).
+model CrmStage {
+  id         String       @id @default(cuid())
+  pipelineId String
+  name       String
+  kind       CrmStageKind @default(OPEN)
+  /// Ustun rangi (BadgeColor nomi)
+  color      String       @default("slate")
+  sort       Int          @default(0)
+  isActive   Boolean      @default(true)
+  /// amoCRM bosqich id (142/143 hamma voronkada bir xil — shuning uchun voronka bilan birga unikal)
+  amoId      Int?
+
+  pipeline CrmPipeline @relation(fields: [pipelineId], references: [id])
+  deals    CrmDeal[]
+
+  @@unique([pipelineId, amoId])
+  @@index([pipelineId, sort])
+}
+
+/// Sdelka (amoCRM «Сделка»): mijoz bilan bitta savdo imkoniyati — voronka, bosqich, summa, mas'ul. Bir mijozda bir nechta.
+/// O'chirilmaydi: yopiladi (WON/LOST, rad sababi bilan); hamma o'zgarish AuditLog'da.
+model CrmDeal {
+  id             String    @id @default(cuid())
+  customerId     String
+  pipelineId     String
+  stageId        String
+  name           String
+  amount         Decimal   @default(0) @db.Decimal(18, 2)
+  ownerId        String?
+  /// Mahsulot (CrmOption PRODUCT) va soni
+  productId      String?
+  quantity       Decimal?  @db.Decimal(18, 3)
+  /// Nima qurilmoqda (Dom, Uchastka, Zavod, Do'kon…) va obyekt joyi
+  objectType     String?
+  objectPlace    String?
+  sourceId       String?
+  lossReasonId   String?
+  lossNote       String?
+  note           String?
+  /// Sayt formasidan kelgan belgilar (utm_source, utm_campaign, fbclid…)
+  utm            Json?
+  /// Bosqichga o'tgan vaqt — «bosqichda necha kun» va ustundagi tartib uchun
+  stageChangedAt DateTime  @default(now())
+  closedAt       DateTime?
+  /// amoCRM sdelka id — import qayta ishga tushirilsa dublikat bo'lmaydi
+  amoId          Int?      @unique
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  pipeline   CrmPipeline @relation(fields: [pipelineId], references: [id])
+  stage      CrmStage    @relation(fields: [stageId], references: [id])
+  owner      User?       @relation("CrmDealOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy  User?       @relation("CrmDealCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  product    CrmOption?  @relation("CrmDealProduct", fields: [productId], references: [id])
+  source     CrmOption?  @relation("CrmDealSource", fields: [sourceId], references: [id])
+  lossReason CrmOption?  @relation("CrmDealLoss", fields: [lossReasonId], references: [id])
+  tasks      CrmTask[]
+  notes      CrmNote[]
+
+  @@index([pipelineId, stageId])
+  @@index([customerId])
+  @@index([ownerId])
+  @@index([closedAt])
 }

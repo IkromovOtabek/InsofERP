@@ -16,12 +16,17 @@ import { matchExisting, type Plan, type PlanClient } from "./plan";
 
 export type AmoStage = { id: number; pipeline: string; name: string; count: number; guess: string };
 export type AmoUserRow = { id: number; name: string; count: number; guess: string };
-export type AmoMapping = { stages: Record<string, string>; users: Record<string, string>; sourceId: string };
+export type AmoMapping = { stages: Record<string, string>; users: Record<string, string>; sourceId: string; /** Sdelkalar, vazifalar, izoh va qo'ng'iroqlar ham */ deals?: boolean };
 export type AmoDiscovery = { stages: AmoStage[]; users: AmoUserRow[]; leads: number };
 
 /** Qo'ng'iroqdan avtomatik ochilgan «nom»lar — mijoz nomi bo'la olmaydi */
-const JUNK = /^(исходящий|входящий|клиент не ответил|сделка\s*#|новый (лид|клиент|контакт)|звонок|facebook\s*№|instagram\s*№|лид\s*#|\+?[\d\s()-]{7,}$)/i;
-const good = (s: string | null | undefined) => (s && s.trim() && !JUNK.test(s.trim()) ? s.replace(/\s+/g, " ").trim() : null);
+const JUNK = /^(исходящий|входящий|пропущенный|клиент не ответил|сделка\s*#|новый (лид|клиент|контакт)|звонок|facebook\s*№|instagram\s*№|лид\s*#|company$|компания$|название не указано|\+?[\d\s()-]{7,}$)/i;
+/** Kontakt «Должность» (radio) — mijoz turi: Prorab, Loyixachi, Kottedj… */
+const roleOf = (ct: AmoContact | undefined) => {
+  const f = (ct?.custom_fields_values ?? []).find((x) => /должность/i.test(x.field_name ?? "") && typeof x.values?.[0]?.value === "string" && (x.values[0].value as string).length <= 40);
+  return f ? String(f.values[0].value).replace(/_/g, " ").trim() || null : null;
+};
+export const good = (s: string | null | undefined) => (s && s.trim() && !JUNK.test(s.trim()) ? s.replace(/\s+/g, " ").trim() : null);
 
 function connFor(domain: string, token: string): AmoConnection {
   const d = normalizeDomain(domain);
@@ -60,10 +65,10 @@ async function byIds<T>(path: string, key: string, ids: number[], c: AmoConnecti
   return out;
 }
 
-const dayOf = (unix: number) => todayIso(new Date(unix * 1000));
+export const dayOf = (unix: number) => todayIso(new Date(unix * 1000));
 
 /** Bosqich nomidan natija taxmini (foydalanuvchi o'zgartiradi) */
-function guessStage(name: string, id: number, results: { id: string; code: string }[]): string {
+export function guessStage(name: string, id: number, results: { id: string; code: string }[]): string {
   const r = (code: string) => results.find((x) => x.code === code)?.id ?? "";
   if (id === 142) return r("order");
   if (id === 143) return r("not_needed");
@@ -78,22 +83,49 @@ function guessStage(name: string, id: number, results: { id: string; code: strin
   return r("talked");
 }
 
-/** Ma'lumotni olib kelish (barcha bosqichlar uchun bitta chaqiriq) */
-async function fetchAll(domain: string, token: string) {
+export type AmoTask = Task & { task_type_id?: number; is_completed: boolean; created_by?: number; created_at?: number; updated_at?: number; result?: { text?: string } | null };
+export type AmoNote = {
+  id: number; entity_id: number; note_type: string; created_by: number; responsible_user_id?: number; created_at: number;
+  params?: { text?: string; uniq?: string; duration?: number; source?: string; link?: string; phone?: string; call_status?: number; call_result?: string };
+};
+
+/** amoCRM hisobidan olingan hamma narsa (importning yagona manbasi). Skript JSON fayldan ham o'qiy oladi. */
+export type AmoDump = {
+  domain: string;
+  pipelines: Awaited<ReturnType<typeof pipelines>>;
+  users: { id: number; name: string }[];
+  leads: AmoLead[];
+  contacts: AmoContact[];
+  companies: AmoCompany[];
+  tasks: AmoTask[];
+  notes: { leads: AmoNote[]; contacts: AmoNote[]; companies: AmoNote[] };
+  lossReasons: { id: number; name: string }[];
+};
+
+/** Butun hisobni olib kelish. `full` — sdelkalar uchun: bajarilgan vazifalar, izoh va qo'ng'iroqlar, rad sabablari ham */
+export async function fetchDump(domain: string, token: string, full = true): Promise<AmoDump> {
   const c = connFor(domain, token);
   const [pls, users, leads] = await Promise.all([
     pipelines(c),
     pages<{ id: number; name: string }>("/api/v4/users", "users", {}, c),
-    pages<AmoLead>("/api/v4/leads", "leads", { with: "contacts" }, c),
+    pages<AmoLead>("/api/v4/leads", "leads", { with: "contacts,loss_reason" }, c, 200),
   ]);
   const contactIds = [...new Set(leads.flatMap((l) => l._embedded?.contacts?.map((x) => x.id) ?? []))];
   const companyIds = [...new Set(leads.flatMap((l) => l._embedded?.companies?.map((x) => x.id) ?? []))];
-  const [contacts, companies, tasks] = await Promise.all([
+  const [contacts, companies, openTasks, doneTasks, leadNotes, contactNotes, companyNotes, loss] = await Promise.all([
     byIds<AmoContact>("/api/v4/contacts", "contacts", contactIds, c),
     byIds<AmoCompany>("/api/v4/companies", "companies", companyIds, c),
-    pages<Task>("/api/v4/tasks", "tasks", { "filter[is_completed]": 0 }, c),
+    pages<AmoTask>("/api/v4/tasks", "tasks", { "filter[is_completed]": 0 }, c),
+    full ? pages<AmoTask>("/api/v4/tasks", "tasks", { "filter[is_completed]": 1 }, c, 200) : Promise.resolve([]),
+    full ? pages<AmoNote>("/api/v4/leads/notes", "notes", {}, c, 200) : Promise.resolve([]),
+    full ? pages<AmoNote>("/api/v4/contacts/notes", "notes", {}, c, 200) : Promise.resolve([]),
+    full ? pages<AmoNote>("/api/v4/companies/notes", "notes", {}, c, 40) : Promise.resolve([]),
+    full ? amo<{ _embedded?: { loss_reasons?: { id: number; name: string }[] } } | null>("/api/v4/leads/loss_reasons", { probe: true }, c).catch(() => null) : Promise.resolve(null),
   ]);
-  return { c, pls, users, leads, contacts, companies, tasks };
+  return {
+    domain: c.domain, pipelines: pls, users, leads, contacts, companies, tasks: [...openTasks, ...doneTasks],
+    notes: { leads: leadNotes, contacts: contactNotes, companies: companyNotes }, lossReasons: loss?._embedded?.loss_reasons ?? [],
+  };
 }
 
 /** Quruq ishga tushirishdan oldin: bosqichlar va xodimlar ro'yxati (moslash uchun). */
@@ -121,9 +153,10 @@ export async function discoverAmo(domain: string, token: string): Promise<AmoDis
   return { stages, users: urows, leads: leads.length };
 }
 
-export async function planFromAmo(domain: string, token: string, map: AmoMapping): Promise<Plan> {
+export async function planFromAmo(dump: AmoDump, map: AmoMapping): Promise<Plan> {
   const plan: Plan = { clients: [], contacts: [], errors: [], warnings: [], info: [] };
-  const { c, leads, contacts, companies, tasks } = await fetchAll(domain, token);
+  const { leads, contacts, companies } = dump;
+  const tasks = dump.tasks.filter((t) => !t.is_completed);
   const contactById = new Map(contacts.map((x) => [x.id, x]));
   const companyById = new Map(companies.map((x) => [x.id, x]));
   const contactLead = new Map<number, number>();
@@ -161,8 +194,8 @@ export async function planFromAmo(domain: string, token: string, map: AmoMapping
       client = {
         key, name, inn: null, phone, rawPhone,
         contactPerson: co && personName ? personName : null, region: null, district: null, objectType: null, foremanName: null, foremanPhone: null,
-        clientType: co ? "Quruvchi firma" : null, source, ownerId: owner, link: null,
-        note: `amoCRM: ${baseUrl(c.domain)}/leads/detail/${l.id}`,
+        clientType: co ? "Quruvchi firma" : roleOf(ct), source, ownerId: owner, link: null,
+        note: `amoCRM: ${baseUrl(dump.domain)}/leads/detail/${l.id}`,
       };
       byPhone.set(key, client);
       plan.clients.push(client);

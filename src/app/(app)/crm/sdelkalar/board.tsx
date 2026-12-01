@@ -1,0 +1,152 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { AlarmClock, CalendarClock, CircleDashed, ThumbsDown, Trophy } from "lucide-react";
+import { Button, FormError, Select, Textarea } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { moneyShort } from "@/lib/format";
+import { tzDateTime } from "@/lib/crm/dates";
+import type { BoardColumn, BoardDeal } from "@/lib/crm/deals";
+import { moveDealAction } from "./actions";
+
+const TOP: Record<string, string> = {
+  slate: "border-t-slate-400", blue: "border-t-blue-500", violet: "border-t-violet-500", amber: "border-t-amber-500", green: "border-t-emerald-500", red: "border-t-red-500",
+};
+
+/**
+ * Kanban doska: karta sichqoncha bilan sudraladi (telefonda — kartadagi bosqich tanlovi orqali, sdelka sahifasida).
+ * Pastki «Muvaffaqiyatli» / «Rad etildi» zonalariga tashlansa sdelka yopiladi; rad — sababi so'raladi.
+ */
+export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId }: {
+  pipelineId: string; columns: BoardColumn[]; canMove: boolean; reasons: { id: string; label: string }[];
+  wonStageId: string | null; lostStageId: string | null;
+}) {
+  const router = useRouter();
+  const [cols, setCols] = useState(columns);
+  useEffect(() => setCols(columns), [columns]);
+  const [drag, setDrag] = useState<BoardDeal | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [lost, setLost] = useState<BoardDeal | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const move = (d: BoardDeal, to: string, loss?: { reasonId: string; note?: string }) => start(async () => {
+    setErr(null);
+    const closing = to === wonStageId || to === lostStageId;
+    // Optimistik: kartani yangi ustunga (yopilsa — doskadan olib tashlash)
+    setCols((cs) => cs.map((c) => {
+      if (c.id === d.stageId) return { ...c, count: c.count - 1, sum: c.sum - d.amount, deals: c.deals.filter((x) => x.id !== d.id) };
+      if (c.id === to && !closing) return { ...c, count: c.count + 1, sum: c.sum + d.amount, deals: [{ ...d, stageId: to, days: 0 }, ...c.deals] };
+      return c;
+    }));
+    const r = await moveDealAction(d.id, d.stageId, to, loss);
+    if (r?.error) { setErr(r.error); setCols(columns); }
+    router.refresh();
+  });
+
+  const drop = (to: string) => {
+    const d = drag;
+    setDrag(null); setOver(null);
+    if (!d || d.stageId === to) return;
+    if (to === lostStageId) { setLost(d); return; }
+    move(d, to);
+  };
+  const zone = (id: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (drag) { e.preventDefault(); setOver(id); } },
+    onDragLeave: () => setOver((o) => (o === id ? null : o)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); drop(id); },
+  });
+
+  return (
+    <>
+      {err && <div className="mb-2"><FormError error={err} /></div>}
+      <div className={cn("flex gap-3 overflow-x-auto pb-3", pending && "opacity-90")}>
+        {cols.map((c) => (
+          <section key={c.id} aria-label={c.name} {...zone(c.id)}
+            className={cn("flex w-72 shrink-0 flex-col rounded-xl border border-t-4 border-slate-200 bg-slate-50/70", TOP[c.color] ?? TOP.slate, over === c.id && "ring-2 ring-slate-400")}>
+            <header className="px-3 pb-2 pt-2.5">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wide text-slate-800">
+                {c.kind === "UNSORTED" && <CircleDashed size={14} className="text-slate-400" />}
+                <span className="truncate">{c.name}</span>
+              </div>
+              <div className="mt-0.5 text-[12px] tabular text-slate-500">{c.count} ta · {moneyShort(c.sum)} so&apos;m</div>
+            </header>
+            <ol className="grid max-h-[calc(100vh-17rem)] min-h-24 content-start gap-2 overflow-y-auto px-2 pb-2">
+              {c.deals.map((d) => (
+                <li key={d.id} draggable={canMove} onDragStart={() => setDrag(d)} onDragEnd={() => { setDrag(null); setOver(null); }}
+                  className={cn("rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm", canMove && "cursor-grab active:cursor-grabbing", drag?.id === d.id && "opacity-40")}>
+                  <Link href={`/crm/sdelkalar/${d.id}`} className="block text-sm font-medium text-slate-900 hover:underline">{d.name}</Link>
+                  {d.customer !== d.name && <div className="truncate text-[12px] text-slate-600">{d.customer}</div>}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-slate-500">
+                    {d.amount > 0 && <span className="font-semibold tabular text-slate-800">{moneyShort(d.amount)}</span>}
+                    {d.product && <span>{d.product}</span>}
+                    {d.owner && <span className="truncate">{d.owner}</span>}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px]">
+                    {d.nextTaskAt ? (
+                      <span className={cn("inline-flex items-center gap-1", d.lateTask ? "font-medium text-red-600" : "text-slate-500")}>
+                        {d.lateTask ? <AlarmClock size={12} /> : <CalendarClock size={12} />} {tzDateTime(d.nextTaskAt)}
+                      </span>
+                    ) : <span className="text-amber-700">Vazifa yo&apos;q</span>}
+                    <span className="tabular text-slate-400">{d.days} kun</span>
+                  </div>
+                </li>
+              ))}
+              {c.count > c.deals.length && <li className="py-1 text-center text-[12px] text-slate-500">yana {c.count - c.deals.length} ta — qidiruvdan toping</li>}
+            </ol>
+          </section>
+        ))}
+      </div>
+
+      {canMove && drag && (
+        <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-3 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
+          {wonStageId && (
+            <div {...zone(wonStageId)} className={cn("flex h-16 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-emerald-300 text-sm font-semibold text-emerald-700", over === wonStageId && "bg-emerald-50")}>
+              <Trophy size={18} /> Muvaffaqiyatli
+            </div>
+          )}
+          {lostStageId && (
+            <div {...zone(lostStageId)} className={cn("flex h-16 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-red-300 text-sm font-semibold text-red-700", over === lostStageId && "bg-red-50")}>
+              <ThumbsDown size={18} /> Rad etildi
+            </div>
+          )}
+        </div>
+      )}
+
+      {lost && lostStageId && (
+        <LossDialog deal={lost} reasons={reasons} onClose={() => setLost(null)}
+          onSave={(reasonId, note) => { const d = lost; setLost(null); move(d, lostStageId, { reasonId, note }); }} />
+      )}
+    </>
+  );
+}
+
+/** Rad sababi oynasi (doska va sdelka sahifasi uchun) */
+export function LossDialog({ deal, reasons, onClose, onSave, error }: {
+  deal: { name: string }; reasons: { id: string; label: string }[]; onClose: () => void; onSave: (reasonId: string, note: string) => void; error?: string | null;
+}) {
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Rad sababi" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <h2 className="text-base font-semibold text-slate-900">Sdelkani yopish: rad etildi</h2>
+        <p className="mt-1 text-sm text-slate-600">{deal.name}</p>
+        <div className="mt-4 grid gap-3">
+          <Select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Rad sababi" autoFocus>
+            <option value="">— rad sababini tanlang —</option>
+            {reasons.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </Select>
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Izoh (ixtiyoriy)" aria-label="Izoh" className="min-h-16" />
+          <FormError error={error ?? undefined} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>Bekor qilish</Button>
+            <Button type="button" variant="danger" size="sm" disabled={!reason} onClick={() => onSave(reason, note)}>Yopish</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

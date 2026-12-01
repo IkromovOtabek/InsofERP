@@ -83,6 +83,7 @@ export function AmoImport({ sources, results, users }: { sources: Opt[]; results
   const [stages, setStages] = useState<Record<string, string>>({});
   const [umap, setUmap] = useState<Record<string, string>>({});
   const [sourceId, setSourceId] = useState("");
+  const [deals, setDeals] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [pending, start] = useTransition();
@@ -97,7 +98,7 @@ export function AmoImport({ sources, results, users }: { sources: Opt[]; results
   });
   const run = (commit: boolean) => start(async () => {
     setErr(null);
-    const r = await importAmo(domain, token, { stages, users: umap, sourceId }, commit);
+    const r = await importAmo(domain, token, { stages, users: umap, sourceId, deals }, commit);
     if (!r.ok) { setErr(r.error); return; }
     setReport(r.report);
   });
@@ -149,6 +150,10 @@ export function AmoImport({ sources, results, users }: { sources: Opt[]; results
               ))}</tbody>
             </Table>
           </div>
+          <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={deals} onChange={(e) => { setDeals(e.target.checked); setReport(null); }} />
+            <span><b>Sdelkalarni ham ko&apos;chirish</b> — voronka va bosqichlari bilan, shuningdek vazifalar (bajarilganlari ham), izohlar, qo&apos;ng&apos;iroqlar va teglar. Katta hisobda bir necha daqiqa oladi.</span>
+          </label>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" variant="secondary" disabled={pending || !sourceId} onClick={() => run(false)}>{pending ? "Tekshirilmoqda…" : "Tekshirish (quruq ishga tushirish)"}</Button>
             {report?.dryRun && report.errors.length === 0 && <Button type="button" disabled={pending} onClick={() => run(true)}>Import qilish</Button>}

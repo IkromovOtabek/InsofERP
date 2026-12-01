@@ -5,7 +5,8 @@ import { requireAction } from "@/lib/auth";
 import { AmoError } from "@/lib/amocrm/client";
 import { applyPlan } from "@/lib/crm/import/apply";
 import { planFromSheets } from "@/lib/crm/import/sheets";
-import { discoverAmo, planFromAmo, type AmoDiscovery, type AmoMapping } from "@/lib/crm/import/amo";
+import { discoverAmo, fetchDump, planFromAmo, type AmoDiscovery, type AmoMapping } from "@/lib/crm/import/amo";
+import { applyAmoDeals } from "@/lib/crm/import/amo-deals";
 import type { ImportReport } from "@/lib/crm/import/plan";
 
 export type ImportResult = { ok: true; report: ImportReport } | { ok: false; error: string };
@@ -50,9 +51,11 @@ export async function amoDiscover(domain: string, token: string): Promise<{ ok: 
 export async function importAmo(domain: string, token: string, map: AmoMapping, commit: boolean): Promise<ImportResult> {
   const s = await requireAction("crm", "import");
   try {
-    const plan = await planFromAmo(domain, token, map);
+    const dump = await fetchDump(domain, token, map.deals !== false);
+    const plan = await planFromAmo(dump, map);
     const go = commit && plan.errors.length === 0;
     const report = await applyPlan(plan, s.userId, !go, `amoCRM: ${domain}`);
+    if (map.deals !== false && plan.errors.length === 0) report.info.push(...await applyAmoDeals(dump, map, s.userId, !go));
     if (go) revalidatePath("/crm", "layout");
     return { ok: true, report };
   } catch (e) {

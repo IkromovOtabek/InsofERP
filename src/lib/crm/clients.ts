@@ -20,7 +20,7 @@ export async function crmOptions(keep: (string | null | undefined)[] = []): Prom
     where: { OR: [{ isActive: true }, ...(ids.length ? [{ id: { in: ids } }] : [])] },
     orderBy: [{ sort: "asc" }, { label: "asc" }],
   });
-  const out: CrmOptions = { SOURCE: [], CLIENT_TYPE: [], PRODUCT: [], CHANNEL: [], TAG: [] };
+  const out: CrmOptions = { SOURCE: [], CLIENT_TYPE: [], PRODUCT: [], CHANNEL: [], TAG: [], LOSS_REASON: [] };
   for (const r of rows) out[r.kind].push({ id: r.id, code: r.code, label: r.label });
   return out;
 }

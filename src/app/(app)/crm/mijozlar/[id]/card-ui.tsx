@@ -11,8 +11,8 @@ import { addNoteAction, addTaskAction, blockClientAction, cancelTaskAction, done
 
 
 /** Lenta ostidagi yozish maydoni (amoCRM «Примечание / Задача»): Izoh yoki Vazifa */
-export function Composer({ customerId, canTask, manager, users, myId }: {
-  customerId: string; canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string;
+export function Composer({ customerId, canTask, manager, users, myId, dealId }: {
+  customerId: string; canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string; dealId?: string;
 }) {
   const [mode, setMode] = useState<"note" | "task">("note");
   const [text, setText] = useState("");
@@ -24,7 +24,7 @@ export function Composer({ customerId, canTask, manager, users, myId }: {
   if (!canTask) return null;
   const quick = (days: number, hh = "10:00") => setDue(`${addDaysIso(todayIso(), days)}T${hh}`);
   const submit = () => start(async () => {
-    const r = mode === "note" ? await addNoteAction(customerId, text) : await addTaskAction(customerId, { kind, text, due, assigneeId: assignee });
+    const r = mode === "note" ? await addNoteAction(customerId, text, dealId) : await addTaskAction(customerId, { kind, text, due, assigneeId: assignee, dealId });
     setMsg(r);
     if (r?.ok) setText("");
   });

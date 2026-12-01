@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { AlarmClock, CalendarClock, CheckCheck, CircleDashed, MessageSquareText, PhoneIncoming, PhoneMissed, PhoneOutgoing, Trophy } from "lucide-react";
+import { AlarmClock, CalendarClock, CheckCheck, CircleDashed, Handshake, ListX, MessageSquareText, PhoneIncoming, PhoneMissed, PhoneOutgoing, ThumbsDown, Trophy } from "lucide-react";
 import { Badge, Card, CardHeader, Empty, PageHeader, Progress, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { addDaysIso, fullIso, period, todayIso } from "@/lib/crm/dates";
 import { deskStats } from "@/lib/crm/desk";
+import { dealDesk, stageColor } from "@/lib/crm/deals";
+import { moneyShort } from "@/lib/format";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import { mmss } from "@/lib/pbx/me";
 import { PeriodForm } from "./voronka/period-form";
@@ -22,7 +24,11 @@ export default async function CrmDesk({ searchParams }: { searchParams: Promise<
   const today = todayIso();
   const per = sp.davr === "kecha" ? { from: addDaysIso(today, -1), to: addDaysIso(today, -1), key: "kecha" } : period(sp, today);
   const mine = sp.kim === "men" || (sp.kim !== "hammasi" && !canDo(s, "crm", "manage"));
-  const st = await deskStats(per.from, per.to, mine ? s.userId : null);
+  const [st, dl] = await Promise.all([
+    deskStats(per.from, per.to, mine ? s.userId : null),
+    dealDesk(new Date(`${per.from}T00:00:00+05:00`), new Date(`${addDaysIso(per.to, 1)}T00:00:00+05:00`), mine ? s.userId : null),
+  ]);
+  const maxStage = Math.max(1, ...dl.stages.map((x) => x.n));
   const perLabel = per.key === "bugun" ? "bugun" : per.key === "kecha" ? "kecha" : "davrda";
 
   const q = (extra: Partial<SP>) => {
@@ -57,6 +63,29 @@ export default async function CrmDesk({ searchParams }: { searchParams: Promise<
         <StatCard label="Rejadagi aloqalar" value={st.due} hint={`bugun: ${st.dueToday}`} icon={CalendarClock} href="/crm/jurnal" />
         <StatCard label="Keyingi aloqasiz mijozlar" value={st.noNext} hint={`${perLabel} qo'shilgan: ${st.noNextNew}`} icon={CircleDashed} tone={st.noNext ? "warning" : "default"} href="/crm/mijozlar" />
       </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Ochiq sdelkalar" value={dl.open} hint={`${moneyShort(dl.openSum)} so'm · ${perLabel} ochilgan: ${dl.created}`} icon={Handshake} href="/crm/sdelkalar" />
+        <StatCard label="Vazifasiz sdelkalar" value={dl.noTask} hint={`${perLabel} ochilganlardan: ${dl.noTaskNew}`} icon={ListX} tone={dl.noTask ? "warning" : "default"} href="/crm/sdelkalar" />
+        <StatCard label="Muvaffaqiyatli sdelkalar" value={dl.won.n} hint={`${perLabel} · ${moneyShort(dl.won.sum)} so'm`} icon={Trophy} tone={dl.won.n ? "success" : "default"} href="/crm/sdelkalar/yopilgan?t=won" />
+        <StatCard label="Rad etilgan sdelkalar" value={dl.lost.n} hint={`${perLabel} · ${moneyShort(dl.lost.sum)} so'm`} icon={ThumbsDown} tone={dl.lost.n ? "danger" : "default"} href="/crm/sdelkalar/yopilgan?t=lost" />
+      </div>
+
+      {dl.stages.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader title={`Sdelkalar bosqichlar bo'yicha · ${dl.open}`} description="Ochiq sdelkalar soni va summasi (barcha voronkalar)" />
+          <div className="grid gap-2.5">
+            {dl.stages.map((x) => (
+              <Link key={x.id} href="/crm/sdelkalar" className="grid grid-cols-[minmax(0,13rem)_minmax(0,1fr)_3.5rem_6rem] items-center gap-3 text-[13px] hover:opacity-80">
+                <span className="flex min-w-0 items-center gap-1.5"><Badge color={stageColor(x.color)}>{x.name}</Badge><span className="truncate text-[11px] text-slate-400">{x.pipeline}</span></span>
+                <Progress value={x.n} max={maxStage} />
+                <span className="text-right font-semibold tabular text-slate-900">{x.n}</span>
+                <span className="text-right tabular text-slate-500">{moneyShort(x.sum)}</span>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

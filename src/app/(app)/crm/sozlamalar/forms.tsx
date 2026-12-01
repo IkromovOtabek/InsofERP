@@ -5,7 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { Button, Checkbox, Field, FormError, Input, Select } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import { GROUP_LABEL } from "@/lib/crm/labels";
-import { rotatePbxHook, saveActivity, saveExt, saveOption, saveResult, syncPbxNow } from "./actions";
+import { rotatePbxHook, saveActivity, saveExt, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
 
 type Act = (p: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -123,5 +123,43 @@ export function HookForm({ url }: { url: string | null }) {
         <Status state={state} />
       </form>
     </div>
+  );
+}
+
+const STAGE_COLOR_LABEL: Record<string, string> = { slate: "Kulrang", blue: "Ko'k", violet: "Binafsha", amber: "Sariq", green: "Yashil", red: "Qizil" };
+
+export type PipelineRowForm = { id: string; name: string; sort: number; isActive: boolean; deals: number };
+
+export function PipelineForm({ row }: { row?: PipelineRowForm }) {
+  const { state, pending, onSubmit, ref } = useForm(savePipeline.bind(null, row?.id ?? null), !row);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="grid grid-cols-[1fr_4.5rem] items-end gap-2 py-2 sm:grid-cols-[1fr_5rem_auto_auto]">
+      <Input name="name" defaultValue={row?.name} placeholder={row ? undefined : "Yangi voronka nomi"} aria-label="Voronka nomi" required />
+      <Input name="sort" type="number" defaultValue={row?.sort ?? 50} aria-label="Tartib" title="Tartib (kichigi birinchi)" />
+      {row ? <Checkbox name="isActive" defaultChecked={row.isActive} label={row.deals ? `Faol · ${row.deals}` : "Faol"} /> : <input type="hidden" name="isActive" value="1" />}
+      <Button type="submit" variant={row ? "secondary" : "primary"} size="sm" disabled={pending} className="min-h-10">{row ? "Saqlash" : <><Plus size={14} /> Voronka</>}</Button>
+      <div className="col-span-full empty:hidden"><Status state={state} /></div>
+    </form>
+  );
+}
+
+export type StageRowForm = { id: string; name: string; kind: string; color: string; sort: number; isActive: boolean; deals: number };
+
+export function StageForm({ pipelineId, row }: { pipelineId: string; row?: StageRowForm }) {
+  const { state, pending, onSubmit, ref } = useForm(saveStage.bind(null, row?.id ?? null), !row);
+  const closed = row?.kind === "WON" || row?.kind === "LOST";
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="grid grid-cols-[1fr_6.5rem] items-end gap-2 py-1.5 sm:grid-cols-[1fr_7rem_4.5rem_auto_auto]">
+      <input type="hidden" name="pipelineId" value={pipelineId} />
+      <Input name="name" defaultValue={row?.name} placeholder={row ? undefined : "Yangi bosqich"} aria-label="Bosqich nomi" required />
+      <Select name="color" defaultValue={row?.color ?? "blue"} aria-label="Rang">
+        {Object.entries(STAGE_COLOR_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </Select>
+      <Input name="sort" type="number" defaultValue={row?.sort ?? 50} aria-label="Tartib" title="Tartib (kichigi chapda)" disabled={closed} />
+      {row ? (closed ? <span className="text-xs text-slate-500">{row.kind === "WON" ? "Yopish: muvaffaqiyatli" : "Yopish: rad"}{row.deals ? ` · ${row.deals}` : ""}</span>
+        : <Checkbox name="isActive" defaultChecked={row.isActive} label={row.deals ? `Faol · ${row.deals}` : "Faol"} />) : <input type="hidden" name="isActive" value="1" />}
+      <Button type="submit" variant={row ? "secondary" : "primary"} size="sm" disabled={pending} className="min-h-10">{row ? "Saqlash" : <><Plus size={14} /> Bosqich</>}</Button>
+      <div className="col-span-full empty:hidden"><Status state={state} /></div>
+    </form>
   );
 }

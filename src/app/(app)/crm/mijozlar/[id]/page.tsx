@@ -21,6 +21,8 @@ import { orderPayments, PAY_COLOR, PAY_LABEL } from "@/lib/crm/order-pay";
 import { clientTimeline, openTasks, type FeedItem } from "@/lib/crm/timeline";
 import { crmUsers } from "@/lib/crm/clients";
 import { BlockControl, Composer, TagPicker, TaskActions } from "./card-ui";
+import { customerDeals, stageColor } from "@/lib/crm/deals";
+import { Handshake, Plus } from "lucide-react";
 
 /** Zayavka holati CRM tilida (CRM_SPEC 3.3): Yangi / Tasdiqlandi / Yuk xati berildi / Yetkazildi / Bekor qilindi */
 /** Qo'ng'iroq vaqti Toshkent bo'yicha: «27.11 14:05» */
@@ -52,7 +54,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
   const manager = canDo(s, "crm", "manage");
   const records = canDo(s, "crm", "records");
   const phone = c.phone ? formatPhone(c.phone) : null;
-  const [pays, pbx, feed, tasks, tagRows, users, blockedBy] = await Promise.all([
+  const [pays, pbx, feed, tasks, tagRows, users, blockedBy, deals] = await Promise.all([
     orderPayments([id]),
     canPbxCall(s.userId),
     clientTimeline(id),
@@ -60,6 +62,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
     db.crmOption.findMany({ where: { kind: "TAG", OR: [{ isActive: true }, { tagClients: { some: { customerId: id } } }] }, orderBy: [{ sort: "asc" }, { label: "asc" }], select: { id: true, label: true, tagClients: { where: { customerId: id }, select: { customerId: true } } } }),
     manager ? crmUsers() : Promise.resolve([]),
     c.crmBlockedById ? db.user.findUnique({ where: { id: c.crmBlockedById }, select: { fullName: true } }) : Promise.resolve(null),
+    customerDeals(id),
   ]);
   const FEED_TABS: { key: string; label: string; kinds: FeedItem["kind"][] }[] = [
     { key: "all", label: "Hammasi", kinds: ["contact", "call", "note", "task", "order"] },
@@ -108,6 +111,29 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
             {canOrder ? <Link href={`/orders/new?customer=${id}`} className={cn(bigBtn, "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100")}><ClipboardPlus size={20} />{T.card.order}</Link>
               : <span className={cn(bigBtn, "border-slate-200 text-slate-300")}><ClipboardPlus size={20} />{T.card.order}</span>}
           </div>
+
+          <Card>
+            <CardHeader title={`Sdelkalar${deals.length ? ` · ${deals.length}` : ""}`} icon={Handshake}
+              action={canDo(s, "crm", "deal") ? <LinkButton href={`/crm/sdelkalar/new?mijoz=${id}`} variant="secondary" size="sm"><Plus size={14} /> Sdelka</LinkButton> : undefined} />
+            {deals.length === 0 ? <p className="text-[13px] text-slate-400">Sdelka yo&apos;q</p> : (
+              <ul className="divide-y divide-slate-100">
+                {deals.map((d) => (
+                  <li key={d.id}>
+                    <Link href={`/crm/sdelkalar/${d.id}`} className={cn("flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-slate-50", d.closedAt && "opacity-70")}>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
+                        <span className="text-xs text-slate-500">{[d.pipeline.name, d.owner?.fullName].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <Badge color={d.stage.kind === "WON" ? "green" : d.stage.kind === "LOST" ? "red" : stageColor(d.stage.color)}>{d.stage.name}</Badge>
+                        {Number(d.amount) > 0 && <span className="text-xs tabular text-slate-700">{money(d.amount)}</span>}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           <Card>
             <CardHeader title="Belgilar" description="Mijoz bosqichi: Doimiy, Prays berilgan…" />

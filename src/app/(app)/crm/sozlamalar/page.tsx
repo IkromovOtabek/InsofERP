@@ -3,7 +3,7 @@ import { Card, CardHeader, PageHeader, Tabs } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
-import { ActivityForm, ExtForm, HookForm, OptionForm, ResultForm, SyncButton } from "./forms";
+import { ActivityForm, ExtForm, HookForm, OptionForm, PipelineForm, ResultForm, StageForm, SyncButton } from "./forms";
 import { SITE_URL } from "@/lib/site";
 import { crmUsers } from "@/lib/crm/clients";
 import { extensions, pbxConfig } from "@/lib/pbx/onlinepbx";
@@ -15,6 +15,7 @@ const KINDS = [
   { key: "PRODUCT", label: "Mahsulot", count: "productContacts" },
   { key: "CHANNEL", label: "Aloqa turi", count: "channelContacts" },
   { key: "TAG", label: "Belgilar", count: "tagClients" },
+  { key: "LOSS_REASON", label: "Rad sabablari", count: "lossDeals" },
 ] as const;
 
 /** CRM sozlamalari (menejer): ro'yxatlar, natijalar, faollik chegaralari. O'chirish yo'q — nofaol qilinadi (tarix saqlansin). */
@@ -28,6 +29,7 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
   const kind = KINDS.find((k) => k.key === tab);
   const items = manager ? [
     ...KINDS.map((k) => ({ key: k.key, label: k.label, href: `/crm/sozlamalar?tab=${k.key}` })),
+    { key: "PIPELINE", label: "Voronkalar", href: "/crm/sozlamalar?tab=PIPELINE" },
     { key: "RESULT", label: "Natijalar", href: "/crm/sozlamalar?tab=RESULT" },
     { key: "ACTIVITY", label: "Faollik", href: "/crm/sozlamalar?tab=ACTIVITY" },
     { key: "PBX", label: "Telefoniya", href: "/crm/sozlamalar?tab=PBX" },
@@ -37,6 +39,7 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
       <PageHeader title="CRM sozlamalari" back={{ href: "/crm", label: "Bosh sahifa" }} />
       <Tabs current={kind ? kind.key : tab} items={items} />
       {kind && <OptionsCard kind={kind.key} label={kind.label} />}
+      {tab === "PIPELINE" && <PipelinesCard />}
       {tab === "RESULT" && <ResultsCard />}
       {tab === "ACTIVITY" && <ActivityCard />}
       {tab === "PBX" && <PbxCard />}
@@ -47,9 +50,9 @@ export default async function CrmSettings({ searchParams }: { searchParams: Prom
 async function OptionsCard({ kind, label }: { kind: (typeof KINDS)[number]["key"]; label: string }) {
   const rows = await db.crmOption.findMany({
     where: { kind }, orderBy: [{ isActive: "desc" }, { sort: "asc" }, { label: "asc" }],
-    include: { _count: { select: { sourceCustomers: true, typeCustomers: true, productContacts: true, channelContacts: true, leadSourceContacts: true, tagClients: true } } },
+    include: { _count: { select: { sourceCustomers: true, typeCustomers: true, productContacts: true, channelContacts: true, leadSourceContacts: true, tagClients: true, sourceDeals: true, productDeals: true, lossDeals: true } } },
   });
-  const used = (r: (typeof rows)[number]) => r._count.sourceCustomers + r._count.typeCustomers + r._count.productContacts + r._count.channelContacts + r._count.leadSourceContacts + r._count.tagClients;
+  const used = (r: (typeof rows)[number]) => Object.values(r._count).reduce((n, x) => n + x, 0);
   return (
     <Card>
       <CardHeader title={label} description="Tartib — kichik son tepada. Ishlatilgan qiymat o'chirilmaydi, nofaol qilinadi (yangi tanlovlarda chiqmaydi)" />
@@ -58,6 +61,35 @@ async function OptionsCard({ kind, label }: { kind: (typeof KINDS)[number]["key"
       </div>
       <div className="mt-2 border-t border-slate-200 pt-2"><OptionForm kind={kind} /></div>
     </Card>
+  );
+}
+
+/** Sdelka voronkalari va bosqichlari (amoCRM «Воронки»): bosqich nomi, rangi, tartibi. Yopish bosqichlari doim oxirida. */
+async function PipelinesCard() {
+  const rows = await db.crmPipeline.findMany({
+    orderBy: [{ isActive: "desc" }, { sort: "asc" }, { createdAt: "asc" }],
+    include: { _count: { select: { deals: true } }, stages: { orderBy: [{ isActive: "desc" }, { sort: "asc" }], include: { _count: { select: { deals: true } } } } },
+  });
+  return (
+    <div className="grid gap-4">
+      <Card>
+        <CardHeader title="Voronkalar" description="Har voronkaning o'z bosqichlari. Ochiq sdelkasi bor voronka nofaol qilinmaydi"
+          info="Yangi voronka standart bosqichlar bilan ochiladi: Saralanmagan, Yangi, Muvaffaqiyatli, Rad etildi. Keyin o'rtaga kerakli bosqichlarni qo'shing (Muzokara, Taklif yuborildi, To'lov…). amoCRM importi o'z voronkalarini avtomatik qo'shadi." />
+        <div className="divide-y divide-slate-100">
+          {rows.map((p) => <PipelineForm key={p.id} row={{ id: p.id, name: p.name, sort: p.sort, isActive: p.isActive, deals: p._count.deals }} />)}
+        </div>
+        <div className="mt-2 border-t border-slate-200 pt-2"><PipelineForm /></div>
+      </Card>
+      {rows.filter((p) => p.isActive).map((p) => (
+        <Card key={p.id}>
+          <CardHeader title={`${p.name}: bosqichlar`} description="Tartib — kichigi chapda. Sdelkasi bor bosqich nofaol qilinmaydi" />
+          <div className="divide-y divide-slate-100">
+            {p.stages.map((st) => <StageForm key={st.id} pipelineId={p.id} row={{ id: st.id, name: st.name, kind: st.kind, color: st.color, sort: st.sort, isActive: st.isActive, deals: st._count.deals }} />)}
+          </div>
+          <div className="mt-2 border-t border-slate-200 pt-2"><StageForm pipelineId={p.id} /></div>
+        </Card>
+      ))}
+    </div>
   );
 }
 

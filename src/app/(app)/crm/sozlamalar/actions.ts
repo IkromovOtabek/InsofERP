@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit";
 
 /** CRM sozlamalari (CRM_SPEC 3.5, 4.4, 4.5) — faqat menejer (crm.manage). Yozuvlar o'chirilmaydi, nofaol qilinadi. */
 
-const KINDS = ["SOURCE", "CLIENT_TYPE", "PRODUCT", "CHANNEL", "TAG"] as const;
+const KINDS = ["SOURCE", "CLIENT_TYPE", "PRODUCT", "CHANNEL", "TAG", "LOSS_REASON"] as const;
 const on = z.string().optional().transform((v) => v === "on" || v === "1");
 const zInt = (min: number, max: number, msg: string) => z.coerce.number({ message: msg }).int(msg).min(min, msg).max(max, msg);
 
@@ -148,4 +148,81 @@ export async function syncPbxNow(): Promise<ActionState> {
   } catch (e) {
     return { error: e instanceof PbxError ? e.message : `Sinxron xatosi: ${e instanceof Error ? e.message : e}` };
   }
+}
+
+/* ───────────────────────── Voronkalar va bosqichlar (sdelkalar) ───────────────────────── */
+
+const COLORS = ["slate", "blue", "violet", "amber", "green", "red"] as const;
+const pipelineSchema = z.object({
+  name: zStr("Voronka nomini yozing").pipe(z.string().max(80, "Nom juda uzun")),
+  sort: zInt(0, 9999, "Tartib 0–9999").default(0),
+  isActive: on,
+});
+
+/** Yangi voronka — standart bosqichlar bilan (Saralanmagan, Yangi, Muvaffaqiyatli, Rad etildi) */
+export async function savePipeline(id: string | null, _p: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const r = parseForm(pipelineSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const d = r.data;
+  if (id) {
+    const before = await db.crmPipeline.findUnique({ where: { id } });
+    if (!before) return { error: "Topilmadi" };
+    if (!d.isActive && before.isActive) {
+      const open = await db.crmDeal.count({ where: { pipelineId: id, closedAt: null } });
+      if (open) return { error: `Voronkada ${open} ta ochiq sdelka bor — avval ularni yoping yoki boshqa voronkaga o'tkazing` };
+    }
+    const after = await db.crmPipeline.update({ where: { id }, data: { name: d.name, sort: d.sort, isActive: d.isActive } });
+    await audit(db, s.userId, "UPDATE", "CrmPipeline", id, before, after);
+  } else {
+    const row = await db.crmPipeline.create({
+      data: {
+        name: d.name, sort: d.sort,
+        stages: { create: [
+          { name: "Saralanmagan", kind: "UNSORTED", color: "slate", sort: 0 },
+          { name: "Yangi", kind: "OPEN", color: "blue", sort: 10 },
+          { name: "Muvaffaqiyatli", kind: "WON", color: "green", sort: 900 },
+          { name: "Rad etildi", kind: "LOST", color: "red", sort: 910 },
+        ] },
+      },
+    });
+    await audit(db, s.userId, "CREATE", "CrmPipeline", row.id, undefined, row);
+  }
+  revalidatePath("/crm", "layout");
+  return { ok: true, note: "Saqlandi" };
+}
+
+const stageSchema = z.object({
+  pipelineId: zStr("Voronka topilmadi"),
+  name: zStr("Bosqich nomini yozing").pipe(z.string().max(80, "Nom juda uzun")),
+  color: z.enum(COLORS).default("slate"),
+  sort: zInt(0, 899, "Tartib 0–899 (yopilgan bosqichlar doim oxirida)").default(50),
+  isActive: on,
+});
+
+/** Bosqich: yangi — faqat ochiq (OPEN). Muvaffaqiyatli/Rad bosqichlari nofaol qilinmaydi, tartibi o'zgarmaydi. */
+export async function saveStage(id: string | null, _p: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const r = parseForm(stageSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const d = r.data;
+  if (id) {
+    const before = await db.crmStage.findUnique({ where: { id } });
+    if (!before || before.pipelineId !== d.pipelineId) return { error: "Topilmadi" };
+    const closed = before.kind === "WON" || before.kind === "LOST";
+    if (!d.isActive && before.isActive) {
+      if (closed) return { error: "Muvaffaqiyatli / Rad bosqichi nofaol qilinmaydi" };
+      const n = await db.crmDeal.count({ where: { stageId: id } });
+      if (n) return { error: `Bosqichda ${n} ta sdelka bor — avval ularni boshqa bosqichga o'tkazing` };
+    }
+    const after = await db.crmStage.update({ where: { id }, data: { name: d.name, color: d.color, sort: closed ? before.sort : d.sort, isActive: closed ? true : d.isActive } });
+    await audit(db, s.userId, "UPDATE", "CrmStage", id, before, after);
+  } else {
+    const pipe = await db.crmPipeline.findUnique({ where: { id: d.pipelineId }, select: { id: true } });
+    if (!pipe) return { error: "Voronka topilmadi" };
+    const row = await db.crmStage.create({ data: { pipelineId: pipe.id, name: d.name, color: d.color, sort: d.sort, kind: "OPEN" } });
+    await audit(db, s.userId, "CREATE", "CrmStage", row.id, undefined, row);
+  }
+  revalidatePath("/crm", "layout");
+  return { ok: true, note: "Saqlandi" };
 }

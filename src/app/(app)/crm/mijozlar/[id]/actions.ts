@@ -13,23 +13,34 @@ import type { ActionState } from "@/lib/action";
  */
 
 const TASK_KINDS = ["CALL", "MEETING", "REMIND", "OTHER"] as const;
-const refresh = (customerId: string) => { revalidatePath(`/crm/mijozlar/${customerId}`); revalidatePath("/crm/vazifalar"); revalidatePath("/crm"); };
+const refresh = (customerId: string, dealId?: string | null) => {
+  revalidatePath(`/crm/mijozlar/${customerId}`); revalidatePath("/crm/vazifalar"); revalidatePath("/crm");
+  if (dealId) { revalidatePath(`/crm/sdelkalar/${dealId}`); revalidatePath("/crm/sdelkalar"); }
+};
 const live = (id: string) => db.customer.findFirst({ where: { id, isInternal: false }, select: { id: true } });
+/** Sdelka shu mijozniki bo'lsa — id, bo'lmasa null (bo'sh — sdelkasiz) */
+async function dealOf(customerId: string, dealId: string | null | undefined): Promise<string | null | false> {
+  if (!dealId) return null;
+  const d = await db.crmDeal.findFirst({ where: { id: dealId, customerId }, select: { id: true } });
+  return d ? d.id : false;
+}
 
-export async function addNoteAction(customerId: string, text: string): Promise<ActionState> {
+export async function addNoteAction(customerId: string, text: string, dealIdIn?: string | null): Promise<ActionState> {
   const s = await requireAction("crm", "task");
   const t = text.trim();
   if (!t) return { error: "Izoh yozing", field: "text" };
   if (t.length > 4000) return { error: "Izoh juda uzun (4000 belgigacha)", field: "text" };
   if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
-  const n = await db.crmNote.create({ data: { customerId, userId: s.userId, text: t } });
-  await audit(db, s.userId, "CREATE", "CrmNote", n.id, undefined, { customerId, text: t });
-  refresh(customerId);
+  const dealId = await dealOf(customerId, dealIdIn);
+  if (dealId === false) return { error: "Sdelka topilmadi" };
+  const n = await db.crmNote.create({ data: { customerId, userId: s.userId, text: t, dealId } });
+  await audit(db, s.userId, "CREATE", "CrmNote", n.id, undefined, { customerId, dealId, text: t });
+  refresh(customerId, dealId);
   return { ok: true, note: "Izoh saqlandi" };
 }
 
 /** `due` — Toshkent vaqti `yyyy-mm-ddThh:mm` (datetime-local). Boshqa xodimga — faqat menejer */
-export async function addTaskAction(customerId: string, input: { kind: string; text: string; due: string; assigneeId?: string | null }): Promise<ActionState> {
+export async function addTaskAction(customerId: string, input: { kind: string; text: string; due: string; assigneeId?: string | null; dealId?: string | null }): Promise<ActionState> {
   const s = await requireAction("crm", "task");
   const kind = (TASK_KINDS as readonly string[]).includes(input.kind) ? input.kind : "CALL";
   const text = input.text.trim();
@@ -46,21 +57,23 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
     assigneeId = u.id;
   }
   if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
-  const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId } });
+  const dealId = await dealOf(customerId, input.dealId);
+  if (dealId === false) return { error: "Sdelka topilmadi" };
+  const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId, dealId } });
   await audit(db, s.userId, "CREATE", "CrmTask", t.id, undefined, t);
   if (assigneeId !== s.userId) {
     const { notifyUsers } = await import("@/lib/notify");
     const c = await db.customer.findUnique({ where: { id: customerId }, select: { name: true } });
     await notifyUsers([assigneeId], { type: "CRM_TASK", title: "Sizga yangi vazifa", body: `${c?.name ?? ""} — ${text}`, link: { key: "crm-client", id: customerId } }).catch(() => {});
   }
-  refresh(customerId);
+  refresh(customerId, dealId);
   return { ok: true, note: "Vazifa qo'yildi" };
 }
 
 /** Bajarildi — natija bilan (shartli: ikki marta bosilsa ham bitta) */
 export async function doneTaskAction(taskId: string, result: string): Promise<ActionState> {
   const s = await requireAction("crm", "task");
-  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true } });
+  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true, dealId: true } });
   if (!t) return { error: "Vazifa topilmadi" };
   if (t.assigneeId !== s.userId && !canDo(s, "crm", "manage")) return { error: "Bu vazifa sizga qo'yilmagan" };
   const r = await db.crmTask.updateMany({
@@ -69,19 +82,19 @@ export async function doneTaskAction(taskId: string, result: string): Promise<Ac
   });
   if (r.count === 0) return { error: "Vazifa allaqachon yopilgan" };
   await audit(db, s.userId, "STATUS_CHANGE", "CrmTask", taskId, { doneAt: null }, { doneAt: new Date(), result: result.trim() || null });
-  refresh(t.customerId);
+  refresh(t.customerId, t.dealId);
   return { ok: true, note: "Bajarildi" };
 }
 
 export async function cancelTaskAction(taskId: string): Promise<ActionState> {
   const s = await requireAction("crm", "task");
-  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true, createdById: true } });
+  const t = await db.crmTask.findUnique({ where: { id: taskId }, select: { customerId: true, assigneeId: true, createdById: true, dealId: true } });
   if (!t) return { error: "Vazifa topilmadi" };
   if (![t.assigneeId, t.createdById].includes(s.userId) && !canDo(s, "crm", "manage")) return { error: "Bu vazifani bekor qila olmaysiz" };
   const r = await db.crmTask.updateMany({ where: { id: taskId, doneAt: null, cancelledAt: null }, data: { cancelledAt: new Date() } });
   if (r.count === 0) return { error: "Vazifa allaqachon yopilgan" };
   await audit(db, s.userId, "STATUS_CHANGE", "CrmTask", taskId, { cancelledAt: null }, { cancelledAt: new Date() });
-  refresh(t.customerId);
+  refresh(t.customerId, t.dealId);
   return { ok: true, note: "Bekor qilindi" };
 }
 
