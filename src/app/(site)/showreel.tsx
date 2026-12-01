@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Play, Volume2, VolumeX } from "lucide-react";
 
 export type Clip = { src: string; poster: string; title: string; text: string; meta: string };
@@ -122,4 +122,24 @@ function ClipCard({ clip, index }: { clip: Clip; index: number }) {
       </figcaption>
     </figure>
   );
+}
+
+/**
+ * «Zavod jonli» kartasidagi video: ovozsiz, takrorlanadi va faqat ekranda ko'rinib turganda o'ynaydi
+ * (sahifa ochilganda uchta video birdan yuklanmasin — mobil internet tejaladi). Harakat kamaytirilgan
+ * bo'lsa umuman o'ynamaydi, faqat surat turadi.
+ */
+export function AutoClip({ src, poster, className }: { src: string; poster: string; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) v.play().catch(() => {});
+      else v.pause();
+    }, { threshold: 0.25 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
+  return <video ref={ref} src={src} poster={poster} muted loop playsInline preload="none" aria-hidden className={className} />;
 }

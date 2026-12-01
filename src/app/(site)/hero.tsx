@@ -1,97 +1,119 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgePercent, Headset, Phone, PlayCircle, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { ArrowRight, LogIn, Phone, Play } from "lucide-react";
 // Statik import: o'lcham va xira oldindan-ko'rinish (blur) build paytida — surat yuklanguncha to'q fon emas, xira zavod ko'rinadi
 import heroImg from "../../../public/media/hero.jpg";
 
 /**
- * Bosh sahifa hero — «to'q ko'k + sariq» maket (2026-11-30): chapda sarlavha va tugmalar, o'ngda zavod surati,
- * pastda 4 ta afzallik. Server komponent, animatsiyasiz: tez yuklanadi, sarlavha (h1) SEO uchun HTML'da.
+ * Bosh sahifa hero — «yorqin B» maketi (2026-12-01): zavod surati butun ekran bo'ylab (100svh),
+ * menyu fonsiz surat ustida turadi va sahifa bilan birga yuqorida qoladi (yopishmaydi).
+ * Telefonda matn pastga, barmoq yetadigan joyga tushadi; qoplama pastdan qorayadi.
+ * Server komponent: sarlavha (h1) SEO uchun HTML'da, harakat faqat CSS (lenta, jonli nuqta).
  */
 const NAV: [string, string][] = [
-  ["#top", "Bosh sahifa"],
+  ["#zavod", "Zavod"],
   ["#mahsulotlar", "Mahsulotlar"],
-  ["#jarayon", "Xizmatlar"],
-  ["#biz-haqimizda", "Biz haqimizda"],
+  ["#zavod-haqida", "Zavod haqida"],
+  ["#jarayon", "Qanday ishlaymiz"],
   ["#aloqa", "Aloqa"],
 ];
 
-const FEATURES = [
-  { icon: ShieldCheck, text: "Yuqori sifat kafolati" },
-  { icon: Truck, text: "Tez yetkazib berish" },
-  { icon: BadgePercent, text: "Raqobatbardosh narxlar" },
-  { icon: Headset, text: "Professional qo'llab-quvvatlash" },
+const TAPE = [
+  "Beton M100–M400",
+  "FBS bloklar",
+  "PK yopma plitalari",
+  "Temir-beton ustunlar",
+  "Avtomikserda yetkazish",
+  "Sifat pasporti",
+  "Yuvilgan shag'al va qum",
 ];
 
-export function CinematicHero({ phone, hours }: { phone: string | null; hours: string | null }) {
-  return (
-    <section id="top" className="relative isolate overflow-hidden bg-insof-900 text-white">
-      <Image src={heroImg} placeholder="blur" alt="Insof zavodi: tayyor mahsulot maydoni, ko'prik kran va sexlar" fill priority sizes="100vw"
-        className="-z-20 object-cover object-[70%_50%]" />
-      {/* Chap tomon matn uchun to'q, o'ng tomonda surat ochiq qoladi */}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-r from-insof-900 via-insof-900/80 to-insof-900/10" />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-insof-900/90 via-transparent to-insof-900/50" />
+const BTN_BLUE =
+  "bg-linear-to-b from-[#7091e2] to-insof-600 text-white shadow-[0_10px_24px_-10px_#4667bf,inset_0_1px_0_rgba(255,255,255,.35)]";
 
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-        {/* Tepa menyu */}
-        <header className="flex items-center justify-between gap-4 py-5">
-          <Link href="/" aria-label="Insof — bosh sahifa" className="shrink-0">
-            <Image src="/media/logo-light.png" alt="INSOF JBI" width={940} height={172} className="h-7 w-auto sm:h-10" priority />
+export function LandingHero({ name, phone }: { name: string; phone: string | null }) {
+  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : "#ariza";
+  return (
+    <section id="top" className="relative isolate flex h-svh min-h-[560px] items-center overflow-hidden bg-insof-900 text-white max-sm:min-h-[600px] max-sm:items-end">
+      <Image
+        src={heroImg}
+        placeholder="blur"
+        alt="Insof zavodi: ko'prik kran, FBS bloklar va yopma plitalar maydoni"
+        fill
+        priority
+        sizes="100vw"
+        className="-z-20 object-cover object-[70%_40%] max-sm:object-[74%_50%]"
+      />
+      {/* Kompyuterda chapdan, telefonda pastdan qorayadi — matn har doim o'qiladi, kran ochiq qoladi */}
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 bg-[linear-gradient(95deg,rgba(15,30,80,.86)_0%,rgba(31,53,119,.66)_38%,rgba(79,110,190,.1)_70%,transparent),linear-gradient(0deg,rgba(15,30,80,.55),transparent_40%)] max-sm:bg-[linear-gradient(0deg,rgba(12,23,56,.96)_8%,rgba(20,38,95,.78)_48%,rgba(31,53,119,.15)_80%,transparent)]"
+      />
+
+      {/* Menyu: fonsiz, surat ustida; skrollda ergashmaydi */}
+      <header className="absolute inset-x-0 top-0 z-20">
+        <div className="mx-auto flex h-[74px] max-w-[1220px] items-center justify-between gap-4 px-5 pt-2.5 sm:h-[90px] sm:pt-3.5">
+          <Link href="/" aria-label={`${name} — bosh sahifa`} className="shrink-0">
+            {/* /media/ — middleware'da mehmon uchun ochiq (/brand/ emas) */}
+            <Image src="/media/logo-light.png" alt={`${name} — temir beton mahsulotlari`} width={940} height={172} priority className="h-7 w-auto sm:h-9" />
           </Link>
-          <nav aria-label="Bo'limlar" className="hidden items-center gap-1 text-[15px] font-medium text-white/85 lg:flex">
-            {NAV.map(([href, label], i) => (
-              <a key={href} href={href}
-                className={`rounded-full px-4 py-1.5 transition hover:text-white ${i === 0 ? "bg-white/10 text-white ring-1 ring-white/25" : ""}`}>
-                {label}
-              </a>
+          <nav aria-label="Bo'limlar" className="hidden items-center gap-1 text-[14px] font-medium text-[#dbe5ff] lg:flex">
+            {NAV.map(([href, label]) => (
+              <a key={href} href={href} className="rounded-[10px] px-3 py-2 transition-colors hover:bg-white/12 hover:text-white">{label}</a>
             ))}
           </nav>
-          <div className="flex items-center gap-5">
-            {phone && (
-              <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="hidden items-center gap-2.5 xl:flex">
-                <Phone size={22} className="text-amber-400" />
-                <span className="leading-tight">
-                  <span className="block text-[15px] font-semibold tabular-nums">{phone}</span>
-                  <span className="block text-[11px] text-white/55">{hours ?? "Sotuv bo'limi"}</span>
-                </span>
-              </a>
-            )}
-            <Link href="/login" className="hidden text-[14px] font-medium text-white/70 transition hover:text-white sm:block">Kirish</Link>
-            <a href="#ariza" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-400 px-4 py-2 text-[13px] sm:text-[14px] font-semibold text-insof-900 transition hover:bg-amber-300 sm:px-5 sm:py-2.5">
-              So&apos;rov yuborish <ArrowRight size={16} />
+          <div className="flex items-center gap-2 sm:gap-3">
+            {phone && <a href={tel} className="hidden font-mono text-[13px] text-[#dbe5ff] tabular-nums hover:text-white xl:inline">{phone}</a>}
+            <Link href="/login" className="inline-flex items-center gap-2 rounded-xl border border-white/55 px-3 py-2.5 text-[14px] font-semibold transition-colors hover:bg-white/12 sm:px-4">
+              <LogIn size={16} strokeWidth={2.2} /> Kirish
+            </Link>
+            <a href="#ariza" className={`hidden items-center rounded-xl px-[18px] py-[11px] text-[14px] font-semibold transition-transform hover:-translate-y-px sm:inline-flex ${BTN_BLUE}`}>
+              Buyurtma berish
             </a>
-          </div>
-        </header>
-
-        {/* Sarlavha */}
-        <div className="max-w-2xl pt-12 pb-10 sm:pt-20 lg:pt-24">
-          <p className="text-[12px] font-medium tracking-[0.3em] text-white/70 uppercase sm:text-[13px]">Beton va temir-beton mahsulotlari</p>
-          <h1 className="mt-4 text-[clamp(34px,6vw,68px)] leading-[1.05] font-extrabold tracking-[-0.02em]">
-            Sifatli qurilish —<br />
-            <span className="text-amber-400">mustahkam kelajak!</span>
-          </h1>
-          <p className="mt-6 max-w-xl text-[16px] leading-relaxed text-white/85 sm:text-lg">
-            Bizdan tayyor beton, temir-beton konstruksiyalar va xomashyoni zavod narxida va o&apos;z vaqtida oling.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href="#mahsulotlar" className="inline-flex items-center justify-center gap-2.5 rounded-full bg-amber-400 px-7 py-4 text-[15px] font-semibold text-insof-900 shadow-lg shadow-black/20 transition hover:bg-amber-300">
-              <ShoppingCart size={20} /> Mahsulotlar katalogi
-            </a>
-            <a href="#biz-haqimizda" className="inline-flex items-center justify-center gap-2.5 rounded-full border-2 border-white/80 px-7 py-4 text-[15px] font-semibold transition hover:bg-white hover:text-insof-900">
-              <PlayCircle size={20} /> Biz haqimizda
+            <a href={tel} aria-label={phone ? `Qo'ng'iroq qilish: ${phone}` : "Ariza qoldirish"} className={`grid size-[42px] place-items-center rounded-xl sm:hidden ${BTN_BLUE}`}>
+              <Phone size={19} strokeWidth={2.2} />
             </a>
           </div>
         </div>
+      </header>
 
-        {/* Afzalliklar qatori */}
-        <ul className="grid grid-cols-2 gap-y-5 pt-4 pb-10 sm:pb-12 lg:max-w-4xl lg:grid-cols-4">
-          {FEATURES.map((f, i) => (
-            <li key={f.text} className={`flex items-center gap-3 pr-4 lg:px-6 ${i === 0 ? "lg:pl-0" : "lg:border-l lg:border-white/20"}`}>
-              <f.icon size={32} strokeWidth={1.6} className="shrink-0 text-amber-400" />
-              <span className="text-[14px] leading-snug font-semibold text-white/90">{f.text}</span>
-            </li>
+      <div className="mx-auto w-full max-w-[1220px] px-5 pt-[110px] pb-[140px] max-sm:pt-24 max-sm:pb-[84px]">
+        <div className="grid max-w-[720px] justify-items-start gap-[22px] max-sm:gap-4">
+          <span className="inline-flex items-center gap-2.5 rounded-full border border-white/35 bg-white/14 py-1.5 pr-3.5 pl-1.5 text-[13px] font-medium backdrop-blur-md max-sm:text-[12px]">
+            <b className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[12px] text-[#1c1400]">Yangiyo&apos;l</b>
+            <span className="live-dot relative size-2 rounded-full bg-[#3ddc84]" />
+            Beton va temir-beton zavodi
+          </span>
+          <h1 className="max-w-[13ch] text-[clamp(44px,7.4vw,96px)] leading-[.95] font-black tracking-[-0.05em] text-balance max-sm:max-w-none max-sm:text-[clamp(38px,11vw,48px)]">
+            Mustahkam qurilish{" "}
+            <span className="bg-[linear-gradient(95deg,#ffd46b,#f6b324_40%,#ffe9b0)] bg-clip-text text-transparent">shu zavoddan</span>{" "}
+            boshlanadi
+          </h1>
+          <p className="max-w-[46ch] text-[clamp(15.5px,1.6vw,19px)] text-[#dbe5ff]">
+            Yangiyo&apos;ldagi zavodimiz: tayyor beton M100–M400, FBS bloklar, temir-beton ustunlar va yopma plitalar.
+            O&apos;z laboratoriyamiz, o&apos;z mikserlar parkimiz.
+          </p>
+          <div className="flex flex-wrap gap-3 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:gap-2.5">
+            <a href="#ariza" className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-[14px] bg-amber-400 px-[22px] py-[15px] text-[16px] font-semibold text-[#1c1400] shadow-[0_12px_26px_-12px_#d8950b] transition-transform hover:-translate-y-px max-sm:px-3 max-sm:py-3.5 max-sm:text-[15px]">
+              Buyurtma berish <ArrowRight size={17} strokeWidth={2.4} className="max-sm:hidden" />
+            </a>
+            <a href="#zavod" className="inline-flex items-center justify-center gap-2.5 whitespace-nowrap rounded-[14px] border border-white/50 bg-white/18 px-[22px] py-[15px] text-[16px] font-semibold backdrop-blur-sm transition-colors hover:bg-white/25 max-sm:px-3 max-sm:py-3.5 max-sm:text-[15px]">
+              <Play size={16} fill="currentColor" /> Zavodni ko&apos;rish
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Mahsulot lentasi: ro'yxat ikki marta — -50% da takrorlanish sezilmaydi */}
+      <div aria-hidden className="absolute inset-x-0 bottom-0 overflow-hidden border-t border-white/15 bg-[rgba(12,23,56,.55)] text-[#dbe5ff] backdrop-blur-md">
+        <div className="marka-run flex w-max gap-11 py-4 text-[15px] font-semibold max-sm:gap-7 max-sm:py-3 max-sm:text-[13px]">
+          {[...TAPE, ...TAPE].map((t, i) => (
+            <span key={i} className="inline-flex items-center gap-3 whitespace-nowrap">
+              <span className="size-[9px] rotate-45 rounded-[2px] bg-amber-400" />
+              {t}
+            </span>
           ))}
-        </ul>
+        </div>
       </div>
     </section>
   );

@@ -32,7 +32,6 @@ export function PlantLocation({
       )}
 
       <div className="relative flex flex-col justify-center overflow-hidden rounded-3xl bg-insof-900 p-8">
-        <div className="blueprint-dark absolute inset-0" aria-hidden />
         <div className="relative">
         <span className="font-mono text-[11px] tracking-[0.16em] text-amber-500 uppercase">Manzil</span>
         <p className="mt-3 text-xl leading-snug font-semibold text-white">{label}</p>

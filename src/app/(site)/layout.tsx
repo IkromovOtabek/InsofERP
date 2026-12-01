@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Unbounded, Onest, JetBrains_Mono } from "next/font/google";
+import { Unbounded, Onest, JetBrains_Mono, Inter_Tight } from "next/font/google";
 import { getCompany } from "@/lib/company";
 import { SITE_URL } from "@/lib/site";
 import { archivo } from "./tour/font";
@@ -30,6 +30,8 @@ export const dynamic = "force-dynamic";
 const unbounded = Unbounded({ subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"], variable: "--font-unbounded", display: "swap" });
 const onest = Onest({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--font-onest", display: "swap" });
 const jetMono = JetBrains_Mono({ subsets: ["latin", "latin-ext", "cyrillic"], weight: ["400", "500", "600"], variable: "--font-jet-mono", display: "swap" });
+// Bosh sahifa (2026-12 yorqin dizayn) — sarlavha va matn shu siqiq groteskda
+const interTight = Inter_Tight({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--font-tight", display: "swap" });
 
 // Qidiruvda "Insof JBI", "Insof beton", "Yangiyo'l beton zavodi" kabi so'rovlar bo'yicha
 // topilishi uchun — kompaniya nomi DB'dan dinamik, qolgani mijoz qanday qidirishini hisobga oladi.
@@ -80,7 +82,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`site ${unbounded.variable} ${onest.variable} ${jetMono.variable} ${archivo.variable} min-h-screen bg-beton-100 text-beton-900`}>
+    <div className={`site ${unbounded.variable} ${onest.variable} ${jetMono.variable} ${interTight.variable} ${archivo.variable} min-h-screen bg-beton-100 text-beton-900`}>
       {children}
     </div>
   );
