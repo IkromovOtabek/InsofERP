@@ -36,7 +36,7 @@ type ExtForm = { type: "MIXER" | "TRUCK"; plate: string; capacity: string; drive
  * external — reys ko'chadan mashinada bo'lsa uning ma'lumoti; externalLocked — ko'chadan mashinaga o'tkazib bo'lmasligi sababi.
  */
 type Edit = {
-  tripId: string; vehicleId: string; driverId: string; qty: number; bru: string; note: string; driverReason: string;
+  tripId: string; vehicleId: string; driverId: string; productId: string; qty: number; bru: string; note: string; driverReason: string;
   external: ExtForm | null; externalLocked?: string;
 };
 
@@ -90,14 +90,33 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
   const vType = external ? ext.type : vehicle?.type;
   const extCap = (e: ExtForm) => (e.type === "MIXER" && Number(e.capacity) > 0 ? Number(e.capacity) : null);
   const typeMismatch = !fits(order, vType);
-  // Ko'rsatiladigan birlik: aralash zayavkada texnikaga qarab (mikser — m³, yuk mashina — dona)
-  const unit = order?.mixed ? (vType === "MIXER" ? "m³" : order.pieceUnit ?? "dona") : order?.unit ?? "m³";
-  const concrete = unit === "m³";
   // Aralash zayavkada reys bitta qatorni oladi — tayyor qoldiq shu qator bo'yicha
   const lineOf = (o: Order, type?: string) => (o.mixed ? o.lines.filter((l) => l.mixer === (type === "MIXER")) : o.lines);
-  const availOf = (o?: Order, type?: string) => (!o ? 0 : o.mixed ? sum(lineOf(o, type).map((l) => l.available)) : o.remainingM3);
+  // Texnikaga mos qatorlar mahsulot bo'yicha jamlangan. Bir nechta mahsulot bo'lsa (masalan ikki xil blok) —
+  // reys qaysi birini olishi tanlanadi, qoldiq va birlik shu mahsulot bo'yicha
+  const productsOf = (o: Order | undefined, type?: string) => {
+    const m = new Map<string, Line>();
+    for (const l of o ? lineOf(o, type) : []) {
+      const p = m.get(l.productId);
+      m.set(l.productId, p ? { ...p, available: sum([p.available, l.available]), inProduction: sum([p.inProduction, l.inProduction]) } : l);
+    }
+    return [...m.values()];
+  };
+  const [productId, setProductId] = useState(edit?.productId ?? "");
+  const products = productsOf(order, vType);
+  const multi = products.length > 1;
+  const picked = multi ? products.find((p) => p.productId === productId) : undefined;
+  // Ko'rsatiladigan birlik: tanlangan mahsulotniki; aralash zayavkada texnikaga qarab (mikser — m³, yuk mashina — dona)
+  const unit = picked?.unit ?? (order?.mixed ? (vType === "MIXER" ? "m³" : order.pieceUnit ?? "dona") : order?.unit ?? "m³");
+  const concrete = unit === "m³";
+  const availOf = (o?: Order, type?: string, pid = productId) => {
+    if (!o) return 0;
+    const ps = productsOf(o, type);
+    if (ps.length > 1) return ps.find((p) => p.productId === pid)?.available ?? 0;
+    return o.mixed ? sum(lineOf(o, type).map((l) => l.available)) : o.remainingM3;
+  };
   const avail = availOf(order, vType);
-  const inProd = !order ? 0 : order.mixed ? sum(lineOf(order, vType).map((l) => l.inProduction)) : order.inProduction;
+  const inProd = !order ? 0 : multi ? picked?.inProduction ?? 0 : order.mixed ? sum(lineOf(order, vType).map((l) => l.inProduction)) : order.inProduction;
   // Biriktirilgani ro'yxat boshida tursin
   const driverList = [...drivers].sort((a, b) => Number(b.vehicleId === vehicleId) - Number(a.vehicleId === vehicleId));
   const [qty, setQty] = useState(edit ? String(edit.qty) : firstOrder ? String(Math.min(vehicle?.capacityM3 ?? availOf(firstOrder, vehicle?.type), availOf(firstOrder, vehicle?.type))) : "");
@@ -113,27 +132,34 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
   const [unpaidReason, setUnpaidReason] = useState("");
   // Tayyor qoldiqdan ko'p yozilsa — serverdagi bilan bir xil sabab, yuborishdan oldin
   const qtyNum = Number(qty);
-  const overReady = !order || qtyNum <= avail + 0.001
+  const overReady = !order || (multi && !picked) || qtyNum <= avail + 0.001
     ? undefined
     : inProd > 0
       ? `Faqat ${avail} ${unit} tayyor. Qolgan ${inProd} ${unit} ishlab chiqarilmoqda — brigada tasdiqini kuting`
       : `Zayavkada faqat ${avail} ${unit} qoldi`;
 
-  const suggest = (o: Order | undefined, type: string | undefined, cap: number | null | undefined) => {
+  const suggest = (o: Order | undefined, type: string | undefined, cap: number | null | undefined, pid = productId) => {
     if (!o) return;
-    const a = availOf(o, type);
+    // Mahsulot hali tanlanmagan — miqdor taklif qilinmaydi
+    if (productsOf(o, type).length > 1 && !productsOf(o, type).some((p) => p.productId === pid)) { if (!edit) setQty(""); return; }
+    const a = availOf(o, type, pid);
     // Tahrirda yozilgan miqdor oshirilmaydi — faqat sig'im va qoldiqqa sig'diriladi
     const cur = edit ? Number(qty) || a : a;
     setQty(String(Math.min(cap ?? cur, cur, a)));
   };
 
   // Texnika almashtirilsa — o'sha mashinaning haydovchisiga o'tamiz (biriktirilmagan bo'lsa tanlov qoladi)
-  const pickVehicle = (vid: string, o = order) => {
+  const pickVehicle = (vid: string, o = order, pid = productId) => {
     setVehicleId(vid);
     const d = driverOfVehicle(vid);
     if (d) setDriverId(d.id);
     const v = vehicles.find((x) => x.id === vid);
-    suggest(o, v?.type, v?.capacityM3);
+    suggest(o, v?.type, v?.capacityM3, pid);
+  };
+  // Mahsulot tanlansa — miqdor shu mahsulotning tayyor qoldig'i va texnika sig'imidan taklif qilinadi
+  const pickProduct = (pid: string) => {
+    setProductId(pid);
+    suggest(order, vType, external ? extCap(ext) : vehicle?.capacityM3, pid);
   };
   // Haydovchi tanlansa — uning biriktirilgan texnikasi o'zi tushadi (teskari bog'lanish), lekin faqat
   // dispetcher texnikani hali qo'lda tanlamagan va tanlangan texnikaning o'z haydovchisi yo'q bo'lsa.
@@ -150,6 +176,7 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
   const pickOrder = (oid: string) => {
     setOrderId(oid);
     setUnpaid(false);
+    setProductId("");
     const o = orders.find((x) => x.id === oid);
     setPlannedAt(o?.plannedAt ?? "");
     if (o?.bru) setBru(o.bru);
@@ -157,12 +184,12 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
     if (external) {
       const e = { ...ext, type: fits(o, ext.type) ? ext.type : wantType(o) };
       setExt(e);
-      suggest(o, e.type, extCap(e));
+      suggest(o, e.type, extCap(e), "");
       return;
     }
-    if (vehicle && fits(o, vehicle.type)) { suggest(o, vehicle.type, vehicle.capacityM3); return; }
+    if (vehicle && fits(o, vehicle.type)) { suggest(o, vehicle.type, vehicle.capacityM3, ""); return; }
     const v = firstOfType(wantType(o));
-    if (v) pickVehicle(v.id, o);
+    if (v) pickVehicle(v.id, o, "");
   };
   const toggleExternal = (on: boolean) => {
     setExternal(on);
@@ -315,11 +342,23 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
             <div className="mb-4 space-y-1 text-sm text-slate-600">
               <p>Manzil: {order.address}</p>
               <p>
-                Brigada tayyorlagan: <b className="text-slate-900">{avail} {unit}</b> reysga berish mumkin
+                Brigada tayyorlagan: <b className="text-slate-900">{multi && !picked ? sum(products.map((p) => p.available)) : avail} {unit}</b> reysga berish mumkin
                 {inProd > 0 && <>, <b className="text-amber-700">{inProd} {unit}</b> hali ishlab chiqarilmoqda — brigada tasdiqini kuting</>}
               </p>
-              {order.mixed && <p className="text-amber-700">Aralash zayavka (beton + {order.pieceUnit ?? "dona"}): mikser faqat betonni, yuk mashina faqat dona mahsulotni oladi. Bir turda bir nechta mahsulot bo&apos;lsa — zayavkani mahsulot bo&apos;yicha ajrating.</p>}
+              {order.mixed && <p className="text-amber-700">Aralash zayavka (beton + {order.pieceUnit ?? "dona"}): mikser faqat betonni, yuk mashina faqat dona mahsulotni oladi.</p>}
             </div>
+          )}
+          {multi && (
+            <Field label="Mahsulot *" className="mb-4" hint="Zayavkada bir nechta mahsulot bor — reys qaysi birini olishini tanlang">
+              <Select name="productId" value={picked ? productId : ""} onChange={(e) => pickProduct(e.target.value)} required>
+                <option value="">— tanlang —</option>
+                {products.map((p) => (
+                  <option key={p.productId} value={p.productId} disabled={p.available <= 0}>
+                    {p.name} · tayyor {p.available} {p.unit}{p.inProduction > 0 ? ` · sexda ${p.inProduction} ${p.unit}` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={`Miqdor, ${unit} *`} help={<InfoButton title={`Miqdor, ${unit}`}>Texnika sig&apos;imi va tayyor qoldiqdan kichigi taklif qilinadi</InfoButton>} error={overReady}>

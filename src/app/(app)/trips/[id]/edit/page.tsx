@@ -34,7 +34,7 @@ export default async function EditTrip({ params }: { params: Promise<{ id: strin
   const [order, vehicles, drivers, brus, externals] = await Promise.all([
     db.order.findUniqueOrThrow({
       where: { id: t.orderId },
-      include: { customer: true, ...READINESS_INCLUDE, trips: { select: { id: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true, vehicle: { select: { type: true } } } } },
+      include: { customer: true, ...READINESS_INCLUDE, trips: { select: { id: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true, productId: true, vehicle: { select: { type: true } } } } },
     }),
     // Reysning hozirgi texnikasi ta'mirda yoki nofaol bo'lsa ham ro'yxatda turadi — forma uni jimgina boshqasiga almashtirmasin
     // (saqlashda server sababini aytadi). Band holati shu reyssiz hisoblanadi
@@ -91,7 +91,7 @@ export default async function EditTrip({ params }: { params: Promise<{ id: strin
         externals={externals.map((x) => ({ id: x.id, plate: x.plate, type: x.type === "MIXER" ? "MIXER" : "TRUCK", capacity: x.capacityM3 != null ? Number(x.capacityM3) : null, driverName: x.drivers[0]?.fullName ?? "", driverPhone: x.drivers[0]?.phone ?? "" }))}
         initialOrderId={order.id}
         edit={{
-          tripId: id, vehicleId: t.vehicleId, driverId: t.driverId, qty: Number(t.qtyM3), bru: t.bru ?? "", note: t.note ?? "", driverReason: t.driverReason ?? "",
+          tripId: id, vehicleId: t.vehicleId, driverId: t.driverId, productId: t.productId ?? "", qty: Number(t.qtyM3), bru: t.bru ?? "", note: t.note ?? "", driverReason: t.driverReason ?? "",
           external: v.external
             ? { type: v.type === "MIXER" ? "MIXER" : "TRUCK", plate: v.plate, capacity: v.capacityM3 != null ? String(Number(v.capacityM3)) : "", driverName: t.driver.fullName, driverPhone: t.driver.phone ?? "" }
             : null,

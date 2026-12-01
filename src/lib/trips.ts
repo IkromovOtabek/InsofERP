@@ -78,25 +78,29 @@ const tripWithOrder = (id: string) => db.trip.findUniqueOrThrow({
 /**
  * Reys zayavkaning qaysi mahsulot qatorini tashiydi.
  *
- * Sxemada `Trip.productId` yo'q, shuning uchun qator texnika turidan aniqlanadi: beton (m³) faqat
+ * Reysda `productId` bo'lsa — shu mahsulot qatorlari (bir turdagi bir nechta mahsulotli zayavkada dispetcher
+ * «Yangi reys»da tanlaydi). Bo'lmasa (eski reyslar, mobil forma) qator texnika turidan aniqlanadi: beton (m³) faqat
  * mikserda, dona mahsulot (plita, blok) faqat mikser bo'lmagan texnikada ketadi. Ilgari doim
  * `items[0]` olinardi — aralash zayavkada blok tashigan yuk mashina skladdan BETON chiqarib yuborardi.
- * Bir guruhda bir nechta mahsulot bo'lsa (masalan ikki xil beton) qatorni aniqlab bo'lmaydi —
- * reys ochilmaydi va zayavkani mahsulot bo'yicha ajratish so'raladi.
+ * Mahsulot tanlanmagan va bir guruhda bir nechta mahsulot bo'lsa qatorni aniqlab bo'lmaydi — reys ochilmaydi.
  */
 export type TripLine = { productId: string; unit: string; name: string | null; qty: number };
 type LineItem = { productId: string; qtyM3: unknown; product: { unit: string; name?: string | null } };
 
-export function tripLine(items: LineItem[], vehicleType: string): TripLine | { error: string } {
+export function tripLine(items: LineItem[], vehicleType: string, productId?: string | null): TripLine | { error: string } {
   if (items.length === 0) return { error: "Zayavkada mahsulot yo'q" };
   const ids = new Set(items.map((i) => i.productId));
   const pick = (list: LineItem[]): TripLine | { error: string } => {
     const pids = new Set(list.map((i) => i.productId));
-    if (pids.size !== 1) return { error: "Zayavkada bir xil turdagi bir nechta mahsulot bor — reysning mahsulotini aniqlab bo'lmaydi. Zayavkani mahsulot bo'yicha ajrating" };
+    if (pids.size !== 1) return { error: "Zayavkada bir xil turdagi bir nechta mahsulot bor — reys qaysi mahsulotni olishini tanlang" };
     const first = list[0]!;
     return { productId: first.productId, unit: first.product.unit, name: first.product.name ?? null, qty: list.reduce((s, i) => s + Number(i.qtyM3), 0) };
   };
   if (ids.size === 1) return pick(items);
+  // Tanlangan mahsulot texnikaga mos bo'lsa (beton — mikser, dona — boshqa texnika); tahrirda texnika turi
+  // almashtirilsa eski mahsulot tashlanadi va qator yangi texnika turidan aniqlanadi
+  const own = productId ? items.filter((i) => i.productId === productId) : [];
+  if (own.length && (own[0]!.product.unit === "m3") === (vehicleType === "MIXER")) return pick(own);
   const concrete = items.filter((i) => i.product.unit === "m3");
   const piece = items.filter((i) => i.product.unit !== "m3");
   if (vehicleType === "MIXER") return concrete.length ? pick(concrete) : { error: "Zayavkada beton yo'q — mikser dona mahsulot tashimaydi" };
@@ -136,7 +140,7 @@ async function pourConcrete(tx: Prisma.TransactionClient, t: { id: string; order
 export async function tripLoaded(id: string, userId: string, note?: string): Promise<TripResult> {
   const t = await tripWithOrder(id);
   if (t.status !== "PLANNED") return { changed: false, orderId: t.orderId, error: t.status === "CANCELLED" ? "Reys bekor qilingan" : undefined };
-  const line = tripLine(t.order.items, t.vehicle.type);
+  const line = tripLine(t.order.items, t.vehicle.type, t.productId);
   if ("error" in line) return { changed: false, orderId: t.orderId, error: line.error };
   const qty = Number(t.qtyM3);
   try {
@@ -148,7 +152,7 @@ export async function tripLoaded(id: string, userId: string, note?: string): Pro
       if (unpaid) throw new StockShort(unpaid);
       // Miqdor va texnika ham shart: reys tranzaksiyadan tashqarida o'qilgan — shu orada tahrirlangan bo'lsa (`updatePlannedTrip`),
       // skladdan eski miqdor / eski turdagi mahsulot chiqib ketmasin
-      const c = await tx.trip.updateMany({ where: { id, status: "PLANNED", qtyM3: t.qtyM3, vehicleId: t.vehicleId }, data: { status: "LOADED", loadedAt: new Date() } });
+      const c = await tx.trip.updateMany({ where: { id, status: "PLANNED", qtyM3: t.qtyM3, vehicleId: t.vehicleId, productId: t.productId }, data: { status: "LOADED", loadedAt: new Date() } });
       if (c.count !== 1) {
         const now = await tx.trip.findUnique({ where: { id }, select: { status: true } });
         if (now?.status === "PLANNED") throw new StockShort("Reys shu payt tahrirlandi (miqdor yoki texnika o'zgardi) — sahifani yangilab, qayta yuklang");
@@ -358,7 +362,7 @@ export async function tripDelivered(id: string, userId: string, receiverName: st
       const paid = inv.length > 0 && inv.every((i) => i.status === "PAID");
       await tx.order.update({ where: { id: t.orderId }, data: { status: paid ? "CLOSED" : "DELIVERED" } });
     }
-    await returnToStock(tx, id, tripLine(t.order.items, t.vehicle.type), q?.returnedQty ?? 0, userId);
+    await returnToStock(tx, id, tripLine(t.order.items, t.vehicle.type, t.productId), q?.returnedQty ?? 0, userId);
     await audit(tx, userId, "STATUS_CHANGE", "Trip", id, { status: t.status }, { status: "DELIVERED", receiverName, note, ...q });
     return d;
   }));
@@ -403,6 +407,21 @@ export async function tripDelivered(id: string, userId: string, receiverName: st
     }
   });
   return { changed: true, orderId: t.orderId };
+}
+
+/**
+ * Vaqtincha (2026-12-01): veb «Yangi reys» bosilgach reys darhol yuklandi → yetkazildi → yopildi bo'ladi —
+ * yo'l bosqichlari (yo'lga chiqdi, obyektga keldi…) hozircha yuritilmaydi. O'chirish uchun `false` qiling.
+ * Sklad chiqimi, zayavka holati, dastavka va tabel oddiy yetkazishdagi kabi yoziladi.
+ */
+export const TRIP_AUTO_COMPLETE = true;
+
+/** Reysni bir yo'la yetkazib yopadi; yuklanmasa (qoldiq yetmasa, bosh to'lov yo'q…) — sababi, reys rejada qoladi. */
+export async function autoCompleteTrip(id: string, userId: string): Promise<string | null> {
+  const d = await tripDelivered(id, userId, "—", "Avtomatik: reys ochilganda yetkazildi");
+  if (d.error) return d.error;
+  const c = await tripClosed(id, userId);
+  return c.error ?? null;
 }
 
 /**
@@ -490,7 +509,7 @@ export async function tripClosed(id: string, userId: string, q?: DeliveryQty): P
         ...(q?.comment ? { deliveryComment: q.comment } : {}),
       },
     }));
-    await returnToStock(tx, id, tripLine(t.order.items, t.vehicle.type), extraReturn, userId);
+    await returnToStock(tx, id, tripLine(t.order.items, t.vehicle.type, t.productId), extraReturn, userId);
     await audit(tx, userId, "UPDATE", "Trip", id, { closedAt: null }, { closedAt: new Date(), ...q });
 
     // Yopishda qabul/qaytgan miqdor o'zgargan bo'lishi mumkin — zayavka qamrovi qayta hisoblanadi
@@ -792,26 +811,42 @@ export function orderReadiness(o: ReadinessOrder): OrderReadiness {
 /** Zayavka qatori "Yangi reys" jamlanmasi uchun: mahsulot bo'yicha jami / tayyor / jo'natilgan / reysga mumkin. */
 export type OrderLine = { productId: string; name: string; unit: string; qty: number; ready: number; shipped: number; available: number; inProduction: number; mixer: boolean };
 
+/** Jo'natilgan miqdor hovuzidan qatorga `max` gacha oladi. */
+function draw<K>(pool: Map<K, number>, k: K, max: number): number {
+  const have = pool.get(k) ?? 0;
+  const x = Math.max(0, Math.min(max, have));
+  pool.set(k, have - x);
+  return x;
+}
+
 /**
- * Zayavka qatorlari bo'yicha holat. Reys mahsulotga emas, zayavkaga yoziladi: jo'natilgani qator turiga
- * texnika turidan bo'linadi (aralash zayavka: mikser — beton, yuk mashina — dona), bir turdagi bir nechta
- * qatorda esa navbat bilan taqsimlanadi (bunday zayavkaga reys baribir ochilmaydi — `tripLine`).
+ * Zayavka qatorlari bo'yicha holat. Mahsulotli reys (`Trip.productId`) o'sha mahsulot qatorlariga yoziladi;
+ * mahsulotsiz (eski) reys qator turiga texnika turidan bo'linadi (aralash zayavka: mikser — beton, yuk mashina — dona).
+ * Bir mahsulot yoki bir turdagi bir nechta qatorda navbat bilan taqsimlanadi.
  */
 export function orderLines(o: Omit<ReadinessOrder, "items" | "trips"> & {
   items: (ReadinessOrder["items"][number] & { product: { unit: string; name: string } })[];
-  trips: (ReadinessOrder["trips"][number] & { vehicle: { type: string } })[];
+  trips: (ReadinessOrder["trips"][number] & { vehicle: { type: string }; productId?: string | null })[];
 }): OrderLine[] {
   const classMixed = new Set(o.items.map((i) => i.product.unit === "m3")).size > 1;
-  const left = new Map<boolean, number>();
-  for (const mixer of [true, false]) {
-    left.set(mixer, o.trips.filter((t) => !classMixed || (t.vehicle.type === "MIXER") === mixer).reduce((s, t) => s + tripCoveredQty(t), 0));
+  const soleClass = o.items[0]?.product.unit === "m3";
+  const pids = new Set(o.items.map((i) => i.productId));
+  const byProduct = new Map<string, number>();
+  const byClass = new Map<boolean, number>();
+  for (const t of o.trips) {
+    const q = tripCoveredQty(t);
+    if (t.productId && pids.has(t.productId)) byProduct.set(t.productId, (byProduct.get(t.productId) ?? 0) + q);
+    else {
+      const k = classMixed ? t.vehicle.type === "MIXER" : soleClass;
+      byClass.set(k, (byClass.get(k) ?? 0) + q);
+    }
   }
   return o.items.map((i) => {
     const mixer = i.product.unit === "m3";
     const q = Number(i.qtyM3);
     const ready = itemReady(i);
-    const shipped = Math.min(q, left.get(mixer) ?? 0);
-    left.set(mixer, (left.get(mixer) ?? 0) - shipped);
+    const own = draw(byProduct, i.productId, q);
+    const shipped = own + draw(byClass, mixer, q - own);
     return { productId: i.productId, name: i.product.name, unit: i.product.unit, qty: r3(q), ready: r3(ready), shipped: r3(shipped), available: r3(Math.max(0, ready - shipped)), inProduction: r3(Math.max(0, q - ready)), mixer };
   });
 }
@@ -845,6 +880,8 @@ export type ExternalCar = { type: "MIXER" | "TRUCK"; plate: string; capacity: nu
 
 export type NewTripInput = {
   orderId: string; vehicleId: string; driverId: string; qtyM3: number; note?: string | null; plannedAt?: Date | null;
+  /** Reys tashiydigan mahsulot — bir turdagi bir nechta mahsulotli zayavkada majburiy (`tripLine`). */
+  productId?: string | null;
   /** Beton qaysi BRU dan olinadi — faqat beton reysida saqlanadi. */
   bru?: string | null;
   /** Texnikaga biriktirilmagan haydovchi berilsa — sababi (majburiy, faqat texnikaning o'z haydovchisi bo'lsa). */
@@ -934,7 +971,7 @@ export async function hideExternalCar(id: string, userId: string): Promise<void>
 }
 
 /** Zayavka tekshiruvi uchun: reyslar id bilan — tahrirda reysning o'zi qoldiqdan chiqariladi (`withoutTrip`). */
-const CHECK_INCLUDE = { ...READINESS_INCLUDE, trips: { select: { id: true, ...READINESS_INCLUDE.trips.select } } } as const;
+const CHECK_INCLUDE = { ...READINESS_INCLUDE, trips: { select: { id: true, productId: true, vehicle: { select: { type: true } }, ...READINESS_INCLUDE.trips.select } } } as const;
 
 /** Tahrirlanayotgan reysning miqdori zayavka qoldig'iga qaytarib hisoblanadi — o'zi bilan solishtirilmasin. */
 function withoutTrip<T extends { trips: { id: string }[] }>(o: T, tripId?: string): T {
@@ -997,9 +1034,10 @@ async function checkTrip(input: NewTripInput, opts: { exceptTripId?: string; pre
   if (concrete && !piece && v.type !== "MIXER") throw new Error("Beton zayavkasi — mikser tanlang (beton faqat mikserda tashiladi)");
   if (piece && !concrete && v.type === "MIXER") throw new Error("Dona mahsulot (plita, blok) mikserda ketmaydi — yuk mashina tanlang");
   // Reys qaysi qatorni tashishi texnika turidan aniqlanadi (aralash zayavka: beton → mikser, dona → yuk mashina)
-  const line = tripLine(items, v.type);
+  const line = tripLine(items, v.type, input.productId);
   if ("error" in line) throw new Error(line.error);
   if (line.unit === "m3" && v.type !== "MIXER") throw new Error("Beton (m³) faqat mikserda tashiladi — mikser tanlang");
+  if (line.unit !== "m3" && v.type === "MIXER") throw new Error(`${line.name ?? "Dona mahsulot"} mikserda ketmaydi — yuk mashina tanlang`);
   if (v.type === "MIXER" && v.capacityM3 && input.qtyM3 > Number(v.capacityM3)) throw new Error(`Mikser sig'imi ${v.capacityM3} m³`);
 
   // Hujjat muddatlari: muddati o'tgan texnika/haydovchi yo'lga chiqarilmaydi (jarima, sug'urtasiz avariya)
@@ -1054,15 +1092,14 @@ async function recheckLeft(tx: Prisma.TransactionClient, orderId: string, qty: n
   const again = readinessError(orderReadiness(withoutTrip(fresh, exceptTripId)), qty);
   if (again) throw new Error(again);
   if (!c.mixed) return;
-  // Aralash zayavka: shu qatorga (beton yoki dona) yozilgan reyslar texnika turidan ajratiladi —
-  // umumiy qoldiq yetsa ham bitta qatorning miqdoridan oshib ketmasin
-  const prev = await tx.trip.findMany({
-    where: { orderId, status: { not: "CANCELLED" }, ...(exceptTripId ? { id: { not: exceptTripId } } : {}) },
-    select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, vehicle: { select: { type: true } } },
-  });
-  const sameLine = prev.filter((x) => (x.vehicle.type === "MIXER") === (c.line.unit === "m3"));
-  const left = r3(c.line.qty - sameLine.reduce((s, x) => s + tripCoveredQty(x), 0));
-  if (qty > left + 0.001) throw new Error(left > 0.001 ? `${c.line.name ?? "Bu mahsulot"} bo'yicha faqat ${left} ${unitLabel(c.line.unit)} qoldi` : `${c.line.name ?? "Bu mahsulot"} to'liq jo'natilgan`);
+  // Bir nechta mahsulotli zayavka: umumiy qoldiq yetsa ham shu mahsulotning tayyor qoldig'idan oshib ketmasin
+  const mine = orderLines(withoutTrip(fresh, exceptTripId)).filter((l) => l.productId === c.line.productId);
+  const left = r3(mine.reduce((s, l) => s + l.available, 0));
+  if (qty > left + 0.001) {
+    const rest = r3(mine.reduce((s, l) => s + l.qty - l.shipped, 0));
+    const u = unitLabel(c.line.unit), name = c.line.name ?? "Bu mahsulot";
+    throw new Error(rest <= 0.001 ? `${name} to'liq jo'natilgan` : left > 0.001 ? `${name} bo'yicha faqat ${left} ${u} tayyor` : `${name} hali tayyor emas — brigada tasdiqini kuting`);
+  }
 }
 
 /** Haydovchiga boradigan reys qisqachasi: miqdor, (aralashda) mahsulot, mashina, manzil. */
@@ -1091,7 +1128,7 @@ export async function createTrip(input: NewTripInput, userId: string): Promise<{
     if (taken) throw new Error(taken);
     const t = await tx.trip.create({
       data: {
-        deliveryNoteNo: await nextNo(tx, "trip", "N"), ttn, orderId: input.orderId, vehicleId: ids.vehicleId, driverId: ids.driverId, qtyM3: input.qtyM3, note: input.note ?? undefined, plannedAt: input.plannedAt ?? undefined, bru: c.bru, bruId: c.bruId, driverReason: c.driverReason,
+        deliveryNoteNo: await nextNo(tx, "trip", "N"), ttn, orderId: input.orderId, vehicleId: ids.vehicleId, driverId: ids.driverId, productId: c.line.productId, qtyM3: input.qtyM3, note: input.note ?? undefined, plannedAt: input.plannedAt ?? undefined, bru: c.bru, bruId: c.bruId, driverReason: c.driverReason,
         // Avans yetarli bo'lsa sabab yozilmaydi — reys oddiy reys bo'lib qoladi
         unpaidReason: unpaidNow ? unpaidReason!.slice(0, 500) : null,
         // QR havolasidagi kalit: raqam ketma-ket, kalitsiz ochiq sahifadan mijozlar ro'yxatini yig'ib bo'lmasin
@@ -1154,7 +1191,8 @@ export async function updatePlannedTrip(id: string, input: TripEditInput, userId
   const t = await db.trip.findUnique({ where: { id }, include: { vehicle: { select: { plate: true, external: true } }, driver: { select: { fullName: true } } } });
   if (!t) throw new Error("Reys topilmadi");
   if (t.status !== "PLANNED") throw new Error(t.status === "CANCELLED" ? "Reys bekor qilingan" : "Reys yuklangan — faqat rejalashtirilgan reys tahrirlanadi");
-  const c = await checkTrip({ ...input, orderId: t.orderId }, { exceptTripId: id });
+  // Mahsulot formadan kelmasa (mobil tahrir) — reysdagisi qoladi
+  const c = await checkTrip({ ...input, orderId: t.orderId, productId: input.productId ?? t.productId }, { exceptTripId: id });
 
   const plannedAt = input.plannedAt ?? null;
   const note = input.note?.trim() || null;
@@ -1172,8 +1210,8 @@ export async function updatePlannedTrip(id: string, input: TripEditInput, userId
 
   // Ko'chadan mashina hamma tekshiruvdan keyin yoziladi (yangi reysdagi kabi, raqami/telefoni bo'yicha avvalgisi)
   const ids = c.ext ? await upsertExternalCar(c.ext, c.extPhone, userId) : { vehicleId: input.vehicleId, driverId: input.driverId };
-  const data = { vehicleId: ids.vehicleId, driverId: ids.driverId, qtyM3, plannedAt, bru: c.bru, bruId: c.bruId, driverReason: c.driverReason, note };
-  const before = { vehicleId: t.vehicleId, driverId: t.driverId, qtyM3: Number(t.qtyM3), plannedAt: t.plannedAt, bru: t.bru, bruId: t.bruId, driverReason: t.driverReason, note: t.note };
+  const data = { vehicleId: ids.vehicleId, driverId: ids.driverId, productId: c.line.productId, qtyM3, plannedAt, bru: c.bru, bruId: c.bruId, driverReason: c.driverReason, note };
+  const before = { vehicleId: t.vehicleId, driverId: t.driverId, productId: t.productId, qtyM3: Number(t.qtyM3), plannedAt: t.plannedAt, bru: t.bru, bruId: t.bruId, driverReason: t.driverReason, note: t.note };
   const keys = (Object.keys(data) as (keyof typeof data)[]).filter((k) => !sameVal(before[k], data[k]));
   if (!keys.length) return { changed: false, orderId: t.orderId, external: !!c.ext };
   const vehicleChanged = keys.includes("vehicleId"), driverChanged = keys.includes("driverId");

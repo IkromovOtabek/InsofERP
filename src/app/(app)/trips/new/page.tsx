@@ -24,7 +24,7 @@ export default async function NewTrip({ searchParams }: { searchParams: Promise<
     db.order.findMany({
       where: { kind: "SALE", status: { in: ["CONFIRMED", "IN_PRODUCTION"] } }, orderBy: { deliveryDate: "asc" },
       // Reyslar texnika turi bilan — aralash zayavkada jo'natilgani beton/dona qatoriga bo'linadi (`orderLines`)
-      include: { customer: true, ...READINESS_INCLUDE, trips: { select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, vehicle: { select: { type: true } } } } },
+      include: { customer: true, ...READINESS_INCLUDE, trips: { select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, productId: true, vehicle: { select: { type: true } } } } },
     }),
     // Mikser ham, yuk mashina ham — dona mahsulot (plita, blok) mikserda ketmaydi; nasos yuk tashimaydi
     // Ta'mirdagi texnika reysga berilmaydi; band bo'lgani ro'yxatda qoladi, lekin holati yoziladi

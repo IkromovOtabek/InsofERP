@@ -77,7 +77,7 @@ export default async function VerifyPage({ params, searchParams }: { params: Pro
   const now = new Date();
 
   // Aralash zayavkada reys qatori texnika turidan (beton — mikser, dona — yuk mashina)
-  const line = tripLine(t.order.items, t.vehicle.type);
+  const line = tripLine(t.order.items, t.vehicle.type, t.productId);
   const item = ("error" in line ? undefined : t.order.items.find((i) => i.productId === line.productId)) ?? t.order.items[0];
   const product = item?.product;
   const unit = unitLabel(("error" in line ? null : line.unit) ?? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 }))) ?? product?.unit ?? "m3");

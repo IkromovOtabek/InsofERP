@@ -93,7 +93,7 @@ export async function operationsTab(r: Range, gran: Gran) {
       ...o.batches.map((b) => ({ unit: "m3", qty: b.qtyM3 })),
       ...o.items.filter((i) => i.product.unit !== "m3").map((i) => ({ unit: i.product.unit, qty: i.tasks.reduce((s, t) => s + Number(t.doneQty), 0) })),
     ];
-    const shipped: UnitRow[] = o.trips.map((t) => { const l = tripLine(o.items, t.vehicle.type); return { unit: "error" in l ? (isMixerTrip(t) ? "m3" : "dona") : l.unit, qty: t.qtyM3 }; });
+    const shipped: UnitRow[] = o.trips.map((t) => { const l = tripLine(o.items, t.vehicle.type, t.productId); return { unit: "error" in l ? (isMixerTrip(t) ? "m3" : "dona") : l.unit, qty: t.qtyM3 }; });
     const doneT = new Map(unitTotals(done).map((x) => [x.unit, x.qty]));
     for (const n of unitTotals(need)) backlogRows.push({ unit: n.unit, qty: Math.max(0, n.qty - (doneT.get(n.unit) ?? 0)) });
     const donePct = donePercent(done, need), shippedPct = donePercent(shipped, need);

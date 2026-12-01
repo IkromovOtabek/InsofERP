@@ -499,6 +499,7 @@ model Product {
   recipes      Recipe[]
   recipeItems  RecipeItem[]          @relation("RecipeIngredientProduct")
   orderItems   OrderItem[]
+  trips        Trip[]
   batches      ProductionBatch[]
   stockMoves   StockMove[]
   leads        Lead[]
@@ -1962,6 +1963,9 @@ model Trip {
   vehicleId      String
   driverId       String
   qtyM3          Decimal    @db.Decimal(18, 3)
+  /// Reys tashiydigan mahsulot (zayavka qatori). Bir turdagi bir nechta mahsulotli zayavkada dispetcher tanlaydi;
+  /// bo'sh (eski reyslar) — texnika turidan aniqlanadi (`tripLine`, lib/trips.ts)
+  productId      String?
   status         TripStatus @default(PLANNED)
   loadedAt       DateTime?
   deliveredAt    DateTime?
@@ -2054,6 +2058,7 @@ model Trip {
   vehicle    Vehicle            @relation(fields: [vehicleId], references: [id])
   driver     Employee           @relation("TripDriver", fields: [driverId], references: [id])
   bruBrigade Brigade?           @relation("TripBru", fields: [bruId], references: [id], onDelete: SetNull)
+  product    Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
   positions  TripPosition[]
   issues     TripIssue[]
   fuelLogs   FuelLog[]

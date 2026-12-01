@@ -81,7 +81,7 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
   // qog'oz g'ijimlansa ham o'qishga yordam beradi. Ranglar qat'iy qora/oq — dark rejimga bog'liq emas.
   const qr = await QRCode.toString(verifyUrl, { type: "svg", margin: 2, width: 96, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } });
   // Aralash zayavkada reys qatori texnika turidan (beton — mikser, dona — yuk mashina)
-  const line = tripLine(t.order.items, t.vehicle.type);
+  const line = tripLine(t.order.items, t.vehicle.type, t.productId);
   const item = ("error" in line ? undefined : t.order.items.find((i) => i.productId === line.productId)) ?? t.order.items[0];
   const sum = item ? Number(t.qtyM3) * Number(item.price) : 0;
   // Zames raqami: shu zayavka va mahsulot bo'yicha yuklashgacha quyilgan oxirgi zames (beton uchun)

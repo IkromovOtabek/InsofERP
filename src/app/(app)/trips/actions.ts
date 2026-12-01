@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { requireAction, requireSession } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { parseForm, zStr, zOpt, type ActionState } from "@/lib/action";
-import { createTrip as createTripDomain, ECO_EDITABLE, hideExternalCar, reportTripIssue, resolveTripIssue, revertTripLoad, setTripTtn, tripCancelled, tripClosed, tripLoaded, tripPickup, updatePlannedTrip, type DeliveryQty, type TripEditInput } from "@/lib/trips";
+import { autoCompleteTrip, createTrip as createTripDomain, ECO_EDITABLE, TRIP_AUTO_COMPLETE, hideExternalCar, reportTripIssue, resolveTripIssue, revertTripLoad, setTripTtn, tripCancelled, tripClosed, tripLoaded, tripPickup, updatePlannedTrip, type DeliveryQty, type TripEditInput } from "@/lib/trips";
 import { addTripCostRecord, dispatchDelivered, dispatchOnRoad, dispatchStep, DRIVER_STEPS, type DriverStep } from "@/lib/trip-dispatch";
 import type { TripIssueKind } from "@/generated/prisma";
 import { pushTripStatus, pushTripToEco, pullTripFromEco } from "@/lib/eco/sync";
@@ -22,6 +22,8 @@ const schema = z.object({
   vehicleId: zOpt,
   driverId: zOpt,
   qtyM3: z.coerce.number().positive("miqdor 0 dan katta bo'lsin"),
+  // Bir turdagi bir nechta mahsulotli zayavkada reys qaysi mahsulotni olishi (`tripLine`)
+  productId: zOpt,
   note: zOpt,
   plannedAt: zOpt,
   bru: zOpt,
@@ -70,7 +72,7 @@ function tripFields(d: z.infer<typeof editSchema>): TripEditInput | { error: str
   const extCapacity = numOrNull(d.extCapacity);
   if (ext && d.extCapacity && extCapacity == null) return { error: "Ko'chadan mashina: sig'imi raqam bo'lsin" };
   return {
-    vehicleId: d.vehicleId ?? "", driverId: d.driverId ?? "", qtyM3: d.qtyM3, note: d.note, plannedAt: d.plannedAt ? new Date(d.plannedAt) : null, bru: d.bru, driverReason: d.driverReason,
+    vehicleId: d.vehicleId ?? "", driverId: d.driverId ?? "", productId: d.productId ?? null, qtyM3: d.qtyM3, note: d.note, plannedAt: d.plannedAt ? new Date(d.plannedAt) : null, bru: d.bru, driverReason: d.driverReason,
     external: ext ? { type: d.extType!, plate: d.extPlate ?? "", capacity: extCapacity, driverName: d.extDriverName ?? "", driverPhone: d.extDriverPhone ?? "" } : null,
   };
 }
@@ -97,6 +99,13 @@ export async function createTrip(_prev: ActionState, fd: FormData): Promise<Acti
     return { error: (e as Error).message };
   }
 
+  // Vaqtincha: reys darhol yetkazilib yopiladi (`TRIP_AUTO_COMPLETE`) — haydovchi ilovasiga yuborilmaydi.
+  // Yuklanmasa (qoldiq yetmasa va h.k.) reys rejada qoladi, sababi reys sahifasida ko'rinadi
+  if (TRIP_AUTO_COMPLETE) {
+    const fail = await autoCompleteTrip(created.id, s.userId);
+    refresh(created.id, d.orderId);
+    redirect(`/trips/${created.id}${fail ? `?avto=${encodeURIComponent(fail)}` : ""}`);
+  }
   // Haydovchi ilovasiga yuborish — reys sahifasi ochilganda ECO holati darhol ko'rinishi uchun kutamiz
   // (klientda 10 s timeout; xato bo'lsa reys baribir yaratiladi, xabar reys sahifasida chiqadi).
   // Ko'chadan mashina haydovchisida ilova yo'q — `pushTripToEco` uni o'zi o'tkazib yuboradi

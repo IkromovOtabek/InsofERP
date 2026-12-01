@@ -974,7 +974,7 @@ const TRIP_IN_FLIGHT = ["PLANNED", "LOADED", "ON_ROAD"] as const;
 type NumLike = number | string | { toString(): string };
 type CloseAtDeliveredInput = {
   items: { id: string; productId: string; qtyM3: NumLike; price: NumLike; product: { unit: string; name: string } }[];
-  trips: { status: string; qtyM3: unknown; acceptedQty?: unknown; returnedQty?: unknown; vehicle: { type: string } }[];
+  trips: { status: string; qtyM3: unknown; acceptedQty?: unknown; returnedQty?: unknown; vehicle: { type: string }; productId?: string | null }[];
   deliveryFee: NumLike;
 };
 
@@ -1052,7 +1052,7 @@ export async function orderCloseAtDelivered(id: string, reason: string, userId: 
         include: {
           customer: { select: { name: true } },
           items: { include: { product: { select: { name: true, unit: true } }, tasks: { select: { id: true, qty: true, doneQty: true, status: true, brigade: { select: { leaderId: true } } } } } },
-          trips: { where: { status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, deliveryNoteNo: true, vehicle: { select: { type: true } } } },
+          trips: { where: { status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, deliveryNoteNo: true, productId: true, vehicle: { select: { type: true } } } },
           invoices: { where: { status: { not: "CANCELLED" } }, select: { invoiceNo: true, amount: true, status: true } },
         },
       });

@@ -44,13 +44,13 @@ export default async function MyTripsPage() {
     }),
     db.trip.findMany({
       where: { driverId: me.id, status: "DELIVERED", deliveredAt: { gte: today } },
-      select: { qtyM3: true, vehicle: { select: { type: true } }, order: { select: { items: { select: { productId: true, qtyM3: true, product: { select: { unit: true } } } } } } },
+      select: { qtyM3: true, productId: true, vehicle: { select: { type: true } }, order: { select: { items: { select: { productId: true, qtyM3: true, product: { select: { unit: true } } } } } } },
     }),
   ]);
   // Reys miqdori zayavkadagi mahsulot birligida: beton m³, ustun/blok dona. Aralash zayavkada — texnika turidan
-  type UT = { vehicle: { type: string }; order: { items: { productId: string; qtyM3: unknown; product: { unit: string } }[] } };
+  type UT = { vehicle: { type: string }; productId: string | null; order: { items: { productId: string; qtyM3: unknown; product: { unit: string } }[] } };
   const tripUnit = (t: UT) => {
-    const l = tripLine(t.order.items, t.vehicle.type);
+    const l = tripLine(t.order.items, t.vehicle.type, t.productId);
     return "error" in l ? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: String(i.qtyM3) }))) : l.unit;
   };
   const tripQty = (t: UT & { qtyM3: unknown }) => {

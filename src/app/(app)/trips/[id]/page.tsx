@@ -41,8 +41,10 @@ const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
 /** `104` → `1 soat 44 daq` — yo'lda o'tgan vaqt. */
 const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} soat ${m % 60} daq` : `${m} daq`);
 
-export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TripPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ avto?: string }> }) {
   const { id } = await params;
+  // «Yangi reys»dan keyin avtomatik yetkazish o'tmagan bo'lsa — sababi (`TRIP_AUTO_COMPLETE`)
+  const { avto } = await searchParams;
   const s = await requirePage("/trips");
   const t = await db.trip.findUnique({
     where: { id },
@@ -84,7 +86,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const driverPhase = ["LOADED", "ON_ROAD"].includes(t.status) || (t.status === "DELIVERED" && !t.returnedAt);
   // Reys miqdori zayavkadagi mahsulot birligida ko'rsatiladi (beton m³, dona mahsulot dona)
   // Aralash zayavkada reysning qatori texnika turidan aniqlanadi (beton — mikser, dona — yuk mashina)
-  const line = tripLine(t.order.items, t.vehicle.type);
+  const line = tripLine(t.order.items, t.vehicle.type, t.productId);
   const tripUnit = "error" in line ? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 }))) : line.unit;
   const tripProduct = "error" in line ? t.order.items[0]?.product.name : t.order.items.find((i) => i.productId === line.productId)?.product.name;
   const phase = tripPhase(t);
@@ -128,6 +130,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         }
       />
 
+      {avto && t.status === "PLANNED" && (
+        <Callout tone="warning" title="Reys avtomatik yetkazilmadi">{avto.slice(0, 300)}. Sababini bartaraf qilib, «Yukladim» / «Yetkazildi» ni qo&apos;lda bosing.</Callout>
+      )}
       {t.vehicle.external && t.status !== "CANCELLED" && !t.closedAt && (
         <Callout tone="info" title="Ko'chadan chaqirilgan mashina">
           Haydovchida ilova va GPS yo&apos;q — yo&apos;l bosqichlarini (yo&apos;lga chiqdi, yetkazildi) dispetcher shu sahifadan belgilaydi. Haydovchi: {t.driver.fullName}{t.driver.phone ? `, ${t.driver.phone}` : ""}.
