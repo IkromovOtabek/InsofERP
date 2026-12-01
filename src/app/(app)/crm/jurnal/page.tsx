@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageCircle, PhoneIncoming, PhoneMissed, PhoneOutgoing, Settings } from "lucide-react";
+import { MessageCircle, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Settings } from "lucide-react";
 import { Badge, Card, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
@@ -63,7 +63,10 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
   })).map((m) => m.id)) : null;
   const scoped = mine ? all.filter((k) => k.direction === "MISSED" || mine.has(k.id)) : all;
   const callN = (d: string) => scoped.filter((k) => k.direction === d).length;
-  const calls = qDir ? scoped.filter((k) => k.direction === qDir) : scoped;
+  // Natija bo'yicha: gaplashildi — suhbat bo'lgan; ko'tarmadi — tugagan, lekin suhbatsiz (o'tkazib yuborilgan ham, javobsiz chiquvchi ham)
+  const talked = (k: (typeof scoped)[number]) => k.talkSec > 0;
+  const noAnswer = (k: (typeof scoped)[number]) => k.state === "ENDED" && k.talkSec === 0;
+  const calls = qDir ? scoped.filter((k) => k.direction === qDir) : sp.q === "talk" ? scoped.filter(talked) : sp.q === "noans" ? scoped.filter(noAnswer) : scoped;
 
   const href = (p: Partial<SP>) => {
     const q = new URLSearchParams(Object.entries({ v: view === "now" ? undefined : view, kim: sp.kim, xodim: sp.xodim, q: sp.q, kun: isToday ? undefined : day, ...p })
@@ -74,6 +77,8 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
     { key: "out", label: "Chiquvchi", n: callN("OUT"), Icon: PhoneOutgoing, tone: "border-blue-200 bg-blue-50 text-blue-700" },
     { key: "in", label: "Kiruvchi", n: callN("IN"), Icon: PhoneIncoming, tone: "border-emerald-200 bg-emerald-50 text-emerald-700" },
     { key: "missed", label: "O'tkazib yuborilgan", n: callN("MISSED"), Icon: PhoneMissed, tone: "border-red-200 bg-red-50 text-red-700" },
+    { key: "talk", label: "Gaplashildi", n: scoped.filter(talked).length, Icon: PhoneCall, tone: "border-emerald-200 bg-white text-emerald-700" },
+    { key: "noans", label: "Ko'tarmadi", n: scoped.filter(noAnswer).length, Icon: PhoneOff, tone: "border-red-200 bg-white text-red-700" },
   ];
   const chips: { key: View; label: string; n: number; tone: string }[] = [
     { key: "overdue", label: T.today.overdue, n: counts.overdue, tone: "border-red-200 bg-red-50 text-red-700" },
