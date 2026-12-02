@@ -39,8 +39,13 @@ export async function saveTeam(id: string | null, _prev: ActionState, fd: FormDa
     const data = { name: r.data.name, leaderId, phone: r.data.phone, note: r.data.note };
     const t = id ? await tx.team.update({ where: { id }, data }) : await tx.team.create({ data });
     await tx.employee.updateMany({ where: { teamId: t.id, id: { notIn: memberIds } }, data: { teamId: null } });
+    // Xodim bitta guruhda (Tabel, Oylik varaqlari bir xil ko'rsatsin): komandaga yangi qo'shilgan xodim brigadadan chiqadi
+    const fromBrig = memberIds.length
+      ? await tx.employee.findMany({ where: { id: { in: memberIds }, OR: [{ teamId: null }, { teamId: { not: t.id } }], brigadeId: { not: null } }, select: { id: true, fullName: true, brigade: { select: { name: true } } } })
+      : [];
+    if (fromBrig.length) await tx.employee.updateMany({ where: { id: { in: fromBrig.map((e) => e.id) } }, data: { brigadeId: null } });
     if (memberIds.length) await tx.employee.updateMany({ where: { id: { in: memberIds } }, data: { teamId: t.id } });
-    await audit(tx, s.userId, id ? "UPDATE" : "CREATE", "Team", t.id, before ?? undefined, { ...t, memberIds });
+    await audit(tx, s.userId, id ? "UPDATE" : "CREATE", "Team", t.id, before ?? undefined, { ...t, memberIds, ...(fromBrig.length ? { brigadadanChiqdi: fromBrig.map((e) => `${e.fullName} (${e.brigade?.name ?? ""})`) } : {}) });
   });
   revalidatePath("/otdel-kadr");
   return { ok: true, note: id ? "Komanda saqlandi" : `«${r.data.name}» komandasi ochildi` };

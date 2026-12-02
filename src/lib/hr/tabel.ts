@@ -585,3 +585,46 @@ async function assignImportTeams(who: Who, people: { employeeId: string; sheets?
   }
   return free.length;
 }
+
+/**
+ * Tabeldagi «×»: xodimni guruhdan (komanda yoki brigada) butunlay chiqarish — Otdel kadr → «Komanda va brigadalar»,
+ * Ishlab chiqarish brigadasi, Tabel va Oylik varaqlarida bir xil: `Employee.teamId` / `brigadeId` bo'shaydi, guruh
+ * boshlig'i bo'lsa — boshliq ham. Brigada varag'ida shu oy yozilgan soati o'chadi (aks holda «boshqa brigadadan» bo'lib
+ * qolardi). Yopiq oyda — mumkin emas. Davomat (Attendance) o'zgarmaydi, xodim «Biriktirilmagan» ga o'tadi.
+ */
+export async function removeFromGroup(who: Who, month: string, employeeId: string, group: string): Promise<{ error?: string; name?: string }> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oy noto'g'ri" };
+  const m = /^([tb]):(.+)$/.exec(group);
+  if (!m) return { error: "Guruh noto'g'ri" };
+  const locked = await tabelLock(month);
+  if (locked) return { error: locked };
+  const emp = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, teamId: true, brigadeId: true } });
+  if (!emp) return { error: "Xodim topilmadi" };
+  const id = m[2]!;
+  const days = monthDays(month);
+  const from = dayUtc(days[0]!.iso), to = dayUtc(days[days.length - 1]!.iso);
+  if (m[1] === "t") {
+    const team = await db.team.findUnique({ where: { id }, select: { id: true, name: true, leaderId: true } });
+    if (!team) return { error: "Komanda topilmadi" };
+    if (emp.teamId !== id && team.leaderId !== emp.id) return { error: `${emp.fullName} «${team.name}» komandasida emas` };
+    await db.$transaction(async (tx) => {
+      await tx.employee.updateMany({ where: { id: emp.id, teamId: id }, data: { teamId: null } });
+      if (team.leaderId === emp.id) await tx.team.update({ where: { id }, data: { leaderId: null } });
+      await audit(tx, who.userId, "UPDATE", "Employee", emp.id, { teamId: emp.teamId, ...(team.leaderId === emp.id ? { komandaBoshligi: true } : {}) }, { teamId: emp.teamId === id ? null : emp.teamId, xodim: emp.fullName, komanda: team.name, manba: "Tabel → guruhdan chiqarish" });
+    });
+    return { name: team.name };
+  }
+  const brigade = await db.brigade.findUnique({ where: { id }, select: { id: true, name: true, leaderId: true } });
+  if (!brigade) return { error: "Brigada topilmadi" };
+  const hours = await db.brigadeHours.count({ where: { brigadeId: id, employeeId: emp.id, date: { gte: from, lte: to } } });
+  if (emp.brigadeId !== id && brigade.leaderId !== emp.id && !hours) return { error: `${emp.fullName} «${brigade.name}» brigadasida emas` };
+  await db.$transaction(async (tx) => {
+    if (emp.brigadeId === id) await tx.employee.update({ where: { id: emp.id }, data: { brigadeId: null } });
+    if (brigade.leaderId === emp.id) await tx.brigade.update({ where: { id }, data: { leaderId: null } });
+    const del = hours ? await tx.brigadeHours.deleteMany({ where: { brigadeId: id, employeeId: emp.id, date: { gte: from, lte: to } } }) : { count: 0 };
+    await audit(tx, who.userId, "UPDATE", "Employee", emp.id,
+      { brigadeId: emp.brigadeId, ...(brigade.leaderId === emp.id ? { brigadir: true } : {}) },
+      { brigadeId: emp.brigadeId === id ? null : emp.brigadeId, xodim: emp.fullName, brigada: brigade.name, oy: month, ochirilganSoat: del.count, manba: "Tabel → guruhdan chiqarish" });
+  });
+  return { name: brigade.name };
+}

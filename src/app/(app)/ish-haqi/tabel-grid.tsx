@@ -7,6 +7,7 @@ import { fmtNum } from "@/lib/format";
 import { parseTabelValue } from "@/lib/hr/tabel-value";
 import type { TabelMonth, TabelRow } from "@/lib/hr/tabel";
 import { saveTabelAction } from "./tabel-actions";
+import { RemoveMemberButton } from "./remove-member";
 
 /**
  * Tabel jadvali — Excel tabeli kabi: qatorda xodim, ustunda 1..31 kun, katakka soat (8, 4…) yoki H/K/T/D.
@@ -37,6 +38,7 @@ export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolea
   valsRef.current = vals;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
+  const groupLabel = useMemo(() => new Map(data.groups.map((g) => [g.key, g.label])), [data.groups]);
 
   // Sahifa yangilansa (server ma'lumoti) — saqlanmagan kataklardan boshqasi serverdagidek
   useEffect(() => {
@@ -202,9 +204,13 @@ export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolea
               return (
                 <tr key={r.id} className="group">
                   <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1 text-center text-slate-500 group-hover:bg-slate-50">{ri + 1}</td>
-                  <td className="sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5 group-hover:bg-slate-50">
+                  <td className={cn("sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5 group-hover:bg-slate-50", editable && /^[tb]:/.test(r.group) && "pr-5")}>
                     <div className="truncate font-medium text-slate-900" title={r.fullName}>{r.fullName}</div>
-                    <div className="truncate text-[11px] text-slate-500">{r.position} · {PAY_LABEL[r.payType]}</div>
+                    <div className="truncate text-[11px] text-slate-500">{r.position} · {PAY_LABEL[r.payType]}{data.group === "all" && groupLabel.get(r.group) ? ` · ${groupLabel.get(r.group)}` : ""}</div>
+                    {editable && /^[tb]:/.test(r.group) && (
+                      <RemoveMemberButton month={data.month} employeeId={r.id} fullName={r.fullName} group={r.group} groupLabel={groupLabel.get(r.group) ?? ""}
+                        brigade={r.group.startsWith("b:")} onError={(text) => setMsg({ tone: "error", text })} />
+                    )}
                   </td>
                   {data.days.map((d) => {
                     const key = k(r.id, d.day);

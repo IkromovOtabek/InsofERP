@@ -354,8 +354,10 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   // ── Brigada varaqlari ──
   for (const [gi, g] of bGroups.entries()) {
     const p = bPrep[gi];
-    const others = tabel.rows.filter((r) => r.group === g.key && r.payType !== "PIECE");
-    if (others.length) push(`${g.label} — tabel`, tabelSheet(`${g.label} (oklad/kunbay)`, others));
+    // Brigada tabeli — Tabel'dagi guruh tarkibi to'liq (sdelkachi ham: «Hisob» da «sdelka», soliq va jami brigada
+    // varag'idan — «Barcha xodimlar» dagidek). Faqat sdelkachilardan iborat brigadaga alohida tabel kerak emas.
+    const rowsOf = tabel.rows.filter((r) => r.group === g.key);
+    if (rowsOf.some((r) => r.payType !== "PIECE")) push(`${g.label} — tabel`, tabelSheet(g.label, rowsOf));
     if (!p) continue;
     const { b, qtyOf, hourOf, calc } = p;
     const hasAny = b.members.some((m) => b.hours[m.id] || b.auto[m.id]) || Object.keys(b.qty).length > 0 || Object.keys(b.autoQty).length > 0;

@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Loader2, Plus } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, numText } from "@/lib/format";
 import { calcBrigadeSheet, type SheetLine } from "@/lib/hr/brigade-calc";
 import type { BrigadeSheetData } from "@/lib/hr/brigade-sheet";
 import { Button, Input, Select } from "@/components/ui";
 import { saveBrigadeHoursAction, saveBrigadeMonthAction, saveBrigadeOutputAction } from "./tabel-actions";
+import { RemoveMemberButton } from "./remove-member";
 
 /**
  * Brigada varag'i — Excel'dagi brigada varag'i kabi:
@@ -202,9 +203,14 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               return (
                 <tr key={m.id}>
                   <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1 text-center text-slate-500">{ri + 1}</td>
-                  <td className="sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5">
+                  <td className={cn("group sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5", editable && "pr-5")}>
                     <div className="truncate font-medium text-slate-900" title={m.fullName}>{m.fullName}</div>
                     <div className="truncate text-[11px] text-slate-500">{m.position}{m.guest ? " · boshqa brigadadan" : ""}</div>
+                    {editable && (extra.includes(m.id)
+                      ? <button type="button" onClick={() => setExtra((p) => p.filter((x) => x !== m.id))} title="Ro'yxatdan olish" aria-label={`${m.fullName} — olish`}
+                          className="absolute top-0.5 right-0.5 rounded p-0.5 text-slate-300 hover:bg-red-50 hover:text-red-600"><X size={12} /></button>
+                      : <RemoveMemberButton month={data.month} employeeId={m.id} fullName={m.fullName} group={`b:${data.brigade.id}`} groupLabel={data.brigade.name} brigade
+                          onError={(text) => setMsg({ tone: "error", text })} />)}
                   </td>
                   {data.days.map((d) => {
                     const k = `${m.id}:${d.day}`;

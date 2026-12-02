@@ -234,13 +234,15 @@ export async function markAllPresent(userId: string, iso = today(), brigadeIds?:
 
 /** Direktor: xodimni sex brigadasiga biriktiradi (null — sexdan chiqaradi / taqsimlanmagan). */
 export async function assignEmployeeBrigade(userId: string, employeeId: string, brigadeId: string | null) {
-  const e = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, brigadeId: true, isActive: true } });
+  const e = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, brigadeId: true, teamId: true, isActive: true } });
   if (!e || !e.isActive) return { error: "Xodim topilmadi" } as const;
   if (brigadeId && !(await db.brigade.findFirst({ where: { id: brigadeId, isActive: true }, select: { id: true } }))) return { error: "Brigada topilmadi" } as const;
   if (e.brigadeId === brigadeId) return { ok: true } as const;
   await db.$transaction(async (tx) => {
-    await tx.employee.update({ where: { id: employeeId }, data: { brigadeId } });
-    await audit(tx, userId, "UPDATE", "Employee", employeeId, { brigadeId: e.brigadeId }, { brigadeId, xodim: e.fullName });
+    // Xodim bitta guruhda: brigadaga o'tsa komandadan chiqadi (Tabel va Oylik varaqlari Otdel kadrdagidek)
+    const leaveTeam = !!brigadeId && !!e.teamId;
+    await tx.employee.update({ where: { id: employeeId }, data: { brigadeId, ...(leaveTeam ? { teamId: null } : {}) } });
+    await audit(tx, userId, "UPDATE", "Employee", employeeId, { brigadeId: e.brigadeId, ...(leaveTeam ? { teamId: e.teamId } : {}) }, { brigadeId, ...(leaveTeam ? { teamId: null } : {}), xodim: e.fullName });
   });
   return { ok: true } as const;
 }

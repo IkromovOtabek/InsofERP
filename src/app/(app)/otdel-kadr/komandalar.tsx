@@ -17,7 +17,7 @@ export async function KomandaTab({ s }: { s: Session }) {
   const [teams, brigades, employees, cash] = await Promise.all([
     db.team.findMany({
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
-      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, position: true }, orderBy: { fullName: "asc" } } },
+      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, position: true, brigade: { select: { name: true } } }, orderBy: { fullName: "asc" } } },
     }),
     db.brigade.findMany({
       where: { isActive: true }, orderBy: { name: "asc" },
@@ -59,6 +59,11 @@ export async function KomandaTab({ s }: { s: Session }) {
                         Brigadir: {t.leader?.fullName ?? "—"}{t.phone ? ` · ${t.phone}` : ""}{t.note ? ` · ${t.note}` : ""}
                       </div>
                       {t.members.length > 0 && <div className="mt-1.5 text-sm text-slate-700">{t.members.map((m) => m.fullName).join(", ")}</div>}
+                      {t.members.some((m) => m.brigade) && (
+                        <div className="mt-1 text-xs text-amber-700">
+                          Brigadada ham: {t.members.filter((m) => m.brigade).map((m) => `${m.fullName} (${m.brigade!.name})`).join(", ")} — Tabel va Oylik varaqlarida brigada bilan ko&apos;rinadi. Brigadadan chiqarish — Ish haqi → Tabel da ism yonidagi «×», komandadan — shu yerda tahrirlab.
+                        </div>
+                      )}
                     </div>
                     {editable && <div className="w-full sm:w-auto"><TeamTools team={data} employees={emps} active={t.isActive} /></div>}
                   </div>
