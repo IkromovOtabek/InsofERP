@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AlarmClock, CalendarClock } from "lucide-react";
-import { Badge, EmptyState, PageHeader, Tabs } from "@/components/ui";
+import { EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,16 @@ const at = (iso: string) => new Date(`${iso}T00:00:00+05:00`);
  * CRM vazifalari (amoCRM «Задачи» kabi): ochiq vazifalar ustunlarda — Muddati o'tgan · Bugun · Ertaga · Shu hafta ·
  * Keyingi hafta · Keyinroq. Xodim — o'zinikilar (xohlasa hammasi), menejer — hammasi yoki tanlangan xodim.
  */
+/** Ustun rangi: sarlavha chizig'i, son belgisi va kartaning yengil foni bir xil rangda */
+const TONES = {
+  red: { head: "border-red-400 text-red-700", chip: "bg-red-100 text-red-700", card: "border-red-200 bg-red-50/60", empty: "border-red-200" },
+  blue: { head: "border-blue-400 text-blue-700", chip: "bg-blue-100 text-blue-700", card: "border-blue-200 bg-blue-50/60", empty: "border-blue-200" },
+  amber: { head: "border-amber-400 text-amber-700", chip: "bg-amber-100 text-amber-700", card: "border-amber-200 bg-amber-50/60", empty: "border-amber-200" },
+  violet: { head: "border-violet-400 text-violet-700", chip: "bg-violet-100 text-violet-700", card: "border-violet-200 bg-violet-50/60", empty: "border-violet-200" },
+  sky: { head: "border-sky-400 text-sky-700", chip: "bg-sky-100 text-sky-700", card: "border-sky-200 bg-sky-50/60", empty: "border-sky-200" },
+  emerald: { head: "border-emerald-400 text-emerald-700", chip: "bg-emerald-100 text-emerald-700", card: "border-emerald-200 bg-emerald-50/60", empty: "border-emerald-200" },
+};
+
 export default async function CrmTasksPage({ searchParams }: { searchParams: Promise<SP> }) {
   const s = await requirePage("/crm");
   const sp = await searchParams;
@@ -44,12 +54,12 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
   };
   const now = new Date();
   const cols = [
-    { key: "late", title: "Muddati o'tgan", tone: "border-red-300", rows: tasks.filter((t) => t.dueAt < now) },
-    { key: "today", title: "Bugun", tone: "border-blue-300", rows: tasks.filter((t) => t.dueAt >= now && t.dueAt < b.tomorrow) },
-    { key: "tomorrow", title: "Ertaga", tone: "border-slate-300", rows: tasks.filter((t) => t.dueAt >= b.tomorrow && t.dueAt < b.after) },
-    { key: "week", title: "Shu hafta", tone: "border-slate-300", rows: tasks.filter((t) => t.dueAt >= b.after && t.dueAt < b.nextWeek) },
-    { key: "next", title: "Keyingi hafta", tone: "border-slate-300", rows: tasks.filter((t) => t.dueAt >= b.nextWeek && t.dueAt < b.weekAfter) },
-    { key: "later", title: "Keyinroq", tone: "border-slate-300", rows: tasks.filter((t) => t.dueAt >= b.weekAfter) },
+    { key: "late", title: "Muddati o'tgan", tone: TONES.red, rows: tasks.filter((t) => t.dueAt < now) },
+    { key: "today", title: "Bugun", tone: TONES.blue, rows: tasks.filter((t) => t.dueAt >= now && t.dueAt < b.tomorrow) },
+    { key: "tomorrow", title: "Ertaga", tone: TONES.amber, rows: tasks.filter((t) => t.dueAt >= b.tomorrow && t.dueAt < b.after) },
+    { key: "week", title: "Shu hafta", tone: TONES.violet, rows: tasks.filter((t) => t.dueAt >= b.after && t.dueAt < b.nextWeek) },
+    { key: "next", title: "Keyingi hafta", tone: TONES.sky, rows: tasks.filter((t) => t.dueAt >= b.nextWeek && t.dueAt < b.weekAfter) },
+    { key: "later", title: "Keyinroq", tone: TONES.emerald, rows: tasks.filter((t) => t.dueAt >= b.weekAfter) },
   ];
   const q = (extra: Partial<SP>) => {
     const p = new URLSearchParams(Object.entries({ ...sp, ...extra }).filter((e): e is [string, string] => !!e[1]));
@@ -71,30 +81,33 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
         <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
           {cols.map((c) => (
             <section key={c.key} className="min-w-0">
-              <h2 className={cn("mb-2 border-b-2 pb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-600", c.tone)}>
-                {c.title} <span className="font-normal text-slate-400">· {c.rows.length}</span>
+              <h2 className={cn("mb-2 flex items-center gap-1.5 border-b-2 pb-1.5 text-[12px] font-semibold uppercase tracking-wide", c.tone.head)}>
+                <span className="truncate">{c.title}</span>
+                <span className={cn("rounded-full px-1.5 text-[11px] font-semibold", c.tone.chip)}>{c.rows.length}</span>
               </h2>
-              <ul className="grid gap-2">
+              <ul className="grid min-w-0 gap-2">
                 {c.rows.map((t) => {
                   const late = t.dueAt < now;
                   return (
-                    <li key={t.id} className={cn("rounded-lg border bg-white p-2.5 shadow-sm", late ? "border-red-200" : "border-slate-200")}>
+                    <li key={t.id} className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border p-2.5", c.tone.card)}>
                       <Link href={`/crm/mijozlar/${t.customer.id}`} className="block truncate text-[13px] font-semibold text-slate-900 hover:underline">{t.customer.name}</Link>
-                      {t.customer.phone && <div className="text-[12px] text-slate-500">{formatPhone(t.customer.phone)}</div>}
-                      <div className={cn("mt-1 inline-flex items-center gap-1 text-[12px] font-medium", late ? "text-red-700" : "text-slate-600")}>
-                        {late ? <AlarmClock size={13} /> : <CalendarClock size={13} />}
-                        {c.key === "today" || c.key === "tomorrow" ? tzTime(t.dueAt) : tzDateTime(t.dueAt)}
+                      <div className="truncate text-[12px] tabular-nums text-slate-500">{t.customer.phone ? formatPhone(t.customer.phone) : "\u00a0"}</div>
+                      <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                        <span className={cn("inline-flex shrink-0 items-center gap-1 text-[12px] font-medium tabular-nums", late ? "text-red-700" : "text-slate-700")}>
+                          {late ? <AlarmClock size={13} /> : <CalendarClock size={13} />}
+                          {c.key === "today" || c.key === "tomorrow" ? tzTime(t.dueAt) : tzDateTime(t.dueAt)}
+                        </span>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Badge>{TASK_KIND_LABEL[t.kind] ?? t.kind}</Badge>
-                        {!mine && <span className="truncate text-[12px] text-slate-500">{t.assignee.fullName}</span>}
+                      <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px]">
+                        <span className="shrink-0 rounded-full border border-slate-200 bg-white/70 px-1.5 font-medium text-slate-600">{TASK_KIND_LABEL[t.kind] ?? t.kind}</span>
+                        {!mine && <span className="min-w-0 truncate text-slate-500" title={t.assignee.fullName}>{t.assignee.fullName}</span>}
                       </div>
-                      <p className="mt-1 text-[13px] text-slate-800">{t.text}</p>
-                      {canTask && (t.assigneeId === s.userId || manager) && <div className="mt-2"><TaskActions id={t.id} /></div>}
+                      <p className="mt-1 line-clamp-2 min-h-[2.5em] break-words text-[13px] leading-[1.25] text-slate-800" title={t.text}>{t.text}</p>
+                      {canTask && (t.assigneeId === s.userId || manager) && <div className="mt-2 border-t border-slate-200/70 pt-2"><TaskActions id={t.id} /></div>}
                     </li>
                   );
                 })}
-                {c.rows.length === 0 && <li className="rounded-lg border border-dashed border-slate-200 p-3 text-center text-[12px] text-slate-400">Yo&apos;q</li>}
+                {c.rows.length === 0 && <li className={cn("rounded-lg border border-dashed p-3 text-center text-[12px] text-slate-400", c.tone.empty)}>Yo&apos;q</li>}
               </ul>
             </section>
           ))}
