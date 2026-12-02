@@ -94,9 +94,13 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   // Sotuvchi zayavka ochganda yozgan kutilayotgan avans — pulni kassir qabul qiladi
   const expected = expectedAdvance(o);
   const [credit, contractedSet, snapshot, payReq, edits, activity, realFee] = await Promise.all([customerCredit(o.customerId), contractedIds([o.customerId]), stockSnapshot(), db.paymentRequest.findUnique({ where: { orderId: id } }), lastEdits("Order", [id]), orderActivity(id),
-    // Zayavkada dostavka yozilmagan, lekin TTN orqali Realizatsiyada kiritilgan — shu yerda ko'rinadi (zayavka jamiga qo'shilmaydi)
-    !isStock && !(Number(o.deliveryFee) > 0) ? orderRealizationDelivery(id) : Promise.resolve({ total: 0, ttns: [] as string[] })]);
-  const realFeeText = realFee.total > 0 ? `${money(realFee.total)} — Realizatsiyada${realFee.ttns.length ? ` (TTN ${realFee.ttns.join(", ")})` : ""}` : null;
+    // TTN orqali Realizatsiyada kiritilgan dostavka: zayavkada yozilmagan yoki boshqa summa bo'lsa — shu yerda farqi bilan ko'rinadi
+    // (zayavka jamiga qo'shilmaydi: sotuv va debitorka Realizatsiyadan)
+    !isStock ? orderRealizationDelivery(id) : Promise.resolve({ total: 0, ttns: [] as string[] })]);
+  const orderFee = Number(o.deliveryFee) > 0 ? Number(o.deliveryFee) : 0;
+  const feeDiff = realFee.total - orderFee;
+  const realFeeText = realFee.total > 0 && Math.abs(feeDiff) >= 1 ? `${money(realFee.total)} — Realizatsiyada${realFee.ttns.length ? ` (TTN ${realFee.ttns.join(", ")})` : ""}` : null;
+  const diffText = orderFee > 0 && realFeeText ? `farq ${feeDiff > 0 ? "+" : "−"}${money(Math.abs(feeDiff))}` : null;
   // Bosh to'lov so'rovi (PS-…): naqd — Kassa xodimi, perechisleniye — Buxgalter qabul qiladi. Eski zayavkalarda so'rov yo'q — «Kutilayotgan avans»
   const payReqLeft = payReq ? Math.max(0, Number(payReq.amount) - Number(payReq.received)) : 0;
   const payReqHref = payReq && pathAllowed("/pul-qabul", s.role, s.perms) ? `/pul-qabul?tab=all&q=${encodeURIComponent(payReq.docNo)}` : null;
@@ -368,7 +372,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 }]
               : []),
             { k: "Nasos", v: o.needsPump ? "Kerak" : "Yo'q" },
-            { k: "Dastavka", v: realFeeText ? <span className="text-right">{realFeeText}</span> : o.needsDelivery ? (Number(o.deliveryFee) > 0 ? `Kerak · ${money(o.deliveryFee)}` : "Kerak") : "Mijoz o'zi olib ketadi" },
+            { k: "Dastavka", v: realFeeText ? <span className="inline-flex flex-col items-end text-right">{orderFee > 0 && <span>Zayavkada · {money(orderFee)}</span>}<span>{realFeeText}</span>{diffText && <span className="text-xs font-semibold text-amber-700">{diffText}</span>}</span> : o.needsDelivery ? (Number(o.deliveryFee) > 0 ? `Kerak · ${money(o.deliveryFee)}` : "Kerak") : "Mijoz o'zi olib ketadi" },
             { k: "Ustuvorlik", v: o.isUrgent ? <Badge color="red"><Zap size={11} /> Zarur</Badge> : "Oddiy" },
             { k: "To'lov", v: o.onCredit ? "Qarzga (kafolat xati)" : "Oldindan" },
             ...(o.payMethod ? [{ k: "To'lov usuli", v: PAY_METHOD_LABEL[o.payMethod] }] : []),
@@ -434,7 +438,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 <Tr><Td>Dastavka</Td><Td /><Td /><Td right className="font-semibold">{money(o.deliveryFee)}</Td><Td /><Td /></Tr>
               )}
               {realFeeText && (
-                <Tr><Td>Dastavka<div className="text-xs text-slate-500">Realizatsiyada kiritilgan{realFee.ttns.length ? ` · TTN ${realFee.ttns.join(", ")}` : ""} — zayavka jamiga kirmaydi</div></Td><Td /><Td /><Td right className="font-semibold">{money(realFee.total)}</Td><Td /><Td /></Tr>
+                <Tr><Td>Dastavka<div className="text-xs text-slate-500">Realizatsiyada kiritilgan{realFee.ttns.length ? ` · TTN ${realFee.ttns.join(", ")}` : ""} — zayavka jamiga kirmaydi</div>{diffText && <div className="text-xs font-semibold text-amber-700">Zayavkadagidan {diffText}</div>}</Td><Td /><Td /><Td right className="font-semibold">{money(realFee.total)}</Td><Td /><Td /></Tr>
               )}
               <tr className="bg-slate-50/70"><Td className="font-semibold">Jami</Td><Td right className="font-semibold whitespace-nowrap">{fmtUnitTotals(itemRows)}</Td>{!isStock && <><Td /><Td right className="font-semibold">{money(total)}{ndsTotal > 0 && <div className="mt-0.5 text-[11px] font-normal text-slate-500 whitespace-nowrap">shundan {NDS_LABEL}: {money(ndsTotal)}</div>}</Td></>}<Td colSpan={2} className="text-xs text-slate-500">{unassigned ? <span className="inline-flex items-center gap-1"><HardHat size={13} /> Brigada hali tayinlanmagan — {o.status === "DRAFT" ? "zayavka qabul qilingach" : ""} Ishlab chiqarish bo&apos;limida tayinlanadi</span> : <Link href="/tasks" className="inline-flex items-center gap-1 hover:underline"><HardHat size={13} /> Topshiriqlar</Link>}</Td></tr>
             </tbody>
