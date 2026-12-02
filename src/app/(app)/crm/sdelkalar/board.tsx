@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { AlarmClock, CalendarClock, CheckSquare, CircleDashed, ListTodo, ThumbsDown, Trophy, X } from "lucide-react";
+import { AlarmClock, CalendarClock, CheckSquare, CircleDashed, ListTodo, ThumbsDown, Trash2, Trophy, X } from "lucide-react";
 import { Button, FormError, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { moneyShort } from "@/lib/format";
@@ -11,7 +11,7 @@ import { tzDateTime } from "@/lib/crm/dates";
 import { formatPhone } from "@/lib/phone";
 import type { BoardColumn, BoardDeal } from "@/lib/crm/deals";
 import { moveDealAction } from "./actions";
-import { bulkDealsAction, bulkTaskAction } from "../bulk-actions";
+import { bulkDealsAction, bulkDeleteDealsAction, bulkTaskAction } from "../bulk-actions";
 import { BulkTaskDialog } from "../bulk-ui";
 
 const TOP: Record<string, string> = {
@@ -22,10 +22,10 @@ const TOP: Record<string, string> = {
  * Kanban doska: karta sichqoncha bilan sudraladi (telefonda — kartadagi bosqich tanlovi orqali, sdelka sahifasida).
  * Pastki «Muvaffaqiyatli» / «Rad etildi» zonalariga tashlansa sdelka yopiladi; rad — sababi so'raladi.
  */
-export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId, canTask, manager, users, myId }: {
+export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId, canTask, manager, users, myId, canDelete = false }: {
   pipelineId: string; columns: BoardColumn[]; canMove: boolean; reasons: { id: string; label: string }[];
   wonStageId: string | null; lostStageId: string | null;
-  canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string;
+  canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string; canDelete?: boolean;
 }) {
   const router = useRouter();
   const [cols, setCols] = useState(columns);
@@ -171,6 +171,12 @@ export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId, 
                 <option value="-">— mas&apos;ulsiz</option>
                 {users.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
               </Select>
+            )}
+            {canDelete && (
+              <Button type="button" size="sm" variant="secondary" disabled={pending} className="text-red-600"
+                onClick={() => { if (confirm(`${sel.size} ta sdelka butunlay o'chirilsinmi? Vazifa va izohlari mijozda qoladi.`)) bulk(() => bulkDeleteDealsAction(ids())); }}>
+                <Trash2 size={14} /> O&apos;chirish
+              </Button>
             )}
             <button type="button" onClick={() => setSel(new Set())} className="ml-auto inline-flex h-9 items-center gap-1 rounded-lg px-2 font-medium text-slate-500 hover:bg-slate-100"><X size={15} /> Bekor qilish</button>
           </div>

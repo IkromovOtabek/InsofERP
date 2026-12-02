@@ -1,23 +1,22 @@
 import Link from "next/link";
-import { MessageCircle, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Settings } from "lucide-react";
-import { Badge, Card, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
+import { PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Settings } from "lucide-react";
+import { Card, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { crmUsers, telLink } from "@/lib/crm/clients";
-import { addDaysIso, shortIso, tzDateTime, tzTime } from "@/lib/crm/dates";
+import { addDaysIso, shortIso, tzTime } from "@/lib/crm/dates";
 import { DateNav } from "./date-nav";
 import { callJournal } from "@/lib/crm/callcenter";
 import { db } from "@/lib/db";
 import { mmss } from "@/lib/pbx/me";
-import { STATUS_COLOR, STATUS_LABEL, T } from "@/lib/crm/labels";
-import { todayList, type TodayBucket } from "@/lib/crm/today";
+import { T } from "@/lib/crm/labels";
+import { todayList } from "@/lib/crm/today";
 import { refreshStaleStatuses } from "@/lib/crm/orders";
 import { canPbxCall } from "@/lib/pbx/me";
-import { UnsavedCard } from "../unsaved-card";
-import { unsavedNumbers } from "@/lib/crm/unsaved";
-import { CallButton } from "../call-button";
+import { DueTable } from "./due-table";
+import { JournalSearch } from "./journal-search";
 import { CallsTable } from "./calls-table";
 import { FilterSelect } from "../mijozlar/filters";
 
@@ -32,7 +31,7 @@ function dayTitle(iso: string) {
   return `${d.getUTCDate()}-${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${WEEKDAYS[d.getUTCDay()]}`;
 }
 
-type SP = { v?: string; kim?: string; xodim?: string; q?: string; kun?: string };
+type SP = { v?: string; kim?: string; xodim?: string; q?: string; kun?: string; s?: string };
 
 /**
  * Jurnal (CRM_SPEC 5.1, avvalgi «Bugun»): kimga qo'ng'iroq qilish kerak (O'tib ketgan · Bugun · Ertaga · Keyingi) va tanlangan
@@ -46,12 +45,17 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
   const mineOnly = sp.kim === "men";
   const ownerId = mineOnly ? s.userId : manager && sp.xodim ? sp.xodim : null;
   await refreshStaleStatuses(); // «Ishlayotgan» → «Eski mijoz» (vaqt o'tishi bilan), soatiga bir marta
-  const [{ today, rows, counts }, users, pbx, unsaved] = await Promise.all([
-    todayList({ ownerId }), manager ? crmUsers() : [], canPbxCall(s.userId), unsavedNumbers(),
+  const [{ today, rows, counts }, users, pbx] = await Promise.all([
+    todayList({ ownerId }), manager ? crmUsers() : [], canPbxCall(s.userId),
   ]);
+  // Qidiruv (har kiritishda): raqamning istalgan qismi yoki ism
+  const sq = (sp.s ?? "").trim().toLowerCase();
+  const sd = sq.replace(/\D/g, "");
+  const hit = (name: string | null | undefined, ph: string | null | undefined) =>
+    !sq || (!!name && name.toLowerCase().includes(sq)) || (sd.length >= 2 && (ph ?? "").replace(/\D/g, "").includes(sd));
   const day = /^\d{4}-\d{2}-\d{2}$/.test(sp.kun ?? "") && sp.kun! < today ? sp.kun! : today;
   const isToday = day === today;
-  const shown = rows.filter((r) => (view === "now" ? r.bucket === "overdue" || r.bucket === "today" : r.bucket === view));
+  const shown = rows.filter((r) => (view === "now" ? r.bucket === "overdue" || r.bucket === "today" : r.bucket === view) && hit(r.name, r.phone));
   const canWrite = canDo(s, "crm", "contact");
 
   // Tanlangan kunning qo'ng'iroqlari: o'zinikilar yoki tanlangan xodim; o'tkazib yuborilganlar hech kimga bog'lanmagan — hammaga ko'rinadi
@@ -66,10 +70,11 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
   // Natija bo'yicha: gaplashildi — suhbat bo'lgan; ko'tarmadi — tugagan, lekin suhbatsiz (o'tkazib yuborilgan ham, javobsiz chiquvchi ham)
   const talked = (k: (typeof scoped)[number]) => k.talkSec > 0;
   const noAnswer = (k: (typeof scoped)[number]) => k.state === "ENDED" && k.talkSec === 0;
-  const calls = qDir ? scoped.filter((k) => k.direction === qDir) : sp.q === "talk" ? scoped.filter(talked) : sp.q === "noans" ? scoped.filter(noAnswer) : scoped;
+  const calls = (qDir ? scoped.filter((k) => k.direction === qDir) : sp.q === "talk" ? scoped.filter(talked) : sp.q === "noans" ? scoped.filter(noAnswer) : scoped)
+    .filter((k) => hit(k.customer?.name, k.phone));
 
   const href = (p: Partial<SP>) => {
-    const q = new URLSearchParams(Object.entries({ v: view === "now" ? undefined : view, kim: sp.kim, xodim: sp.xodim, q: sp.q, kun: isToday ? undefined : day, ...p })
+    const q = new URLSearchParams(Object.entries({ v: view === "now" ? undefined : view, kim: sp.kim, xodim: sp.xodim, q: sp.q, kun: isToday ? undefined : day, s: sp.s, ...p })
       .filter((e): e is [string, string] => !!e[1]));
     return `/crm/jurnal${q.size ? `?${q}` : ""}`;
   };
@@ -86,7 +91,7 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
     { key: "tomorrow", label: T.today.tomorrow, n: counts.tomorrow, tone: "border-slate-200 bg-white text-slate-600" },
     { key: "later", label: T.today.later, n: counts.later, tone: "border-slate-200 bg-white text-slate-600" },
   ];
-  const chip = "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition";
+  const chip = "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold leading-none transition";
 
   return (
     <div className="w-full">
@@ -100,10 +105,11 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
           { key: "mine", label: "Meniki", href: href({ kim: "men", xodim: undefined }) },
         ]} />
         {manager && !mineOnly && <FilterSelect name="xodim" value={sp.xodim ?? ""} placeholder={T.clients.allOwners} options={users.map((u) => ({ id: u.id, label: u.fullName }))} />}
+        <JournalSearch value={sp.s ?? ""} />
       </div>
 
       {/* Filtrlar — bitta qatorda: mijozlar (kimga qo'ng'iroq qilish kerak) | qo'ng'iroq turi */}
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-4 flex items-center gap-2 overflow-x-auto px-0.5 py-1">
         {isToday && chips.map((c) => {
           const on = view === c.key || (view === "now" && (c.key === "overdue" || c.key === "today"));
           return (
@@ -113,7 +119,7 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
             </Link>
           );
         })}
-        {isToday && <span aria-hidden className="mx-1 w-px shrink-0 self-stretch bg-slate-200" />}
+        {isToday && <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-slate-200" />}
         {callChips.map((c) => {
           const on = sp.q === c.key;
           return (
@@ -124,9 +130,6 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
           );
         })}
       </div>
-
-      {unsaved.total > 0 && <UnsavedCard key={unsaved.total} total={unsaved.total} canSave={canDo(s, "crm", "client")}
-        rows={unsaved.rows.map((r) => ({ phone: r.phone, customerId: r.customerId, calls: r.calls, last: tzDateTime(r.lastAt), lastDir: r.lastDir }))} />}
 
       {/* Kun sarlavhasi */}
       <div className="mb-3 flex items-baseline gap-3 border-b border-slate-200 pb-2">
@@ -139,35 +142,14 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
           <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-500">Aloqa qilish kerak · {shown.length}</h3>
           {shown.length === 0 ? <EmptyState title={view === "now" ? T.today.empty : T.today.emptyOther} /> : (
             <Card padded={false}>
-              <ul className="divide-y divide-slate-100">
-                {shown.map((r) => {
-                  const tel = telLink(r.phone);
-                  return (
-                    <li key={r.id} className="flex items-stretch">
-                      <Link href={`/crm/mijozlar/${r.id}`} className="min-w-0 flex-1 px-4 py-3 transition hover:bg-slate-50">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-medium text-slate-900">{r.name}</span>
-                          <Badge color={STATUS_COLOR[r.status]}>{STATUS_LABEL[r.status]}</Badge>
-                        </div>
-                        <div className="mt-0.5 truncate text-[13px] text-slate-500">{[r.phone ? formatPhone(r.phone) : null, r.owner].filter(Boolean).join(" · ")}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px]">
-                          <DueLabel bucket={r.bucket} next={r.next} today={today} />
-                          {(r.lastLabel || r.lastNote) && <span className="min-w-0 truncate text-slate-500">{T.today.lastNote}: {[r.lastLabel, r.lastNote].filter(Boolean).join(" — ")}</span>}
-                        </div>
-                      </Link>
-                      <div className="flex shrink-0 items-center gap-1.5 pr-3">
-                        {canWrite && (
-                          <Link href={`/crm/mijozlar/${r.id}/aloqa?back=bugun`} aria-label={`${T.card.writeContact}: ${r.name}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
-                            <MessageCircle size={18} />
-                          </Link>
-                        )}
-                        <CallButton customerId={r.id} tel={tel} pbx={pbx && !!tel} variant="round" label={`${T.card.call}: ${r.name}`} />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+              <DueTable pbx={pbx} canWrite={canWrite} canTask={canDo(s, "crm", "task")} manager={manager} myId={s.userId}
+                users={users.map((u) => ({ id: u.id, label: u.fullName }))}
+                rows={shown.map((r) => ({
+                  id: r.id, name: r.name, status: r.status, phoneFmt: r.phone ? formatPhone(r.phone) : null, owner: r.owner, tel: telLink(r.phone),
+                  due: r.bucket === "overdue" ? T.today.overdueAt(shortIso(r.next, today)) : r.bucket === "today" ? T.today.today : r.bucket === "tomorrow" ? T.today.tomorrow : shortIso(r.next, today),
+                  dueTone: r.bucket === "overdue" ? "red" : r.bucket === "today" ? "blue" : "slate",
+                  last: [r.lastLabel, r.lastNote].filter(Boolean).join(" — ") || null,
+                }))} />
             </Card>
           )}
         </section>
@@ -192,11 +174,4 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
       </section>
     </div>
   );
-}
-
-function DueLabel({ bucket, next, today }: { bucket: TodayBucket; next: string; today: string }) {
-  if (bucket === "overdue") return <span className="font-medium text-red-600">{T.today.overdueAt(shortIso(next, today))}</span>;
-  if (bucket === "today") return <span className="font-medium text-blue-700">{T.today.today}</span>;
-  if (bucket === "tomorrow") return <span className="font-medium text-slate-700">{T.today.tomorrow}</span>;
-  return <span className="font-medium text-slate-700">{shortIso(next, today)}</span>;
 }

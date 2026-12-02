@@ -14,7 +14,7 @@ import { dealCard, pipelines, STAGE_KIND_LABEL, stageColor } from "@/lib/crm/dea
 import { TASK_KIND_LABEL } from "@/lib/crm/labels";
 import { Composer, TaskActions } from "../../mijozlar/[id]/card-ui";
 import { DealForm } from "../deal-form";
-import { StageBar } from "./stage-bar";
+import { DeleteDeal, StageBar } from "./stage-bar";
 
 /** Sdelka kartasi: bosqich chizig'i, yopish, tafsilotlar (tahrir), shu sdelkaga bog'liq vazifa va izohlar. */
 export default async function DealPage({ params }: { params: Promise<{ id: string }> }) {
@@ -59,7 +59,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="w-full">
       <PageHeader title={d.name} back={{ href: `/crm/sdelkalar?v=${d.pipelineId}`, label: d.pipeline.name }}
-        subtitle={<Link href={`/crm/mijozlar/${d.customerId}`} className="inline-flex items-center gap-1 hover:underline">{d.customer.name} <ExternalLink size={12} /></Link>} />
+        subtitle={<Link href={`/crm/mijozlar/${d.customerId}`} className="inline-flex items-center gap-1 hover:underline">{d.customer.name} <ExternalLink size={12} /></Link>}
+        action={canDo(s, "crm", "deal_delete") ? <DeleteDeal dealId={d.id} name={d.name} backHref={`/crm/sdelkalar?v=${d.pipelineId}`} /> : undefined} />
       <div className="-mt-4 mb-4 flex flex-wrap items-center gap-2">
         <Badge color={stageColor(d.stage.color)}>{d.stage.name}</Badge>
         {d.stage.kind !== "OPEN" && d.stage.name !== STAGE_KIND_LABEL[d.stage.kind] && <Badge color={d.stage.kind === "WON" ? "green" : d.stage.kind === "LOST" ? "red" : "slate"} dot={false}>{STAGE_KIND_LABEL[d.stage.kind]}</Badge>}

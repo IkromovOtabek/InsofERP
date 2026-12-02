@@ -119,3 +119,23 @@ export async function bulkDealsAction(ids: string[], op: BulkDealOp): Promise<Ac
   revalidatePath("/crm", "layout");
   return { ok: true, note: `${done} ta sdelka o'zgartirildi${skipped ? ` (${skipped} tasi o'tkazib yuborildi — boshqa voronkada yoki o'sha bosqichda)` : ""}` };
 }
+
+/** Sdelkalarni butunlay o'chirish (xato/takror ochilgan): vazifa va izohlari mijozda qoladi (dealId bo'shatiladi), har biri auditga. */
+export async function bulkDeleteDealsAction(ids: string[]): Promise<ActionState> {
+  const s = await requireAction("crm", "deal_delete");
+  const list = [...new Set(ids)].slice(0, MAX);
+  if (!list.length) return { error: "Hech narsa tanlanmagan" };
+  const n = await db.$transaction(async (tx) => {
+    const deals = await tx.crmDeal.findMany({ where: { id: { in: list } } });
+    for (const d of deals) {
+      await tx.crmTask.updateMany({ where: { dealId: d.id }, data: { dealId: null } });
+      await tx.crmNote.updateMany({ where: { dealId: d.id }, data: { dealId: null } });
+      await tx.crmDeal.delete({ where: { id: d.id } });
+      await audit(tx, s.userId, "DELETE", "CrmDeal", d.id, d, undefined);
+    }
+    return deals.length;
+  });
+  if (!n) return { error: "Sdelka topilmadi" };
+  revalidatePath("/crm", "layout");
+  return { ok: true, note: `${n} ta sdelka o'chirildi` };
+}

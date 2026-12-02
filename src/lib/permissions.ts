@@ -88,6 +88,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "block",   label: "Mijozni blokka qo'yish / blokdan chiqarish", roles: ["SUPERVISOR"], hint: "Bloklangan raqamdan qo'ng'iroqda ogohlantirish, avtomatik lid ochilmaydi" },
     { key: "contact", label: "Aloqa (qo'ng'iroq natijasi) yozish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"] },
     { key: "deal",    label: "Sdelka ochish, bosqichini o'zgartirish va yopish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"], hint: "Voronka doskasida sdelkani surish, summa va mahsulotni yozish, «Muvaffaqiyatli» yoki rad sababi bilan yopish" },
+    { key: "deal_delete", label: "Sdelkani o'chirish", roles: ["SUPERVISOR"], hint: "Xato yoki takror ochilgan sdelkani butunlay o'chirish (vazifa va izohlari mijozda qoladi), auditga yoziladi" },
     { key: "calls",   label: "Call-markaz: qo'ng'iroqlar navbati, jurnal va raqam terish", roles: ["SALES", "SUPERVISOR", "CALL_CENTER"], hint: "O'tkazib yuborilgan qo'ng'iroqni «Men olaman» / «Hal qilindi», istalgan raqamga onlinePBX orqali qo'ng'iroq" },
     { key: "records", label: "Qo'ng'iroq yozuvlarini (audiozapis) tinglash va yuklab olish", roles: ["SUPERVISOR"], hint: "Jurnal, qo'ng'iroq sahifasi va mijoz kartasidagi yozuvlar; huquqi yo'q xodimga pleer ko'rinmaydi" },
     { key: "manage",  label: "CRM menejeri: mas'ul xodim, holat, aloqani bekor qilish, ro'yxatlar", roles: ["SUPERVISOR"], hint: "Barcha xodimlar mijozlari va aloqalari, ma'lumotnomalarni tahrirlash" },

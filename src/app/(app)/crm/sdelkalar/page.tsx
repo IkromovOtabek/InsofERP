@@ -69,7 +69,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
       </div>
       <DealBoard pipelineId={p.id} columns={b.columns} canMove={canDeal} reasons={reasons}
         wonStageId={b.closed.won.stageId} lostStageId={b.closed.lost.stageId}
-        canTask={canDo(s, "crm", "task")} manager={manager} myId={s.userId} users={users.map((u) => ({ id: u.id, label: u.fullName }))} />
+        canTask={canDo(s, "crm", "task")} canDelete={canDo(s, "crm", "deal_delete")} manager={manager} myId={s.userId} users={users.map((u) => ({ id: u.id, label: u.fullName }))} />
       <div className="mt-3 flex flex-wrap gap-4 text-[13px] text-slate-600">
         <span>Oxirgi 30 kunda yopilgan:</span>
         <Link href={`/crm/sdelkalar/yopilgan?v=${p.id}&t=won`} className="font-medium text-emerald-700 hover:underline">Muvaffaqiyatli — {b.closed.won.count} ta · {moneyShort(b.closed.won.sum)}</Link>

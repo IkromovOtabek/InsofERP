@@ -47,8 +47,8 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
         <input type="checkbox" aria-label="Hammasini belgilash" checked={all} ref={(el) => { if (el) el.indeterminate = sel.size > 0 && !all; }}
           onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 shrink-0 accent-slate-900" />
         {sel.size === 0 ? (
-          <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] gap-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400 md:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
-            <span>Vaqt</span><span>Nomi</span><span className="hidden md:block">Telefon</span><span className="hidden md:block">Xodim</span><span className="hidden md:block">Natija</span><span className="text-right">Amal</span>
+          <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] gap-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400 xl:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
+            <span>Vaqt</span><span>Nomi</span><span className="hidden xl:block">Telefon</span><span className="hidden xl:block">Xodim</span><span className="hidden xl:block">Natija</span><span className="text-right">Amal</span>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
@@ -85,18 +85,18 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
           return (
             <li key={k.id} className={cn("flex items-center gap-3 px-4 py-2.5", on && "bg-blue-50/40")}>
               <input type="checkbox" aria-label={`Belgilash: ${k.title}`} checked={on} onChange={() => toggle(k.id)} className="h-4 w-4 shrink-0 accent-slate-900" />
-              <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
+              <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 xl:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
                 <span className="text-[13px] font-semibold tabular text-slate-700">{k.time}</span>
                 <Link href={`/crm/callcenter/${k.id}`} className="flex min-w-0 items-center gap-2 hover:underline">
                   <Icon size={16} className={cn("shrink-0", k.bad ? "text-red-500" : k.direction === "OUT" ? "text-blue-600" : "text-emerald-600")} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-slate-900">{k.title}</span>
-                    <span className="block truncate text-[12px] text-slate-500 md:hidden">{[k.customerName ? k.phoneFmt : null, k.user, k.outcome].filter(Boolean).join(" · ")}</span>
+                    <span className="block truncate text-[12px] text-slate-500 xl:hidden">{[k.customerName ? k.phoneFmt : null, k.user, k.outcome].filter(Boolean).join(" · ")}</span>
                   </span>
                 </Link>
-                <span className="hidden truncate text-[13px] tabular text-slate-600 md:block">{k.phoneFmt ?? "—"}</span>
-                <span className="hidden truncate text-[13px] text-slate-600 md:block">{k.user ?? "—"}</span>
-                <span className={cn("hidden truncate text-[13px] md:block", k.bad ? "text-red-600" : "text-slate-600")}>{k.outcome}</span>
+                <span className="hidden truncate text-[13px] tabular text-slate-600 xl:block">{k.phoneFmt ?? "—"}</span>
+                <span className="hidden truncate text-[13px] text-slate-600 xl:block">{k.user ?? "—"}</span>
+                <span className={cn("hidden truncate text-[13px] xl:block", k.bad ? "text-red-600" : "text-slate-600")}>{k.outcome}</span>
                 <div className="flex shrink-0 items-center justify-end gap-1.5">
                   {canWrite && k.customerId && k.needContact && (
                     <Link href={`/crm/mijozlar/${k.customerId}/aloqa?back=bugun`} aria-label={`Aloqa yozish: ${k.customerName}`} title="Aloqa yozish"

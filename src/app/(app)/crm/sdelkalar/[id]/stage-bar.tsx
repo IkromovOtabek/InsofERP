@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ThumbsDown, Trophy } from "lucide-react";
+import { ThumbsDown, Trash2, Trophy } from "lucide-react";
 import { Button, FormError, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { LossDialog } from "../board";
 import { changePipelineAction, closeDealAction, moveDealAction } from "../actions";
+import { bulkDeleteDealsAction } from "../../bulk-actions";
 
 type Stage = { id: string; name: string; kind: string };
 
@@ -56,6 +57,28 @@ export function StageBar({ dealId, name, stageId, stages, canMove, reasons, pipe
       <FormError error={err ?? undefined} />
       {lost && <LossDialog deal={{ name }} reasons={reasons} onClose={() => setLost(false)}
         onSave={(reasonId, note) => { setLost(false); run(() => closeDealAction(dealId, false, reasonId, note)); }} />}
+    </div>
+  );
+}
+
+/** Sdelkani o'chirish (tasdiq bilan) — o'chgach voronka doskasiga qaytadi */
+export function DeleteDeal({ dealId, name, backHref }: { dealId: string; name: string; backHref: string }) {
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="inline-flex flex-col items-end">
+      <Button type="button" variant="secondary" size="sm" disabled={pending} className="text-red-600"
+        onClick={() => {
+          if (!confirm(`«${name}» sdelkasi butunlay o'chirilsinmi? Vazifa va izohlari mijozda qoladi.`)) return;
+          start(async () => {
+            const r = await bulkDeleteDealsAction([dealId]);
+            if (r?.error) setErr(r.error); else router.replace(backHref);
+          });
+        }}>
+        <Trash2 size={14} /> {pending ? "O'chirilmoqda…" : "O'chirish"}
+      </Button>
+      <FormError error={err ?? undefined} />
     </div>
   );
 }
