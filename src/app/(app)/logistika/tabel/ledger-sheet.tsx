@@ -311,7 +311,9 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
               ? <LedgerCell kind={r.kind} id={r.id} field={field} label={label} right={right}>{node}</LedgerCell> : node);
             return (
               <SheetTr key={`${r.kind}:${r.id}`} className={cn(r.payType === "CASH" && "[&>td]:bg-amber-100!", r.kind === "cost" && "text-slate-500 italic")}>
-                <SheetTd className="whitespace-nowrap">
+                <SheetTd className={cn("relative whitespace-nowrap", r.dup && "pt-4")}>
+                  {/* Takror: shu TTN / shu ish boshqa qatorda ham bor — dispetcher keraksizini bekor qiladi */}
+                  {r.dup && <span className="absolute top-0.5 left-1 rounded bg-red-600 px-1 text-[9px] leading-[14px] font-bold text-white uppercase" title={`Dublikat — shu ish boshqa qatorda ham bor: ${r.dup}`}>Dublikat · {r.dup}</span>}
                   {r.kind === "trip" ? <Link href={`/trips/${r.id}`} className="hover:underline">{dateTime(r.at)}</Link> : ed("date", "Sana", date(r.at))}
                   {r.kind === "entry" && <span className="block text-[10px] font-semibold text-amber-700" title={r.no}>qo&apos;lda · {r.no}</span>}
                   {r.kind === "cost" && <span className="block text-[10px] font-semibold text-slate-400">reyssiz</span>}

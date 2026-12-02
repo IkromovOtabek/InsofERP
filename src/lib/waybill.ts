@@ -240,3 +240,18 @@ export async function lastPricesFor(customerName: string): Promise<Record<string
   for (const o of orders) for (const i of o.items) put(i.product.name, i.nds ? withoutNds(Number(i.price)) : Number(i.price), o.deliveryDate);
   return out;
 }
+
+/**
+ * Zayavkaga bog'langan TTN'lar (yuk xatlari) bo'yicha Realizatsiyada yozilgan dostavka (QQS'siz). Zayavkada dostavka yozilmagan,
+ * lekin Realizatsiya oynasida kiritilgan bo'lsa — zayavka oynasida ko'rsatish uchun (zayavkaning o'ziga yozilmaydi: sotuv va
+ * debitorka Realizatsiya reestridan, ikki marta sanalmasin).
+ */
+export async function orderRealizationDelivery(orderId: string): Promise<{ total: number; ttns: string[] }> {
+  const ws = await db.waybill.findMany({ where: { orderId, status: "POSTED" }, select: { lines: { select: { realizationEntryId: true } } } });
+  const ids = ws.flatMap((w) => w.lines.flatMap((l) => (l.realizationEntryId ? [l.realizationEntryId] : [])));
+  if (!ids.length) return { total: 0, ttns: [] };
+  const rows = await db.realizationEntry.findMany({ where: { id: { in: ids }, cancelledAt: null, delivery: { gt: 0 } }, select: { delivery: true, ttn: true } });
+  const total = Math.round(rows.reduce((s, r) => s + Number(r.delivery), 0) * 100) / 100;
+  const ttns = [...new Set(rows.map((r) => r.ttn?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return { total, ttns };
+}

@@ -455,26 +455,95 @@ async function dropAutoTwinsTx(tx: Prisma.TransactionClient, e: { id: string; do
   return dropped;
 }
 
+/** TTN guruhi kaliti: shu kun, shu TTN raqami, shu mashina (`prev` — o'chirilgan / tahrirdan oldingi qator). */
+export type RealTtnKey = { date: Date; ttn: string | null; vehicle: string | null };
+const ttnKeyOf = (k: RealTtnKey) => (k.ttn?.trim() ? `${k.date.getTime()}|${k.ttn.trim()}|${plateKey(k.vehicle)}` : null);
+const realCargo = (re: { productName: string; qty: Prisma.Decimal | number; unit: string }) => `${re.productName} · ${fmtNum(Number(re.qty), 3)} ${re.unit === "m3" ? "m³" : re.unit}`;
+
+/**
+ * Bitta TTN — bitta mashina, bitta reys (2026-12-02, Otabek: «realizatsiya orqali Hisob varag'iga ma'lumot keladi, xato bo'lmasin —
+ * logistika moliya ulangan»): TTN'ning bir nechta mahsulot qatori Hisob varag'ida bitta qator. Dostavka qaysi mahsulot qatoriga
+ * yozilgan bo'lsa ham — shu qatorga yig'iladi (ikkinchi qator ochilmaydi). TTN'siz qator — o'zi alohida.
+ */
+async function ttnGroupTx(tx: Prisma.TransactionClient, k: RealTtnKey) {
+  const ttn = k.ttn?.trim();
+  if (!ttn) return [];
+  const list = await tx.realizationEntry.findMany({ where: { cancelledAt: null, date: k.date, ttn }, orderBy: { createdAt: "asc" } });
+  return list.filter((x) => plateKey(x.vehicle) === plateKey(k.vehicle));
+}
+async function lockTtn(tx: Prisma.TransactionClient, k: RealTtnKey) {
+  const key = ttnKeyOf(k);
+  if (key) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"realledger:ttn:" + key}))`;
+}
+/**
+ * TTN guruhining Hisob varag'idagi asosiy qatori (bog'langan faol qatorlardan eng birinchisi) va unga tushadigan realizatsiya
+ * qatorlari: o'z faol qatori bo'lmaganlari (bekor qilingan yoki umuman yo'q). O'z faol qatori bor qator (eski takror) — o'zida
+ * qoladi, asosiy qatorga qo'shilmaydi: bir dostavka ikki joyda sanalmaydi.
+ */
+async function ttnLeadTx(tx: Prisma.TransactionClient, group: Awaited<ReturnType<typeof ttnGroupTx>>) {
+  if (!group.length) return null;
+  const les = await tx.logisticsEntry.findMany({ where: { realizationEntryId: { in: group.map((g) => g.id) } }, orderBy: { createdAt: "asc" } });
+  const live = les.filter((l) => !l.cancelledAt);
+  const lead = live[0] ?? null;
+  const ownLive = new Set(live.filter((l) => l.id !== lead?.id).map((l) => l.realizationEntryId));
+  return { lead, any: les.length > 0, members: group.filter((g) => !ownLive.has(g.id)) };
+}
+/** Asosiy qatorga TTN'ning dostavkasi (yig'indi) va butun yuki. */
+async function syncTtnLeadTx(tx: Prisma.TransactionClient, k: RealTtnKey, userId: string): Promise<void> {
+  await lockTtn(tx, k);
+  const g = await ttnLeadTx(tx, await ttnGroupTx(tx, k));
+  if (!g?.lead) return;
+  const sum = g.members.reduce((s, m) => s + Number(m.delivery), 0);
+  const top = [...g.members].sort((a, b) => Number(b.delivery) - Number(a.delivery))[0];
+  const data = {
+    revenue: sum > 0 ? Math.round(sum * 100) / 100 : null,
+    revenueType: sum > 0 && top ? REAL_PAY[top.payGroup] ?? "BANK" : null,
+    cargo: g.members.map(realCargo).join("; ").slice(0, 120),
+  };
+  const le = g.lead;
+  if (Number(le.revenue ?? 0) === Number(data.revenue ?? 0) && (le.revenueType ?? null) === data.revenueType && le.cargo === data.cargo) return;
+  await tx.logisticsEntry.update({ where: { id: le.id }, data });
+  await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, { revenue: le.revenue, revenueType: le.revenueType, cargo: le.cargo }, { ...data, via: "realizatsiya-ttn" });
+  await syncEntryRevenueTx(tx, le.id, userId);
+}
+
 /**
  * Realizatsiyadagi qo'lda (reyssiz) qator Hisob varag'ida qator bo'lib turadi (foydalanuvchi qarori, 2026-11-26):
  * bitta `LogisticsEntry` (`realizationEntryId`). Realizatsiyadan olinadi: sana, mashina (raqami ro'yxatdagiga mos kelsa),
  * ortilgan joy → yuklash, manzil (bo'lmasa xaridor) → tushirish, mahsulot va miqdor → yuk, dastavka → kirim (to'lov turi bo'yicha:
  * naqd — «Dostavka — naqd», perech./qarz — «Dostavka — perech.»). Haydovchi, km, haq va xarajatni dispetcher to'ldiradi — bo'sh
  * bo'lsa qator «Qisman». Kirim logistika kassasiga (`syncEntryRevenueTx`).
+ * Bir TTN'ning bir nechta qatori — bitta Hisob varag'i qatori, dostavka yig'indisi bilan (`syncTtnLeadTx`).
  *
  * Realizatsiya qatori tahrirlansa — shu maydonlar yangilanadi (dispetcher to'ldirgan km, haydovchi, haq tegilmaydi; mashina va
- * joylar faqat bo'sh bo'lsa). O'chirilsa — Hisob varag'idagi qator bekor (haqi tasdiqlangan bo'lsa — bog'lanish uziladi, qator qoladi).
- * Idempotent, tranzaksiya ichida.
+ * joylar faqat bo'sh bo'lsa). O'chirilsa — Hisob varag'idagi qator TTN'ning qolgan qatoriga o'tadi, qolgani bo'lmasa bekor
+ * (haqi tasdiqlangan bo'lsa — bog'lanish uziladi, qator qoladi). `prev` — o'chirilgan / tahrirdan oldingi qator (eski TTN guruhi
+ * qayta hisoblanadi). Idempotent, tranzaksiya ichida.
  */
-export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, realizationEntryId: string, userId: string): Promise<void> {
+export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, realizationEntryId: string, userId: string, prev?: RealTtnKey): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"realledger:" + realizationEntryId}))`;
   const [re, le] = await Promise.all([
     tx.realizationEntry.findUnique({ where: { id: realizationEntryId } }),
     tx.logisticsEntry.findUnique({ where: { realizationEntryId } }),
   ]);
   const now = new Date();
+  // Eski TTN guruhi (o'chirilgan qator yoki TTN/mashina/sana o'zgargan) — oxirida qayta hisoblanadi
+  const prevGroup = prev && ttnKeyOf(prev) && (!re || re.cancelledAt || ttnKeyOf(prev) !== ttnKeyOf(re)) ? prev : null;
   if (!re || re.cancelledAt) {
-    if (!le || le.cancelledAt) return;
+    if (!le || le.cancelledAt) { if (prevGroup) await syncTtnLeadTx(tx, prevGroup, userId); return; }
+    // TTN'ning boshqa mahsulot qatori qolgan — reys o'sha qator bilan davom etadi (qator va haydovchi/km saqlanadi)
+    if (prevGroup) {
+      await lockTtn(tx, prevGroup);
+      const rest = (await ttnGroupTx(tx, prevGroup)).filter((x) => x.id !== realizationEntryId);
+      const linked = new Set((await tx.logisticsEntry.findMany({ where: { realizationEntryId: { in: rest.map((x) => x.id) } }, select: { realizationEntryId: true } })).map((x) => x.realizationEntryId));
+      const heir = rest.find((x) => !linked.has(x.id));
+      if (heir) {
+        await tx.logisticsEntry.update({ where: { id: le.id }, data: { realizationEntryId: heir.id } });
+        await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, { realizationEntryId }, { realizationEntryId: heir.id, reason: "Realizatsiya qatori o'chirildi — shu TTN'ning boshqa qatoriga o'tdi" });
+        await syncTtnLeadTx(tx, prevGroup, userId);
+        return;
+      }
+    }
     if (le.payApprovedAt) {
       await tx.logisticsEntry.update({ where: { id: le.id }, data: { realizationEntryId: null } });
       await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, { realizationEntryId }, { realizationEntryId: null, reason: "Realizatsiya qatori o'chirildi — haq tasdiqlangan, qator qoldi" });
@@ -487,19 +556,29 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
     return;
   }
 
+  await lockTtn(tx, re);
+  const group = await ttnGroupTx(tx, re);
+  const g = await ttnLeadTx(tx, group);
   const plates = await tx.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true } });
   const vehicleId = re.vehicle ? plates.find((v) => plateKey(v.plate) === plateKey(re.vehicle))?.id ?? null : null;
   const revenue = Number(re.delivery) > 0 ? Number(re.delivery) : null;
-  const cargo = `${re.productName} · ${fmtNum(Number(re.qty), 3)} ${re.unit === "m3" ? "m³" : re.unit}`.slice(0, 120);
+  const cargo = realCargo(re).slice(0, 120);
   const note = `Realizatsiya: ${re.customerName}${re.ttn ? ` · TTN ${re.ttn}` : ""}`.slice(0, 300);
   const base = {
     date: re.date, revenue, revenueType: revenue ? REAL_PAY[re.payGroup] ?? "BANK" : null, cargo, note,
   };
+  const after = async () => {
+    if (g?.lead || group.length) await syncTtnLeadTx(tx, re, userId);
+    if (prevGroup) await syncTtnLeadTx(tx, prevGroup, userId);
+  };
   if (le) {
-    // Dispetcher bekor qilgan (masalan, takror bo'lgani uchun) — qayta tiklanmaydi
-    if (le.cancelledAt) return;
+    // Dispetcher bekor qilgan (masalan, takror bo'lgani uchun) — qayta tiklanmaydi; dostavkasi TTN'ning asosiy qatoriga o'tadi
+    if (le.cancelledAt) return after();
+    // TTN'ning asosiy qatori — dostavka va yuk butun TTN bo'yicha (`syncTtnLeadTx`), bu yerda yozilmaydi
+    const isLead = g?.lead?.id === le.id;
+    const own = isLead ? { date: base.date, note: base.note } : base;
     const data = {
-      ...base,
+      ...own,
       ...(!le.vehicleId && vehicleId ? { vehicleId } : {}),
       ...(!le.pickup && re.loadPlace ? { pickup: re.loadPlace.slice(0, 120) } : {}),
       ...(!le.dropoff ? { dropoff: (re.destination || re.customerName).slice(0, 160) } : {}),
@@ -514,15 +593,19 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
       await tx.logisticsEntry.update({ where: { id: le.id }, data });
       await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, undefined, { ...data, via: "realizatsiya" });
     }
-    await syncEntryRevenueTx(tx, le.id, userId);
-    return;
+    if (!isLead) await syncEntryRevenueTx(tx, le.id, userId);
+    return after();
   }
+  // Shu TTN'ning qatori Hisob varag'ida bor — ikkinchisi ochilmaydi, dostavka unga yig'iladi
+  if (g?.lead) return after();
+  // TTN qatorini dispetcher bekor qilgan — qayta tiklanmaydi
+  if (g?.any) return after();
   // Shu ishni dispetcher allaqachon yozgan bo'lsa — avtomatik qator ochilmaydi (takror bo'lmasin)
   const manual = await tx.logisticsEntry.findMany({
     where: { realizationEntryId: null, cancelledAt: null, date: dayRange(re.date) },
     select: { dropoff: true, note: true, cargo: true, vehicleId: true },
   });
-  if (manual.some((q) => ledgerTwin({ customer: re.customerName, vehicleId, cargo }, q))) return;
+  if (manual.some((q) => ledgerTwin({ customer: re.customerName, vehicleId, cargo }, q))) return after();
   const e = await tx.logisticsEntry.create({
     data: {
       ...base, docNo: await nextNo(tx, "logisticsEntry", ENTRY_PREFIX), realizationEntryId, vehicleId, driverId: null, trips: 1,
@@ -531,4 +614,5 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
   });
   await audit(tx, userId, "CREATE", "LogisticsEntry", e.id, undefined, { ...e, via: "realizatsiya" });
   await syncEntryRevenueTx(tx, e.id, userId);
+  return after();
 }

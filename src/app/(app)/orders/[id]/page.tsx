@@ -30,6 +30,7 @@ import { PAY_METHOD_LABEL, PAYREQ_STATUS_COLOR, PAYREQ_STATUS_LABEL } from "@/li
 import { ConfirmButton } from "../../payments/confirm-button";
 import { ActionButton } from "@/components/action-button";
 import { orderTotal } from "@/lib/order-total";
+import { orderRealizationDelivery } from "@/lib/waybill";
 import { closeAtDeliveredPlan, isEditable } from "@/lib/orders";
 import { closeOrderAtDelivered } from "./close-actions";
 import { lastEdits } from "@/lib/audit";
@@ -92,7 +93,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const prepaid = o.payments.reduce((sum, x) => sum + Number(x.amount), 0);
   // Sotuvchi zayavka ochganda yozgan kutilayotgan avans — pulni kassir qabul qiladi
   const expected = expectedAdvance(o);
-  const [credit, contractedSet, snapshot, payReq, edits, activity] = await Promise.all([customerCredit(o.customerId), contractedIds([o.customerId]), stockSnapshot(), db.paymentRequest.findUnique({ where: { orderId: id } }), lastEdits("Order", [id]), orderActivity(id)]);
+  const [credit, contractedSet, snapshot, payReq, edits, activity, realFee] = await Promise.all([customerCredit(o.customerId), contractedIds([o.customerId]), stockSnapshot(), db.paymentRequest.findUnique({ where: { orderId: id } }), lastEdits("Order", [id]), orderActivity(id),
+    // Zayavkada dostavka yozilmagan, lekin TTN orqali Realizatsiyada kiritilgan — shu yerda ko'rinadi (zayavka jamiga qo'shilmaydi)
+    !isStock && !(Number(o.deliveryFee) > 0) ? orderRealizationDelivery(id) : Promise.resolve({ total: 0, ttns: [] as string[] })]);
+  const realFeeText = realFee.total > 0 ? `${money(realFee.total)} — Realizatsiyada${realFee.ttns.length ? ` (TTN ${realFee.ttns.join(", ")})` : ""}` : null;
   // Bosh to'lov so'rovi (PS-…): naqd — Kassa xodimi, perechisleniye — Buxgalter qabul qiladi. Eski zayavkalarda so'rov yo'q — «Kutilayotgan avans»
   const payReqLeft = payReq ? Math.max(0, Number(payReq.amount) - Number(payReq.received)) : 0;
   const payReqHref = payReq && pathAllowed("/pul-qabul", s.role, s.perms) ? `/pul-qabul?tab=all&q=${encodeURIComponent(payReq.docNo)}` : null;
@@ -364,7 +368,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
                 }]
               : []),
             { k: "Nasos", v: o.needsPump ? "Kerak" : "Yo'q" },
-            { k: "Dastavka", v: o.needsDelivery ? (Number(o.deliveryFee) > 0 ? `Kerak · ${money(o.deliveryFee)}` : "Kerak") : "Mijoz o'zi olib ketadi" },
+            { k: "Dastavka", v: realFeeText ? <span className="text-right">{realFeeText}</span> : o.needsDelivery ? (Number(o.deliveryFee) > 0 ? `Kerak · ${money(o.deliveryFee)}` : "Kerak") : "Mijoz o'zi olib ketadi" },
             { k: "Ustuvorlik", v: o.isUrgent ? <Badge color="red"><Zap size={11} /> Zarur</Badge> : "Oddiy" },
             { k: "To'lov", v: o.onCredit ? "Qarzga (kafolat xati)" : "Oldindan" },
             ...(o.payMethod ? [{ k: "To'lov usuli", v: PAY_METHOD_LABEL[o.payMethod] }] : []),
@@ -428,6 +432,9 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               })}
               {!isStock && Number(o.deliveryFee) > 0 && (
                 <Tr><Td>Dastavka</Td><Td /><Td /><Td right className="font-semibold">{money(o.deliveryFee)}</Td><Td /><Td /></Tr>
+              )}
+              {realFeeText && (
+                <Tr><Td>Dastavka<div className="text-xs text-slate-500">Realizatsiyada kiritilgan{realFee.ttns.length ? ` · TTN ${realFee.ttns.join(", ")}` : ""} — zayavka jamiga kirmaydi</div></Td><Td /><Td /><Td right className="font-semibold">{money(realFee.total)}</Td><Td /><Td /></Tr>
               )}
               <tr className="bg-slate-50/70"><Td className="font-semibold">Jami</Td><Td right className="font-semibold whitespace-nowrap">{fmtUnitTotals(itemRows)}</Td>{!isStock && <><Td /><Td right className="font-semibold">{money(total)}{ndsTotal > 0 && <div className="mt-0.5 text-[11px] font-normal text-slate-500 whitespace-nowrap">shundan {NDS_LABEL}: {money(ndsTotal)}</div>}</Td></>}<Td colSpan={2} className="text-xs text-slate-500">{unassigned ? <span className="inline-flex items-center gap-1"><HardHat size={13} /> Brigada hali tayinlanmagan — {o.status === "DRAFT" ? "zayavka qabul qilingach" : ""} Ishlab chiqarish bo&apos;limida tayinlanadi</span> : <Link href="/tasks" className="inline-flex items-center gap-1 hover:underline"><HardHat size={13} /> Topshiriqlar</Link>}</Td></tr>
             </tbody>

@@ -420,7 +420,7 @@ async function writeEntry(id: string, before: RealizationEntry | null, d: EntryI
     const u = await tx.realizationEntry.updateMany({ where: { id, cancelledAt: null, updatedAt: before.updatedAt }, data });
     if (u.count !== 1) return null;
     await audit(tx, userId, "UPDATE", "RealizationEntry", id, before, data);
-    await syncRealizationLedgerTx(tx, id, userId);
+    await syncRealizationLedgerTx(tx, id, userId, before);
     // Miqdor / mahsulot / sana o'zgargan bo'lsa sklad yozuvi farq bilan tuzatiladi
     return syncRealizationSale(tx, id, { id, date: data.date, productId: data.productId, customerName: data.customerName, qty: data.qty, ttn: data.ttn }, userId);
   });
@@ -446,7 +446,7 @@ export async function deleteRealizationEntry(id: string, reason: string, userId:
     const r = await tx.realizationEntry.deleteMany({ where: { id, updatedAt: row.updatedAt } });
     if (r.count !== 1) return null;
     await audit(tx, userId, "DELETE", "RealizationEntry", id, row, why ? { reason: why } : undefined);
-    await syncRealizationLedgerTx(tx, id, userId); // Hisob varag'idagi qatori ham bekor
+    await syncRealizationLedgerTx(tx, id, userId, row); // Hisob varag'idagi qatori ham bekor (yoki TTN'ning qolgan qatoriga o'tadi)
     await syncRealizationSale(tx, id, null, userId);
     return row;
   });
@@ -1294,7 +1294,7 @@ export async function removeEntriesTx(tx: Prisma.TransactionClient, ids: readonl
     if (!row) continue;
     await tx.realizationEntry.delete({ where: { id } });
     await audit(tx, userId, "DELETE", "RealizationEntry", id, row, { reason, via: "ttn" });
-    await syncRealizationLedgerTx(tx, id, userId);
+    await syncRealizationLedgerTx(tx, id, userId, row);
     await syncRealizationSale(tx, id, null, userId);
   }
 }

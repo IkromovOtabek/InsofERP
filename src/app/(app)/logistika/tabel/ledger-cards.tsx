@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
 import type { Drill, DrillItem, DrillPart } from "@/lib/drill";
 import { DRILL_LIMIT, sortDrill } from "@/lib/drill";
-import type { LedgerRow } from "@/lib/driver-ledger";
+import { NO_VEHICLE, type LedgerRow } from "@/lib/driver-ledger";
 import type { LedgerExtra } from "@/lib/ledger-extras";
 import { PAY_TYPE_LABEL } from "@/lib/driver-trip-pay";
 import { date, dateTime, fmtNum, money } from "@/lib/format";
@@ -41,8 +41,11 @@ const COST: Metric[] = [
 const costOf = (r: LedgerRow) => r.fuelCost + r.repair + r.parts + r.vulc + r.other + r.extCost;
 const EXTRA_IN = "jurnal_kirim", EXTRA_OUT = "jurnal_chiqim";
 
-const rowTitle = (r: LedgerRow) => [r.no || (r.kind === "cost" ? "Reyssiz kun" : "Qo'lda qator"), r.plate, r.driver].filter(Boolean).join(" · ");
-const rowSub = (r: LedgerRow) => [r.dropoff ? `${r.pickup} → ${r.dropoff}` : null, r.cargo !== "—" ? r.cargo : null].filter(Boolean).join(" · ");
+// Mashinasiz kassa xarajati (kunlik bitta qator) — sarlavhada «Mashina yo'q» emas, nima ekani: izohda kassa yozuvlari
+const looseCost = (r: LedgerRow) => r.kind === "cost" && r.vehicleId === NO_VEHICLE;
+const rowTitle = (r: LedgerRow) => (looseCost(r) ? "Kassa: mashinaga bog'lanmagan xarajat" : [r.no || (r.kind === "cost" ? "Reyssiz kun" : "Qo'lda qator"), r.plate, r.driver].filter(Boolean).join(" · "));
+const rowSub = (r: LedgerRow) => (looseCost(r) ? r.remarks.map((x) => x.replace(/^Kassa:\s*/, "")).join(" · ")
+  : [r.dropoff ? `${r.pickup} → ${r.dropoff}` : null, r.cargo !== "—" ? r.cargo : null].filter(Boolean).join(" · "));
 
 /**
  * Karta paneli. `href(extra)` — joriy varaq havolasi + `karta`/`tur`/`qator` parametrlari.

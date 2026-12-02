@@ -175,11 +175,18 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   const extra = tripIds.length ? await db.trip.findMany({
     where: { id: { in: tripIds } },
     select: {
-      id: true, vehicleId: true, orderId: true, qtyM3: true, pickupAddress: true, deliveryComment: true,
+      id: true, vehicleId: true, orderId: true, qtyM3: true, pickupAddress: true, deliveryComment: true, ttn: true, deliveryNoteNo: true,
       order: { select: { deliveryAddress: true, deliveryFee: true, payMethod: true, site: { select: { name: true } }, items: { select: { product: { select: { name: true, unit: true } } } } } },
     },
   }) : [];
   const ex = new Map(extra.map((t) => [t.id, t]));
+  // Qator TTN'i (takrorni topish uchun): reys — TTN yoki nakladnoy №, Realizatsiyadan — realizatsiya qatori TTN'i, dispetcher qatori — izohdagi «TTN 744»
+  const realIds = entries.flatMap((e) => (e.realizationEntryId ? [e.realizationEntryId] : []));
+  const realTtn = new Map((realIds.length ? await db.realizationEntry.findMany({ where: { id: { in: realIds } }, select: { id: true, ttn: true } }) : []).map((x) => [x.id, x.ttn?.trim() || null]));
+  const noteTtn = (s: string | null | undefined) => (s ?? "").match(/TTN\s*№?\s*(\d{2,})/i)?.[1] ?? null;
+  const ttnOf = new Map<string, string>();
+  for (const t of extra) { const k = t.ttn?.trim() || (t.deliveryNoteNo != null ? String(t.deliveryNoteNo) : ""); if (k) ttnOf.set(t.id, k); }
+  for (const e of entries) { const k = e.realizationEntryId ? realTtn.get(e.realizationEntryId) : noteTtn(`${e.note ?? ""} ${e.dropoff ?? ""} ${e.cargo ?? ""}`); if (k) ttnOf.set(e.id, k); }
   const expVehicle = (e: (typeof expenses)[number]) => e.vehicleId ?? e.trip?.vehicleId ?? null;
   const vehicleIds = [...new Set([
     ...extra.map((t) => t.vehicleId), ...entries.flatMap((e) => (e.vehicleId ? [e.vehicleId] : [])), ...fuelLogs.map((f) => f.vehicleId),
@@ -458,6 +465,18 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     if (!real.length || !other.length) continue;
     for (const r of real) r.dup = other.map((o) => o.no).join(", ");
     for (const o of other) o.dup = real.map((r) => r.no).join(", ");
+  }
+  // Bitta TTN (shu kun) ikki faol qatorda — bitta reys ikki marta yozilgan: ikkalasiga «Dublikat» (mashinasi yozilmagani ham)
+  const byTtn = new Map<string, LedgerRow[]>();
+  for (const r of all) {
+    const t = r.kind === "cost" ? undefined : ttnOf.get(r.id);
+    if (!t) continue;
+    const k = `${dayKey(r.at)}|${t}`;
+    byTtn.set(k, [...(byTtn.get(k) ?? []), r]);
+  }
+  for (const list of byTtn.values()) {
+    if (list.length < 2) continue;
+    for (const r of list) r.dup = [...new Set([...(r.dup ? r.dup.split(", ") : []), ...list.filter((o) => o !== r).map((o) => o.no)])].filter(Boolean).join(", ");
   }
 
   const rows = opts.driverId ? all.filter((r) => r.driverId === opts.driverId) : all;
