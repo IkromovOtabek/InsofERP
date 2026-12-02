@@ -39,6 +39,17 @@ import { parseRange } from "@/lib/bi/core";
 import { BI_ROLES } from "../bi-tahlil/shell";
 import { OverviewTab } from "../bi-tahlil/tabs/overview";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
+import { visibleBlocks } from "@/lib/home-blocks";
+import type { Session } from "@/lib/auth";
+import { PositionHome } from "./home-blocks";
+
+/** Xodim lavozimining bosh sahifa bloklari (ruxsati yopiq bo'limlarnikisi tashlanadi). */
+async function positionBlocks(s: Session) {
+  const emp = await db.employee.findUnique({ where: { userId: s.userId }, select: { position: true } });
+  const pos = emp?.position ? await db.workPosition.findFirst({ where: { name: { equals: emp.position.trim(), mode: "insensitive" }, isActive: true }, select: { name: true, homeBlocks: true } }) : null;
+  const list = pos?.homeBlocks.length ? visibleBlocks(pos.homeBlocks, s.role, s.perms) : [];
+  return { list, title: pos?.name ?? "" };
+}
 
 /** Operatsion ko'rinishdagi xomashyo va qarzdorlar ro'yxati — sukut bo'yicha shuncha qator. */
 const SHORT_LIST = 15;
@@ -64,6 +75,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const s = await getSession();
   // Sessiya yo'q (bloklangan / paroli o'zgargan) — RSC navigatsiyada layout o'tkazib yuborilishi mumkin, ma'lumot o'qilmasin
   if (!s) redirect("/api/logout");
+  // Lavozim bo'yicha bosh sahifa (direktor lavozim sahifasida belgilagan bloklar): xodim kartasidagi lavozim → bloklar.
+  // Belgilanmagan bo'lsa yoki boshqa ko'rinish (?view) so'ralsa — avvalgidek rol bo'yicha
+  if (!view && s.role !== "DIRECTOR") {
+    const blocks = await positionBlocks(s);
+    if (blocks.list.length) {
+      return (
+        <div>
+          <div className="mb-6 animate-fade-up">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">{blocks.title} · bosh sahifa</div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{greeting()}, {s.fullName.split(" ")[0]}</h1>
+          </div>
+          {denied && <Callout tone="warning">{denied === "modul" ? MODULE_OFF_MESSAGE : "Bu sahifa sizning bo'limingizga tegishli emas."}</Callout>}
+          <PositionHome s={s} blocks={blocks.list} />
+        </div>
+      );
+    }
+  }
   // Ishlab chiqarish bo'limi bosh sahifada o'z ko'rinishini ko'radi; direktor ikkalasi orasida almashadi
   const isDirector = s?.role === "DIRECTOR";
   // Ish boshqaruvchi — bosh sahifa «BOSHQARUV PANELI» (jadvaldagidek; Moliya sahifalari unga ochiq), ishlab chiqarish ko'rinishi tabda.

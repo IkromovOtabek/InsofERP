@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
-import { Check, KeyRound, Plus, Wand2 } from "lucide-react";
-import { deleteWorkPosition, savePositionTemplate, saveWorkPosition, syncEmployeePositions, toggleWorkPosition } from "./actions";
+import { ArrowDown, ArrowUp, Check, House, KeyRound, Plus, Wand2 } from "lucide-react";
+import { deleteWorkPosition, savePositionHome, savePositionTemplate, saveWorkPosition, syncEmployeePositions, toggleWorkPosition } from "./actions";
 import { PermsTree } from "../settings/perms-tree";
 import { permModules } from "@/lib/perm-modules";
 import { describeWriteScripts, SCRIPT_PERM } from "@/lib/permissions";
@@ -18,7 +18,11 @@ type Pos = {
   id: string; name: string; note: string | null; department: string | null; isDriver: boolean; sortOrder: number; isActive: boolean;
   /** Login shabloni: asosiy bo'lim (null — tizimga kirmaydi) va modul ruxsatlari. */
   loginRole: string | null; perms: Record<string, string | string[]>;
+  /** Bosh sahifa bloklari (tartib bilan) */
+  homeBlocks: string[];
 };
+/** Lavozimga ochiq blok (server ruxsat bo'yicha saralab beradi) */
+export type BlockOpt = { key: string; label: string; group: string; hint: string };
 export type RoleOpt = { value: string; label: string };
 
 /**
@@ -90,10 +94,11 @@ export function NewPositionForm({ nextOrder }: { nextOrder: number }) {
 }
 
 /** Mavjud lavozim qatori — joyida tahrirlanadi. Direktor ostida «Login shabloni» paneli ochiladi. */
-export function PositionRow({ p, used, logins, roles, canTemplate }: { p: Pos; used: number; logins: number; roles: RoleOpt[]; canTemplate: boolean }) {
+export function PositionRow({ p, used, logins, roles, canTemplate, blocks = [] }: { p: Pos; used: number; logins: number; roles: RoleOpt[]; canTemplate: boolean; blocks?: BlockOpt[] }) {
   const [state, action, pending] = useActionState(saveWorkPosition.bind(null, p.id), undefined);
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState(false);
+  const [home, setHome] = useState(false);
   useEffect(() => { if (state?.ok) setDirty(false); }, [state]);
   const roleLabel = p.loginRole ? roles.find((r) => r.value === p.loginRole)?.label ?? p.loginRole : null;
   // «Yozish tili» (`perms.til`) bo'lim emas — sanalmaydi, alohida yoziladi
@@ -114,6 +119,11 @@ export function PositionRow({ p, used, logins, roles, canTemplate }: { p: Pos; u
               <KeyRound size={14} /> Login shabloni
             </Button>
           )}
+          {canTemplate && p.loginRole && (
+            <Button size="sm" variant={home ? "secondary" : "ghost"} type="button" onClick={() => setHome((v) => !v)} aria-expanded={home} title="Bosh sahifa: qaysi bloklar chiqadi">
+              <House size={14} /> Bosh sahifa{p.homeBlocks.length ? ` · ${p.homeBlocks.length}` : ""}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" type="button" disabled={pending} onClick={() => toggleWorkPosition(p.id)}>{p.isActive ? "Yashirish" : "Qaytarish"}</Button>
           {/* Faqat hech kimga berilmagan lavozim o'chadi (server ham tekshiradi); bandi bor — «Yashirish» */}
           {used === 0 && <DeleteButton action={deleteWorkPosition} id={p.id} name={p.name} title="Lavozimni o'chirish" />}
@@ -127,6 +137,7 @@ export function PositionRow({ p, used, logins, roles, canTemplate }: { p: Pos; u
         {state?.error && <div className="sm:col-span-full"><FormError error={state.error} /></div>}
       </form>
       {canTemplate && open && <PositionTemplateForm p={p} roles={roles} logins={logins} />}
+      {canTemplate && home && p.loginRole && <PositionHomeForm p={p} blocks={blocks} />}
     </div>
   );
 }
@@ -166,5 +177,69 @@ function PositionTemplateForm({ p, roles, logins }: { p: Pos; roles: RoleOpt[]; 
       <FormError error={state?.error} />
       <FormSuccess text={state?.ok ? state.note : undefined} />
     </form>
+  );
+}
+
+/**
+ * Lavozim bosh sahifasi (faqat direktor): blokni belgilash va tartibini o'zgartirish. Ro'yxatda faqat shu lavozim
+ * ruxsatlari ochiq bo'limlarning bloklari; hech narsa belgilanmasa — bosh sahifa rol bo'yicha.
+ */
+function PositionHomeForm({ p, blocks }: { p: Pos; blocks: BlockOpt[] }) {
+  const router = useRouter();
+  const known = new Set(blocks.map((b) => b.key));
+  const [order, setOrder] = useState<string[]>(() => p.homeBlocks.filter((k) => known.has(k)));
+  const [state, setState] = useState<ActionState>(undefined);
+  const [pending, start] = useTransition();
+  const byKey = new Map(blocks.map((b) => [b.key, b]));
+  const toggle = (k: string) => setOrder((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
+  const move = (i: number, d: -1 | 1) => setOrder((o) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
+  const save = () => start(async () => { const r = await savePositionHome(p.id, order); setState(r); if (r?.ok) router.refresh(); });
+  const groups = [...new Set(blocks.map((b) => b.group))];
+  return (
+    <div className="space-y-3 border-t border-dashed border-slate-200 bg-slate-50/60 px-3 py-3">
+      {blocks.length === 0 ? <p className="text-sm text-slate-500">Bu lavozim ruxsatlarida bosh sahifa bloki bor bo&apos;lim yo&apos;q.</p> : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Bloklar (ruxsat berilgan bo&apos;limlar)</div>
+            {groups.map((g) => (
+              <div key={g}>
+                <div className="mb-1 text-[12px] font-medium text-slate-500">{g}</div>
+                <div className="grid gap-1">
+                  {blocks.filter((b) => b.group === g).map((b) => (
+                    <label key={b.key} className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 hover:bg-white">
+                      <input type="checkbox" checked={order.includes(b.key)} onChange={() => toggle(b.key)} className="mt-0.5 h-4 w-4 accent-slate-900" />
+                      <span className="min-w-0"><span className="block text-sm font-medium text-slate-800">{b.label}</span><span className="block text-xs text-slate-500">{b.hint}</span></span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Bosh sahifadagi tartib</div>
+            {order.length === 0 ? <p className="rounded-lg border border-dashed border-slate-200 bg-white p-3 text-sm text-slate-500">Blok tanlanmagan — bosh sahifa rol bo&apos;yicha ko&apos;rsatiladi.</p> : (
+              <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                {order.map((k, i) => (
+                  <li key={k} className="flex items-center gap-2 px-2.5 py-1.5 text-sm">
+                    <span className="w-5 text-right text-xs tabular text-slate-400">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{byKey.get(k)?.label ?? k}</span>
+                    <button type="button" aria-label="Yuqoriga" disabled={i === 0} onClick={() => move(i, -1)} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowUp size={14} /></button>
+                    <button type="button" aria-label="Pastga" disabled={i === order.length - 1} onClick={() => move(i, 1)} className="rounded p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowDown size={14} /></button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" type="button" onClick={save} disabled={pending}><Check size={14} /> {pending ? "Saqlanmoqda…" : "Bosh sahifani saqlash"}</Button>
+        <InfoButton title="Lavozim bosh sahifasi">
+          Shu lavozimdagi xodimlar tizimga kirganda bosh sahifada belgilangan bloklar shu tartibda chiqadi. Keyin ruxsat olib tashlansa, o&apos;sha bo&apos;lim bloki o&apos;zi yashirinadi.
+        </InfoButton>
+      </div>
+      <FormError error={state?.error} />
+      <FormSuccess text={state?.ok ? state.note : undefined} />
+    </div>
   );
 }

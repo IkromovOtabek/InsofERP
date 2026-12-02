@@ -3,6 +3,7 @@ import { BriefcaseBusiness, CakeSlice, Building2, CalendarCheck, Clock, Scale, F
 import { db } from "@/lib/db";
 import { requirePage, requireRoles } from "@/lib/page-guard";
 import { positionCatalog, workPositions } from "@/lib/positions";
+import { allowedBlocks } from "@/lib/home-blocks";
 import { parsePerms } from "@/lib/auth";
 import { TEMPLATE_ROLE_OPTIONS } from "@/lib/perm-template";
 import { date } from "@/lib/format";
@@ -215,7 +216,7 @@ export default async function OtdelKadrPage({ searchParams }: {
   return (
     <div>
       {tab === "lavozimlar"
-        ? <PageHeader title="Lavozimlar va login shablonlari" info="Ishchi lavozimlar ro'yxati, bo'lim va lavozim bo'yicha tizimga kirish ruxsatlari." />
+        ? <PageHeader title="Lavozimlar va bosh sahifa" info="Ishchi lavozimlar ro'yxati: bo'lim, lavozim bo'yicha tizimga kirish ruxsatlari (Login shabloni) va xodimlar bosh sahifasidagi bloklar (Bosh sahifa)." />
         : <PageHeader title="Otdel kadr" info="Xodimlar ro'yxati, bo'limlar, davomat va kadr taqvimi shu yerda. Xodim kartasi — Xodimlar sahifasida." />}
 
       {(qoshildi || yangilandi) && (
@@ -352,6 +353,7 @@ export default async function OtdelKadrPage({ searchParams }: {
                   logins={loginsByPosition.get(p.name) ?? 0}
                   roles={TEMPLATE_ROLE_OPTIONS}
                   canTemplate={s.role === "DIRECTOR"}
+                  blocks={p.loginRole ? allowedBlocks(p.loginRole, parsePerms(p.perms)).map(({ key, label, group, hint }) => ({ key, label, group, hint })) : []}
                 />
               </div>
             ))}

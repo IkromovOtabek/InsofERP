@@ -133,6 +133,28 @@ export async function syncEmployeePositions(): Promise<ActionState> {
   return { ok: true, note: parts.length ? `${parts.join("; ")}.` : "Hammasi joyida — lavozimlar allaqachon bir xil." };
 }
 
+/**
+ * Lavozim bosh sahifasi (faqat direktor): belgilangan bloklar tartibi bilan. Faqat katalogdagi va shu lavozim
+ * login shabloniga ochiq bo'lim bloklari saqlanadi. Bo'sh ro'yxat — bosh sahifa avvalgidek rol bo'yicha.
+ */
+export async function savePositionHome(id: string, keys: string[]): Promise<ActionState> {
+  const s = await hr();
+  if (s.role !== "DIRECTOR") return { error: "Bosh sahifani faqat direktor sozlaydi" };
+  const before = await db.workPosition.findUnique({ where: { id }, select: { name: true, loginRole: true, perms: true, homeBlocks: true } });
+  if (!before) return { error: "Lavozim topilmadi" };
+  if (!before.loginRole) return { error: "Avval login shablonini belgilang — lavozim tizimga kirmaydi" };
+  const { allowedBlocks } = await import("@/lib/home-blocks");
+  const ok = new Set(allowedBlocks(before.loginRole, parsePerms(before.perms)).map((b) => b.key));
+  const homeBlocks = [...new Set(keys)].filter((k) => ok.has(k)).slice(0, 20);
+  await db.$transaction(async (tx) => {
+    await tx.workPosition.update({ where: { id }, data: { homeBlocks } });
+    await audit(tx, s.userId, "UPDATE", "WorkPosition", id, { homeBlocks: before.homeBlocks }, { homeBlocks, name: before.name });
+  });
+  refresh();
+  revalidatePath("/dashboard");
+  return { ok: true, note: homeBlocks.length ? `«${before.name}» bosh sahifasi saqlandi: ${homeBlocks.length} ta blok.` : `«${before.name}» bosh sahifasi rol bo'yicha bo'ladi.` };
+}
+
 function refresh() {
   revalidatePath("/otdel-kadr");
   revalidatePath("/employees");

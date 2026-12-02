@@ -1061,6 +1061,9 @@ model WorkPosition {
   // kiradi (null — lavozim o'zi tizimga kirmaydi) va qanday modul ruxsatlari bilan (User.perms bilan bir xil shakl)
   loginRole  Role?
   perms      Json?
+  /// Bosh sahifa bloklari (faqat direktor belgilaydi, tartib bilan) — `lib/home-blocks.ts` kalitlari.
+  /// Bo'sh — bosh sahifa avvalgidek rol bo'yicha; ruxsati yopiq bo'lim bloki ko'rsatilmaydi
+  homeBlocks String[] @default([])
   sortOrder  Int      @default(0)
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
