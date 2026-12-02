@@ -416,10 +416,19 @@ const twinQty = (s: string | null | undefined) => {
   const m = (s ?? "").replace(",", ".").match(/(\d+(?:\.\d+)?)\s*(?:m3|m³|м3|dona|sht|ta)\b/i);
   return m ? Number(m[1]) : null;
 };
-type TwinSide = { customer: string; vehicleId: string | null; cargo: string | null };
+type TwinSide = { customer: string; vehicleId: string | null; cargo: string | null; ttn?: string | null };
 type TwinCand = { dropoff: string | null; note: string; cargo: string | null; vehicleId: string | null };
-/** Avtomatik qator (`auto`) dispetcher qatoriga (`q`) mosmi — bitta ish ikki marta yozilganmi. */
+/** Matndagi TTN raqami: «TTN 744», «TTN744», «TTN.993», «TTN №1000». */
+export const ttnInText = (s: string | null | undefined) => (s ?? "").match(/TTN[\s.:№#-]*(\d{2,})/i)?.[1] ?? null;
+/**
+ * Avtomatik qator (`auto`) dispetcher qatoriga (`q`) mosmi — bitta ish ikki marta yozilganmi.
+ * Mashinalari ikkalasida yozilgan va har xil, yoki TTN raqamlari har xil bo'lsa — boshqa ish (2026-12-02: Eco Karton'ga
+ * beton olib borgan mikserlar qatori shu kuni boshqa mashinadagi PK yuki TTN 999/1000 ni «takror» deb to'sib qo'ygan edi).
+ */
 export function ledgerTwin(auto: TwinSide, q: TwinCand): boolean {
+  if (auto.vehicleId && q.vehicleId && auto.vehicleId !== q.vehicleId) return false;
+  const at = auto.ttn?.trim() || null, qt = ttnInText(`${q.note} ${q.dropoff ?? ""} ${q.cargo ?? ""}`);
+  if (at && qt) return at === qt;
   const words = twinNorm(auto.customer).split(" ").filter((w) => w.length >= 4 && !TWIN_STOP.test(w) && !/^\d+$/.test(w));
   const text = twinNorm(`${q.dropoff ?? ""} ${q.note} ${q.cargo ?? ""}`);
   const hit = (ws: string[]) => ws.some((w) => text.includes(w.slice(0, 6)));
@@ -445,7 +454,7 @@ async function dropAutoTwinsTx(tx: Prisma.TransactionClient, e: { id: string; do
   const now = new Date(), why = `Takror: shu ish dispetcher qatori ${e.docNo} da`;
   const dropped: string[] = [];
   for (const a of autos) {
-    if (!ledgerTwin({ customer: autoCustomer(a.note), vehicleId: a.vehicleId, cargo: a.cargo }, e)) continue;
+    if (!ledgerTwin({ customer: autoCustomer(a.note), vehicleId: a.vehicleId, cargo: a.cargo, ttn: ttnInText(a.note) }, e)) continue;
     const u = await tx.logisticsEntry.updateMany({ where: { id: a.id, cancelledAt: null }, data: { cancelledAt: now, cancelledById: userId, cancelReason: why } });
     if (u.count !== 1) continue;
     await audit(tx, userId, "STATUS_CHANGE", "LogisticsEntry", a.id, { cancelledAt: null }, { cancelledAt: now, cancelReason: why });
@@ -605,7 +614,7 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
     where: { realizationEntryId: null, cancelledAt: null, date: dayRange(re.date) },
     select: { dropoff: true, note: true, cargo: true, vehicleId: true },
   });
-  if (manual.some((q) => ledgerTwin({ customer: re.customerName, vehicleId, cargo }, q))) return after();
+  if (manual.some((q) => ledgerTwin({ customer: re.customerName, vehicleId, cargo, ttn: re.ttn }, q))) return after();
   const e = await tx.logisticsEntry.create({
     data: {
       ...base, docNo: await nextNo(tx, "logisticsEntry", ENTRY_PREFIX), realizationEntryId, vehicleId, driverId: null, trips: 1,

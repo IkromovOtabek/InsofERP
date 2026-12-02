@@ -183,7 +183,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   // Qator TTN'i (takrorni topish uchun): reys — TTN yoki nakladnoy №, Realizatsiyadan — realizatsiya qatori TTN'i, dispetcher qatori — izohdagi «TTN 744»
   const realIds = entries.flatMap((e) => (e.realizationEntryId ? [e.realizationEntryId] : []));
   const realTtn = new Map((realIds.length ? await db.realizationEntry.findMany({ where: { id: { in: realIds } }, select: { id: true, ttn: true } }) : []).map((x) => [x.id, x.ttn?.trim() || null]));
-  const noteTtn = (s: string | null | undefined) => (s ?? "").match(/TTN\s*№?\s*(\d{2,})/i)?.[1] ?? null;
+  const noteTtn = (s: string | null | undefined) => (s ?? "").match(/TTN[\s.:№#-]*(\d{2,})/i)?.[1] ?? null;
   const ttnOf = new Map<string, string>();
   for (const t of extra) { const k = t.ttn?.trim() || (t.deliveryNoteNo != null ? String(t.deliveryNoteNo) : ""); if (k) ttnOf.set(t.id, k); }
   for (const e of entries) { const k = e.realizationEntryId ? realTtn.get(e.realizationEntryId) : noteTtn(`${e.note ?? ""} ${e.dropoff ?? ""} ${e.cargo ?? ""}`); if (k) ttnOf.set(e.id, k); }
