@@ -101,7 +101,7 @@ export async function activityCfg(): Promise<{ active: number; cold: number }> {
 
 /* ───────────────────────── Ro'yxat va qidiruv (5.2) ───────────────────────── */
 
-export type ClientFilter = "all" | "new" | "active" | "waiting" | "refusal";
+export type ClientFilter = "all" | "new" | "active" | "waiting" | "refusal" | "answered" | "noanswer";
 
 export type ClientRow = {
   id: string; name: string; region: string | null; source: string | null; owner: string | null;
@@ -157,6 +157,16 @@ export async function listClients(p: { q?: string; filter: ClientFilter; sourceI
     list = base.filter((c) => {
       const g = last.get(c.id)?.group;
       return (g && want.includes(g)) || (p.filter === "refusal" && c.crmStatus === "LOST");
+    });
+  }
+  // Tel ko'tardi / ko'tarmadi — oxirgi aloqa natijasi: «Javob yo'q» guruhi — ko'tarmagan, boshqa natija — ko'targan
+  // (natijasiz eski import yozuvlari hech qaysisiga tushmaydi)
+  if (p.filter === "answered" || p.filter === "noanswer") {
+    const last = await lastResults(base.map((c) => c.id));
+    list = base.filter((c) => {
+      const g = last.get(c.id)?.group;
+      if (!g) return false;
+      return p.filter === "noanswer" ? g === "NO_ANSWER" : g !== "NO_ANSWER";
     });
   }
 

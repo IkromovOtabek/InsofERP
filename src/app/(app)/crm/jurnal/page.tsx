@@ -15,10 +15,10 @@ import { STATUS_COLOR, STATUS_LABEL, T } from "@/lib/crm/labels";
 import { todayList, type TodayBucket } from "@/lib/crm/today";
 import { refreshStaleStatuses } from "@/lib/crm/orders";
 import { canPbxCall } from "@/lib/pbx/me";
-import { CallNumber } from "../callcenter/ui";
 import { UnsavedCard } from "../unsaved-card";
 import { unsavedNumbers } from "@/lib/crm/unsaved";
 import { CallButton } from "../call-button";
+import { CallsTable } from "./calls-table";
 import { FilterSelect } from "../mijozlar/filters";
 
 const VIEWS = ["now", "overdue", "today", "tomorrow", "later"] as const;
@@ -177,35 +177,16 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
         <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-slate-500">Qo&apos;ng&apos;iroqlar · {calls.length}</h3>
         {calls.length === 0 ? <EmptyState title="Bu kunda qo'ng'iroq yo'q" /> : (
           <Card padded={false}>
-            <ul className="divide-y divide-slate-100">
-              {calls.map((k) => {
-                const Icon = k.direction === "MISSED" ? PhoneMissed : k.direction === "OUT" ? PhoneOutgoing : PhoneIncoming;
-                const bad = k.direction === "MISSED" || (k.direction === "OUT" && k.talkSec === 0 && k.state === "ENDED");
-                return (
-                  <li key={k.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="w-11 shrink-0 text-[13px] font-semibold tabular text-slate-700">{tzTime(k.startedAt)}</span>
-                    <Icon size={18} className={bad ? "text-red-500" : k.direction === "OUT" ? "text-blue-600" : "text-emerald-600"} />
-                    <Link href={`/crm/callcenter/${k.id}`} className="min-w-0 flex-1 hover:underline">
-                      <div className="truncate font-medium text-slate-900">{k.customer?.name ?? (k.phone ? formatPhone(k.phone) : "Raqam yashirin")}</div>
-                      <div className="truncate text-[13px] text-slate-500">
-                        {[k.customer && k.phone ? formatPhone(k.phone) : null, k.user?.fullName, k.talkSec > 0 ? `${mmss(k.talkSec)} gaplashildi` : k.state === "ENDED" ? "javob bo'lmadi" : "davom etmoqda"].filter(Boolean).join(" · ")}
-                      </div>
-                    </Link>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {canWrite && k.customer && !k.contactId && (
-                        <Link href={`/crm/mijozlar/${k.customer.id}/aloqa?back=bugun`} aria-label={`${T.card.writeContact}: ${k.customer.name}`}
-                          className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
-                          <MessageCircle size={18} />
-                        </Link>
-                      )}
-                      {k.phone && (k.customer
-                        ? <CallButton customerId={k.customer.id} tel={telLink(k.phone)} pbx={pbx} variant="round" label={`${T.card.call}: ${k.customer.name}`} />
-                        : <CallNumber phone={k.phone} pbx={pbx} label="Qayta" />)}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <CallsTable pbx={pbx} canWrite={canWrite} canTask={canDo(s, "crm", "task")} manager={manager} myId={s.userId}
+              users={users.map((u) => ({ id: u.id, label: u.fullName }))}
+              rows={calls.map((k) => ({
+                id: k.id, time: tzTime(k.startedAt), direction: k.direction,
+                bad: k.direction === "MISSED" || (k.direction === "OUT" && k.talkSec === 0 && k.state === "ENDED"),
+                title: k.customer?.name ?? (k.phone ? formatPhone(k.phone) : "Raqam yashirin"),
+                phone: k.phone, phoneFmt: k.phone ? formatPhone(k.phone) : null, user: k.user?.fullName ?? null,
+                outcome: k.talkSec > 0 ? `${mmss(k.talkSec)} gaplashildi` : k.state === "ENDED" ? "javob bo'lmadi" : "davom etmoqda",
+                customerId: k.customer?.id ?? null, customerName: k.customer?.name ?? null, tel: k.phone ? telLink(k.phone) : null, needContact: !k.contactId,
+              }))} />
           </Card>
         )}
       </section>

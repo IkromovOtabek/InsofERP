@@ -23,6 +23,7 @@ import { TabGate } from "@/components/tab-gate";
 import { tabGateScript } from "@/lib/tab-gate";
 import { LiveCall } from "@/components/live-call";
 import { Softphone } from "@/components/softphone";
+import { PhoneSearch } from "@/components/phone-search";
 import { pbxEnabled } from "@/lib/pbx/onlinepbx";
 
 /** Arenda domenida sarlavha «Insof Arenda» (lib/arenda-host.ts) */
@@ -78,6 +79,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ScriptGuard allow={writeScripts(s)} />
       {/* onlinePBX: kiruvchi qo'ng'iroq oynasi, ovoz, bildirishnoma va brauzer telefoni (ichki raqam paroli bo'lsa) — qaysi sahifada bo'lmasin */}
       {!arenda && pbxEnabled() && canDo(s, "crm", "calls") && <><LiveCall /><Softphone /></>}
+      {/* Raqam qidiruvi (Samsung kabi) — har sahifada, telefon tugmasi yonida */}
+      {!arenda && canDo(s, "crm", "calls") && <PhoneSearch />}
       {s.superadmin && (
         <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-800">
           IT superadmin rejimi — direktor huquqi bilan ishlayapsiz. Har amal korxonaning audit jurnaliga yoziladi.

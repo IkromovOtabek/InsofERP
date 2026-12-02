@@ -64,7 +64,13 @@ export async function lookupPhoneAction(raw: string): Promise<{ id: string; name
 }
 
 export type WrapResult = { id: string; label: string; group: string; nextRule: string; defaultDays: number | null };
-export type WrapData = { customer: { id: string; name: string; status: string | null; blocked: string | null } | null; results: WrapResult[]; canClient: boolean };
+export type WrapData = {
+  customer: {
+    id: string; name: string; status: string | null; blocked: string | null;
+    owner: string | null; region: string | null; contactPerson: string | null; next: string | null; lastNote: string | null; lastAt: string | null; orders: number;
+  } | null;
+  results: WrapResult[]; canClient: boolean; canTask: boolean;
+};
 
 /** Qo'ng'iroqdan keyingi «Natijani saqlash» oynasi uchun: raqam bo'yicha mijoz va natijalar ro'yxati */
 export async function callWrapData(raw: string): Promise<WrapData> {
@@ -74,11 +80,26 @@ export async function callWrapData(raw: string): Promise<WrapData> {
     phone ? findDuplicates({ phone }).then((d) => d.find((x) => x.inCrm) ?? d[0] ?? null) : null,
     db.crmResult.findMany({ where: { isActive: true }, orderBy: [{ sort: "asc" }], select: { id: true, label: true, group: true, nextRule: true, defaultDays: true } }),
   ]);
-  const cust = dup ? await db.customer.findUnique({ where: { id: dup.id }, select: { id: true, name: true, crmStatus: true, crmBlockedAt: true, crmBlockReason: true } }) : null;
+  // Kiruvchi/chiquvchi oyna uchun mijozning asosiy ma'lumotlari (blokdagi mijoz ham to'liq ko'rinadi)
+  const cust = dup ? await db.customer.findUnique({
+    where: { id: dup.id },
+    select: {
+      id: true, name: true, crmStatus: true, crmBlockedAt: true, crmBlockReason: true, region: true, contactPerson: true, nextContactAt: true,
+      owner: { select: { fullName: true } },
+      crmContacts: { where: { cancelledAt: null }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 1, select: { date: true, note: true, result: { select: { label: true } } } },
+      _count: { select: { orders: { where: { kind: "SALE", status: { not: "CANCELLED" } } } } },
+    },
+  }) : null;
   const { canDo } = await import("@/lib/permissions");
+  const dmy = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10).split("-").reverse().join(".") : null);
+  const lc = cust?.crmContacts[0];
   return {
-    customer: cust ? { id: cust.id, name: cust.name, status: cust.crmStatus, blocked: cust.crmBlockedAt ? cust.crmBlockReason || "sababi yozilmagan" : null } : null,
-    results, canClient: canDo(s, "crm", "client"),
+    customer: cust ? {
+      id: cust.id, name: cust.name, status: cust.crmStatus, blocked: cust.crmBlockedAt ? cust.crmBlockReason || "sababi yozilmagan" : null,
+      owner: cust.owner?.fullName ?? null, region: cust.region, contactPerson: cust.contactPerson, next: dmy(cust.nextContactAt),
+      lastNote: lc ? [lc.result?.label, lc.note].filter(Boolean).join(" — ") || null : null, lastAt: dmy(lc?.date), orders: cust._count.orders,
+    } : null,
+    results, canClient: canDo(s, "crm", "client"), canTask: canDo(s, "crm", "task"),
   };
 }
 
@@ -146,7 +167,8 @@ export type DialHit = { phone: string; name: string | null; customerId: string |
  * Klaviaturada terish paytida takliflar (Samsung telefonidagi kabi): raqam qismi yoki ism bo'yicha — bazadagi mijozlar
  * va qo'ng'iroqlar jurnalidagi raqamlar (saqlanmaganlari ham). Ko'pi bilan 6 ta.
  */
-export async function dialSearchAction(q: string): Promise<DialHit[]> {
+export async function dialSearchAction(q: string, limit = 6): Promise<DialHit[]> {
+  const max = Math.min(Math.max(1, limit), 20);
   await requireAction("crm", "calls");
   const raw = q.trim();
   const d = raw.replace(/\D/g, "");
@@ -158,10 +180,10 @@ export async function dialSearchAction(q: string): Promise<DialHit[]> {
     const rows: { id: string; name: string; phone: string | null; blocked: Date | null }[] = d.length >= 3
       ? await db.$queryRaw`SELECT id, name, phone, "crmBlockedAt" AS blocked FROM "Customer"
           WHERE "isInternal" = false AND "isActive" = true AND regexp_replace(coalesce(phone, ''), '\D', '', 'g') LIKE ${`%${d}%`}
-          ORDER BY "crmAt" DESC NULLS LAST LIMIT 6`
+          ORDER BY "crmAt" DESC NULLS LAST LIMIT ${max}`
       : await db.customer.findMany({
           where: { isInternal: false, isActive: true, phone: { not: null }, name: { contains: raw, mode: "insensitive" } },
-          orderBy: { crmAt: { sort: "desc", nulls: "last" } }, take: 6, select: { id: true, name: true, phone: true, crmBlockedAt: true },
+          orderBy: { crmAt: { sort: "desc", nulls: "last" } }, take: max, select: { id: true, name: true, phone: true, crmBlockedAt: true },
         }).then((r) => r.map((x) => ({ id: x.id, name: x.name, phone: x.phone, blocked: x.crmBlockedAt })));
     for (const r of rows) {
       if (!r.phone || seen.has(key(r.phone))) continue;
@@ -169,7 +191,7 @@ export async function dialSearchAction(q: string): Promise<DialHit[]> {
       hits.push({ phone: r.phone, name: r.name, customerId: r.id, last: null, blocked: !!r.blocked });
     }
   }
-  if (d.length >= 3 && hits.length < 6) {
+  if (d.length >= 3 && hits.length < max) {
     const calls = await db.crmCall.findMany({
       where: { phone: { contains: d.length > 9 ? d.slice(-9) : d }, direction: { not: "INTERNAL" } },
       orderBy: { startedAt: "desc" }, take: 30, select: { phone: true, startedAt: true, customer: { select: { id: true, name: true, crmBlockedAt: true } } },
@@ -180,8 +202,8 @@ export async function dialSearchAction(q: string): Promise<DialHit[]> {
       const t = new Date(c.startedAt.getTime() + 5 * 3_600_000);
       hits.push({ phone: c.phone, name: c.customer?.name ?? null, customerId: c.customer?.id ?? null, blocked: !!c.customer?.crmBlockedAt,
         last: `${String(t.getUTCDate()).padStart(2, "0")}.${String(t.getUTCMonth() + 1).padStart(2, "0")} ${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}` });
-      if (hits.length >= 6) break;
+      if (hits.length >= max) break;
     }
   }
-  return hits.slice(0, 6);
+  return hits.slice(0, max);
 }

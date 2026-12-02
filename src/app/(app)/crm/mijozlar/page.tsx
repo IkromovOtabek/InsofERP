@@ -9,7 +9,7 @@ import { dbToIso } from "@/lib/crm/dates";
 import { ClientsTable } from "./clients-table";
 import { FilterSelect } from "./filters";
 
-const FILTERS: ClientFilter[] = ["all", "new", "active", "waiting", "refusal"];
+const FILTERS: ClientFilter[] = ["all", "new", "active", "answered", "noanswer", "waiting", "refusal"];
 
 export default async function CrmClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; f?: string; manba?: string; xodim?: string }> }) {
   const s = await requirePage("/crm/mijozlar");
@@ -53,6 +53,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: P
       ) : (
         <Card padded={false}>
           <ClientsTable manager={canDo(s, "crm", "manage")} users={users.map((u) => ({ id: u.id, label: u.fullName }))} notCrmLabel={T.clients.notCrm}
+            canTask={canDo(s, "crm", "task")} myId={s.userId}
             rows={rows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, status: c.status, inCrm: c.inCrm, owner: c.owner, source: c.source, region: c.region, next: c.nextContactAt ? dbToIso(c.nextContactAt) : null, blocked: c.blocked }))} />
           {total > LIST_LIMIT && <p className="border-t border-slate-100 px-4 py-3 text-center text-sm text-slate-500">{T.clients.more(total - LIST_LIMIT)}</p>}
         </Card>

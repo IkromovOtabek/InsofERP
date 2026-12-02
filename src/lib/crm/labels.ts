@@ -42,7 +42,7 @@ export const T = {
     searchAllHint: "Qidiruv ERP'dagi barcha mijozlar bo'yicha",
     more: (n: number) => `Yana ${n} ta — qidiruvni aniqlashtiring`,
   },
-  filter: { all: "Hammasi", new: "Yangi", active: "Ishlayotgan", waiting: "Kutilayotgan", refusal: "Otkaz" },
+  filter: { all: "Hammasi", new: "Yangi", active: "Ishlayotgan", waiting: "Kutilayotgan", refusal: "Otkaz", answered: "Tel ko'tardi", noanswer: "Tel ko'tarmadi" },
 
   form: {
     newTitle: "Yangi mijoz",

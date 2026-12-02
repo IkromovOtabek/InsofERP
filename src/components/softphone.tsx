@@ -3,15 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Delete, Grid3x3, Mic, MicOff, Pause, Phone, PhoneIncoming, PhoneOff, PhoneOutgoing, Play, RotateCw, X } from "lucide-react";
-import { Badge, Button, FormError, Input, Textarea } from "@/components/ui";
+import { Ban, Delete, Grid3x3, ListTodo, Mic, MicOff, Pause, Phone, PhoneIncoming, PhoneOff, PhoneOutgoing, Play, RotateCw, X } from "lucide-react";
+import { Badge, Button, FormError, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { phone, usePhone, type PhoneCall } from "@/lib/pbx/phone";
-import { GROUP_COLOR, RESULT_SECTIONS, STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
+import { GROUP_COLOR, RESULT_SECTIONS, STATUS_COLOR, STATUS_LABEL, TASK_KIND_LABEL } from "@/lib/crm/labels";
 import { addDaysIso, skipSunday, todayIso } from "@/lib/crm/dates";
 import type { CrmClientStatus, CrmResultGroup } from "@/generated/prisma";
 import { callWrapData, dialSearchAction, lastCallRecord, saveCallResultAction, type DialHit, type WrapData } from "@/app/(app)/crm/callcenter/actions";
+import { bulkTaskAction } from "@/app/(app)/crm/bulk-actions";
 import { useRinger } from "./live-call";
 
 /**
@@ -296,7 +297,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
   const label = ringing ? "Kiruvchi qo'ng'iroq" : active ? (call.held ? "Kutishda" : "Gaplashilmoqda") : call.state === "early" ? "Jiringlayapti…" : "Chaqirilmoqda…";
   const round = "flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-slate-200 transition hover:bg-slate-100 disabled:opacity-40";
   return (
-    <div className={cn("rounded-xl border bg-white p-3 shadow-xl ring-1", In ? "border-emerald-200 ring-emerald-100" : "border-blue-200 ring-blue-100")} role="status" aria-live="polite">
+    <div className={cn("rounded-xl border bg-white p-3 shadow-xl ring-1", data?.customer?.blocked ? "border-red-300 ring-red-200" : In ? "border-emerald-200 ring-emerald-100" : "border-blue-200 ring-blue-100")} role="status" aria-live="polite">
       <div className="flex cursor-grab touch-none select-none items-center gap-3 active:cursor-grabbing" onPointerDown={onDrag} title="Surish uchun ushlab torting">
         <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", In ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-blue-600", ringing && "animate-pulse")}>
           {In ? <PhoneIncoming size={18} /> : <PhoneOutgoing size={18} />}
@@ -308,14 +309,14 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
         </div>
         {active && <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-red-600"><span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />yozilmoqda</span>}
       </div>
-      {data?.customer?.blocked && <div className="mt-1.5 rounded-md bg-red-50 px-2 py-1 text-[12px] font-medium text-red-700">Mijoz blokda: {data.customer.blocked}</div>}
-      {(data?.customer?.status || (data && !data.customer)) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 pl-[3.25rem] text-[12px] text-slate-500">
-          {data?.customer?.status && <Badge color={STATUS_COLOR[data.customer.status as CrmClientStatus]}>{STATUS_LABEL[data.customer.status as CrmClientStatus]}</Badge>}
-          {data && !data.customer && <span>Bazada yo&apos;q — yangi raqam</span>}
-          {data?.customer && <Link href={`/crm/mijozlar/${data.customer.id}`} className="font-medium text-slate-700 underline">Kartani ochish</Link>}
+      {data?.customer?.blocked && (
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[13px] text-red-700">
+          <Ban size={16} className="mt-0.5 shrink-0" />
+          <span><b>BLOKDAGI MIJOZ</b> · {data.customer.blocked}</span>
         </div>
       )}
+      {data?.customer && <CustomerInfo c={data.customer} />}
+      {data && !data.customer && <div className="mt-1.5 pl-[3.25rem] text-[12px] text-slate-500">Bazada yo&apos;q — yangi raqam</div>}
 
       {ringing ? (
         <div className="mt-4 flex items-start justify-around pb-1">
@@ -356,6 +357,61 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
   );
 }
 
+/** Qo'ng'iroq oynasidagi mijoz ma'lumotlari: holat, mas'ul, hudud, oxirgi aloqa, keyingi aloqa, zayavkalar soni */
+function CustomerInfo({ c }: { c: NonNullable<WrapData["customer"]> }) {
+  const rows: [string, string | null][] = [
+    ["Mas'ul", c.owner], ["Hudud", c.region], ["Aloqa shaxsi", c.contactPerson],
+    ["Oxirgi aloqa", c.lastNote ? `${c.lastAt ? `${c.lastAt} · ` : ""}${c.lastNote}` : null], ["Keyingi aloqa", c.next],
+    ["Zayavkalar", c.orders ? `${c.orders} ta` : null],
+  ];
+  return (
+    <div className="mt-2 grid gap-1 rounded-lg bg-slate-50 px-2.5 py-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2">
+        {c.status && <Badge color={STATUS_COLOR[c.status as CrmClientStatus]}>{STATUS_LABEL[c.status as CrmClientStatus]}</Badge>}
+        <Link href={`/crm/mijozlar/${c.id}`} className="ml-auto font-medium text-slate-700 underline">Kartani ochish</Link>
+      </div>
+      {rows.filter(([, v]) => v).map(([k, v]) => (
+        <div key={k} className="flex gap-2"><span className="w-24 shrink-0 text-slate-500">{k}</span><span className="line-clamp-2 min-w-0 text-slate-800">{v}</span></div>
+      ))}
+    </div>
+  );
+}
+
+/** Qo'ng'iroqdan keyin vazifa (amoCRM kabi «доб. задачу»): turi, matni, muddati — mijozga darhol qo'yiladi */
+function TaskInline({ customerId, onDone }: { customerId: string; onDone: (note: string) => void }) {
+  const [kind, setKind] = useState("CALL");
+  const [text, setText] = useState("Qayta qo'ng'iroq qilish");
+  const [due, setDue] = useState(`${addDaysIso(todayIso(), 1)}T10:00`);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await bulkTaskAction({ customerIds: [customerId] }, { kind, text, due });
+      if (r?.error) setErr(r.error); else onDone(`Vazifa qo'yildi: ${due.slice(0, 10).split("-").reverse().join(".")} ${due.slice(11)}`);
+    } catch { setErr("Saqlanmadi — qayta urinib ko'ring"); }
+    setBusy(false);
+  };
+  return (
+    <div className="grid gap-2 rounded-lg border border-slate-200 p-2.5">
+      <div className="flex gap-1.5">
+        <Select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Vazifa turi" className="w-auto">
+          {Object.entries(TASK_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+        <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Muddat" className="min-w-0 flex-1" />
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {([["Bugun", 0, "17:00"], ["Ertaga", 1, "10:00"], ["3 kun", 3, "10:00"], ["Hafta", 7, "10:00"]] as const).map(([l, d, h]) => (
+          <button key={l} type="button" onClick={() => setDue(`${addDaysIso(todayIso(), d)}T${h}`)} className="rounded-md border border-slate-200 px-2 py-0.5 text-[12px] text-slate-600 hover:bg-slate-50">{l}</button>
+        ))}
+      </div>
+      <Input value={text} onChange={(e) => setText(e.target.value)} aria-label="Vazifa" placeholder="Nima qilish kerak?" />
+      <FormError error={err ?? undefined} />
+      <Button type="button" size="sm" onClick={save} disabled={busy || !text.trim()}>{busy ? "Saqlanmoqda…" : "Vazifa qo'yish"}</Button>
+    </div>
+  );
+}
+
 /** Suhbat yozuvi: onlinePBX bir necha soniyada beradi — 5 s da bir, ko'pi bilan 2 daqiqa so'raladi (huquqi yo'q bo'lsa — ko'rinmaydi) */
 function CallRecord({ number }: { number: string }) {
   const [rec, setRec] = useState<{ uuid: string } | null | "wait">("wait");
@@ -387,6 +443,10 @@ function WrapUp({ call }: { call: PhoneCall }) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ error?: string; field?: string } | null>(null);
   const token = useRef(`call-${call.id}`);
+  // Qo'ng'iroqdan keyin darhol vazifa: saqlangan mijozga (yangi bo'lsa — saqlangach ochilgan id) vazifa oynasi
+  const [taskFor, setTaskFor] = useState<string | null>(null);
+  const [taskNote, setTaskNote] = useState<string | null>(null);
+  const holdRef = useRef(false);
   const today = todayIso();
   const talked = call.answeredAt && call.endedAt ? clock(call.endedAt - call.answeredAt) : null;
   const res = useMemo(() => data?.results.find((r) => r.id === resultId), [data, resultId]);
@@ -408,7 +468,7 @@ function WrapUp({ call }: { call: PhoneCall }) {
     }).then((r) => {
       if (r?.error) { setAuto("idle"); setMsg({ error: r.error }); return; }
       setAuto("done");
-      setTimeout(() => phone.dismiss(call.id), 8_000);
+      setTimeout(() => { if (!holdRef.current) phone.dismiss(call.id); }, 8_000);
     }).catch(() => setAuto("idle"));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -450,15 +510,41 @@ function WrapUp({ call }: { call: PhoneCall }) {
           <div className="min-w-0 flex-1 text-sm">
             <div className="font-medium text-slate-900">Mijoz javob bermadi · {data.customer.name}</div>
             <div className="text-[13px] text-slate-500">{auto === "saving" ? "Aloqa yozilmoqda…" : `«${res?.label ?? "Telefon ko'tarmadi"}» yozildi${next ? `, keyingi aloqa ${next.split("-").reverse().join(".")}` : ""}`}</div>
-            <Link href={`/crm/mijozlar/${data.customer.id}`} className="mt-1 inline-block text-[13px] font-medium text-slate-700 underline">Kartani ochish</Link>
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px]">
+              <Link href={`/crm/mijozlar/${data.customer.id}`} className="font-medium text-slate-700 underline">Kartani ochish</Link>
+              {data.canTask && !taskFor && !taskNote && (
+                <button type="button" onClick={() => { holdRef.current = true; setTaskFor(data.customer!.id); }} className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">
+                  <ListTodo size={14} /> Vazifa qo&apos;yish
+                </button>
+              )}
+            </div>
+            {taskNote && <div className="mt-1 text-[13px] font-medium text-emerald-700">{taskNote}</div>}
           </div>
           <button type="button" aria-label="Yopish" onClick={() => phone.dismiss(call.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={16} /></button>
         </div>
+        {taskFor && <div className="mt-2"><TaskInline customerId={taskFor} onDone={(n) => { setTaskFor(null); setTaskNote(n); setTimeout(() => phone.dismiss(call.id), 4_000); }} /></div>}
       </div>
     );
   }
 
-  const save = async () => {
+  // Natija saqlangach — vazifa qo'yish oynasi
+  if (taskFor || taskNote) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+        <div className="mb-2 flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="text-[12px] font-medium text-emerald-700">Natija saqlandi</div>
+            <div className="truncate font-semibold text-slate-900">{data?.customer?.name ?? (newName || fmtNum(call.number))}</div>
+          </div>
+          <button type="button" aria-label="Yopish" onClick={() => phone.dismiss(call.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={16} /></button>
+        </div>
+        {taskNote ? <p className="text-[13px] font-medium text-emerald-700">{taskNote}</p>
+          : <TaskInline customerId={taskFor!} onDone={(n) => { setTaskFor(null); setTaskNote(n); setTimeout(() => phone.dismiss(call.id), 3_000); }} />}
+      </div>
+    );
+  }
+
+  const save = async (withTask = false) => {
     if (!resultId) { setMsg({ error: "Natijani tanlang" }); return; }
     setSaving(true); setMsg(null);
     try {
@@ -467,6 +553,7 @@ function WrapUp({ call }: { call: PhoneCall }) {
         resultId, note, next: res?.nextRule === "NONE" ? null : next || null, clientToken: token.current,
       });
       if (r?.error) setMsg({ error: r.error, field: r.field });
+      else if (withTask && r?.customerId) setTaskFor(r.customerId);
       else phone.dismiss(call.id);
     } catch { setMsg({ error: "Saqlanmadi — qayta urinib ko'ring" }); }
     setSaving(false);
@@ -525,7 +612,12 @@ function WrapUp({ call }: { call: PhoneCall }) {
           )}
           <FormError error={msg?.error} />
           <div className="flex gap-2">
-            <Button type="button" onClick={save} disabled={saving || (!data.customer && !data.canClient)} className="flex-1">{saving ? "Saqlanmoqda…" : "Saqlash"}</Button>
+            <Button type="button" onClick={() => save()} disabled={saving || (!data.customer && !data.canClient)} className="flex-1">{saving ? "Saqlanmoqda…" : "Saqlash"}</Button>
+            {data.canTask && (
+              <Button type="button" variant="secondary" onClick={() => save(true)} disabled={saving || (!data.customer && !data.canClient)} title="Natijani saqlab, darhol vazifa qo'yish">
+                <ListTodo size={15} /> + Vazifa
+              </Button>
+            )}
             <Button type="button" variant="secondary" onClick={() => phone.dismiss(call.id)}>Keyinroq</Button>
           </div>
         </div>
