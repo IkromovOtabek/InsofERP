@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { FileSpreadsheet, UserCog, X } from "lucide-react";
+import { FileSpreadsheet, ListTodo, UserCog, X } from "lucide-react";
 import { Avatar, Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
@@ -10,6 +10,8 @@ import { CRM_STATUSES, STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
 import { downloadXlsx } from "@/components/excel-export";
 import { bulkClientsAction } from "./actions";
+import { bulkTaskAction } from "../bulk-actions";
+import { BulkTaskDialog } from "../bulk-ui";
 
 export type TableRow = {
   id: string; name: string; phone: string | null; status: CrmClientStatus; inCrm: boolean;
@@ -22,9 +24,10 @@ const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join(".") : 
  * Mijozlar ro'yxati (amoCRM kabi): har qatorda belgilash; belgilansa sarlavha qatori amallar paneliga aylanadi —
  * mas'ulni / holatni almashtirish (menejer), tanlanganlarni Excel'ga yuklab olish.
  */
-export function ClientsTable({ rows, manager, users, notCrmLabel }: {
-  rows: TableRow[]; manager: boolean; users: { id: string; label: string }[]; notCrmLabel: string;
+export function ClientsTable({ rows, manager, users, notCrmLabel, canTask = false, myId = "" }: {
+  rows: TableRow[]; manager: boolean; users: { id: string; label: string }[]; notCrmLabel: string; canTask?: boolean; myId?: string;
 }) {
+  const [taskOpen, setTaskOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -59,6 +62,12 @@ export function ClientsTable({ rows, manager, users, notCrmLabel }: {
         ) : (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
             <span className="font-semibold text-slate-900">{sel.size} ta tanlandi</span>
+            {canTask && (
+              <button type="button" onClick={() => setTaskOpen(true)} disabled={pending}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 font-medium text-white hover:bg-slate-800">
+                <ListTodo size={15} /> Vazifa qo&apos;yish
+              </button>
+            )}
             {manager && (
               <>
                 <label className="inline-flex items-center gap-1.5 text-slate-600"><UserCog size={15} />
@@ -86,6 +95,14 @@ export function ClientsTable({ rows, manager, users, notCrmLabel }: {
           </div>
         )}
       </div>
+      {taskOpen && (
+        <BulkTaskDialog count={sel.size} manager={manager} users={users} myId={myId} onClose={() => setTaskOpen(false)}
+          onSave={async (input) => {
+            const r = await bulkTaskAction({ customerIds: [...sel] }, input);
+            if (!r?.error) { setMsg({ ok: true, text: r?.note ?? "Saqlandi" }); setSel(new Set()); setTimeout(() => setMsg(null), 6000); }
+            return r;
+          }} />
+      )}
       {msg && <div role="status" className={cn("border-b px-4 py-2 text-[13px]", msg.ok ? "border-emerald-100 bg-emerald-50 text-emerald-800" : "border-red-100 bg-red-50 text-red-700")}>{msg.text}</div>}
 
       <ul className="divide-y divide-slate-100">

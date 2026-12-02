@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { moneyShort } from "@/lib/format";
 import { addDaysIso, isoToDb, todayIso } from "@/lib/crm/dates";
 import { board, pipelines } from "@/lib/crm/deals";
+import { crmUsers } from "@/lib/crm/clients";
 import { DealBoard } from "./board";
 
 type SP = { v?: string; kim?: string; q?: string };
@@ -37,9 +38,10 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
       </div>
     );
   }
-  const [b, reasons] = await Promise.all([
+  const [b, reasons, users] = await Promise.all([
     board(p, { ownerId: mine ? s.userId : null, q, closedFrom: isoToDb(addDaysIso(todayIso(), -30)) }),
     db.crmOption.findMany({ where: { kind: "LOSS_REASON", isActive: true }, orderBy: [{ sort: "asc" }, { label: "asc" }], select: { id: true, label: true } }),
+    manager ? crmUsers() : Promise.resolve([]),
   ]);
   const total = b.columns.reduce((n, c) => n + c.count, 0);
   const sum = b.columns.reduce((n, c) => n + c.sum, 0);
@@ -66,7 +68,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         </form>
       </div>
       <DealBoard pipelineId={p.id} columns={b.columns} canMove={canDeal} reasons={reasons}
-        wonStageId={b.closed.won.stageId} lostStageId={b.closed.lost.stageId} />
+        wonStageId={b.closed.won.stageId} lostStageId={b.closed.lost.stageId}
+        canTask={canDo(s, "crm", "task")} manager={manager} myId={s.userId} users={users.map((u) => ({ id: u.id, label: u.fullName }))} />
       <div className="mt-3 flex flex-wrap gap-4 text-[13px] text-slate-600">
         <span>Oxirgi 30 kunda yopilgan:</span>
         <Link href={`/crm/sdelkalar/yopilgan?v=${p.id}&t=won`} className="font-medium text-emerald-700 hover:underline">Muvaffaqiyatli — {b.closed.won.count} ta · {moneyShort(b.closed.won.sum)}</Link>
