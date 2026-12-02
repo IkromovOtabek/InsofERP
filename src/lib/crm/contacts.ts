@@ -80,6 +80,7 @@ export async function saveContact(input: ContactInput, userId: string): Promise<
         orderBy: { startedAt: "desc" }, select: { id: true },
       });
       if (call) await tx.crmCall.update({ where: { id: call.id }, data: { contactId: c.id } });
+      await syncNextTask(tx, customer.id, userId, next, result.label);
       await refreshClient(tx, customer.id, userId);
       return c.id;
     });
@@ -93,15 +94,46 @@ export async function saveContact(input: ContactInput, userId: string): Promise<
   }
 }
 
+/** Keyingi aloqa sanasidan avtomatik yaratiladigan vazifa matni boshi (shu bilan taniladi) */
+export const NEXT_TASK_TEXT = "Qayta qo'ng'iroq";
+
+/**
+ * Aloqa saqlanganda: mijozning ochiq avto-vazifalari («Qayta qo'ng'iroq») bajarildi deb yopiladi
+ * (aloqa bo'ldi), keyingi aloqa sanasi bo'lsa — shu kunga soat 09:00 (Toshkent) ga yangi vazifa.
+ */
+async function syncNextTask(tx: Tx, customerId: string, userId: string, next: string | null, label: string) {
+  const open = await tx.crmTask.findMany({
+    where: { customerId, doneAt: null, cancelledAt: null, kind: "CALL", text: { startsWith: NEXT_TASK_TEXT } },
+    select: { id: true },
+  });
+  if (open.length) {
+    const now = new Date();
+    await tx.crmTask.updateMany({ where: { id: { in: open.map((t) => t.id) }, doneAt: null }, data: { doneAt: now, doneById: userId, result: "Aloqa qilindi" } });
+    for (const t of open) await audit(tx, userId, "STATUS_CHANGE", "CrmTask", t.id, { doneAt: null }, { doneAt: now, auto: true });
+  }
+  if (!next) return;
+  const t = await tx.crmTask.create({
+    data: { customerId, kind: "CALL", text: `${NEXT_TASK_TEXT} — ${label}`, dueAt: new Date(`${next}T09:00:00+05:00`), assigneeId: userId, createdById: userId },
+  });
+  await audit(tx, userId, "CREATE", "CrmTask", t.id, undefined, t);
+}
+
 /** Menejer aloqani bekor qiladi (sababi bilan). Yozuv o'chmaydi — tarixda «Bekor qilingan» bo'lib qoladi. */
 export async function cancelContact(id: string, reason: string, userId: string): Promise<{ ok: true; customerId: string } | { ok: false; error: string }> {
   const why = reason.trim();
   if (why.length < 3) return { ok: false, error: "Sababini yozing" };
   return db.$transaction(async (tx) => {
     const n = await tx.crmContact.updateMany({ where: { id, cancelledAt: null }, data: { cancelledAt: new Date(), cancelledById: userId, cancelReason: why.slice(0, 500) } });
-    const c = await tx.crmContact.findUnique({ where: { id }, select: { customerId: true } });
+    const c = await tx.crmContact.findUnique({ where: { id }, select: { customerId: true, nextContactDate: true } });
     if (!c) return { ok: false as const, error: "Aloqa topilmadi" };
     if (n.count === 0) return { ok: false as const, error: "Aloqa allaqachon bekor qilingan" };
+    // Shu aloqadan yaratilgan ochiq avto-vazifa ham bekor
+    if (c.nextContactDate) {
+      await tx.crmTask.updateMany({
+        where: { customerId: c.customerId, doneAt: null, cancelledAt: null, kind: "CALL", text: { startsWith: NEXT_TASK_TEXT }, dueAt: new Date(`${dbToIso(c.nextContactDate)}T09:00:00+05:00`) },
+        data: { cancelledAt: new Date() },
+      });
+    }
     await audit(tx, userId, "STATUS_CHANGE", "CrmContact", id, { cancelledAt: null }, { cancelledAt: new Date(), reason: why });
     await refreshClient(tx, c.customerId, userId);
     return { ok: true as const, customerId: c.customerId };
