@@ -22,12 +22,12 @@ const at = (iso: string) => new Date(`${iso}T00:00:00+05:00`);
  */
 /** Ustun rangi: sarlavha chizig'i, son belgisi va kartaning yengil foni bir xil rangda */
 const TONES = {
-  red: { head: "border-red-400 text-red-700", chip: "bg-red-100 text-red-700", card: "border-red-200 bg-red-50/60", empty: "border-red-200" },
-  blue: { head: "border-blue-400 text-blue-700", chip: "bg-blue-100 text-blue-700", card: "border-blue-200 bg-blue-50/60", empty: "border-blue-200" },
-  amber: { head: "border-amber-400 text-amber-700", chip: "bg-amber-100 text-amber-700", card: "border-amber-200 bg-amber-50/60", empty: "border-amber-200" },
-  violet: { head: "border-violet-400 text-violet-700", chip: "bg-violet-100 text-violet-700", card: "border-violet-200 bg-violet-50/60", empty: "border-violet-200" },
-  sky: { head: "border-sky-400 text-sky-700", chip: "bg-sky-100 text-sky-700", card: "border-sky-200 bg-sky-50/60", empty: "border-sky-200" },
-  emerald: { head: "border-emerald-400 text-emerald-700", chip: "bg-emerald-100 text-emerald-700", card: "border-emerald-200 bg-emerald-50/60", empty: "border-emerald-200" },
+  red: { head: "border-red-400 text-red-700", chip: "bg-red-100 text-red-700", card: "border-red-200 bg-red-50", empty: "border-red-200 bg-red-50/40 text-red-700" },
+  blue: { head: "border-blue-400 text-blue-700", chip: "bg-blue-100 text-blue-700", card: "border-blue-200 bg-blue-50", empty: "border-blue-200 bg-blue-50/40 text-blue-700" },
+  amber: { head: "border-amber-400 text-amber-700", chip: "bg-amber-100 text-amber-700", card: "border-amber-200 bg-amber-50", empty: "border-amber-200 bg-amber-50/40 text-amber-700" },
+  violet: { head: "border-violet-400 text-violet-700", chip: "bg-violet-100 text-violet-700", card: "border-violet-200 bg-violet-50", empty: "border-violet-200 bg-violet-50/40 text-violet-700" },
+  sky: { head: "border-sky-400 text-sky-700", chip: "bg-sky-100 text-sky-700", card: "border-sky-200 bg-sky-50", empty: "border-sky-200 bg-sky-50/40 text-sky-700" },
+  emerald: { head: "border-emerald-400 text-emerald-700", chip: "bg-emerald-100 text-emerald-700", card: "border-emerald-200 bg-emerald-50", empty: "border-emerald-200 bg-emerald-50/40 text-emerald-700" },
 };
 
 export default async function CrmTasksPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -107,7 +107,7 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
                     </li>
                   );
                 })}
-                {c.rows.length === 0 && <li className={cn("rounded-lg border border-dashed p-3 text-center text-[12px] text-slate-400", c.tone.empty)}>Yo&apos;q</li>}
+                {c.rows.length === 0 && <li className={cn("rounded-lg border border-dashed p-3 text-center text-[12px]", c.tone.empty)}>Yo&apos;q</li>}
               </ul>
             </section>
           ))}
