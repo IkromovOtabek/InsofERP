@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { FileSignature, FileText, KeyRound, MapPin, Paperclip } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage, requireRoles } from "@/lib/page-guard";
+import { canDo } from "@/lib/permissions";
 import { POSITIONS, LOGIN_ROLE_OPTIONS, positionCatalog } from "@/lib/positions";
 import { ROLE_LABELS } from "@/lib/nav";
 import { EMPLOYEE_ACCEPT, PHOTO_ACCEPT } from "@/lib/uploads";
@@ -14,7 +15,7 @@ import { eco, ecoEnabled } from "@/lib/eco/client";
 import { Badge, Card, CardHeader, DL, Empty, LinkButton, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
 import { EmployeeCardForm } from "../employee-form";
 import { ChangeLoginForm, ChangeRoleForm, ResetPasswordForm, ToggleLoginButton } from "../login-forms";
-import { DismissButton, RestoreButton } from "../dismiss-form";
+import { DismissButton, PurgeButton, RestoreButton } from "../dismiss-form";
 import { DeleteDocument, DocumentForms } from "./document-forms";
 import { HrDocsPanel, type HrDocRow } from "./hr-doc-forms";
 import { EmployeePhotoForm } from "./photo-form";
@@ -25,6 +26,7 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
   // Direktor modulni "yo'q" qilib qo'ygan bo'lsa — HR roli bo'lsa ham sahifa yopiq (perms)
   await requirePage("/employees");
   const s = await requireRoles(["HR"], { module: "employees" });
+  const canPurge = canDo(s, "employees", "delete");
   const { id } = await params;
   const [e, catalog, vehicles, orderNos] = await Promise.all([
     db.employee.findUnique({
@@ -95,7 +97,7 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
             {e.firedAt ? <Badge color="red">Ishdan bo&apos;shatilgan</Badge> : e.isActive ? <Badge color="green">Faol</Badge> : <Badge>Nofaol</Badge>}
             <LinkButton href={`/employees/${e.id}/varaqa`} variant="secondary"><FileText size={16} /> Shaxsiy varaqa</LinkButton>
             {e.userId !== s.userId && (e.firedAt
-              ? <RestoreButton employeeId={e.id} />
+              ? <><RestoreButton employeeId={e.id} />{canPurge && <PurgeButton employeeId={e.id} fullName={e.fullName} afterHref="/otdel-kadr?tab=xodimlar" />}</>
               : <DismissButton employeeId={e.id} fullName={e.fullName} />)}
           </div>
         }

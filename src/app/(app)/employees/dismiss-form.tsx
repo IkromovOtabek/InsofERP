@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { UserMinus, UserRoundCheck, X } from "lucide-react";
-import { dismissEmployee, restoreEmployee } from "./actions";
+import { Trash2, UserMinus, UserRoundCheck, X } from "lucide-react";
+import { dismissEmployee, purgeEmployee, restoreEmployee } from "./actions";
 import { Button, Field, FormError, InfoButton, Input, Select, Textarea } from "@/components/ui";
 import { DISMISSAL_REASONS, today } from "@/lib/davomat";
 import type { ActionState } from "@/lib/action";
@@ -128,6 +128,46 @@ export function RestoreButton({ employeeId, compact }: { employeeId: string; com
         compact ? "px-2 py-1 text-xs" : "h-10 px-3 text-sm")}
     >
       <UserRoundCheck size={compact ? 13 : 16} /> Qaytarish
+    </button>
+  );
+}
+
+/**
+ * Bo'shatilgan xodimni bazadan butunlay o'chirish — faqat bo'shatilgandan keyin ko'rinadi.
+ * Ikki bosqichli tasdiq; `afterHref` berilsa (karta sahifasi) o'chgach shu yerga o'tadi.
+ */
+export function PurgeButton({ employeeId, fullName, compact, afterHref }: { employeeId: string; fullName: string; compact?: boolean; afterHref?: string }) {
+  const router = useRouter();
+  const [armed, setArmed] = useState(false);
+  const [state, setState] = useState<ActionState>(undefined);
+  const [pending, start] = useTransition();
+
+  const run = () => start(async () => {
+    const res = await purgeEmployee(employeeId);
+    setState(res);
+    setArmed(false);
+    if (res?.ok) { if (afterHref) router.replace(afterHref); else router.refresh(); }
+  });
+
+  if (state?.error) {
+    return <span className="max-w-xs text-xs text-red-600">{state.error} <button type="button" onClick={() => setState(undefined)} className="text-slate-500 hover:underline">yopish</button></span>;
+  }
+  if (armed) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs">
+        <span className="text-slate-600">«{fullName}» davomati, oyligi, kassa va sklad yozuvlari bilan butunlay o&apos;chsinmi? Qaytarib bo&apos;lmaydi</span>
+        <button type="button" onClick={run} disabled={pending} className="font-semibold text-red-700 hover:underline disabled:opacity-50">{pending ? "…" : "ha"}</button>
+        <button type="button" onClick={() => setArmed(false)} className="text-slate-500 hover:underline">yo&apos;q</button>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button" onClick={() => setArmed(true)} title="Bazadan butunlay o'chirish"
+      className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 font-medium text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700",
+        compact ? "px-2 py-1 text-xs" : "h-10 px-3 text-sm")}
+    >
+      <Trash2 size={compact ? 13 : 16} /> O&apos;chirish
     </button>
   );
 }

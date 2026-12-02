@@ -6,7 +6,7 @@ import { requireAction } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import {
   changeEmployeeRoleCore, changeLoginCore, createEmployeeCore, dismissEmployeeCore, grantLoginCore, resetEmployeePasswordCore,
-  restoreEmployeeCore, toggleEmployeeCore, toggleEmployeeLoginCore, updateEmployeeCore, type KadrResult,
+  purgeEmployeeCore, restoreEmployeeCore, toggleEmployeeCore, toggleEmployeeLoginCore, updateEmployeeCore, type KadrResult,
 } from "@/lib/kadr-employee";
 
 /*
@@ -77,6 +77,15 @@ export async function restoreEmployee(id: string): Promise<ActionState> {
   const r = await restoreEmployeeCore(s, id);
   if ("error" in r) return { error: r.error };
   dismissPaths();
+  return state(r);
+}
+
+/** Bo'shatilgan xodimni bazadan butunlay o'chirish (faqat bo'shatilgandan keyin). Kartadan bosilsa ro'yxatga qaytadi. */
+export async function purgeEmployee(id: string): Promise<ActionState> {
+  const s = await requireAction("employees", "delete");
+  const r = await purgeEmployeeCore(s, id);
+  if ("error" in r) return { error: r.error };
+  dismissPaths(); revalidatePath("/brigades"); revalidatePath("/payroll"); revalidatePath("/payments"); revalidatePath("/stock");
   return state(r);
 }
 

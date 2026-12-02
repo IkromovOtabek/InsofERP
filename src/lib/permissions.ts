@@ -214,6 +214,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
   employees: [
     { key: "create", label: "Xodim qo'shish",                    roles: ["HR"] },
     { key: "edit",   label: "Xodimni tahrirlash / bo'shatish",   roles: ["HR"] },
+    { key: "delete", label: "Bo'shatilgan xodimni butunlay o'chirish", roles: [], hint: "Karta, davomat, oylik/avans qatorlari, kassa va sklad yozuvlari bilan bazadan o'chadi; reysi bor haydovchi o'chmaydi" },
     { key: "login",  label: "Login berish, parol, rol",          roles: ["HR"], hint: "Rol berish — muhim huquq" },
     { key: "calendar", label: "Zavod ish tartibi va bayramlar", roles: ["HR"], hint: "Hisobot va prognozlardagi ish kunlari shundan; davomat va ish haqiga ta'sir qilmaydi" },
     { key: "late_fine", label: "Kechikish jarimasi (Sozlamalar → Davomat)", roles: ["HR"] },

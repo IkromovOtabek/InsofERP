@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BriefcaseBusiness, CakeSlice, Building2, CalendarCheck, Clock, Scale, FileSpreadsheet, IdCard, Paperclip, PhoneCall, Plus, Search, UserCheck, User, Users, UsersRound, TriangleAlert } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage, requireRoles } from "@/lib/page-guard";
+import { canDo } from "@/lib/permissions";
 import { positionCatalog, workPositions } from "@/lib/positions";
 import { allowedBlocks } from "@/lib/home-blocks";
 import { parsePerms } from "@/lib/auth";
@@ -18,7 +19,7 @@ import { DavomatKun, type KunOutside, type KunRow } from "./davomat-kun";
 import { parseSchedule, shiftOf, sourceLabel } from "@/lib/attendance-time";
 import { IshVaqti, type IshVaqtiRow } from "./ish-vaqti";
 import { DavomatOy, type OyRow } from "./davomat-oy";
-import { DismissButton, RestoreButton } from "../employees/dismiss-form";
+import { DismissButton, PurgeButton, RestoreButton } from "../employees/dismiss-form";
 import { distanceText } from "@/lib/attendance-zone";
 import { faceScope } from "@/lib/face-id";
 import { employeesInWindow } from "@/lib/attendance-report";
@@ -74,6 +75,7 @@ export default async function OtdelKadrPage({ searchParams }: {
   // Direktor modulni "yo'q" qilib qo'ygan bo'lsa — HR roli bo'lsa ham sahifa yopiq (perms)
   await requirePage("/otdel-kadr");
   const s = await requireRoles(["HR"], { module: "employees" });
+  const canPurge = canDo(s, "employees", "delete");
   const sp = await searchParams;
   const { qoshildi, yangilandi, kun, oy, holat, q = "", lavozim = "", suhbat } = sp;
   // Olib tashlangan tab (eski havola, bildirishnoma) — xodimlar ro'yxati; lavozimlar faqat direktorga
@@ -314,7 +316,7 @@ export default async function OtdelKadrPage({ searchParams }: {
                   <Td>
                     <span className="flex items-center justify-end gap-2">
                       {e.userId !== s.userId && (e.firedAt
-                        ? <RestoreButton employeeId={e.id} compact />
+                        ? <><RestoreButton employeeId={e.id} compact />{canPurge && <PurgeButton employeeId={e.id} fullName={e.fullName} compact />}</>
                         : <DismissButton employeeId={e.id} fullName={e.fullName} compact />)}
                     </span>
                   </Td>

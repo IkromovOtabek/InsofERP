@@ -17,6 +17,7 @@ import { loginTemplateFor } from "@/lib/perm-template";
 import { buildSchedule, normTime, scheduleProblem } from "@/lib/attendance-time";
 import { kindFromField, OTHER_DOC_KIND } from "@/lib/kadr";
 import { DEFAULT_DISMISS_ARTICLE, dismissBasis } from "@/lib/hr-docs";
+import { purgeTripTx } from "@/lib/purge-cancelled";
 import { allocateOrderNo, orderNoProblem } from "@/lib/hr/order-no";
 import { DISMISSAL_REASONS } from "@/lib/davomat";
 import { saveEmployeeFile, removeEmployeeFile, photoEntry } from "@/lib/uploads";
@@ -532,6 +533,102 @@ export async function restoreEmployeeCore(s: KadrActor, id: string): Promise<Kad
   if (await isDriverPosition(before.position)) pushEmployeeSilently(id);
   // Texnika qaytarilmaydi — bo'shagan mikser boshqa haydovchiga berilgan bo'lishi mumkin
   return { ok: true, note: "Xodim ishga qaytarildi — texnikasini kartadan qayta biriktiring" };
+}
+
+/**
+ * Bo'shatilgan xodimni bazadan butunlay o'chirish (foydalanuvchi qarori, 2026-12-02): karta va unga tegishli
+ * hamma narsa — davomat, tabel, oylik/avans qatorlari, ushlanmalar, nasiya, kassa yozuvlari (xodim bilan hisob-kitob),
+ * skladdan unga chiqimlar, dispetcher yozuvlari, kadr hujjatlari, vazifalar, logini. Summalar shunga ko'ra o'zgaradi.
+ * Faqat bekor qilinmagan reyslari bo'lsa o'chirilmaydi: reys — mijoz sotuvi, sklad chiqimi va debitorka.
+ * Mashina/brigada/komanda boshlig'i, yoqilg'i va mashina xarajatidagi ismi bo'shatiladi (u yozuvlar mashinaniki).
+ * AuditLog'da DELETE + karta nusxasi qoladi.
+ */
+export async function purgeEmployeeCore(s: KadrActor, id: string): Promise<KadrResult> {
+  const before = await db.employee.findUnique({ where: { id } });
+  if (!before) return { error: "Xodim topilmadi" };
+  if (!before.firedAt) return { error: "Faqat ishdan bo'shatilgan xodimni o'chirish mumkin" };
+  if (before.userId && before.userId === s.userId) return { error: "O'zingizni o'chira olmaysiz" };
+  const denied = await directorGuard(before.userId, s.role);
+  if (denied) return { error: denied };
+  const trips = await db.trip.count({ where: { driverId: id, status: { not: "CANCELLED" } } });
+  if (trips) return { error: `${before.fullName}da ${trips} ta reys bor — reys mijoz sotuvi va qarziga bog'langan, xodim o'chirilmaydi` };
+
+  const files = await db.employeeDocument.findMany({ where: { employeeId: id }, select: { file: true } });
+  const linkTo = (key: string): Prisma.NotificationWhereInput => ({
+    AND: [{ link: { path: ["key"], equals: key } }, { link: { path: ["id"], equals: id } }],
+  });
+  try {
+    await db.$transaction(async (tx) => {
+      const n = await tx.employee.count({ where: { id, firedAt: { not: null } } });
+      if (!n) throw new Error("Xodim holati o'zgargan — sahifani yangilang");
+      for (const t of await tx.trip.findMany({ where: { driverId: id }, select: { id: true, status: true } })) {
+        if (t.status !== "CANCELLED" || !(await purgeTripTx(tx, t.id, s.userId))) throw new Error("Xodimning reysi bor — o'chirilmaydi");
+      }
+      // Boshqa yozuvlardagi havolasi uziladi
+      await tx.vehicle.updateMany({ where: { mainDriverId: id }, data: { mainDriverId: null } });
+      await tx.brigade.updateMany({ where: { leaderId: id }, data: { leaderId: null } });
+      await tx.team.updateMany({ where: { leaderId: id }, data: { leaderId: null } });
+      await tx.goodsReceipt.updateMany({ where: { autoIssueEmployeeId: id }, data: { autoIssueEmployeeId: null } });
+      await tx.accountDeletionRequest.updateMany({ where: { employeeId: id }, data: { employeeId: null } });
+      await tx.fuelLog.updateMany({ where: { driverId: id }, data: { driverId: null } });
+      await tx.transportExpense.updateMany({ where: { driverId: id }, data: { driverId: null } });
+
+      // Vedomost jami — o'chayotgan qator ayiriladi
+      const lines = await tx.payrollLine.findMany({ where: { employeeId: id } });
+      for (const l of lines) {
+        const net = l.net.gt(0) ? l.net : 0;
+        await tx.payrollRun.update({
+          where: { id: l.runId },
+          data: {
+            gross: { decrement: l.gross }, net: { decrement: net }, employerTax: { decrement: l.employerTax }, paid: { decrement: l.paid },
+            deductions: { decrement: l.incomeTax.add(l.penalty).add(l.advanceDeducted) },
+          },
+        });
+      }
+      const c = {
+        oylik: (await tx.payrollLine.deleteMany({ where: { employeeId: id } })).count,
+        avans: (await tx.advanceLine.deleteMany({ where: { employeeId: id } })).count,
+        nasiya: (await tx.employeeDebt.deleteMany({ where: { employeeId: id } })).count,
+        ushlanma: (await tx.withholding.deleteMany({ where: { employeeId: id } })).count,
+        jarimaBonus: (await tx.payAdjustment.deleteMany({ where: { employeeId: id } })).count,
+        brigadaSoat: (await tx.brigadeHours.deleteMany({ where: { employeeId: id } })).count,
+        davomat: (await tx.attendance.deleteMany({ where: { employeeId: id } })).count,
+        kadrHujjat: (await tx.hrDocument.deleteMany({ where: { employeeId: id } })).count,
+        hujjat: (await tx.employeeDocument.deleteMany({ where: { employeeId: id } })).count,
+        ariza: (await tx.hrRequest.deleteMany({ where: { employeeId: id } })).count,
+        vazifa: (await tx.workTask.deleteMany({ where: { assigneeId: id } })).count,
+        dispetcher: (await tx.logisticsEntry.deleteMany({ where: { driverId: id } })).count,
+        logistikaKassa: (await tx.logisticsTx.deleteMany({ where: { driverId: id } })).count,
+        kassa: (await tx.cashTransaction.deleteMany({ where: { employeeId: id } })).count,
+        sklad: (await tx.stockMove.deleteMany({ where: { employeeId: id } })).count,
+      };
+      await tx.notification.deleteMany({ where: linkTo("employees") });
+      // Yuz namunasi, smena, KPI, aliaslar va h.k. — onDelete: Cascade
+      await tx.employee.delete({ where: { id } });
+      await audit(tx, s.userId, "DELETE", "Employee", id, before, { ochirildi: c });
+      if (before.userId) {
+        // Login boshqa hujjatlarda muallif (createdById) bo'lsa o'chmaydi — bloklangan holda qoladi
+        await tx.$executeRawUnsafe(`SAVEPOINT del_user`);
+        try {
+          await tx.user.delete({ where: { id: before.userId } });
+        } catch {
+          await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT del_user`);
+          await tx.user.update({ where: { id: before.userId }, data: { isActive: false } });
+          await revokeSessions(tx, before.userId);
+        }
+      }
+    }, { timeout: 60_000 });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("OpeningBalance") || msg.includes("FixedAsset") || msg.includes("Foreign key")) {
+      return { error: "Xodimning kassa/sklad yozuvi boshlang'ich qoldiq yoki asosiy vositaga bog'langan — o'chirilmadi" };
+    }
+    if (!msg.includes("prisma")) return { error: msg };
+    throw e;
+  }
+  if (before.photo) await removeEmployeeFile(before.photo);
+  for (const f of files) await removeEmployeeFile(f.file);
+  return { ok: true, note: `${before.fullName} bazadan butunlay o'chirildi` };
 }
 
 /** Xodim kartasi: otdel kadr F.I.O., lavozim, telefon va sanalarni tuzatadi. */
