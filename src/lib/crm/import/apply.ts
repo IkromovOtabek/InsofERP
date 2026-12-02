@@ -129,6 +129,9 @@ export async function createClient(c: PlanClient, crm: Record<string, unknown>, 
           },
         });
         await audit(tx, userId, "CREATE", "Customer", row.id, undefined, { ...row, via: "crm-import" });
+        // Shu raqamdan oldin bo'lgan qo'ng'iroqlar yangi mijozga (Jurnalda nomi bilan)
+        const { attachOrphanCalls } = await import("../calls-link");
+        await attachOrphanCalls(tx, row.id);
         return row.id;
       });
     } catch (e) {

@@ -113,6 +113,9 @@ export async function saveCustomerLib(id: string | null, input: CustomerInput, w
       } else {
         const c = await tx.customer.create({ data: d });
         await audit(tx, who.userId, "CREATE", "Customer", c.id, undefined, c);
+        // Shu raqamdan oldin bo'lgan qo'ng'iroqlar yangi mijozga (CRM Jurnalida nomi bilan)
+        const { attachOrphanCalls } = await import("./crm/calls-link");
+        await attachOrphanCalls(tx, c.id);
         savedId = c.id;
       }
     });

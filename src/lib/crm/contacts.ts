@@ -71,6 +71,9 @@ export async function saveContact(input: ContactInput, userId: string): Promise<
         },
       });
       await audit(tx, userId, "CREATE", "CrmContact", c.id, undefined, c);
+      // Raqam mijoz sifatida saqlanmasdan oldingi qo'ng'iroqlar (customerId bo'sh) — shu mijozga
+      const { attachOrphanCalls } = await import("./calls-link");
+      await attachOrphanCalls(tx, customer.id);
       // onlinePBX: shu mijoz bilan oxirgi 3 soatdagi bog'lanmagan qo'ng'iroq shu aloqaga (yozuvi kartochkada aloqa yonida)
       const call = await tx.crmCall.findFirst({
         where: { customerId: customer.id, contactId: null, startedAt: { gte: new Date(Date.now() - 3 * 3_600_000) }, OR: [{ userId }, { userId: null }] },
