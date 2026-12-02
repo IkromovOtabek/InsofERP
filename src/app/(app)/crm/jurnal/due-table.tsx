@@ -9,6 +9,7 @@ import { downloadXlsx } from "@/components/excel-export";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
 import { CallButton } from "../call-button";
+import { ClientAvatar } from "../client-avatar";
 import { bulkTaskAction } from "../bulk-actions";
 import { BulkTaskDialog } from "../bulk-ui";
 
@@ -46,7 +47,7 @@ export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }:
           onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 shrink-0 accent-slate-900" />
         {sel.size === 0 ? (
           <div className={cn(grid, "text-[11px] font-semibold uppercase tracking-wide text-slate-400")}>
-            <span>Mijoz</span><span className="hidden xl:block">Telefon</span><span className="hidden xl:block">Mas&apos;ul</span><span className="hidden xl:block">Muddat</span><span className="hidden xl:block">Oxirgi aloqa</span><span className="text-right">Amal</span>
+            <span className="pl-12">Mijoz</span><span className="hidden xl:block">Telefon</span><span className="hidden xl:block">Mas&apos;ul</span><span className="hidden xl:block">Muddat</span><span className="hidden xl:block">Oxirgi aloqa</span><span className="text-right">Amal</span>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
@@ -74,12 +75,15 @@ export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }:
             <li key={r.id} className={cn("flex items-center gap-3 px-4 py-2.5", on && "bg-blue-50/40")}>
               <input type="checkbox" aria-label={`Belgilash: ${r.name}`} checked={on} onChange={() => toggle(r.id)} className="h-4 w-4 shrink-0 accent-slate-900" />
               <div className={grid}>
-                <Link href={`/crm/mijozlar/${r.id}`} className="min-w-0 hover:underline">
+                <Link href={`/crm/mijozlar/${r.id}`} className="flex min-w-0 items-center gap-3 hover:underline">
+                  <ClientAvatar />
+                  <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 truncate font-medium text-slate-900">{r.name}</span>
                     <span className="shrink-0"><Badge color={STATUS_COLOR[r.status]}>{STATUS_LABEL[r.status]}</Badge></span>
                   </span>
                   <span className="block truncate text-[12px] text-slate-500 xl:hidden">{[r.phoneFmt, r.owner, r.due].filter(Boolean).join(" · ")}</span>
+                  </span>
                 </Link>
                 <span className="hidden truncate text-[13px] tabular text-slate-600 xl:block">{r.phoneFmt ?? "—"}</span>
                 <span className="hidden truncate text-[13px] text-slate-600 xl:block">{r.owner ?? "—"}</span>

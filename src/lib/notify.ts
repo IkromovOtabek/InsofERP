@@ -87,9 +87,19 @@ export async function notifyRoles(roles: Role[], n: NotifyInput, opts?: { except
   if (roles.length === 0) return;
   const users = await db.user.findMany({
     where: { role: { in: roles }, isActive: true, ...(opts?.except ? { id: { not: opts.except } } : {}) },
-    select: { id: true },
+    select: { id: true, role: true, perms: true },
   });
-  return notifyUsers(users.map((u) => u.id), n);
+  // Rol bo'yicha tarqatma faqat shu bo'limga ruxsati borlarga: direktor xodimning ruxsatlarini (masalan, sotuvchiga
+  // faqat «Sotuv CRM») cheklagan bo'lsa — xabar havolasi ochilmaydigan sahifaga (zayavka) xabar ham ketmaydi
+  const { notificationPath } = await import("@/lib/web-notifications");
+  const path = notificationPath(n.link);
+  let ids = users.map((u) => u.id);
+  if (path) {
+    const { pathAllowed } = await import("@/lib/nav");
+    const { parsePerms } = await import("@/lib/perms-parse");
+    ids = users.filter((u) => pathAllowed(path, u.role, parsePerms(u.perms))).map((u) => u.id);
+  }
+  return notifyUsers(ids, n);
 }
 
 /**

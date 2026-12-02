@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClientAvatar } from "../client-avatar";
 import { notFound } from "next/navigation";
 import { Headset, PhoneIncoming, PhoneMissed, PhoneOutgoing, Timer } from "lucide-react";
 import { Badge, Card, CardHeader, Empty, EmptyState, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
@@ -78,6 +79,7 @@ async function Queue({ userId, pbx }: { userId: string; pbx: boolean }) {
               const long = now - r.firstAt.getTime() > 30 * 60_000;
               return (
                 <li key={r.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3", mine && "bg-emerald-50/40")}>
+                  <ClientAvatar />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {r.customer

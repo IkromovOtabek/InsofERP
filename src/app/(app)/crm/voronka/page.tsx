@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { ClientAvatar } from "../client-avatar";
 import { ChevronRight, X } from "lucide-react";
-import { Avatar, Badge, Card, CardHeader, Empty, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { Badge, Card, CardHeader, Empty, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
@@ -133,7 +134,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
               {list.map((c) => (
                 <li key={c.id}>
                   <Link href={`/crm/mijozlar/${c.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-slate-50">
-                    <Avatar name={c.name} />
+                    <ClientAvatar />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-slate-900">{c.name}</div>
                       <div className="truncate text-[13px] text-slate-500">{[c.region, c.source?.label, c.owner?.fullName].filter(Boolean).join(" · ")}</div>

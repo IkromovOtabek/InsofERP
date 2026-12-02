@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClientAvatar } from "../client-avatar";
 import type { CrmResultGroup, Prisma } from "@/generated/prisma";
 import { Badge, Card, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { db } from "@/lib/db";
@@ -78,7 +79,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           <ul className="divide-y divide-slate-100">
             {rows.map((x) => (
               <li key={x.id} className={cn(x.cancelledAt && "opacity-50")}>
-                <Link href={`/crm/mijozlar/${x.customer.id}`} className="block px-4 py-3 hover:bg-slate-50">
+                <Link href={`/crm/mijozlar/${x.customer.id}`} className="flex gap-3 px-4 py-3 hover:bg-slate-50">
+                  <ClientAvatar className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <span className="min-w-0 truncate font-medium text-slate-900">{x.customer.name}</span>
                     <span className="shrink-0 text-xs tabular text-slate-500">{shortIso(dbToIso(x.date), today)}</span>
@@ -90,6 +93,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                     {x.nextContactDate && <span className="text-slate-700">→ {shortIso(dbToIso(x.nextContactDate), today)}</span>}
                   </div>
                   {x.note && <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm text-slate-700">{x.note}</p>}
+                  </div>
                 </Link>
               </li>
             ))}

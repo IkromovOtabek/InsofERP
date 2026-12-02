@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { downloadXlsx } from "@/components/excel-export";
 import { CallButton } from "../call-button";
 import { CallNumber } from "../callcenter/ui";
+import { ClientAvatar } from "../client-avatar";
 import { bulkTaskAction } from "../bulk-actions";
 import { BulkTaskDialog } from "../bulk-ui";
 
@@ -48,7 +49,7 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
           onChange={() => setSel(all ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 shrink-0 accent-slate-900" />
         {sel.size === 0 ? (
           <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] gap-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400 xl:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
-            <span>Vaqt</span><span>Nomi</span><span className="hidden xl:block">Telefon</span><span className="hidden xl:block">Xodim</span><span className="hidden xl:block">Natija</span><span className="text-right">Amal</span>
+            <span>Vaqt</span><span className="pl-12">Nomi</span><span className="hidden xl:block">Telefon</span><span className="hidden xl:block">Xodim</span><span className="hidden xl:block">Natija</span><span className="text-right">Amal</span>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
@@ -88,6 +89,7 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
               <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 xl:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
                 <span className="text-[13px] font-semibold tabular text-slate-700">{k.time}</span>
                 <Link href={`/crm/callcenter/${k.id}`} className="flex min-w-0 items-center gap-2 hover:underline">
+                  <ClientAvatar className="mr-1" />
                   <Icon size={16} className={cn("shrink-0", k.bad ? "text-red-500" : k.direction === "OUT" ? "text-blue-600" : "text-emerald-600")} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-slate-900">{k.title}</span>

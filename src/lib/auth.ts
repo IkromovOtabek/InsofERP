@@ -9,7 +9,6 @@ import { TOUR_COOKIE } from "./tour";
 import { authSecret, JWT_ALGS } from "./secret";
 import { companySuspension, effectiveRole, loadPlatformGate } from "./tenant";
 import { isModuleOff } from "./platform-modules";
-import { upgradeButtons } from "./perm-buttons";
 import { AccessDenied, notSignedIn } from "./access-denied";
 import { recordLogin } from "./visits";
 
@@ -40,20 +39,9 @@ type Claims = Omit<Session, "perms" | "superadmin"> & { sv: number };
 
 type SessionUser = { id: string; login: string; fullName: string; role: Role; sessionVersion: number };
 
-const VALID_LEVELS: PermLevel[] = ["none", "view", "write"];
-
-/** User.perms (Json) ni xavfsiz o'qish: daraja satri yoki amallar massivi qoladi, buzuq qiymat tashlanadi. */
-export function parsePerms(raw: unknown): Perms | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const out: Perms = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof v === "string" && (VALID_LEVELS as string[]).includes(v)) out[k] = v as PermLevel;
-    // Amal kalitlari va `@tugma` — oynani ko'rish huquqi (`lib/perm-buttons.ts`)
-    // Bo'lingan oynaning eski kaliti — yangi oynalarga (`upgradeButtons`)
-    else if (Array.isArray(v)) out[k] = [...new Set(upgradeButtons(k, v.filter((a): a is string => typeof a === "string" && /^@?[a-z_]{1,32}$/.test(a))))];
-  }
-  return Object.keys(out).length ? out : undefined;
-}
+// Bazasiz/kriptosiz modulda (bildirishnomalar ham ishlatadi): `lib/perms-parse.ts`
+export { parsePerms } from "./perms-parse";
+import { parsePerms } from "./perms-parse";
 
 /** Cookie'ga yangi imzolangan sessiya yozadi (login va parol o'zgarganda qayta berish uchun). */
 export async function issueSession(user: SessionUser): Promise<Session> {

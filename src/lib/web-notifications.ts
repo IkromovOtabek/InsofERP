@@ -44,6 +44,13 @@ const WEB_PATH: Record<string, (id: string) => string> = {
   "driver-stock": (id) => `/logistika/tabel?bolim=ombor${id.startsWith("employees:") ? `&driver=${encodeURIComponent(id.slice(10))}` : ""}`,
 };
 
+/** Xabar havolasining veb sahifasi (ruxsatni tekshirmasdan); noma'lum kalit — null. */
+export function notificationPath(link: NotifyLink | null | undefined): string | null {
+  const to = link?.key ? WEB_PATH[link.key] : undefined;
+  if (!to) return null;
+  return to(link!.id ?? "").split("?")[0]!.replace(/\/$/, "") || null;
+}
+
 /** Bosilganda ochiladigan sahifa — xodimga yopiq bo'lsa null (kartochka bosilmaydi). */
 export function notificationHref(link: NotifyLink | null, s: Session): string | null {
   const to = link?.key ? WEB_PATH[link.key] : undefined;
