@@ -4,8 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAction } from "@/lib/auth";
 import { parseForm, type ActionState } from "@/lib/action";
-import { isoDate } from "@/lib/format";
-import { db } from "@/lib/db";
 import { lastPricesFor, postWaybill, saveWaybill, unpostWaybill, waybillSchema } from "@/lib/waybill";
 
 /** Logistika → TTN amallari (`lib/waybill.ts`). Ruxsat — `logistika.ttn`. */
@@ -16,7 +14,7 @@ const refresh = () => {
   revalidatePath("/stock", "layout");
 };
 
-/** Saqlash; `post` bo'lsa darhol realizatsiyaga yozib, Realizatsiya sahifasiga o'tadi (jadvaldagi «✅ Realizatsiyaga yozish»). */
+/** Saqlash; `post` bo'lsa darhol realizatsiyaga yozib, TTN kartasiga qaytadi (u yerda «Chop etish» tugmasi). */
 export async function saveWaybillAction(id: string | null, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("logistika", "ttn");
   const r = parseForm(waybillSchema, fd);
@@ -34,7 +32,7 @@ export async function saveWaybillAction(id: string | null, _prev: ActionState, f
     if (!id) redirect(`/logistika/ttn/${saved.id}?xato=${encodeURIComponent(p.error)}`);
     return { error: `Saqlandi, lekin realizatsiyaga yozilmadi: ${p.error}` };
   }
-  redirect(`/sales/realizatsiya?from=${isoDate(r.data.date!)}&to=${isoDate(r.data.date!)}&q=${encodeURIComponent(r.data.no)}`);
+  redirect(`/logistika/ttn/${saved.id}?yozildi=1`);
 }
 
 export async function postWaybillAction(id: string): Promise<ActionState> {
@@ -42,8 +40,7 @@ export async function postWaybillAction(id: string): Promise<ActionState> {
   const p = await postWaybill(id, s.userId);
   refresh();
   if ("error" in p) return { error: p.error };
-  const w = await db.waybill.findUnique({ where: { id }, select: { date: true, no: true } });
-  redirect(`/sales/realizatsiya?from=${isoDate(w!.date)}&to=${isoDate(w!.date)}&q=${encodeURIComponent(w!.no)}`);
+  redirect(`/logistika/ttn/${id}?yozildi=1`);
 }
 
 async function unpost(id: string, reason: string, cancel: boolean): Promise<ActionState> {

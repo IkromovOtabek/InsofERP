@@ -85,7 +85,8 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
     const o = options.orders.find((x) => x.id === orderId);
     if (!o) { set("orderId", ""); return; }
     setV((p) => ({
-      ...p, orderId, customerName: o.customerName, refName: p.refName || o.customerName, destination: o.destination || p.destination,
+      ...p, orderId, customerName: o.customerName, // Spravka nomi mijozga ergashadi; faqat qo'lda boshqa nom yozilgan bo'lsa saqlanadi
+      refName: !p.refName.trim() || p.refName.trim() === p.customerName.trim() ? o.customerName : p.refName, destination: o.destination || p.destination,
       payGroup: o.payGroup, lines: pad(o.lines),
     }));
   };

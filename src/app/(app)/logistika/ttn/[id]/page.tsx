@@ -12,10 +12,10 @@ import { TtnForm } from "../ttn-form";
 import { ttnOptions } from "../data";
 import { cancelWaybillAction, postWaybillAction, reopenWaybillAction } from "../actions";
 
-export default async function TtnCard({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ xato?: string }> }) {
+export default async function TtnCard({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ xato?: string; yozildi?: string }> }) {
   const s = await requirePage("/logistika/ttn");
   const { id } = await params;
-  const { xato } = await searchParams;
+  const { xato, yozildi } = await searchParams;
   const w = await db.waybill.findUnique({ where: { id }, include: { lines: { orderBy: { pos: "asc" } } } });
   if (!w) notFound();
   const can = canDo(s, "logistika", "ttn");
@@ -35,7 +35,7 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge>
-            {w.status !== "CANCELLED" && <LinkButton variant="secondary" href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton>}
+            {w.status !== "CANCELLED" && <LinkButton variant={w.status === "POSTED" ? "primary" : "secondary"} href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton>}
             {can && draft && w.lines.length > 0 && (
               <ConfirmButton action={postWaybillAction.bind(null, w.id)} question="Saqlangan qatorlar realizatsiyaga yozilsinmi?" icon={<Send size={16} />} label="Realizatsiyaga yozish" />
             )}
@@ -49,7 +49,8 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
         } />
       {xato && <Callout tone="danger" title="Realizatsiyaga yozilmadi">{xato}</Callout>}
       {w.status === "POSTED" && (
-        <Callout tone="success">
+        <Callout tone="success" title={yozildi ? "Saqlandi va realizatsiyaga yozildi" : undefined}>
+          {yozildi && <div className="mb-2"><LinkButton href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton></div>}
           Realizatsiyaga yozilgan: {dateTime(w.postedAt!)}, {who(w.postedById)}.{" "}
           <Link className="font-medium underline" href={`/sales/realizatsiya?from=${isoDate(w.date)}&to=${isoDate(w.date)}&q=${encodeURIComponent(w.no)}`}>Realizatsiyada ko&apos;rish</Link>
         </Callout>
