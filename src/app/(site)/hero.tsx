@@ -52,7 +52,7 @@ export function LandingHero({ name, phone }: { name: string; phone: string | nul
 
       {/* Menyu: fonsiz, surat ustida; skrollda ergashmaydi */}
       <header className="absolute inset-x-0 top-0 z-20">
-        <div className="mx-auto flex h-[74px] max-w-[1220px] items-center justify-between gap-4 px-5 pt-2.5 sm:h-[90px] sm:pt-3.5">
+        <div className="mx-auto flex h-[74px] max-w-[1760px] items-center justify-between gap-4 px-5 lg:px-10 pt-2.5 sm:h-[90px] sm:pt-3.5">
           <Link href="/" aria-label={`${name} — bosh sahifa`} className="shrink-0">
             {/* /media/ — middleware'da mehmon uchun ochiq (/brand/ emas) */}
             <Image src="/media/logo-light.png" alt={`${name} — temir beton mahsulotlari`} width={940} height={172} priority className="h-7 w-auto sm:h-9" />
@@ -77,7 +77,7 @@ export function LandingHero({ name, phone }: { name: string; phone: string | nul
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[1220px] px-5 pt-[110px] pb-[140px] max-sm:pt-24 max-sm:pb-[84px]">
+      <div className="mx-auto w-full max-w-[1760px] px-5 lg:px-10 pt-[110px] pb-[140px] max-sm:pt-24 max-sm:pb-[84px]">
         <div className="grid max-w-[720px] justify-items-start gap-[22px] max-sm:gap-4">
           <span className="inline-flex items-center gap-2.5 rounded-full border border-white/35 bg-white/14 py-1.5 pr-3.5 pl-1.5 text-[13px] font-medium backdrop-blur-md max-sm:text-[12px]">
             <b className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[12px] text-[#1c1400]">Yangiyo&apos;l</b>

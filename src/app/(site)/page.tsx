@@ -136,7 +136,7 @@ export default async function LandingPage() {
       <main>
         {/* ───────── Raqamlar lentasi ───────── */}
         <section aria-label="Zavod raqamlari" className="mt-10 bg-[radial-gradient(60%_120%_at_90%_0,rgba(112,145,226,.45),transparent_60%),linear-gradient(120deg,#0c1738,#1f3577)] text-white">
-          <dl className="mx-auto grid max-w-[1220px] grid-cols-2 gap-y-8 px-5 py-10 sm:py-14 lg:grid-cols-4">
+          <dl className="mx-auto grid max-w-[1760px] grid-cols-2 gap-y-8 px-5 lg:px-10 py-10 sm:py-14 lg:grid-cols-4">
             {stats.map((s, i) => (
               <div key={s.label} className={`lg:px-[26px] ${i > 0 ? "lg:border-l lg:border-white/14" : "lg:pl-0"}`}>
                 <dt className="sr-only">{s.label}</dt>
@@ -282,7 +282,7 @@ export default async function LandingPage() {
 
         {/* ───────── Aloqa va ariza ───────── */}
         <section id="aloqa" className="scroll-mt-6 pt-16 sm:pt-[100px]">
-          <div className="mx-auto max-w-[1220px] px-5">
+          <div className="mx-auto max-w-[1760px] px-5 lg:px-10">
             <div className="relative isolate grid items-center gap-10 overflow-hidden rounded-[24px] px-[18px] py-8 text-white sm:rounded-[32px] sm:px-10 sm:py-14 lg:grid-cols-[1.1fr_1fr] lg:px-14 lg:py-16">
               <Image src="/media/zavod.jpg" alt="" fill sizes="100vw" className="-z-20 object-cover object-[50%_35%]" />
               <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgba(15,30,80,.94),rgba(31,53,119,.8)_55%,rgba(79,110,190,.55))]" />
@@ -323,7 +323,7 @@ export default async function LandingPage() {
 
       {/* ───────── Poydevor ───────── */}
       <footer className="mt-16 overflow-hidden bg-[#0c1738] text-[#9fb0d8] sm:mt-[100px]">
-        <div className="mx-auto grid max-w-[1220px] gap-9 px-5 pt-12 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-7">
+        <div className="mx-auto grid max-w-[1760px] gap-9 px-5 lg:px-10 pt-12 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-7">
           <div className="grid gap-8 text-[14px] sm:grid-cols-2 lg:grid-cols-4">
             <FootCol title="Zavod">
               <p className="max-w-xs">{company.about ?? "Tayyor beton va temir-beton mahsulotlari ishlab chiqaramiz."}</p>
@@ -386,7 +386,7 @@ function Section({ id, eyebrow, title, text, action, children }: {
 }) {
   return (
     <section id={id} className="scroll-mt-6 pt-16 sm:pt-[100px]">
-      <div className="mx-auto max-w-[1220px] px-5">
+      <div className="mx-auto max-w-[1760px] px-5 lg:px-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-6 sm:mb-10">
           <div className="grid max-w-[640px] gap-3">
             <Eyebrow>{eyebrow}</Eyebrow>
