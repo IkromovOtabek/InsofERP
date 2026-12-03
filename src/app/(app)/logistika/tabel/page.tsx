@@ -11,6 +11,7 @@ import { driverTariff, fuelNormText, PAY_TYPE_LABEL, payTrips, pendingApprovalWh
 import { MASTER_PROBLEMS, MECH_STATUS_COLOR, MECH_STATUS_LABEL } from "@/lib/mechanic-requests";
 import { driverLedger, fuelBalances, ledgerTotals, type LedgerTotals } from "@/lib/driver-ledger";
 import { driverEmployees, mainDriverOf } from "@/lib/logistics";
+import { driverPayRows, payEarned } from "@/lib/driver-pay";
 import { avtoReport } from "@/lib/fin-report/avto";
 import { entryRows, pendingEntryWhere, type EntryRow } from "@/lib/logistics-entry";
 import { date, dateTime, fmtNum, isoDate, money, moneyShort, opAt } from "@/lib/format";
@@ -262,42 +263,13 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   };
   // Oylik hisoblash: BARCHA faol haydovchi (reysi yo'q, ECO'ga ulanmagani ham) — reys haqi va qo'lda yozilgan haq:
   // oylikka (vedomost), naqd (kassa) va hali hal bo'lmagani. Ro'yxatda yo'q (ko'chadan, ishdan ketgan) — shu oyda haqi bo'lsa, pastda
-  type PayRow = { id: string; name: string; eco: boolean | null; plate: string | null; outside: boolean; trips: number; manual: number; payroll: number; payrollWait: number; cashPaid: number; cashDesk: number; cashWait: number; unpriced: number; unpricedSum: number };
-  const blank = (id: string, name: string): PayRow => ({ id, name, eco: null, plate: null, outside: true, trips: 0, manual: 0, payroll: 0, payrollWait: 0, cashPaid: 0, cashDesk: 0, cashWait: 0, unpriced: 0, unpricedSum: 0 });
   const plateOf = new Map(vehicles.map((v) => [v.id, v.plate]));
-  const payMap = new Map<string, PayRow>();
-  for (const d of staff) {
-    if (sp.driver && d.id !== sp.driver) continue;
-    payMap.set(d.id, { ...blank(d.id, d.fullName), eco: !!d.ecoUserId, plate: d.vehicleId ? plateOf.get(d.vehicleId) ?? null : null, outside: false });
-  }
-  for (const e of liveEntries) {
-    if (!e.driverId || e.pay <= 0) continue;
-    const d = payMap.get(e.driverId) ?? blank(e.driverId, e.driver ?? "—");
-    d.manual++;
-    if (!e.approvedAt) { if (e.payType === "CASH") d.cashWait += e.pay; else d.payrollWait += e.pay; }
-    else if (e.payType === "CASH") { if (e.cashStatus === "PAID") d.cashPaid += e.pay; else d.cashDesk += e.pay; }
-    else d.payroll += e.pay;
-    payMap.set(e.driverId, d);
-  }
-  for (const r of monthTrips) {
-    const d = payMap.get(r.driverId) ?? blank(r.driverId, r.driver);
-    d.trips++;
-    const a = r.amount ?? 0;
-    // Narxsiz — `pricedAt` bo'yicha (narxsizlar ro'yxati bilan bir xil qoida)
-    if (!r.pricedAt) { d.unpriced++; d.unpricedSum += r.suggested; }
-    else if (r.payType === "CASH") { if (!r.approvedAt) d.cashWait += a; else if (r.cashStatus === "PAID") d.cashPaid += a; else d.cashDesk += a; }
-    // Oylik yoki turi yo'q (funksiyadan oldin narxlangan — oylikka tasdiqsiz tushadi)
-    else if (r.payType === "PAYROLL" && !r.approvedAt) d.payrollWait += a;
-    else d.payroll += a;
-    payMap.set(r.driverId, d);
-  }
+  const { rows: payRows, total: payTotal } = driverPayRows({ staff, entries: liveEntries, trips: monthTrips, plates: plateOf, driverId: sp.driver });
+  const payMap = new Map(payRows.map((r) => [r.id, r]));
   // Ro'yxatdan tashqaridagilar: ko'chadan chaqirilgan yoki faol emas — belgisi bilan
-  const outsideIds = [...payMap.values()].filter((r) => r.outside).map((r) => r.id);
+  const outsideIds = payRows.filter((r) => r.outside).map((r) => r.id);
   const outsideInfo = new Map(outsideIds.length ? (await db.employee.findMany({ where: { id: { in: outsideIds } }, select: { id: true, external: true } })).map((e) => [e.id, e.external ? "ko'chadan" : "faol emas"]) : []);
-  const earned = (r: PayRow) => r.payroll + r.payrollWait + r.cashPaid + r.cashDesk + r.cashWait;
-  const payRows = [...payMap.values()].sort((a, b) => Number(a.outside) - Number(b.outside) || earned(b) - earned(a) || b.trips - a.trips || a.name.localeCompare(b.name));
-  const payTotal = payRows.reduce((t, r) => ({ ...t, trips: t.trips + r.trips, manual: t.manual + r.manual, payroll: t.payroll + r.payroll, payrollWait: t.payrollWait + r.payrollWait, cashPaid: t.cashPaid + r.cashPaid, cashDesk: t.cashDesk + r.cashDesk, cashWait: t.cashWait + r.cashWait, unpriced: t.unpriced + r.unpriced, unpricedSum: t.unpricedSum + r.unpricedSum }),
-    { ...blank("", "Jami"), outside: false });
+  const earned = payEarned;
   const pickedName = picked?.name ?? (sp.driver ? payMap.get(sp.driver)?.name ?? null : null);
   const openMasters = masters.filter((m) => m.status === "DEFERRED" || m.status === "NEW" || m.status === "APPROVED").length;
   // Oy tanlash — oyga bog'liq bo'limlarda (oy jami, reyslar, hisob varag'i)

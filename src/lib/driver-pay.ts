@@ -7,6 +7,10 @@ import { soleUnit } from "@/lib/unit";
 import { totalsText } from "@/lib/mobile/fmt";
 import { tripPayKm } from "@/lib/trip-summary";
 import { groupBy } from "@/lib/trip-track";
+import { audit } from "@/lib/audit";
+import { payTrips, type PayTripRow } from "@/lib/driver-trip-pay";
+import { entryRows, type EntryRow } from "@/lib/logistics-entry";
+import { driverEmployees } from "@/lib/logistics";
 
 /**
  * Haydovchilar: reyslar va davomat — haydovchi ish haqining asosi (asosan yetkazilgan reyslar soni).
@@ -183,4 +187,87 @@ export async function driverMonth(employeeId: string, rawMonth?: string | null):
     },
     days: out,
   };
+}
+
+// ───────────────────────── Oylik hisoblash (Logistika → Haydovchilar tabeli va Ish haqi) ─────────────────────────
+
+/** Haydovchining oy bo'yicha haqi: reys haqi va qo'lda yozilgan haq — oylikka (vedomost), naqd (kassa), hali hal bo'lmagani. */
+export type DriverPayRow = {
+  id: string; name: string; eco: boolean | null; plate: string | null; outside: boolean;
+  trips: number; manual: number; payroll: number; payrollWait: number; cashPaid: number; cashDesk: number; cashWait: number; unpriced: number; unpricedSum: number;
+};
+export const payEarned = (r: DriverPayRow) => r.payroll + r.payrollWait + r.cashPaid + r.cashDesk + r.cashWait;
+const blankPay = (id: string, name: string): DriverPayRow => ({ id, name, eco: null, plate: null, outside: true, trips: 0, manual: 0, payroll: 0, payrollWait: 0, cashPaid: 0, cashDesk: 0, cashWait: 0, unpriced: 0, unpricedSum: 0 });
+
+/**
+ * BARCHA faol haydovchi (reysi yo'q, ECO'ga ulanmagani ham) + ro'yxatda yo'q (ko'chadan, ishdan ketgan) — shu oyda haqi bo'lsa
+ * (`outside`, oxirida). Yetkazilgan reyslar (`payTrips`) va bekor qilinmagan qo'lda yozuvlar (`entryRows`) bo'yicha.
+ */
+export function driverPayRows(input: {
+  staff: { id: string; fullName: string; ecoUserId: string | null; vehicleId: string | null }[];
+  entries: EntryRow[]; trips: PayTripRow[]; plates: Map<string, string>; driverId?: string | null;
+}): { rows: DriverPayRow[]; total: DriverPayRow } {
+  const m = new Map<string, DriverPayRow>();
+  for (const d of input.staff) {
+    if (input.driverId && d.id !== input.driverId) continue;
+    m.set(d.id, { ...blankPay(d.id, d.fullName), eco: !!d.ecoUserId, plate: d.vehicleId ? input.plates.get(d.vehicleId) ?? null : null, outside: false });
+  }
+  for (const e of input.entries) {
+    if (e.cancelledAt || !e.driverId || e.pay <= 0) continue;
+    const d = m.get(e.driverId) ?? blankPay(e.driverId, e.driver ?? "—");
+    d.manual++;
+    if (!e.approvedAt) { if (e.payType === "CASH") d.cashWait += e.pay; else d.payrollWait += e.pay; }
+    else if (e.payType === "CASH") { if (e.cashStatus === "PAID") d.cashPaid += e.pay; else d.cashDesk += e.pay; }
+    else d.payroll += e.pay;
+    m.set(e.driverId, d);
+  }
+  for (const r of input.trips) {
+    const d = m.get(r.driverId) ?? blankPay(r.driverId, r.driver);
+    d.trips++;
+    const a = r.amount ?? 0;
+    // Narxsiz — `pricedAt` bo'yicha (narxsizlar ro'yxati bilan bir xil qoida)
+    if (!r.pricedAt) { d.unpriced++; d.unpricedSum += r.suggested; }
+    else if (r.payType === "CASH") { if (!r.approvedAt) d.cashWait += a; else if (r.cashStatus === "PAID") d.cashPaid += a; else d.cashDesk += a; }
+    // Oylik yoki turi yo'q (funksiyadan oldin narxlangan — oylikka tasdiqsiz tushadi)
+    else if (r.payType === "PAYROLL" && !r.approvedAt) d.payrollWait += a;
+    else d.payroll += a;
+    m.set(r.driverId, d);
+  }
+  const rows = [...m.values()].sort((a, b) => Number(a.outside) - Number(b.outside) || payEarned(b) - payEarned(a) || b.trips - a.trips || a.name.localeCompare(b.name));
+  const total = rows.reduce((t, r) => ({ ...t, trips: t.trips + r.trips, manual: t.manual + r.manual, payroll: t.payroll + r.payroll, payrollWait: t.payrollWait + r.payrollWait, cashPaid: t.cashPaid + r.cashPaid, cashDesk: t.cashDesk + r.cashDesk, cashWait: t.cashWait + r.cashWait, unpriced: t.unpriced + r.unpriced, unpricedSum: t.unpricedSum + r.unpricedSum }),
+    { ...blankPay("", "Jami"), outside: false });
+  return { rows, total };
+}
+
+/** Ish haqi → Tabel «Haydovchilar» uchun: oy bo'yicha haydovchilar haqi (Logistika → «Oylik hisoblash» bilan bir hisob). */
+export async function driverPayMonth(month: string): Promise<{ rows: DriverPayRow[]; total: DriverPayRow }> {
+  const { from, to } = monthRange(month);
+  const [trips, entries, staff, vehicles] = await Promise.all([
+    payTrips({ status: "DELIVERED", deliveredAt: { gte: from, lt: to } }, 3000),
+    entryRows({ date: { gte: from, lt: to }, cancelledAt: null }, 2000),
+    driverEmployees({ activeOnly: true }),
+    db.vehicle.findMany({ select: { id: true, plate: true } }),
+  ]);
+  return driverPayRows({ staff, entries, trips, plates: new Map(vehicles.map((v) => [v.id, v.plate])) });
+}
+
+export const DRIVERS_TEAM = "Haydovchilar";
+
+/**
+ * Logistikadagi barcha faol haydovchi (haydovchi lavozimi, ko'chadan emas) Ish haqida «Haydovchilar» komandasida turadi:
+ * komanda yo'q bo'lsa yaratiladi, hech qayerga biriktirilmagan haydovchilar unga qo'shiladi (boshqa komanda/brigadaga
+ * qo'lda biriktirilganlar tegilmaydi). Direktor komandani nofaol qilgan bo'lsa — qo'shilmaydi. Takroriy chaqiruv xavfsiz.
+ */
+export async function syncDriversTeam(userId: string): Promise<void> {
+  const free = (await driverEmployees({ activeOnly: true })).filter((e) => !e.external && !e.teamId && !e.brigadeId);
+  let team = await db.team.findFirst({ where: { name: { equals: DRIVERS_TEAM, mode: "insensitive" } }, select: { id: true, isActive: true } });
+  if (team && !team.isActive) return;
+  if (!free.length) return;
+  if (!team) {
+    team = await db.team.create({ data: { name: DRIVERS_TEAM }, select: { id: true, isActive: true } });
+    await audit(db, userId, "CREATE", "Team", team.id, undefined, { name: DRIVERS_TEAM, manba: "Haydovchilar avtomatik (Logistika)" });
+  }
+  // Poyga bo'lmasin: faqat hali ham biriktirilmaganlar
+  const r = await db.employee.updateMany({ where: { id: { in: free.map((e) => e.id) }, teamId: null, brigadeId: null }, data: { teamId: team.id } });
+  if (r.count) await audit(db, userId, "UPDATE", "Team", team.id, undefined, { qoshildi: free.map((e) => e.fullName), manba: "Haydovchilar avtomatik (Logistika)" });
 }

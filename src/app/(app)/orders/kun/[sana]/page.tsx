@@ -9,6 +9,7 @@ import { PrintButton } from "@/components/print-button";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
+import { customerBalances, type CustomerBalance } from "@/lib/receivables";
 import { ROW_FLAGS_SELECT, orderRowFlags, type OrderRowFlags } from "../../row-flags";
 import { OrderRowActions } from "../../order-row-actions";
 
@@ -24,7 +25,7 @@ const GROUP_TONE: Record<string, SheetTone> = { BANK: "blue", CASH: "green", DEB
  * Uch blokning ustunlari bir-birining tagida tursin (Excel'dagidek) — bir xil kenglik (%, `table-fixed`).
  * Jadval ekran eniga sig'adi (gorizontal aylantirishsiz): matn ustunlari qatorga bo'linadi, summalar bo'linmaydi.
  */
-const COL_W = [11, 9, 4.5, 5, 7.5, 8, 9, 8, 9.5, 8, 8, 8, 4.5];
+const COL_W = [10, 8.5, 4, 4.5, 7, 7, 8.5, 7, 9, 8.5, 7.5, 7.5, 7, 4];
 
 const n0 = (v: number) => (v ? fmtTiyin(v) : ""); // summa tiyinigacha
 const nj = (v: number) => (v ? fmtJami(v) : ""); // «Jami» — kasrsiz
@@ -42,6 +43,9 @@ export default async function OrderDayPage({ params }: { params: Promise<{ sana:
   const ids = [...new Set(sheet.groups.flatMap((g) => g.rows.map((r) => r.orderId)))];
   const flagRows = ids.length ? await db.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...ROW_FLAGS_SELECT } }) : [];
   const flags = new Map(flagRows.map((o) => [o.id, orderRowFlags(s, o)]));
+  // Mijozning hozirgi debitorka/kreditorkasi — Tahlil → «Mijoz debitorka / kreditorka» bilan bir hisob (`lib/receivables.ts`)
+  const custIds = [...new Set(sheet.groups.flatMap((g) => g.rows.map((r) => r.customerId)))];
+  const balances = await customerBalances({ ids: custIds, includeInternal: true });
   const shift = (n: number) => { const d = new Date(day); d.setDate(d.getDate() + n); return isoDate(d); };
   const title = `${dateRu(day)}`;
 
@@ -49,7 +53,7 @@ export default async function OrderDayPage({ params }: { params: Promise<{ sana:
   const excelRows = sheet.groups.flatMap((g) => g.rows.map((r) => ({
     "To'lov turi": g.label, "Kimga": r.customer, "Mahsulot": r.product, "Birlik": r.unit,
     "Soni": r.qty, "Narx": r.price, "Dastavka": r.delivery || null, "QQSsiz summa": r.net, "QQS 12%": r.vat || null,
-    "Jami": r.total, "Qabul qiluvchi": r.receiver, "Telefon": r.phone, "Obyekt": r.site, "Vaqt": r.time,
+    "Jami": r.total, "Debitorka / Kreditorka": balances.get(r.customerId)?.balance || null, "Qabul qiluvchi": r.receiver, "Telefon": r.phone, "Obyekt": r.site, "Vaqt": r.time,
   })));
 
   return (
@@ -72,7 +76,7 @@ export default async function OrderDayPage({ params }: { params: Promise<{ sana:
       />
 
       <div className="space-y-4">
-        {sheet.groups.map((g) => <GroupSheet key={g.key} g={g} flags={flags} />)}
+        {sheet.groups.map((g) => <GroupSheet key={g.key} g={g} flags={flags} balances={balances} />)}
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
           <Sheet lang="uz" maxHeight="none">
@@ -96,14 +100,14 @@ export default async function OrderDayPage({ params }: { params: Promise<{ sana:
   );
 }
 
-function GroupSheet({ g, flags }: { g: DaySheetGroup; flags: Map<string, OrderRowFlags> }) {
+function GroupSheet({ g, flags, balances }: { g: DaySheetGroup; flags: Map<string, OrderRowFlags>; balances: Map<string, CustomerBalance> }) {
   const tone = GROUP_TONE[g.key];
   return (
     <Sheet lang="uz" maxHeight="none" className="[&_table]:min-w-[960px] [&_table]:table-fixed [&_table]:text-[12px] [&_td]:px-1.5 [&_td]:break-words [&_th]:px-1.5 [&_th]:text-[12px] [&_th]:whitespace-normal">
       <colgroup>{COL_W.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>
       <SheetHead>
         <tr>
-          <SheetTh tone={tone} colSpan={13} className="text-left">
+          <SheetTh tone={tone} colSpan={14} className="text-left">
             {g.label}
             <span className="ml-2 font-normal text-slate-600">· {g.rows.length} qator{g.qtyText && ` · ${g.qtyText}`}</span>
           </SheetTh>
@@ -112,12 +116,13 @@ function GroupSheet({ g, flags }: { g: DaySheetGroup; flags: Map<string, OrderRo
           <SheetTh tone="plain">Kimga</SheetTh><SheetTh tone="plain">Mahsulot</SheetTh><SheetTh tone="plain">Birlik</SheetTh>
           <SheetTh tone="plain" right>Soni</SheetTh><SheetTh tone="plain" right>Narx</SheetTh><SheetTh tone="plain" right>Dastavka</SheetTh>
           <SheetTh tone="plain" right>QQSsiz summa</SheetTh><SheetTh tone="plain" right>QQS 12%</SheetTh><SheetTh tone="plain" right>Jami</SheetTh>
+          <SheetTh tone="plain" right>Debitorka / Kreditorka</SheetTh>
           <SheetTh tone="yellow">Qabul qiluvchi</SheetTh><SheetTh tone="yellow">Telefon</SheetTh><SheetTh tone="yellow">Obyekt</SheetTh><SheetTh tone="yellow">Vaqt</SheetTh>
         </tr>
       </SheetHead>
       <tbody>
         {g.rows.length === 0 ? (
-          <SheetTr><SheetTd colSpan={13} center muted>zayavka yo&apos;q</SheetTd></SheetTr>
+          <SheetTr><SheetTd colSpan={14} center muted>zayavka yo&apos;q</SheetTd></SheetTr>
         ) : g.rows.map((r, i) => {
           // Bir zayavkaning keyingi qatorlarida mijoz takrorlanmaydi (Excel'dagi birlashgan katak kabi)
           const same = i > 0 && g.rows[i - 1].orderId === r.orderId;
@@ -136,6 +141,7 @@ function GroupSheet({ g, flags }: { g: DaySheetGroup; flags: Map<string, OrderRo
               <SheetTd right>{n0(r.net)}</SheetTd>
               <SheetTd right muted={!r.vat}>{r.vat ? n0(r.vat) : "0"}</SheetTd>
               <SheetTd right strong>{nj(r.total)}</SheetTd>
+              <SheetTd right>{same ? "" : <BalanceCell b={balances.get(r.customerId)} />}</SheetTd>
               <SheetTd tone="yellow">{r.receiver ?? "—"}</SheetTd>
               <SheetTd tone="yellow">{r.phone ?? "—"}</SheetTd>
               <SheetTd tone="yellow">{r.site}</SheetTd>
@@ -153,11 +159,19 @@ function GroupSheet({ g, flags }: { g: DaySheetGroup; flags: Map<string, OrderRo
           <SheetTd right>{fmtJami(g.totals.net)}</SheetTd>
           <SheetTd right>{fmtJami(g.totals.vat)}</SheetTd>
           <SheetTd right>{fmtJami(g.totals.total)}</SheetTd>
-          <SheetTd colSpan={4} />
+          <SheetTd colSpan={5} />
         </tr>
       </SheetFoot>
     </Sheet>
   );
+}
+
+/** Mijoz qarzi (debitorka) — qizil, oldindan bergan puli (kreditorka) — yashil. */
+function BalanceCell({ b }: { b?: CustomerBalance }) {
+  if (!b || !b.balance) return <span className="text-slate-400">0</span>;
+  return b.debt
+    ? <span className="font-semibold text-red-600" title="Mijoz qarzi (debitorka)">{fmtJami(b.debt)}</span>
+    : <span className="font-semibold text-emerald-600" title="Mijoz oldindan bergan puli (kreditorka)">{fmtJami(b.advance)}</span>;
 }
 
 function GrandTotal({ t }: { t: DaySheetTotals }) {
