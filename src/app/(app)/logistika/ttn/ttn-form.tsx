@@ -121,6 +121,15 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
       <datalist id="ttn-dest">{options.destinations.map((x) => <option key={x} value={x} />)}</datalist>
       <datalist id="ttn-sellers">{options.sellers.map((x) => <option key={x} value={x} />)}</datalist>
 
+      {/* Zayavka — butun kenglikda: uzun yozuv (№ · sana · mijoz · qoldiq) to'liq ko'rinsin */}
+      <label className="block space-y-1 rounded-(--radius-card) border border-sky-200 bg-sky-50/60 p-3 text-sm font-semibold text-sky-900">
+        Zayavka (ixtiyoriy) — tanlansa qatorlarga TTN&apos;dan keyingi qoldiq tushadi
+        <Select value={v.orderId} onChange={(e) => pickOrder(e.target.value)} disabled={dis} className="font-normal">
+          <option value="">— zayavkasiz —</option>
+          {options.orders.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </Select>
+      </label>
+
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
         {/* ── Chop etiladigan yuk xati ── */}
         <div className="space-y-4 rounded-(--radius-card) border border-slate-300 bg-white p-4 shadow-xs">
@@ -200,13 +209,6 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
         {/* ── Narxlar — chop etilmaydi, realizatsiyaga yoziladi ── */}
         <div className="space-y-3 rounded-(--radius-card) border border-sky-200 bg-sky-50/60 p-4">
           <div className="text-sm font-semibold text-sky-900">Narxlar — chop etilmaydi, realizatsiyaga yoziladi</div>
-          <label className="block space-y-1 text-xs font-medium text-slate-600">
-            Zayavka (ixtiyoriy)
-            <Select value={v.orderId} onChange={(e) => pickOrder(e.target.value)} disabled={dis}>
-              <option value="">— zayavkasiz —</option>
-              {options.orders.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </Select>
-          </label>
           <label className="block space-y-1 text-xs font-medium text-slate-600">
             To&apos;lov turi
             <Select value={v.payGroup} onChange={(e) => set("payGroup", e.target.value)} disabled={dis}>
