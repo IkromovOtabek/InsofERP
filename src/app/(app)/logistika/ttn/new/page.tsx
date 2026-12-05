@@ -7,6 +7,7 @@ import { nextWaybillNo } from "@/lib/waybill";
 import { PageHeader } from "@/components/ui";
 import { TtnForm } from "../ttn-form";
 import { ttnOptions } from "../data";
+import { OpenOrders } from "../open-orders";
 
 export default async function NewTtn() {
   const s = await requirePage("/logistika/ttn");
@@ -21,6 +22,7 @@ export default async function NewTtn() {
         no, date: isoDate(), orderId: "", customerName: "", refName: "", loadPlace: "", destination: "", vehicle: "", driverId: "", driverName: "",
         payGroup: "BANK", seller: me?.fullName ?? "", note: "", lines: [],
       }} />
+      <OpenOrders orders={options.orders} today={isoDate()} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ export type TtnValues = {
   no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
   vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; note: string; lines: TtnLine[];
 };
-export type TtnOrder = { id: string; label: string; customerName: string; destination: string; payGroup: string; lines: TtnLine[] };
+export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; destination: string; payGroup: string; lines: TtnLine[] };
 export type TtnOptions = {
   customers: string[]; products: { name: string; unit: string; price: number }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];

@@ -1605,6 +1605,8 @@ model Order {
   contractFileType String? // MIME turi (application/pdf, image/jpeg ...)
   contractFileAt   DateTime? // fayl yuklangan vaqt
   note             String?
+  /// TTN formasidagi «Zayavka» ro'yxatidan qo'lda yopilgan vaqt (Logistika → TTN → «Tugallash»). Holatga ta'sir qilmaydi.
+  ttnDoneAt        DateTime?
   createdById      String
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt

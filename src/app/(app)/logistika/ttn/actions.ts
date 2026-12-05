@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAction } from "@/lib/auth";
 import { parseForm, type ActionState } from "@/lib/action";
-import { lastPricesFor, postWaybill, saveWaybill, unpostWaybill, waybillSchema } from "@/lib/waybill";
+import { lastPricesFor, markOrdersTtnDone, postWaybill, saveWaybill, unpostWaybill, waybillSchema } from "@/lib/waybill";
 
 /** Logistika → TTN amallari (`lib/waybill.ts`). Ruxsat — `logistika.ttn`. */
 
@@ -66,4 +66,13 @@ export async function ttnLastPricesAction(customerName: string): Promise<Record<
   await requireAction("logistika", "ttn");
   const name = String(customerName ?? "").trim().slice(0, 200);
   return name.length >= 2 ? lastPricesFor(name) : {};
+}
+
+/** TTN formasidagi «Zayavka» ro'yxatidan tanlangan zayavkalarni olib tashlash (qo'lda kiritilgan, eski kunlarda qolib ketganlar). */
+export async function markOrdersTtnDoneAction(ids: string[]): Promise<ActionState> {
+  const s = await requireAction("logistika", "ttn");
+  if (!Array.isArray(ids) || !ids.length) return { error: "Zayavka tanlanmagan" };
+  const r = await markOrdersTtnDone(ids.map(String), s.userId);
+  refresh();
+  return { ok: true, note: `${r.count} ta zayavka tugallandi` };
 }

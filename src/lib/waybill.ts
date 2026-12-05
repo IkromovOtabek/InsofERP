@@ -255,3 +255,47 @@ export async function orderRealizationDelivery(orderId: string): Promise<{ total
   const ttns = [...new Set(rows.map((r) => r.ttn?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   return { total, ttns };
 }
+
+/**
+ * Zayavka qatorlarining TTN'lardan keyingi qoldig'i: qator miqdori − shu zayavkaga bog'langan (bekor qilinmagan) yuk xatlaridagi
+ * shu mahsulot miqdori. Bir mahsulot bir necha qatorda bo'lsa — yozilgani qatorlarga tartib bo'yicha taqsimlanadi.
+ * `excludeWaybillId` — tahrirdagi yuk xatining o'z qatorlari hisobga olinmasin. Natija: orderId → qator indeksi bo'yicha qoldiq.
+ */
+export async function ttnOrderRest(
+  orders: { id: string; items: { productName: string; qty: number }[] }[], excludeWaybillId?: string | null,
+): Promise<Map<string, number[]>> {
+  const ids = orders.map((o) => o.id);
+  const lines = ids.length ? await db.waybillLine.findMany({
+    where: { waybill: { orderId: { in: ids }, status: { not: "CANCELLED" }, ...(excludeWaybillId ? { id: { not: excludeWaybillId } } : {}) } },
+    select: { productName: true, qty: true, waybill: { select: { orderId: true } } },
+  }) : [];
+  const used = new Map<string, number>();
+  for (const l of lines) {
+    const k = `${l.waybill.orderId}|${productNameKey(l.productName)}`;
+    used.set(k, (used.get(k) ?? 0) + Number(l.qty));
+  }
+  const out = new Map<string, number[]>();
+  for (const o of orders) {
+    out.set(o.id, o.items.map((i) => {
+      const k = `${o.id}|${productNameKey(i.productName)}`;
+      const pool = used.get(k) ?? 0;
+      const take = Math.min(pool, i.qty);
+      used.set(k, pool - take);
+      return Math.round((i.qty - take) * 1000) / 1000;
+    }));
+  }
+  return out;
+}
+
+/** TTN formasidagi «Zayavka» ro'yxatidan zayavkalarni olib tashlash (holat o'zgarmaydi, faqat `ttnDoneAt`). */
+export async function markOrdersTtnDone(ids: string[], userId: string): Promise<{ count: number }> {
+  const list = [...new Set(ids.map((x) => String(x).trim()).filter(Boolean))].slice(0, 500);
+  if (!list.length) return { count: 0 };
+  return db.$transaction(async (tx) => {
+    const open = await tx.order.findMany({ where: { id: { in: list }, ttnDoneAt: null }, select: { id: true } });
+    const now = new Date();
+    const r = await tx.order.updateMany({ where: { id: { in: open.map((o) => o.id) }, ttnDoneAt: null }, data: { ttnDoneAt: now } });
+    for (const o of open) await audit(tx, userId, "UPDATE", "Order", o.id, { ttnDoneAt: null }, { ttnDoneAt: now, by: "ttn" });
+    return { count: r.count };
+  });
+}
