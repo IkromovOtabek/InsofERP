@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { resetCategoryCache } from "@/lib/fin-report/categories";
 import { cashCalendar, recurringDates, startOfDay, CAL_DAYS } from "@/lib/fin-report/calendar";
 import { todayData } from "@/lib/fin-report/today";
+import { cancelCashEntry, createCashEntry } from "@/lib/cash-entry";
 
 const DAY = 86_400_000;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
@@ -91,6 +92,37 @@ async function main() {
   check("bizning qarzimiz ichida ta'minotchi qarzi bor", t.payable.suppliers >= 2_500_000 - 0.01);
   check("7 kunlik ro'yxatda doimiy to'lov bor", t.week.some((i) => i.who === `QA ijara ${tag}`));
   check("e'tibor ro'yxati bo'sh emas", t.attention.length > 0);
+
+  section("6. «To'landi» — Kirim-Chiqimga yozib, rejani yopish");
+  const recRef = rec[0]!.ref!;
+  check("doimiy to'lov qatorida oy belgisi bor (<id>:YYYY-MM)", recRef.refType === "RecurringPayment" && /:\d{4}-\d{2}$/.test(recRef.refId), recRef);
+  const p1 = await createCashEntry({ type: "EXPENSE", date: new Date(), cashAccountId: acc.id, amount: 7_000_000, category: "Ijara", counterparty: `QA ijara ${tag}`, calendarRef: { refType: "RecurringPayment", refId: recRef.refId } }, U);
+  check("doimiy to'lov yozildi", !!p1.id && !p1.error, p1);
+  const p1b = await createCashEntry({ type: "EXPENSE", date: new Date(), cashAccountId: acc.id, amount: 7_000_000, category: "Ijara", calendarRef: { refType: "RecurringPayment", refId: recRef.refId } }, U);
+  check("shu oyni ikkinchi marta yozib bo'lmaydi", !!p1b.error, p1b);
+  const incRef = inc[0]!.ref!;
+  const p2 = await createCashEntry({ type: "INCOME", date: new Date(), cashAccountId: acc.id, amount: 3_000_000, category: "Boshqa kirim", counterparty: `QA mijoz ${tag}`, calendarRef: { refType: "PlannedFlow", refId: incRef.refId } }, U);
+  check("va'da qilingan tushum yozildi, reja DONE", !!p2.id && (await db.plannedFlow.findUnique({ where: { id: incRef.refId } }))?.status === "DONE", p2);
+  const c2 = await cashCalendar();
+  check("to'langan doimiy to'lov shu oy kalendardan chiqdi", !c2.items.some((i) => i.ref?.refId === recRef.refId));
+  check("tushgan va'da kalendardan chiqdi", !c2.items.some((i) => i.ref?.refId === incRef.refId));
+  const cx = await cancelCashEntry(p2.id!, "QA sinov bekor", U);
+  check("kalendar yozuvini bekor qilsa bo'ladi", !cx.error, cx);
+  check("bekor qilingach reja yana PLANNED", (await db.plannedFlow.findUnique({ where: { id: incRef.refId } }))?.status === "PLANNED");
+
+  section("7. Eng kam qoldiq chegarasi va reja ↔ fakt");
+  const minBefore = (await db.companySettings.findUnique({ where: { id: "main" }, select: { cashMinBalance: true } }))?.cashMinBalance ?? 0;
+  await db.companySettings.update({ where: { id: "main" }, data: { cashMinBalance: 0 } });
+  check("chegara 0 — ogohlantirish yo'q", (await cashCalendar()).belowMin === null);
+  await db.companySettings.update({ where: { id: "main" }, data: { cashMinBalance: 1e14 } });
+  const c3 = await cashCalendar();
+  check("juda katta chegara — birinchi kun ostida", c3.minBalance === 1e14 && c3.belowMin?.date.getTime() === c3.days[0]!.date.getTime(), c3.belowMin);
+  await db.companySettings.update({ where: { id: "main" }, data: { cashMinBalance: minBefore } });
+  const pf = c3.planFact.rows;
+  check("reja ↔ fakt: tushum va ta'minotchi qatorlari bor", pf.some((r) => r.key === "in") && pf.some((r) => r.key === "sup"), pf.map((r) => r.key));
+  check("qoldi = max(0, reja − fakt)", pf.every((r) => near(r.left, Math.max(0, r.plan - r.fact))));
+  const ijara = pf.find((r) => r.key === "rec:Ijara");
+  check("doimiy to'lov kategoriyasi: reja va fakt ≥ 7 000 000 (to'landi; test bazasida oldingi yugurishlar ham bor)", !!ijara && ijara.plan >= 7_000_000 - 0.01 && ijara.fact >= 7_000_000 - 0.01, ijara);
 
   await db.companySettings.update({ where: { id: "main" }, data: { dividendPct: settingsBefore?.dividendPct ?? 100 } });
   done();

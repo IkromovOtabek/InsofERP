@@ -1,4 +1,5 @@
-import { CalendarClock, Repeat, Target, Truck } from "lucide-react";
+import { CalendarClock, HandCoins, Repeat, Target, Truck } from "lucide-react";
+import { customerDebtSheet } from "@/lib/fin-report/debts";
 import { db } from "@/lib/db";
 import { date, fmtNum, isoDate, money } from "@/lib/format";
 import { CAL_DAYS, cashCalendar } from "@/lib/fin-report/calendar";
@@ -6,17 +7,17 @@ import { groupSales } from "@/lib/fin-report/cost";
 import { loadCategories, toTree } from "@/lib/fin-report/categories";
 import { Badge, Card, CardHeader, DL, Empty, Input, Section, Table, Td, Th, Tr } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { DailyFlagToggle, PlannedCreateForm, PlannedEditForm, PlannedRowActions, PlanSettingsForm, RecurringCreateForm, RecurringEditForm, RecurringRowActions, SalesPlanForm, SupplierTermForm } from "./forms";
+import { DailyFlagToggle, DebtToCalendarForm, PlannedCreateForm, PlannedEditForm, PlannedRowActions, PlanSettingsForm, RecurringCreateForm, RecurringEditForm, RecurringRowActions, SalesPlanForm, SupplierTermForm } from "./forms";
 
 /**
  * To'lov rejasi — «Insof 2026» → «To'lov rejasi» varag'idek, to'lov kalendari shu sozlamalardan hisoblanadi:
  *  1. Oylik reja (mahsulot guruhlari bo'yicha) va reja koeffitsiyenti; 2. doimiy oylik to'lovlar; 3. kundalik xarajatlar
  *  (hisobga olinsinmi / rejaga qarab o'zgaradi); 4. ta'minotchi to'lov muddati; 5. bir martalik to'lov va tushumlar;
- *  6. divident — faqat foydadan. Kiritish — moliya (`moliya.plan`); `/moliya/tolov-rejasi` va Tahlil → Moliya da bir xil.
+ *  6. mijoz qarzlaridan kutilayotgan tushum (qo'lda, debitorkadan); 7. divident — faqat foydadan. Kiritish — moliya (`moliya.plan`); `/moliya/tolov-rejasi` va Tahlil → Moliya da bir xil.
  */
 export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
   const [settings, recurring, planned, nodes, loans, cal, suppliers] = await Promise.all([
-    db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashSalesPlan: true } }),
+    db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashSalesPlan: true, cashMinBalance: true } }),
     db.recurringPayment.findMany({ where: { cancelledAt: null }, orderBy: [{ isActive: "desc" }, { dayOfMonth: "asc" }] }),
     db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" } }),
     loadCategories(),
@@ -24,7 +25,15 @@ export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
     cashCalendar(),
     db.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, paymentTermDays: true } }),
   ]);
-  const sales = await groupSales(new Date(cal.today.getTime() - cal.histDays * 86_400_000), cal.today);
+  const [sales, debts] = await Promise.all([
+    groupSales(new Date(cal.today.getTime() - cal.histDays * 86_400_000), cal.today),
+    customerDebtSheet(cal.today),
+  ]);
+  // Mijoz qarzlari: eng kattasidan; kalendarda shu mijozdan kutilayotgan tushum bo'lsa — yonida ko'rinadi
+  const debtors = debts.rows.filter((r) => r.now.debt >= 1).sort((a, b) => b.now.debt - a.now.debt).slice(0, 25);
+  const expected = new Map<string, { date: Date; amount: number }[]>();
+  for (const p of planned) if (p.type === "INCOME") expected.set(p.counterparty, [...(expected.get(p.counterparty) ?? []), { date: p.date, amount: Number(p.amount) }]);
+  const minBal = Number(settings?.cashMinBalance ?? 0);
   const plan = (settings?.cashSalesPlan ?? {}) as Record<string, number>;
   const defDays = settings?.supplierPaymentDays ?? 7;
   const expenseTops = toTree(nodes, { type: "EXPENSE", activeOnly: true });
@@ -76,11 +85,12 @@ export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
             )}
           </SalesPlanForm>
           <div className="mt-5 border-t border-slate-100 pt-4">
-            {canWrite ? <PlanSettingsForm days={defDays} factor={Number(settings?.cashPlanFactor ?? 1)} pct={Number(settings?.dividendPct ?? 100)} /> : (
+            {canWrite ? <PlanSettingsForm days={defDays} factor={Number(settings?.cashPlanFactor ?? 1)} pct={Number(settings?.dividendPct ?? 100)} minBal={minBal} /> : (
               <DL items={[
                 { k: "Ta'minotchiga to'lov muddati", v: `${defDays} kun` },
                 { k: "Reja koeffitsiyenti", v: fmtNum(Number(settings?.cashPlanFactor ?? 1), 2) },
                 { k: "Divident foizi", v: `${fmtNum(Number(settings?.dividendPct ?? 100))}%` },
+                { k: "Eng kam qoldiq chegarasi", v: minBal > 0 ? money(minBal) : "belgilanmagan" },
               ]} />
             )}
           </div>
@@ -186,7 +196,30 @@ export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
         {canWrite && <Card className="mt-4"><PlannedCreateForm today={isoDate()} cats={planCats} /></Card>}
       </Section>
 
-      <Section title="6. Divident — faqat shu oy foydasidan olinadi">
+      <Section title="6. Mijoz qarzlaridan kutilayotgan tushum" info={<>
+        <p>Debitorka — bugungi qarz, eng kattasidan (25 ta). Mijoz qachon to&apos;lashini aytgan bo&apos;lsa, «Kalendarga» bilan sana va summani yozing — u 5-bo&apos;limga kutilayotgan tushum bo&apos;lib tushadi.</p>
+        <p>Avtomatik qo&apos;shilmaydi: kalendardagi odatiy tushum o&apos;tgan kunlar o&apos;rtachasidan olinadi va unda qarz yig&apos;imlari ham bor — hammasini qo&apos;shsak ikki marta sanaladi.</p>
+      </>}>
+        <Table maxHeight="70vh">
+          <thead><tr><Th>Mijoz</Th><Th right>Qarzi, so&apos;m</Th><Th>Kalendarda</Th>{canWrite && <Th />}</tr></thead>
+          <tbody>
+            {debtors.length === 0 && <Empty text="Qarzdor mijoz yo'q" icon={HandCoins} />}
+            {debtors.map((d) => {
+              const ex = expected.get(d.name) ?? [];
+              return (
+                <Tr key={d.id}>
+                  <Td>{d.name}</Td>
+                  <Td right className="font-semibold">{fmtNum(d.now.debt)}</Td>
+                  <Td className="text-slate-500">{ex.length ? ex.map((e) => `${date(e.date)} · ${fmtNum(e.amount)}`).join("; ") : "—"}</Td>
+                  {canWrite && <Td right><DebtToCalendarForm name={d.name} amount={d.now.debt} today={isoDate()} /></Td>}
+                </Tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </Section>
+
+      <Section title="7. Divident — faqat shu oy foydasidan olinadi">
         <Card className="max-w-2xl">
           <dl className="divide-y divide-slate-100 text-sm">
             {([

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { loadCategories, makeResolver } from "@/lib/fin-report/categories";
+import { createCashEntry } from "@/lib/cash-entry";
 
 /** To'lov rejasi — moliya (`moliya.plan`), direktor doim. Yozuvlar o'chirilmaydi: nofaol / bekor / bajarildi. */
 const writer = () => requireAction("moliya", "plan");
@@ -16,6 +17,9 @@ const settingsSchema = z.object({
   supplierPaymentDays: z.coerce.number({ message: "Muddat raqam bo'lsin" }).int("Butun son bo'lsin").min(0, "Manfiy bo'lmasin").max(365, "Juda katta"),
   cashPlanFactor: z.string().trim().transform((v) => Number(v.replace(",", "."))).refine((v) => Number.isFinite(v) && v > 0 && v <= 5, "Koeffitsiyent 0 dan katta, 5 dan kichik bo'lsin"),
   dividendPct: z.coerce.number({ message: "Foiz raqam bo'lsin" }).min(0, "Manfiy bo'lmasin").max(100, "100% dan oshmasin"),
+  // Eng kam qoldiq chegarasi: bo'sh yoki 0 — chegara yo'q
+  cashMinBalance: z.string().optional().transform((v) => Number((v ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".") || 0))
+    .refine((v) => Number.isFinite(v) && v >= 0 && v < 1e15, "Chegara summasi noto'g'ri"),
 });
 
 export async function saveCashPlanSettingsAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -23,8 +27,8 @@ export async function saveCashPlanSettingsAction(_p: ActionState, fd: FormData):
   const r = parseForm(settingsSchema, fd);
   if ("error" in r) return { error: r.error };
   await db.$transaction(async (tx) => {
-    const before = await tx.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true } });
-    const after = await tx.companySettings.upsert({ where: { id: "main" }, update: r.data, create: { id: "main", ...r.data }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true } });
+    const before = await tx.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashMinBalance: true } });
+    const after = await tx.companySettings.upsert({ where: { id: "main" }, update: r.data, create: { id: "main", ...r.data }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashMinBalance: true } });
     await audit(tx, s.userId, "UPDATE", "CompanySettings", "main", before, after);
   });
   refresh();
@@ -229,4 +233,50 @@ export async function saveDailyFlagAction(_p: ActionState, fd: FormData): Promis
   });
   refresh();
   return { ok: true };
+}
+
+const paySchema = z.object({
+  refType: z.enum(["RecurringPayment", "PlannedFlow"]),
+  refId: zStr("Reja tanlanmagan").pipe(z.string().max(80)),
+  cashAccountId: zStr("Kassa / hisob tanlanmagan"),
+  date: zStr("Sana kerak").refine((v) => Number.isFinite(new Date(v).getTime()), "Sana noto'g'ri"),
+  amount: zDec(1),
+  category: zStr("Manba tanlanmagan"),
+  subCategory: zOpt,
+  note: zOpt,
+});
+
+/**
+ * To'lov kalendari → «To'landi» / «Tushdi»: rejadagi to'lov Kirim-Chiqimga oddiy yozuv bo'lib tushadi (`lib/cash-entry.ts`
+ * qoidalari bilan: sub manba shart, naqd kassa minusga tushmaydi) va reja yopiladi — doimiy to'lovning shu oyi yoki bir
+ * martalik reja (DONE). Yozuv bekor qilinsa / o'chirilsa reja kalendarga qaytadi. Ruxsat — Kirim-chiqim yozish.
+ */
+export async function payCalendarItemAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("cashflow", "create");
+  const r = parseForm(paySchema, fd);
+  if ("error" in r) return { error: r.error };
+  const d = r.data;
+  const date = new Date(d.date);
+  if (date.getTime() > Date.now() + 86_400_000) return { error: "To'lov sanasi kelajakda bo'lmasin — pul bugun yoki oldin chiqadi" };
+  let type: "INCOME" | "EXPENSE" = "EXPENSE", who = "", what = "";
+  if (d.refType === "RecurringPayment") {
+    const m = /^([^:]+):(\d{4}-(0[1-9]|1[0-2]))$/.exec(d.refId);
+    if (!m) return { error: "Doimiy to'lov oyi noto'g'ri" };
+    const rec = await db.recurringPayment.findFirst({ where: { id: m[1], cancelledAt: null }, select: { name: true } });
+    if (!rec) return { error: "Doimiy to'lov topilmadi yoki bekor qilingan" };
+    who = rec.name; what = `${m[2]} oyi uchun`;
+  } else {
+    const p = await db.plannedFlow.findFirst({ where: { id: d.refId, status: "PLANNED" }, select: { type: true, counterparty: true, note: true } });
+    if (!p) return { error: "Reja topilmadi yoki allaqachon yopilgan" };
+    type = p.type === "INCOME" ? "INCOME" : "EXPENSE"; who = p.counterparty; what = p.note ?? "";
+  }
+  const res = await createCashEntry({
+    type, date, cashAccountId: d.cashAccountId, amount: d.amount, category: d.category, subCategory: d.subCategory,
+    counterparty: who, note: [d.note, what && `To'lov kalendari: ${what}`].filter(Boolean).join(" · ") || null,
+    requireSub: true, calendarRef: { refType: d.refType, refId: d.refId },
+  }, s.userId);
+  if (res.error) return { error: res.error };
+  refresh();
+  for (const path of ["/cashflow", "/payments", "/"]) revalidatePath(path);
+  return { ok: true, note: type === "INCOME" ? "Tushum Kirim-Chiqimga yozildi" : "To'lov Kirim-Chiqimga yozildi" };
 }

@@ -48,9 +48,24 @@ export type CashEntryInput = {
   teamId?: string | null;
   /** Xodimga chiqim — oylikdan nasiya bilan ushlash: necha oy va qaysi oydan ("YYYY-MM"). `EmployeeDebt` ochiladi. */
   debt?: { months: number; startMonth: string } | null;
+  /** To'lov kalendaridagi «To'landi»: doimiy to'lovning bir oyi (`refId` = `<id>:YYYY-MM`) yoki bir martalik reja (`PlannedFlow`). */
+  calendarRef?: { refType: "RecurringPayment" | "PlannedFlow"; refId: string } | null;
 };
 
+/**
+ * To'lov kalendaridan («To'landi») yozilgan oddiy kirim/chiqim — hujjat emas, faqat qaysi rejani yopgani belgisi:
+ * bekor qilish, o'chirish, tahrir odatdagidek; bekor / o'chirilsa reja yana kalendarga qaytadi.
+ */
+export const CALENDAR_REFS = new Set(["RecurringPayment", "PlannedFlow"]);
+
 class CashError extends Error {}
+
+/** Kalendar yozuvi bekor qilinsa / o'chsa — bir martalik reja yana «kutilmoqda» (doimiy to'lov o'zi qaytadi: yozuvi yo'q). */
+async function reopenPlanned(tx: Prisma.TransactionClient, t: { refType: string | null; refId: string | null }, userId: string) {
+  if (t.refType !== "PlannedFlow" || !t.refId) return;
+  const u = await tx.plannedFlow.updateMany({ where: { id: t.refId, status: "DONE" }, data: { status: "PLANNED", closedAt: null, closedById: null } });
+  if (u.count) await audit(tx, userId, "STATUS_CHANGE", "PlannedFlow", t.refId, { status: "DONE" }, { status: "PLANNED", reason: "kassa yozuvi bekor qilindi" });
+}
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -133,7 +148,8 @@ async function staffLink(d: Pick<CashEntryInput, "type" | "employeeId" | "brigad
 }
 
 export async function createCashEntry(input: CashEntryInput, userId: string): Promise<{ id?: string; error?: string }> {
-  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, debt, ...d } = { ...input, amount: r2(input.amount) };
+  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, debt, calendarRef, ...d } = { ...input, amount: r2(input.amount) };
+  if (calendarRef && receiptId) return { error: "Kalendar to'lovi kirim hujjatiga bog'lanmaydi" };
   if (!(d.amount > 0)) return { error: "Summa 0 dan katta bo'lsin" };
   const staff = await staffLink({ type: d.type, employeeId, brigadeId, teamId, supplierId: d.supplierId, customerId, debt });
   if ("error" in staff) return { error: staff.error };
@@ -179,6 +195,17 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
       if (d.amount > st.left + 0.005) throw new CashError(`${st.docNo} bo'yicha qolgan to'lov ${money(st.left)} — ${money(d.amount)} ortiqcha`);
       link = { refType: "GoodsReceipt", refId: st.id, supplierId: st.supplierId, counterparty: d.counterparty ?? st.supplierName };
     }
+    // Kalendar rejasini yopish — shu tranzaksiyada (ikki marta bosilsa ikkinchisi rad etiladi)
+    if (calendarRef) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"calref:" + calendarRef.refId}))`;
+      if (calendarRef.refType === "PlannedFlow") {
+        const u = await tx.plannedFlow.updateMany({ where: { id: calendarRef.refId, status: "PLANNED" }, data: { status: "DONE", closedAt: new Date(), closedById: userId } });
+        if (!u.count) throw new CashError("Bu reja allaqachon yopilgan (to'langan yoki bekor qilingan)");
+        await audit(tx, userId, "STATUS_CHANGE", "PlannedFlow", calendarRef.refId, { status: "PLANNED" }, { status: "DONE" });
+      } else if (await tx.cashTransaction.count({ where: { refType: calendarRef.refType, refId: calendarRef.refId, cancelledAt: null } })) {
+        throw new CashError("Bu oyning to'lovi allaqachon yozilgan");
+      }
+    }
     // Naqd kassa minusga tushmasin (bank — overdraft ruxsati bo'lmasa)
     if (d.type === "EXPENSE") {
       const err = await cashOutflowError(tx, d.cashAccountId, d.amount);
@@ -189,7 +216,7 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
         type: d.type, date: d.date, cashAccountId: d.cashAccountId, amount: d.amount, category: d.category,
         counterparty: d.counterparty ?? null, supplierId: d.supplierId ?? null, customerId: cust.customerId, note: d.note ?? null,
         employeeId: staff.employeeId, brigadeId: staff.brigadeId, teamId: staff.teamId,
-        ...links.data, ...(link ?? {}), createdById: userId,
+        ...links.data, ...(link ?? {}), ...(calendarRef ?? {}), createdById: userId,
       },
     });
     await audit(tx, userId, "CREATE", "CashTransaction", t.id, undefined, t);
@@ -247,6 +274,7 @@ export async function cancelCashTxIn(tx: Prisma.TransactionClient, t: CashTransa
   if (r.count === 0) return "Bu yozuv allaqachon bekor qilingan";
   await audit(tx, userId, "STATUS_CHANGE", "CashTransaction", t.id, { cancelledAt: null, record: t }, { cancelledAt, reason: why });
   await cancelDebtOf(tx, t.id, `Kassa yozuvi bekor qilindi: ${why}`, userId);
+  await reopenPlanned(tx, t, userId);
   return null;
 }
 
@@ -294,6 +322,7 @@ export async function deleteCashEntry(id: string, reason: string, userId: string
       if (err) throw new CashError(`Bu kirim o'chirilsa kassa minusga tushadi. ${err}`);
     }
     await cancelDebtOf(tx, id, `Kassa yozuvi o'chirildi: ${why}`, userId);
+    if (!cur.cancelledAt) await reopenPlanned(tx, cur, userId);
     await tx.cashTransaction.delete({ where: { id } });
     await audit(tx, userId, "DELETE", "CashTransaction", id, cur, { deleted: true, reason: why.slice(0, 300) });
     return {};
@@ -318,7 +347,7 @@ export function cashEntryEditBlock(t: { type: string; cancelledAt: Date | null }
  * kredit / loyiha yozuvi — manba va tur (bog'lanish shu manbaga tegishli).
  */
 export function cashEntryLocks(t: { refType: string | null; loanId: string | null; projectId: string | null }) {
-  if (t.refType) return { type: true, amount: true, account: true, category: false, why: "Hujjatga bog'langan yozuv — summa, tur va hisob hujjatning o'zida o'zgaradi" };
+  if (t.refType && !CALENDAR_REFS.has(t.refType)) return { type: true, amount: true, account: true, category: false, why: "Hujjatga bog'langan yozuv — summa, tur va hisob hujjatning o'zida o'zgaradi" };
   if (t.loanId || t.projectId) return { type: true, amount: false, account: false, category: true, why: "Kredit / loyiha yozuvi — manba va tur o'zgarmaydi (kerak bo'lsa bekor qilib, Kirim-Chiqimda qayta kiriting)" };
   return { type: false, amount: false, account: false, category: false, why: null };
 }
@@ -417,7 +446,7 @@ export async function updateCashEntry(id: string, d: CashEntryEdit, userId: stri
 /** Yozuvni qo'lda bekor qilib bo'lmasa — sababi (veb jadvalidagi va mobil kartochkadagi tugma shu bilan ko'rinadi). */
 export async function cashEntryLocked(t: { id: string; refType: string | null; cancelledAt?: Date | null }): Promise<string | null> {
   if (t.cancelledAt) return "Bu yozuv allaqachon bekor qilingan";
-  if (t.refType && t.refType !== "GoodsReceipt") return "Hujjatga bog'langan yozuvni bekor qilib bo'lmaydi — hujjatning o'zi orqali";
+  if (t.refType && t.refType !== "GoodsReceipt" && !CALENDAR_REFS.has(t.refType)) return "Hujjatga bog'langan yozuvni bekor qilib bo'lmaydi — hujjatning o'zi orqali";
   // `count` bekor qilingan zayavkani ham ko'radi: zanjir puli zanjirda boshqariladi (xavfsiz tomon)
   if (t.refType === "GoodsReceipt" && (await db.supplyRequest.count({ where: { cashTxId: t.id } }))) return "Bu chiqim ta'minot zayavkasining puli — Ta'minot bo'limida boshqariladi";
   return null;

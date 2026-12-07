@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, CalendarRange, Clock, TriangleAlert, Wallet } from "lucide-react";
-import { date, fmtNum, money, moneyShort } from "@/lib/format";
+import { date, fmtNum, isoDate, money, moneyShort, pct } from "@/lib/format";
+import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { canDo } from "@/lib/permissions";
+import { categoryOptions } from "@/lib/fin-report/categories";
+import { PEREKIT_CATEGORY } from "@/lib/cash-categories";
+import { CalendarPayForm, type PayCat } from "./pay-form";
 import { CAL_DAYS, CAL_KIND_LABEL, cashCalendar, isOutKind, supplierMonth } from "@/lib/fin-report/calendar";
 import { Badge, Callout, Card, CardHeader, Empty, Input, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
@@ -25,8 +31,16 @@ export function parseStart(v?: string): number | undefined {
  * shu oy holati va divident limiti. `/moliya/kalendar` va Tahlil → Moliya → To'lov kalendari bir xil ko'rinishda.
  */
 export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: string }) {
-  const c = await cashCalendar(new Date(), { start: parseStart(qoldiq) });
+  const [c, session] = await Promise.all([cashCalendar(new Date(), { start: parseStart(qoldiq) }), getSession()]);
   const sup = await supplierMonth(c);
+  // «To'landi» — Kirim-chiqim yozish huquqi borlarga
+  const canPay = !!session && canDo(session, "cashflow", "create");
+  const [accounts, inCats, outCats] = canPay
+    ? await Promise.all([db.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { name: "asc" }], select: { id: true, name: true } }), categoryOptions("INCOME"), categoryOptions("EXPENSE")])
+    : [[], [], []];
+  const catsOf = (income: boolean): PayCat[] => (income ? inCats : outCats).filter((x) => x.name !== PEREKIT_CATEGORY).map((x) => ({ name: x.name, subs: x.subs }));
+  const below = c.days.some((d) => d.balance < 0) ? null : c.belowMin;
+  const isLow = (b: number) => c.minBalance > 0 && b < c.minBalance;
   const t = c.totals;
   const outTotal = t.outSupplier + t.outMandatory + t.outDaily + t.outMaterials + t.outDividend;
   const negative = c.days.find((d) => d.balance < 0);
@@ -42,6 +56,7 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
   const mark = (i: number) => {
     const d = c.days[i]!;
     if (d.balance < 0) return <Badge color="red">pul yetmaydi</Badge>;
+    if (isLow(d.balance)) return <Badge color="amber">chegara ostida</Badge>;
     if (d.date.getTime() === c.min.date.getTime()) return <Badge color="amber">eng past</Badge>;
     if (i === 0) return <Badge color="blue">bugun</Badge>;
     return null;
@@ -61,11 +76,12 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
       </form>
 
       {negative && <Callout tone="danger" title={`${date(negative.date)} da pul yetmaydi`}>Prognoz bo&apos;yicha qoldiq {money(negative.balance)} ga tushadi. Tushumni tezlashtiring (qarzdorlar), to&apos;lovlarni surish yoki kredit liniyasini ko&apos;rib chiqing.</Callout>}
+      {below && <Callout tone="warning" title={`${date(below.date)} da qoldiq eng kam chegaradan (${moneyShort(c.minBalance)}) pastga tushadi`}>Prognoz bo&apos;yicha o&apos;sha kuni {money(below.balance)} qoladi, eng pasti — {date(c.min.date)} da {money(c.min.balance)}. Qarzdorlardan tushumni tezlashtiring yoki katta to&apos;lovlarni surishni ko&apos;rib chiqing. Chegara — «To&apos;lov rejasi»da.</Callout>}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label={`${CAL_DAYS} kunda kutilayotgan kirim`} value={moneyShort(t.inForecast + t.inPromised)} hint={fmtNum(t.inForecast + t.inPromised)} icon={ArrowDownLeft} tone="success" href="#kunma-kun" />
         <StatCard label={`${CAL_DAYS} kunda chiqim`} value={moneyShort(outTotal)} hint={fmtNum(outTotal)} icon={ArrowUpRight} tone="danger" href="#kunma-kun" />
-        <StatCard label="Eng past pul qoldig'i" value={moneyShort(c.min.balance)} hint={fmtNum(c.min.balance)} icon={TriangleAlert} tone={c.min.balance < 0 ? "danger" : "warning"} href="#kunma-kun" />
+        <StatCard label="Eng past pul qoldig'i" value={moneyShort(c.min.balance)} hint={c.minBalance > 0 ? `chegara ${moneyShort(c.minBalance)}` : fmtNum(c.min.balance)} icon={TriangleAlert} tone={c.min.balance < 0 ? "danger" : isLow(c.min.balance) || c.minBalance <= 0 ? "warning" : "success"} href="#kunma-kun" />
         <StatCard label="O'sha kun" value={dm(c.min.date)} hint={`${WD[c.min.date.getDay()]}, ${c.min.date.getFullYear()}`} icon={CalendarClock} href="#kunma-kun" />
         <StatCard label="Muddati o'tgan to'lovlarimiz" value={moneyShort(c.overdueOut)} hint={fmtNum(c.overdueOut)} icon={Clock} tone={c.overdueOut > 0 ? "danger" : "default"} href="#tolovlar-royxati" />
         <StatCard label="Yaqin 7 kunda to'lanadi" value={moneyShort(c.next7Out)} hint={fmtNum(c.next7Out)} icon={Wallet} href="#tolovlar-royxati" />
@@ -90,7 +106,7 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
           </thead>
           <tbody>
             {c.days.map((d, i) => (
-              <Tr key={i} className={cn(d.balance < 0 && "bg-red-50", d.date.getDay() === 0 && "text-slate-500")}>
+              <Tr key={i} className={cn(d.balance < 0 ? "bg-red-50" : isLow(d.balance) && "bg-amber-50", d.date.getDay() === 0 && "text-slate-500")}>
                 <Td className="whitespace-nowrap">{date(d.date)}</Td>
                 <Td className="text-slate-500">{WD[d.date.getDay()]}</Td>
                 <Td right className="bg-emerald-50/50">{fmtNum(d.inForecast)}</Td>
@@ -115,11 +131,41 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
         </Table>
       </Section>
 
+      <Section id="reja-fakt" title={`${c.planFact.month}: reja ↔ fakt`} info={<>
+        <p>Fakt — oy boshidan bugungacha (Kirim-Chiqim va mijoz to&apos;lovlari). Oyning {pct(c.planFact.dayShare * 100)} o&apos;tdi.</p>
+        <p>Doimiy to&apos;lovlar kategoriya bo&apos;yicha: shu kategoriyadagi barcha chiqimlar faktga kiradi (kalendardan «To&apos;landi» bilan yozilgani ham, qo&apos;lda yozilgani ham).</p>
+      </>}>
+        <Table>
+          <thead><tr><Th>Modda</Th><Th right>Reja (oyga)</Th><Th right>Fakt (bugungacha)</Th><Th right>Qoldi</Th><Th>Bajarilish</Th></tr></thead>
+          <tbody>
+            {c.planFact.rows.map((r) => {
+              const share = r.plan > 0 ? r.fact / r.plan : 0;
+              // Chiqimda oy o'tgan qismidan ancha tez sarflansa — sariq; tushum oy sur'atidan orqada qolsa — sariq
+              const warn = r.plan > 0 && (r.flow === "out" ? share > c.planFact.dayShare + 0.15 : share < c.planFact.dayShare - 0.15);
+              return (
+                <Tr key={r.key}>
+                  <Td className="font-medium text-slate-800">{r.label}{r.hint && <div className="text-xs font-normal text-slate-500">{r.hint}</div>}</Td>
+                  <Td right>{fmtNum(r.plan)}</Td>
+                  <Td right className={r.flow === "in" ? "text-emerald-700" : "text-red-600"}>{r.fact ? fmtNum(r.fact) : "–"}</Td>
+                  <Td right>{r.left ? fmtNum(r.left) : "–"}</Td>
+                  <Td>
+                    <div className="flex min-w-40 items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded bg-slate-100"><div className={cn("h-full rounded", warn ? "bg-amber-500" : "bg-emerald-600")} style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
+                      <span className={cn("w-12 text-right text-xs tabular", warn ? "font-semibold text-amber-700" : "text-slate-500")}>{r.plan > 0 ? pct(share * 100) : "–"}</span>
+                    </div>
+                  </Td>
+                </Tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </Section>
+
       <div className="grid grid-cols-1 gap-6 2xl:grid-cols-5">
         <div className="2xl:col-span-3">
           <Section id="tolovlar-royxati" title="Kimga, qachon, qancha — to'lovlar va tushumlar ro'yxati" action={<span className="text-sm text-slate-500">Jami chiqim: <b className="tabular text-slate-800">{fmtNum(c.items.filter((i) => isOutKind(i.kind)).reduce((s, i) => s + i.amount, 0))}</b></span>}>
             <Table maxHeight="70vh">
-              <thead><tr><Th>Sana</Th><Th>Kimga / kimdan</Th><Th>Nima uchun</Th><Th>Turi</Th><Th right>Chiqim, so&apos;m</Th><Th right>Kirim, so&apos;m</Th><Th>Izoh</Th></tr></thead>
+              <thead><tr><Th>Sana</Th><Th>Kimga / kimdan</Th><Th>Nima uchun</Th><Th>Turi</Th><Th right>Chiqim, so&apos;m</Th><Th right>Kirim, so&apos;m</Th><Th>Izoh</Th>{canPay && <Th>Amal</Th>}</tr></thead>
               <tbody>
                 {c.items.length === 0 && <Empty text="Aniq sanali to'lov yo'q — To'lov rejasida doimiy to'lovlarni kiriting" />}
                 {c.items.map((i, k) => (
@@ -131,6 +177,13 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
                     <Td right className="text-red-600">{isOutKind(i.kind) ? fmtNum(i.amount) : "–"}</Td>
                     <Td right className="text-emerald-700">{isOutKind(i.kind) ? "–" : fmtNum(i.amount)}</Td>
                     <Td className="whitespace-nowrap text-red-600">{i.overdue ? `muddati o'tgan (${dm(i.due)})` : ""}</Td>
+                    {canPay && (
+                      <Td>
+                        {i.ref
+                          ? <CalendarPayForm refType={i.ref.refType} refId={i.ref.refId} income={i.ref.type === "INCOME"} amount={i.amount} category={i.ref.category} today={isoDate()} accounts={accounts} cats={catsOf(i.ref.type === "INCOME")} />
+                          : i.href ? <Link href={i.href} className="text-[13px] text-slate-500 hover:text-slate-900 hover:underline">Hujjatda</Link> : null}
+                      </Td>
+                    )}
                   </Tr>
                 ))}
               </tbody>

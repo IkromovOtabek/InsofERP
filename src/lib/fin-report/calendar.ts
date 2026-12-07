@@ -11,6 +11,7 @@ import { supplierPositions } from "./balance";
 import { sheetLine } from "./sheet-lines";
 import { addMonths, monthKeyOf, monthLabel } from "./period";
 import { r2 } from "./rows";
+import { monthTitle } from "@/lib/davomat";
 
 /**
  * To'lov kalendari — bugundan 30 kun oldinga har kun pul qoldig'i prognozi («Insof 2026» → «To'lov kalendari»):
@@ -38,8 +39,13 @@ export const CAL_KIND_LABEL: Record<CalKind, string> = {
 };
 const OUT_KINDS: CalKind[] = ["SUPPLIER", "SUPPLY", "RECURRING", "PLANNED_OUT"];
 
+/** Kalendardan «To'landi» bilan yopiladigan reja: doimiy to'lovning bir oyi (`refId` = `<id>:YYYY-MM`) yoki bir martalik reja. */
+export type CalRef = { refType: "RecurringPayment" | "PlannedFlow"; refId: string; category: string | null; type: "INCOME" | "EXPENSE" };
 /** `date` — kalendardagi kuni (muddati o'tgani bugunga qo'yiladi), `due` — asl muddati. */
-export type CalItem = { day: number; date: Date; due: Date; kind: CalKind; who: string; what: string; amount: number; overdue: boolean; href?: string };
+export type CalItem = { day: number; date: Date; due: Date; kind: CalKind; who: string; what: string; amount: number; overdue: boolean; href?: string; ref?: CalRef };
+/** Oy reja ↔ fakt qatori: `plan` — oyga reja, `fact` — oy boshidan bugungacha, `left` — qolgani (manfiy emas). */
+export type PlanFactRow = { key: string; label: string; flow: "in" | "out"; plan: number; fact: number; left: number; hint?: string };
+export const recurringRef = (id: string, d: Date) => `${id}:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 export type CalDay = { date: Date; inForecast: number; inPromised: number; outSupplier: number; outMandatory: number; outDaily: number; outMaterials: number; outDividend: number; net: number; balance: number };
 export type SupplierDue = { supplierId: string; name: string; termDays: number; debt: number; overdue: number; due30: number; later: number };
 /** Kundalik xarajat qatori: `perDay` — kalendarga tushadigani (o'chirilgan bo'lsa 0, «rejaga qarab» bo'lsa × koeffitsiyent). */
@@ -59,6 +65,10 @@ export type CashCalendar = {
   /** Muddati o'tgan to'lovlarimiz va yaqin 7 kunda to'lanadigani (ta'minotchi + majburiy) */
   overdueOut: number; next7Out: number;
   dividend: { month: string; profit: number; pct: number; limit: number; taken: number; left: number; prevTaken: number };
+  /** Eng kam qoldiq chegarasi (0 — yo'q) va prognoz birinchi marta undan pastga tushadigan kun */
+  minBalance: number; belowMin: { date: Date; balance: number } | null;
+  /** Joriy oy: reja ↔ fakt (oy boshidan bugungacha) */
+  planFact: { month: string; dayShare: number; rows: PlanFactRow[] };
 };
 
 export const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -87,7 +97,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   const curMonth = monthKeyOf(today), prevMonth = addMonths(curMonth, -1);
 
   const [settings, nodes, txBal, payBal, histTx, histPay, todayTx, todayPay, recurring, planned, prepay, unpaidDocs, openingDocs, supply, suppliers, prevPnl, divTx, histRec, positions] = await Promise.all([
-    db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashDailyFlags: true } }),
+    db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashDailyFlags: true, cashMinBalance: true } }),
     loadCategories(),
     db.cashTransaction.groupBy({ by: ["cashAccountId", "type"], where: { cancelledAt: null }, _sum: { amount: true } }),
     db.payment.aggregate({ _sum: { amount: true } }),
@@ -108,6 +118,16 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     supplierPositions(tomorrow),
   ]);
   const resolve = makeResolver(nodes);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const [monthTx, monthPay, monthPlanned] = await Promise.all([
+    db.cashTransaction.findMany({ where: { cancelledAt: null, type: { in: ["INCOME", "EXPENSE"] }, date: { gte: monthStart, lt: tomorrow } }, select: { type: true, amount: true, category: true, subCategory: true, refType: true, refId: true, supplierId: true } }),
+    db.payment.aggregate({ where: { date: { gte: monthStart, lt: tomorrow } }, _sum: { amount: true } }),
+    db.plannedFlow.findMany({ where: { status: { in: ["PLANNED", "DONE"] }, date: { gte: monthStart, lt: new Date(today.getFullYear(), today.getMonth() + 1, 1) } }, select: { type: true, amount: true, status: true } }),
+  ]);
+  // Doimiy to'lovning qaysi oylari kalendardan «To'landi» bilan yopilgan
+  const recPaid = new Set(monthTx.filter((t) => t.refType === "RecurringPayment" && t.refId).map((t) => t.refId!));
+  const later = await db.cashTransaction.findMany({ where: { cancelledAt: null, refType: "RecurringPayment", date: { gte: tomorrow } }, select: { refId: true } });
+  for (const t of later) if (t.refId) recPaid.add(t.refId);
   // Ta'minotchi qarzi — Balans bilan bir ta'rif: hujjatlar (boshlang'ich qarz + to'lanmagan kirimlar) yig'indisi sof qoldiqdan
   // (`supplierPositions`) oshmaydi. Kirimga bog'lanmagan to'lov / avans eng eski hujjatlardan (FIFO) yopiladi.
   const { unpaid, openings } = capByPosition(unpaidDocs, openingDocs, positions);
@@ -147,12 +167,12 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   // ── Ro'yxat: kunlarga taqsimlanadigan aniq summalar ──
   const items: CalItem[] = [];
   const dayIdx = (d: Date) => Math.max(0, Math.floor((startOfDay(d).getTime() - today.getTime()) / DAY));
-  const push = (date: Date, kind: CalKind, who: string, what: string, amount: number, href?: string) => {
+  const push = (date: Date, kind: CalKind, who: string, what: string, amount: number, href?: string, ref?: CalRef) => {
     if (!(amount > 0.004)) return;
     const overdue = startOfDay(date) < today;
     const d = overdue ? today : startOfDay(date);
     if (d >= end) return;
-    items.push({ day: dayIdx(d), date: d, due: startOfDay(date), kind, who, what, amount: r2(amount), overdue, href });
+    items.push({ day: dayIdx(d), date: d, due: startOfDay(date), kind, who, what, amount: r2(amount), overdue, href, ref });
   };
   const termOf = new Map(suppliers.map((s) => [s.id, s.paymentTermDays ?? defTerm]));
   const supName = new Map(suppliers.map((s) => [s.id, s.name]));
@@ -179,8 +199,13 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     const amount = s.items.reduce((a, i) => a + Number(i.qty) * Number(i.price), 0) + Number(s.deliveryCost);
     push(s.needBy ?? today, "SUPPLY", s.supplier?.name ?? "—", `${s.docNo} · moliya tasdig'ini kutmoqda`, amount, `/taminot/${s.id}`);
   }
-  for (const r of recurring) for (const d of recurringDates(r.dayOfMonth, today, end)) push(d, "RECURRING", r.name, r.category, Number(r.amount));
-  for (const p of planned) push(p.date, p.type === "INCOME" ? "PLANNED_IN" : "PLANNED_OUT", p.counterparty, p.note ?? p.category ?? (p.type === "INCOME" ? "Kutilayotgan tushum" : "Rejalashtirilgan to'lov"), Number(p.amount));
+  // Doimiy to'lov: shu oyi kalendardan «To'landi» bilan yopilgan bo'lsa — o'sha oy chiqmaydi (muddatidan oldin to'langani ham)
+  for (const r of recurring) for (const d of recurringDates(r.dayOfMonth, today, end)) {
+    const refId = recurringRef(r.id, d);
+    if (!recPaid.has(refId)) push(d, "RECURRING", r.name, r.category, Number(r.amount), undefined, { refType: "RecurringPayment", refId, category: r.category, type: "EXPENSE" });
+  }
+  for (const p of planned) push(p.date, p.type === "INCOME" ? "PLANNED_IN" : "PLANNED_OUT", p.counterparty, p.note ?? p.category ?? (p.type === "INCOME" ? "Kutilayotgan tushum" : "Rejalashtirilgan to'lov"), Number(p.amount), undefined,
+    { refType: "PlannedFlow", refId: p.id, category: p.category, type: p.type === "INCOME" ? "INCOME" : "EXPENSE" });
   for (const q of prepay) push(q.dueDate, "PREPAY", q.customer.name, `${q.docNo} · zayavka bosh to'lovi`, Number(q.amount) - Number(q.received), "/pul-qabul");
   items.sort((a, b) => a.day - b.day || b.amount - a.amount);
 
@@ -219,6 +244,36 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
 
   const outItems = items.filter((x) => isOutKind(x.kind));
 
+  // ── Eng kam qoldiq chegarasi ──
+  const minBalance = r2(Number(settings?.cashMinBalance ?? 0));
+  const below = minBalance > 0 ? days.find((d) => d.balance < minBalance) : undefined;
+
+  // ── Joriy oy: reja ↔ fakt ──
+  const dim = daysInMonth(today.getFullYear(), today.getMonth());
+  const monthEndIdx = dim - today.getDate(); // bugundan oy oxirigacha kunlar indeksi (0 — bugun)
+  const restOfMonth = (f: (d: CalDay) => number) => days.slice(0, monthEndIdx + 1).reduce((s, d) => s + f(d), 0);
+  const factIn = Number(monthPay._sum.amount ?? 0) + sumIn(monthTx);
+  const isSupplierTx = (t: (typeof monthTx)[number]) => !!t.supplierId || t.refType === "GoodsReceipt" || t.refType === "SupplyRequest";
+  const exp = monthTx.filter((t) => t.type === "EXPENSE");
+  const factSup = exp.filter(isSupplierTx).reduce((s, t) => s + Number(t.amount), 0);
+  const factDaily = exp.filter((t) => !isSupplierTx(t) && !!dailyCat(t)).reduce((s, t) => s + Number(t.amount), 0);
+  const plannedOut = monthPlanned.filter((p) => p.type !== "INCOME"), plannedIn = monthPlanned.filter((p) => p.type === "INCOME");
+  const sumP = (ps: typeof monthPlanned) => ps.reduce((s, p) => s + Number(p.amount), 0);
+  const rows: PlanFactRow[] = [
+    { key: "in", label: "Tushum (mijozlar to'lovi va savdo kirimi)", flow: "in", plan: perDayIn * dim + sumP(plannedIn), fact: factIn, left: 0, hint: "reja: o'rtacha kunlik tushum × oy kunlari + va'da qilingan" },
+    { key: "sup", label: "Ta'minotchilar (xom-ashyo)", flow: "out", plan: factSup + restOfMonth((d) => d.outSupplier + d.outMaterials), fact: factSup, left: 0, hint: "reja: to'langani + oy oxirigacha kalendar bo'yicha" },
+  ];
+  // Doimiy to'lovlar — kategoriya bo'yicha: reja = shu oy summasi, fakt = shu kategoriyadagi chiqimlar
+  const recByCat = new Map<string, number>();
+  for (const r of recurring) recByCat.set(r.category, (recByCat.get(r.category) ?? 0) + Number(r.amount));
+  for (const [cat, plan] of recByCat) {
+    const fact = exp.filter((t) => !isSupplierTx(t) && (resolve(t.category, t.subCategory)?.top.name ?? t.category) === cat).reduce((s, t) => s + Number(t.amount), 0);
+    rows.push({ key: `rec:${cat}`, label: cat, flow: "out", plan, fact, left: 0, hint: "doimiy to'lov" });
+  }
+  rows.push({ key: "daily", label: "Kundalik xarajatlar", flow: "out", plan: perDayOut * dim, fact: factDaily, left: 0, hint: "reja: kunlik o'rtacha × oy kunlari" });
+  if (plannedOut.length) rows.push({ key: "once", label: "Bir martalik to'lovlar", flow: "out", plan: sumP(plannedOut), fact: sumP(plannedOut.filter((p) => p.status === "DONE")), left: 0, hint: "To'lov rejasidagi bir martalik to'lovlar" });
+  const planFact = { month: monthTitle(curMonth), dayShare: today.getDate() / dim, rows: rows.map((x) => ({ ...x, plan: r2(x.plan), fact: r2(x.fact), left: r2(Math.max(0, x.plan - x.fact)) })) };
+
   return {
     today, start, journal, days, items,
     min: { balance: minDay.balance, date: minDay.date },
@@ -228,6 +283,8 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     next7Out: r2(outItems.filter((x) => !x.overdue && x.day < 7).reduce((s, x) => s + x.amount, 0)),
     suppliers: [...supDue.values()].map((x) => ({ ...x, debt: r2(x.debt), overdue: r2(x.overdue), due30: r2(x.due30), later: r2(x.later) })).sort((a, b) => b.overdue + b.due30 - (a.overdue + a.due30)),
     dividend: { month: monthLabel(prevMonth), profit: r2(profit), pct, limit, taken, left: r2(limit - taken), prevTaken },
+    minBalance, belowMin: below ? { date: below.date, balance: below.balance } : null,
+    planFact,
   };
 }
 

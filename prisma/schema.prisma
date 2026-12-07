@@ -244,6 +244,9 @@ model CompanySettings {
   cashSalesPlan          Json?
   /// To'lov rejasi → Kundalik xarajatlar: qator nomi → { off: hisobga olinmaydi, scaled: reja koeffitsiyentiga ko'paytiriladi }
   cashDailyFlags         Json?
+  /// To'lov rejasi → eng kam qoldiq chegarasi: kassa + bankda doim qolishi kerak bo'lgan summa. 0 — chegara yo'q.
+  /// Kalendar prognozi shundan pastga tushsa — ogohlantirish (sahifa + Nazorat Telegram hisoboti)
+  cashMinBalance         Decimal   @default(0) @db.Decimal(18, 2)
   // ── Nazorat (`lib/nazorat`): kunlik 14 tekshiruv va Telegram hisobot ──
   /// Har kuni belgilangan soatda (Toshkent vaqti) direktorga va mas'ullarga Telegram hisobot yuboriladi
   controlReportEnabled   Boolean   @default(true)

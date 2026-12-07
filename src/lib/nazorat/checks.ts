@@ -5,10 +5,11 @@ import { avgUnitCosts } from "@/lib/stock";
 import { tripFuelNorm } from "@/lib/driver-trip-pay";
 import { fmtNum, moneyShort } from "@/lib/format";
 import { loadCategories, makeResolver } from "@/lib/fin-report/categories";
+import { cashCalendar } from "@/lib/fin-report/calendar";
 import type { Role } from "@/generated/prisma";
 
 /**
- * Kunlik Nazorat — 14 ta tekshiruv («Insof 2026» → «Nazorat»). Har biri: holat, qiymat, mas'ul rollar, nima qilish kerak
+ * Kunlik Nazorat — 14 ta tekshiruv (+ 15-chi: eng kam qoldiq chegarasi, To'lov rejasida belgilangan bo'lsa) («Insof 2026» → «Nazorat»). Har biri: holat, qiymat, mas'ul rollar, nima qilish kerak
  * va muammoli yozuvlarga havola. Hammasi ERP jurnallaridan hisoblanadi (kassa, sotuv, sklad, yoqilg'i, reyslar).
  * Kun — Toshkent kuni (UTC+5): server qaysi mintaqada bo'lmasin, «bugun» korxona uchun bir xil.
  */
@@ -42,7 +43,7 @@ export async function runChecks(opts: { day?: Date; now?: Date } = {}): Promise<
   const isToday = day.getTime() === tashkentDay(now).getTime();
 
   const [settings, nodes, cashAccounts, counts, txDay, payDay, revenueMonth, revenueDay, payCashMonth, catUse, loans, funded, issues, matCost, fuelLogs, trips, tripsWeek, logsWeek, openTrips, invMoves, cementIds] = await Promise.all([
-    db.companySettings.findUnique({ where: { id: "main" }, select: { controlReportHour: true, fuelMaterialId: true } }),
+    db.companySettings.findUnique({ where: { id: "main" }, select: { controlReportHour: true, fuelMaterialId: true, cashMinBalance: true } }),
     loadCategories(),
     db.cashAccount.findMany({ where: { type: "CASH", isActive: true }, select: { id: true, name: true } }),
     db.cashCount.findMany({ where: { day }, select: { cashAccountId: true, diff: true } }),
@@ -211,6 +212,21 @@ export async function runChecks(opts: { day?: Date; now?: Date } = {}): Promise<
     value: invAge === null ? "sanalmagan" : `${invAge} kun oldin · ${fmtNum(invDiff)} so'm`,
     action: "Haftada 1 marta Sklad → Inventarizatsiya qilsin",
   });
+
+  // 15. Pul prognozi eng kam qoldiq chegarasidan pastga tushadimi (To'lov kalendari, 30 kun) — chegara bo'lsa va faqat bugun uchun
+  if (isToday && Number(settings?.cashMinBalance ?? 0) > 0) {
+    const cal = await cashCalendar(now);
+    const dd = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const neg = cal.days.find((d) => d.balance < 0);
+    add({
+      no: 15, key: "cash-min", title: "Pul prognozi: eng kam qoldiq chegarasi (30 kun)", roles: ["FINANCE"], owner: "Moliya", href: "/moliya/kalendar",
+      status: neg ? "crit" : cal.belowMin ? "warn" : "ok",
+      value: neg ? `${dd(neg.date)} da pul yetmaydi (${moneyShort(neg.balance)})`
+        : cal.belowMin ? `${dd(cal.belowMin.date)} da ${moneyShort(cal.belowMin.balance)} — chegara ${moneyShort(cal.minBalance)}`
+          : `eng pasti ${moneyShort(cal.min.balance)} (${dd(cal.min.date)}) · chegara ${moneyShort(cal.minBalance)}`,
+      action: "Qarzdorlardan tushumni tezlashtiring yoki katta to'lovlarni suring — To'lov kalendari",
+    });
+  }
 
   return checks.sort((a, b) => a.no - b.no);
 }

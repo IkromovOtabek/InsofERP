@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Ban, Check, Pause, Pencil, Play, Plus, Save, X } from "lucide-react";
 import { Button, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { MoneyInput } from "@/components/money-input";
+import { fmtNum } from "@/lib/format";
 import { ConfirmButton } from "../../payments/confirm-button";
 import {
   cancelRecurringAction, closePlannedAction, createPlannedAction, createRecurringAction, saveCashPlanSettingsAction, saveDailyFlagAction, saveSalesPlanAction,
@@ -13,14 +14,15 @@ import {
 type Opt = { id: string; name: string };
 export type CatOpt = { name: string; loan: boolean };
 
-export function PlanSettingsForm({ days, factor, pct }: { days: number; factor: number; pct: number }) {
+export function PlanSettingsForm({ days, factor, pct, minBal }: { days: number; factor: number; pct: number; minBal: number }) {
   const [state, action, pending] = useActionState(saveCashPlanSettingsAction, undefined);
   return (
     <form action={action} className="space-y-3">
-      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Field label="Ta'minotchiga odatiy to'lov muddati, kun" hint="tovar kelgandan keyin; ta'minotchida alohida berilmasa"><Input name="supplierPaymentDays" type="number" min={0} max={365} defaultValue={days} required /></Field>
         <Field label="Reja koeffitsiyenti" hint="1 — o'tgan 30 kundek; 1,2 — tushum 20% ko'p kutiladi"><Input name="cashPlanFactor" inputMode="decimal" defaultValue={String(factor).replace(".", ",")} required /></Field>
         <Field label="Divident: foydaning necha foizi, %" hint="o'tgan oy zavod sof foydasidan limit"><Input name="dividendPct" type="number" min={0} max={100} step="1" defaultValue={pct} required /></Field>
+        <Field label="Eng kam qoldiq chegarasi, so'm" hint="kassa + bankda doim qolsin; prognoz pastga tushsa — ogohlantirish (0 — yo'q)"><MoneyInput name="cashMinBalance" defaultValue={minBal ? String(minBal) : ""} placeholder="0" /></Field>
       </div>
       <FormError error={state?.error} />
       <FormSuccess text={state?.ok ? "Saqlandi" : undefined} />
@@ -219,5 +221,28 @@ export function DailyFlagToggle({ line, field, on }: { line: string; field: "off
       </button>
       {state?.error && <span className="text-[13px] text-red-600">{state.error}</span>}
     </form>
+  );
+}
+
+/**
+ * «Mijoz qarzlari» qatoridagi «Kalendarga»: qarzdan kutilayotgan tushum — bir martalik reja (INCOME) bo'lib yoziladi.
+ * Avtomatik emas: odatiy tushum prognozida qarz yig'imlari ham bor, shuning uchun faqat aniq va'da qilinganini qo'shing.
+ */
+export function DebtToCalendarForm({ name, amount, today }: { name: string; amount: number; today: string }) {
+  const [state, action, pending] = useActionState(createPlannedAction, undefined);
+  if (state?.ok) return <span className="inline-flex items-center gap-1 text-[13px] font-medium text-emerald-700"><Check size={14} /> Kalendarga qo&apos;shildi</span>;
+  return (
+    <details className="text-left">
+      <summary className={EDIT_SUMMARY}><Plus size={13} /> Kalendarga</summary>
+      <form action={action} className={EDIT_PANEL}>
+        <input type="hidden" name="type" value="INCOME" />
+        <input type="hidden" name="counterparty" value={name} />
+        <input type="hidden" name="note" value="Mijoz qarzi (debitorka)" />
+        <Field label="Qachon to'lashi kutiladi *"><Input name="date" type="date" defaultValue={today} min={today} required /></Field>
+        <Field label="Summa *" hint={`qarzi: ${fmtNum(amount)}`}><MoneyInput name="amount" defaultValue={String(amount)} required /></Field>
+        <FormError error={state?.error} />
+        <Button size="sm" disabled={pending}><Plus size={14} /> {pending ? "Qo'shilmoqda…" : "Qo'shish"}</Button>
+      </form>
+    </details>
   );
 }
