@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, FileText, PhoneIncoming, PhoneOutgoing, UserPlus, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, BellRing, FileText, PhoneIncoming, PhoneOutgoing, RotateCw, UserPlus, Volume2, VolumeX, X } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
 import type { LiveCall as Call } from "@/lib/pbx/live";
-import { usePhone } from "@/lib/pbx/phone";
+import { phone as softphone, usePhone } from "@/lib/pbx/phone";
 
 /**
  * Kiruvchi / davom etayotgan qo'ng'iroq oynasi — butun ERP'da, o'ng tepada (onlinePBX webhook → `/api/pbx/stream`, SSE).
@@ -146,13 +146,17 @@ export function LiveCall() {
     return () => es.close();
   }, []);
 
-  // Brauzer telefoni ulangan bo'lsa: o'sha qo'ng'iroqning oynasi (Javob berish / Rad etish) softfonda — bu yerda takrorlanmaydi,
-  // jiringlash ovozini ham softfon chiqaradi (faqat shu xodimga kelgan qo'ng'iroqda)
+  // Kiruvchi jiringlayotgan qo'ng'iroq faqat telefon qila oladigan xodimga (ichki raqami — brauzer telefoni bor) chiqadi:
+  //  • ichki raqami yo'q — umuman jiringlamaydi (ko'tara olmaydi);
+  //  • telefon ulangan — «Javob berish / Rad etish» oynasi va ovoz softfonda (faqat shu xodimga kelgan qo'ng'iroqda), bu yerda takrorlanmaydi;
+  //  • ichki raqami bor, lekin ulanmagan — shu oyna jiringlaydi va «Qayta ulash» tugmasini ko'rsatadi.
   const ph = usePhone();
   const own = new Set(ph.calls.filter((c) => c.state !== "ended").map((c) => c.number.replace(/\D/g, "").slice(-9)));
-  const shown = calls.filter((c) => !hidden.includes(c.uuid) && !(c.phone && own.has(c.phone.replace(/\D/g, "").slice(-9))));
+  const hasPhone = ph.status !== "off" && ph.status !== "init";
   const phoneReady = ph.status === "ready";
-  const ringing = useMemo(() => (phoneReady ? [] : shown.filter((c) => c.direction === "IN" && c.state === "RINGING")), [phoneReady, shown]);
+  const shown = calls.filter((c) => !hidden.includes(c.uuid) && !(c.phone && own.has(c.phone.replace(/\D/g, "").slice(-9)))
+    && !(c.direction === "IN" && c.state === "RINGING" && (!hasPhone || phoneReady)));
+  const ringing = useMemo(() => shown.filter((c) => c.direction === "IN" && c.state === "RINGING"), [shown]);
   const ringKey = ringing.map((c) => c.uuid).join(",");
 
   // Ovoz
@@ -226,6 +230,16 @@ export function LiveCall() {
                 {c.customer?.status && <div className="mt-1"><Badge color={STATUS_COLOR[c.customer.status as CrmClientStatus]}>{STATUS_LABEL[c.customer.status as CrmClientStatus]}</Badge></div>}
                 {c.customer?.lastNote && <p className="mt-1 line-clamp-2 text-[13px] text-slate-600">Oxirgi aloqa: {c.customer.lastNote}</p>}
                 {!c.customer && <p className="mt-0.5 text-[13px] text-slate-500">Bazada yo&apos;q — yangi raqam</p>}
+                {In && ring && (
+                  <div className="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-800">
+                    <span className="min-w-0 flex-1">{ph.status === "connecting" ? "Telefon ulanmoqda…" : ph.error ?? "Telefon ulanmagan"} — javob berish uchun ulang</span>
+                    {ph.status !== "connecting" && (
+                      <button type="button" onClick={() => softphone.reconnect()} className="inline-flex shrink-0 items-center gap-1 font-medium text-amber-900 hover:underline">
+                        <RotateCw size={12} /> Qayta ulash
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {c.customer ? (
                     <>

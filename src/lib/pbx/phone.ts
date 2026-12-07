@@ -11,7 +11,8 @@
 
 import { useSyncExternalStore } from "react";
 
-export type PhoneStatus = "off" | "connecting" | "ready" | "error" | "kicked";
+/** `init` — ulanish ma'lumoti hali so'ralmagan; `off` — xodimda ichki raqam (telefon) yo'q */
+export type PhoneStatus = "init" | "off" | "connecting" | "ready" | "error" | "kicked";
 export type CallState = "ringing" | "calling" | "early" | "active" | "ended";
 export type PhoneCall = {
   id: string; direction: "in" | "out"; number: string; name: string | null; state: CallState;
@@ -26,7 +27,7 @@ const ICE: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 const uuid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 class Phone {
-  private snap: Snapshot = { status: "off", error: null, ext: null, calls: [] };
+  private snap: Snapshot = { status: "init", error: null, ext: null, calls: [] };
   private subs = new Set<() => void>();
   private ws: WebSocket | null = null;
   private creds: Creds | null = null;

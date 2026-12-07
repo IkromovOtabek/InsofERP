@@ -150,7 +150,7 @@ export function Softphone() {
   useEffect(() => { if (ringing) ringer.start(); else ringer.stop(); }, [ringing, ringer]);
   useEffect(() => { if (live.length) setOpen(false); }, [live.length]);
 
-  if (st.status === "off") return null;
+  if (st.status === "off" || st.status === "init") return null;
   const dot = st.status === "ready" ? "bg-emerald-500" : st.status === "connecting" ? "bg-amber-400 animate-pulse" : "bg-red-500";
   const statusText = st.status === "ready" ? `Ulangan · ichki ${st.ext}` : st.status === "connecting" ? "Ulanmoqda…" : st.error ?? "Ulanmagan";
 
