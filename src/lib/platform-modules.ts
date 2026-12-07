@@ -36,7 +36,7 @@ export const MODULE_OFF_MESSAGE = "Bu bo'lim korxonangiz tarifiga kirmaydi — u
  * asosiy modul o'chirilsa — ular ham yopiladi.
  */
 const DEPENDENT_PATHS: [prefix: string, module: string][] = [
-  ["/bi-tahlil/marketing", "marketing"], ["/bi-tahlil/agentlar", "agent"], ["/bi-tahlil/mexanik", "mexanik"], ["/bi-tahlil/moliya/ish-haqi", "payroll"],
+  ["/bi-tahlil/marketing", "marketing"], ["/bi-tahlil/agentlar", "agent"], ["/bi-tahlil/mexanik", "mexanik"],
   ["/leads", "leads"], ["/amocrm", "amocrm"],
 ];
 

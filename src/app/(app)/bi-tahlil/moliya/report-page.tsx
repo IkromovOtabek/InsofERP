@@ -1,11 +1,10 @@
-import { ArrowDownCircle, ArrowUpCircle, Banknote, Calculator, FileWarning, Landmark, Percent, PiggyBank, Receipt, Scale, TrendingUp, Wallet } from "lucide-react";
+import { ArrowUpCircle, Banknote, Calculator, FileWarning, Landmark, Percent, PiggyBank, Receipt, Scale, TrendingUp, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { delta, goLiveDate, loadRevenue, type SaleRow } from "@/lib/bi/core";
 import { pnlReport, pnlSum } from "@/lib/fin-report/pnl";
 import { incomeBreakdown } from "@/lib/fin-report/income-breakdown";
 import { getSession } from "@/lib/auth";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
-import { ddsReport } from "@/lib/fin-report/dds";
 import { balanceReport } from "@/lib/fin-report/balance";
 import { type MonthKey, addMonths, isMonthKey, monthDiff, monthEnd, monthKeyOf, monthLabel, monthRange, monthStart } from "@/lib/fin-report/period";
 import type { FinRow } from "@/lib/fin-report/rows";
@@ -17,17 +16,16 @@ import { FinReportView, type ReportTab } from "../../moliya/report-view";
 
 /**
  * Tahlil → Moliya bo'limining sahifalari: «Tahlil» (`/bi-tahlil/moliya`) va «Insof 2026» jadvalidagi rasmiy hisobotlar —
- * Foyda va zarar (`/pnl`), Pul oqimi (`/dds`), Balans (`/balans`), To'lov kalendari va To'lov rejasi, Mahsulot foydasi va
+ * Foyda va zarar (`/pnl`), Pul oqimi (`/dds` — o'z sahifasi, kirim-chiqim manba bo'yicha), Balans (`/balans`), To'lov kalendari va To'lov rejasi, Mahsulot foydasi va
  * Tannarx hisobi. Ular orasida o'tish — sidebar'da «Moliya» ostida (`lib/nav.ts`).
  */
-export type MoliyaKey = "tahlil" | ReportTab | "ish-haqi" | "kalendar" | "tolov-rejasi" | "mahsulot-foydasi" | "tannarx";
+export type MoliyaKey = "tahlil" | ReportTab | "kalendar" | "tolov-rejasi" | "mahsulot-foydasi" | "tannarx";
 const BASE = "/bi-tahlil/moliya";
 export const MOLIYA_LINKS: { key: MoliyaKey; label: string; href: string }[] = [
   { key: "tahlil", label: "Tahlil", href: BASE },
   { key: "pnl", label: "Foyda va zarar (PNL)", href: `${BASE}/pnl` },
   { key: "dds", label: "Pul oqimi (DDS)", href: `${BASE}/dds` },
   { key: "balans", label: "Balans (BSH)", href: `${BASE}/balans` },
-  { key: "ish-haqi", label: "Ish haqi vedomosti", href: `${BASE}/ish-haqi` },
   { key: "kalendar", label: "To'lov kalendari", href: `${BASE}/kalendar` },
   { key: "tolov-rejasi", label: "To'lov rejasi", href: `${BASE}/tolov-rejasi` },
   { key: "mahsulot-foydasi", label: "Mahsulot foydasi", href: `${BASE}/mahsulot-foydasi` },
@@ -131,21 +129,6 @@ async function ReportKpis({ tab, sp }: { tab: ReportTab; sp: SP }) {
         <Kpi label="Zavod sof foydasi" value={moneyShort(net)} icon={PiggyBank} tone={signTone(net)} hint={period} href={dq("pnl", "net")} />
         <Kpi label="Sof rentabellik" value={netPct !== null ? pct(netPct) : "–"} icon={Percent} tone={netPct === null ? "default" : signTone(netPct)} hint={uncosted > 0 ? `tannarxsiz tushum ${moneyShort(uncosted)} — foyda oshib ko'rinadi` : "sof foyda ÷ daromad"} />
       </div>
-      </div>
-    );
-  }
-
-  if (tab === "dds") {
-    const { rows, accountRows } = await ddsReport(months);
-    const close = totalOf(accountRows, "all:close"), open = totalOf(accountRows, "all:open"), net = totalOf(rows, "net");
-    return (
-      <div className={grid}>
-        <Kpi label="Davr boshi qoldig'i" value={moneyShort(open)} icon={Landmark} hint={`${monthLabel(months[0]!)} boshida, barcha hisoblar`} />
-        <Kpi label="Kirim" value={moneyShort(totalOf(accountRows, "all:in"))} icon={ArrowDownCircle} tone="success" hint="barcha hisoblarga, ichki o'tkazmalarsiz" href={dq("dds", "all:in")} />
-        <Kpi label="Chiqim" value={moneyShort(-totalOf(accountRows, "all:out"))} icon={ArrowUpCircle} tone="danger" hint="barcha hisoblardan, ichki o'tkazmalarsiz" href={dq("dds", "all:out")} />
-        <Kpi label="Sof pul oqimi" value={moneyShort(net)} icon={Scale} tone={signTone(net)} hint={`moliyaviy ${moneyShort(totalOf(rows, "FINANCING:net"))} · investitsion ${moneyShort(totalOf(rows, "INVESTING:net"))}`} href={dq("dds", "net")} />
-        <Kpi label="Joriy pul oqimi" value={moneyShort(totalOf(rows, "OPERATING:net"))} icon={Wallet} tone={signTone(totalOf(rows, "OPERATING:net"))} hint="savdo tushumi − joriy chiqimlar" href={dq("dds", "OPERATING:net")} />
-        <Kpi label="Davr oxiri qoldig'i" value={moneyShort(close)} icon={Banknote} tone="brand" delta={delta(close, open)} deltaLabel="davr boshidan" hint={period} />
       </div>
     );
   }

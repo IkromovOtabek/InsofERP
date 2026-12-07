@@ -22,7 +22,6 @@ import type { FinRow } from "@/lib/fin-report/rows";
 import { customerDebtSheet, debtAgeReport, parseDebtDay, supplierDebtSheet } from "@/lib/fin-report/debts";
 import { avtoReport } from "@/lib/fin-report/avto";
 import { finishedReport, monthBounds, rawBalance } from "@/lib/fin-report/sklad";
-import { vedomost } from "@/lib/fin-report/vedomost";
 import { cashCalendar } from "@/lib/fin-report/calendar";
 import { monthKeyOf } from "@/lib/fin-report/period";
 
@@ -208,16 +207,15 @@ async function main() {
   check("ta'minotchilar: o'zgarish = bugungi sof − oy boshidagi sof", sup.rows.every((r) => near(r.change, (r.now.debt - r.now.advance) - (r.open.debt - r.open.advance))));
   check("kelajak sanasi bugunga tushadi", parseDebtDay("2999-01-01").getTime() === today.getTime());
 
-  section("Oylik varaqlar: Avtotransport, Xom-ashyo, Tayyor mahsulot, Ish haqi");
+  section("Oylik varaqlar: Avtotransport, Xom-ashyo, Tayyor mahsulot");
   const cur = monthKeyOf(new Date());
-  const [avto, raw, fin, ved] = await Promise.all([avtoReport(monthBounds(cur).from, monthBounds(cur).to), rawBalance(cur), finishedReport(cur), vedomost(cur)]);
+  const [avto, raw, fin] = await Promise.all([avtoReport(monthBounds(cur).from, monthBounds(cur).to), rawBalance(cur), finishedReport(cur)]);
   check("avto: jami reys = mashinalar yig'indisi = kunlar yig'indisi", avto.total.trips === avto.rows.reduce((a, r) => a + r.trips, 0) && avto.total.trips === avto.days.reduce((a, d) => a + d.trips, 0), [avto.total.trips, avto.days.length]);
   check("avto: jami xarajat = yoqilg'i + ish haqi + remont + boshqa", avto.rows.every((r) => near(r.total, r.fuelSum + r.pay + r.repair + r.other)) && avto.rows.every((r) => near(r.profit, r.revenue - r.total)));
   check("avto: farq = kassa − mexanik", avto.rows.every((r) => near(r.cashDiff, r.cash - r.mechanic)));
   check("xom-ashyo: haqiqiy sarf = oy boshi + kirim − oy oxiri, farq = sarf − norma", raw.rows.every((r) => Math.abs(r.fact - (r.open + r.received - r.close)) < 0.01 && Math.abs(r.diff - (r.fact - r.norm)) < 0.01));
   check("xom-ashyo: guruh jami = qatorlar yig'indisi", raw.groups.every((g) => !g.total || Math.abs(g.total.fact - g.rows.reduce((a, r) => a + r.fact, 0)) < 0.01));
   check("tayyor mahsulot: oy oxiri = boshi + ishlab chiqarildi − jo'natildi ± boshqa", fin.rows.every((r) => Math.abs(r.close - (r.open + r.produced - r.shipped + r.other)) < 0.01));
-  check("ish haqi: vedomost yo'q bo'lsa qatorlar bo'sh, bor bo'lsa jami = qatorlar", ved.run ? near(ved.total.gross, ved.rows.reduce((a, r) => a + r.gross, 0)) : ved.rows.length === 0);
 
   section("PNL: realizatsiya — nom bo'yicha bog'lash, retseptsizga taxminiy tannarx, qisqa davr");
   // 2019-05 — boshqa testlar yozmaydigan oy. A — retseptli (100 kg × 1 000 = 100 000 / m³), B — retseptsiz
