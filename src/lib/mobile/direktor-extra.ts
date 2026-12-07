@@ -21,6 +21,7 @@ import { customersTab } from "@/lib/bi/customers";
 import { stockTab } from "@/lib/bi/stock";
 import { productsTab } from "@/lib/bi/products";
 import { operationsTab } from "@/lib/bi/operations";
+import { productionTab } from "@/lib/bi/production";
 import { financeTab } from "@/lib/bi/finance";
 import { MONTHS_UZ, plansTab } from "@/lib/bi/plans";
 import { KIND_LABEL, marketingEntries, marketingPlanTab, marketingTab } from "@/lib/bi/marketing";
@@ -355,7 +356,8 @@ const BI_TABS: { key: string; title: string; hint: string; periodic: boolean }[]
   { key: "customers", title: "Mijozlar", hint: "RFM segmentlar, qarz aging, kim bilan ishlash kerak", periodic: true },
   { key: "stock", title: "Ombor", hint: "Buyurtma navbati, xavf zonasi, muzlagan zaxira", periodic: true },
   { key: "products", title: "Mahsulotlar", hint: "ABC × XYZ, foydalilik, klasterlar", periodic: true },
-  { key: "operations", title: "Ishlab chiqarish va logistika", hint: "Zameslar, reyslar, mikserlar, haydovchilar", periodic: true },
+  { key: "operations", title: "Ishlab chiqarish", hint: "Reja bajarilishi, brak, brigadalar, kechikkan topshiriqlar", periodic: true },
+  { key: "logistics", title: "Logistika", hint: "Reyslar, mikserlar, haydovchilar, muddati o'tgan zayavkalar", periodic: true },
   { key: "finance", title: "Moliya", hint: "Yo'qotish kanallari, P&L, pul prognozi, debitorka", periodic: true },
   { key: "plan", title: "Reja nazorati", hint: "Joriy oy sotuv rejasi — kompaniya va sotuvchilar", periodic: false },
   { key: "marketing", title: "Marketing", hint: "Kanallar samaradorligi: ROAS, CAC, xulosa", periodic: true },
@@ -538,16 +540,59 @@ async function biProducts({ r }: BiCtx): Promise<Part> {
   };
 }
 
+/** Ishlab chiqarish — vebdagi `/bi-tahlil/ishlab-chiqarish` bilan bitta manba (`lib/bi/production.ts`). */
 async function biOperations({ r }: BiCtx): Promise<Part> {
+  const d = await productionTab(r, autoGran(r.days));
+  const K = d.kpis, B = d.brak;
+  const m3 = (v: number) => `${num(v)} m³`;
+  const pctOr = (v: number | null, d0 = 0) => (v === null ? "—" : `${fx(v, d0)}%`);
+  const planTone = (p: number | null): Tone | undefined => (p === null ? undefined : p >= 100 ? "success" : p >= 90 ? "warning" : "danger");
+  return {
+    title: "Ishlab chiqarish", subtitle: `Davr: ${r.label} · dona mahsulot, brak, brigadalar`,
+    fields: [
+      kf("Dona mahsulot", K.outM3, m3), f("Miqdorda", K.outText), f("Kuniga", m3(K.perDay)),
+      f("Reja bajarilishi", K.hasPlan ? `${pctOr(K.planPct)} · ${num(K.planFact)} / ${num(K.planTotal)} ${K.planUnit}` : "reja yo'q", planTone(K.planPct)),
+      f("Brak", B.count ? `${pctOr(B.pct, 1)} · ${short(B.sum.cur)}` : "yozilmagan", B.pct !== null && B.pct >= 3 ? (B.pct >= 5 ? "danger" : "warning") : undefined),
+      f("Unumdorlik", K.m3PerHour === null ? "soat kiritilmagan" : `${fx(K.m3PerHour, 2)} m³/soat · ${num(K.hours)} soat`),
+      f("Sdelka fondi", `${short(K.fund)}${K.fundPerM3 !== null ? ` · 1 m³ ga ${short(K.fundPerM3)}` : ""}`),
+      f("Xomashyo fakt − norma", K.material.plan ? `${shortSigned(K.material.diff)}${K.material.pct !== null ? ` · ${K.material.pct > 0 ? "+" : ""}${K.material.pct}%` : ""}` : "norma yo'q", K.material.pct !== null && K.material.pct > 5 ? "warning" : undefined),
+      f("Muddati o'tgan topshiriq", `${d.tasks.late} ta · ochiq ${d.tasks.open}`, d.tasks.late ? "danger" : "success"),
+      kf("Beton (RBU)", K.concrete, m3), f("Beton: qo'lda / avtomatik", `${num(K.concreteManual)} / ${num(K.concreteAuto)} m³`),
+      ...(K.noVolume ? [f("Hajmi noma'lum mahsulot", `${K.noVolume} ta (m³ ga kirmadi)`, "warning" as Tone)] : []),
+    ],
+    sections: pick(
+      d.signals.length > 0 && sec("Ogohlantirishlar", d.signals.map((s, i) => ({ id: `s${i}`, title: s.title, subtitle: s.text, tone: levelTone(s.level) })), { icon: "triangle-alert" }),
+      sec("Ishlab chiqarish va brak", d.dyn.pieces.map((p, i) => ({ p, b: d.dyn.defects[i]?.value ?? 0, i })).filter((x) => x.p.value || x.b).slice(-10).reverse().map((x) => ({ id: `d${x.i}`, title: x.p.label, subtitle: x.b ? `brak ${num(x.b)} m³` : undefined, right: m3(x.p.value) })), {
+        icon: "chart-column", empty: "Bu davrda ishlab chiqarish yo'q",
+        chart: { kind: "columns", series: [{ key: "p", label: "Ishlab chiqarildi", tone: "brand" }, { key: "b", label: "Brak", tone: "danger" }], groups: d.dyn.pieces.map((p, i) => ({ label: p.label, values: [p.value, d.dyn.defects[i]?.value ?? 0], texts: [num(p.value), num(d.dyn.defects[i]?.value ?? 0)] })) },
+      }),
+      sec("Mahsulotlar", d.products.slice(0, 20).map((p) => ({
+        id: p.id, title: `${p.code} · ${p.name}`,
+        subtitle: [`oldin ${num(p.prev)} ${p.unit}`, p.plan ? `reja ${num(p.plan)} · ${pctOr(p.planPct)}` : "", p.defect ? `brak ${num(p.defect)} (${pctOr(p.defectPct, 1)})` : ""].filter(Boolean).join(" · "),
+        right: `${num(p.qty)} ${p.unit}`, tone: planTone(p.planPct),
+      })), { icon: "package", empty: "Mahsulot chiqmagan" }),
+      sec("Brigadalar", d.brigades.map((b) => ({
+        id: b.id, title: b.name,
+        subtitle: [b.output, `fond ${short(b.fund)}`, b.m3PerHour !== null ? `${fx(b.m3PerHour, 2)} m³/soat` : "soat yo'q", b.defectM3 ? `brak ${pctOr(b.defectPct, 1)}` : "", b.onTimePct !== null ? `o'z vaqtida ${pctOr(b.onTimePct)}` : "", b.downtime ? `turib qoldi ${b.downtime} daq` : "", b.late ? `${b.late} kechikkan` : ""].filter(Boolean).join(" · "),
+        right: m3(b.m3), tone: (b.late ? "danger" : b.defectPct !== null && b.defectPct >= 3 ? "warning" : "info") as Tone,
+      })), { icon: "users", empty: "Brigada yo'q", chart: donutOf(d.brigades.map((b) => ({ label: b.name, value: b.m3 })), m3, "m³") }),
+      B.reasons.length > 0 && sec("Brak sabablari", B.reasons.map((x, i) => ({ id: `r${i}`, title: x.reason, subtitle: `${x.count} ta · ${num(x.m3)} m³`, right: short(x.sum), tone: "danger" as Tone })), { icon: "circle-x", chart: donutOf(B.reasons.map((x) => ({ label: x.reason, value: x.sum }))) }),
+      d.reasons.length > 0 && sec("Orqada qolish sabablari", d.reasons.map((x, i) => ({ id: `q${i}`, title: x.brigade, subtitle: x.text, right: day(x.date) })), { icon: "message-square" }),
+      d.tasks.lateList.length > 0 && sec("Muddati o'tgan topshiriqlar", d.tasks.lateList.map((t) => ({ id: t.id, title: `${t.brigade} · ${t.product}`, subtitle: `${t.orderNo} · ${t.customer} · ${t.days} kun kechikdi`, right: `${num(t.left)} ${t.unit}`, tone: "danger" as Tone })), { icon: "clock" }),
+      d.materialRisk.length > 0 && sec("Xomashyo xavfi", d.materialRisk.map((m) => ({ id: m.id, title: m.name, subtitle: m.days === null ? undefined : `${num(m.days)} kunga yetadi`, right: `${num(m.balance)} ${m.unit}`, tone: (m.level === "short" ? "danger" : "warning") as Tone })), { icon: "package", target: "stock" }),
+    ),
+  };
+}
+
+async function biLogistics({ r }: BiCtx): Promise<Part> {
   const d = await operationsTab(r, autoGran(r.days));
   const K = d.kpis;
   return {
-    title: "Ishlab chiqarish va logistika", subtitle: `Davr: ${r.label}`,
+    title: "Logistika", subtitle: `Davr: ${r.label}`,
     fields: [
-      kf("Ishlab chiqarildi", K.produced, (v) => `${num(v)} m³`), kf("Zameslar", K.batches, (v) => `${Math.round(v)} ta`), ...(K.hasPieces ? [f("Dona mahsulot", K.pieces)] : []),
       kf("Reyslar", K.trips, (v) => `${Math.round(v)} ta`), kf("Yetkazildi", K.deliveredM3, (v) => `${num(v)} m³`), kf("Yetkazish ulushi", K.deliveryRate, pctF),
       kf("O'rtacha reys", K.avgMinutes, (v) => `${Math.round(v)} daq`, true), f("O'z vaqtida", `${fx(K.onTime.cur, 0)}%`, K.onTime.cur < 80 ? "warning" : undefined),
-      f("Bekor reyslar", `${K.cancelled} ta`, K.cancelled ? "warning" : undefined), f("Kuniga", `${num(K.perDay)} m³`),
+      f("Bekor reyslar", `${K.cancelled} ta`, K.cancelled ? "warning" : undefined),
       f("Ochiq zayavkalar qoldig'i", d.backlog || "—"), f("Muddati o'tgan", `${d.overdue.length} ta`, d.overdue.length ? "danger" : "success"),
     ],
     sections: pick(
@@ -556,7 +601,6 @@ async function biOperations({ r }: BiCtx): Promise<Part> {
         icon: "chart-column",
         chart: { kind: "columns", series: [{ key: "p", label: "Ishlab chiqarildi", tone: "brand" }, { key: "s", label: "Yetkazildi", tone: "success" }], groups: d.prodDyn.map((p, i) => ({ label: p.label, values: [p.value, d.shipDyn[i]?.value ?? 0], texts: [num(p.value), num(d.shipDyn[i]?.value ?? 0)] })) },
       }),
-      sec("Mahsulotlar", d.byProduct.map((p) => ({ id: p.id, title: p.label, subtitle: `${p.batches} zames`, right: `${num(p.value)} m³` })), { icon: "package", chart: d.byShift.length > 1 ? donutOf(d.byShift, (v) => `${num(v)} m³`, "smenalar") : undefined }),
       sec("Mikserlar", d.mixers.map((m) => ({ id: m.id, title: m.plate, subtitle: `${m.trips} reys · ${m.delivered} yetkazildi${m.fill !== null ? ` · to'lish ${fx(m.fill, 0)}%` : ""}${m.idle ? " · 7 kun bo'sh" : ""}`, right: `${num(m.m3)} m³`, tone: (m.idle ? "warning" : "info") as Tone })), { icon: "truck", empty: "Mikser yo'q" }),
       sec("Haydovchilar reytingi", d.drivers.slice(0, 15).map((x) => ({ id: x.id, title: x.name, subtitle: `${x.tier} · ball ${x.score} · ${x.trips} reys · ${fx(x.rate, 0)}% yetkazildi${x.late ? ` · ${x.late} kech` : ""}`, right: `${num(x.m3)} m³`, tone: TIER_TONE[x.tier] })), { icon: "users", empty: "Reys yo'q" }),
       d.overdue.length > 0 && sec("Muddati o'tgan zayavkalar", d.overdue.slice(0, 15).map((o) => ({ id: o.id, title: o.customer, subtitle: `${day(o.deliveryDate)} · jo'natildi ${o.shipped} / ${o.total}`, right: `${Math.round(o.shippedPct)}%`, tone: "danger" as Tone })), { target: "orders" }),
@@ -789,7 +833,7 @@ async function biTelegram({ user }: BiCtx): Promise<Part> {
 
 const BI_BUILDERS: Record<string, (c: BiCtx) => Promise<Part>> = {
   overview: biOverview, sales: biSales, agents: biAgents, customers: biCustomers, stock: biStock,
-  products: biProducts, operations: biOperations, finance: biFinance, plan: () => biPlan(), marketing: biMarketing,
+  products: biProducts, operations: biOperations, logistics: biLogistics, finance: biFinance, plan: () => biPlan(), marketing: biMarketing,
   mplan: () => biMarketingPlan(), mdata: () => biMarketingData(), forecast: () => biForecast(), churn: biChurn,
   clusters: biClusters, anomalies: () => biAnomalies(), telegram: biTelegram,
 };
