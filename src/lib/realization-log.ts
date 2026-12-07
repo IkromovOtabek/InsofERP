@@ -885,6 +885,11 @@ async function addMissingProducts(
   for (const [key, r] of want) {
     if (idOf.has(key)) continue;
     const name = normalizeProductName(r.productName);
+    // Reestrda «PK 62-12-8» — katalogda «PK 62-12-8 A 400»: takror karta ochilmasin (2026-12-07, 51 ta takror shundan)
+    if (/^pk\s*\d/i.test(name) && !/a\s*400\s*$/i.test(name)) {
+      const a400 = idOf.get(productNameKey(`${name} A 400`));
+      if (a400) { idOf.set(key, a400); continue; }
+    }
     await lockProductName(tx, name);
     const gid = groupId(r.groupName) ?? await resolveProductGroup(tx, { name }, userId);
     const p = await tx.product.create({
