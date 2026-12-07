@@ -24,8 +24,6 @@ const schema = z.object({
   region: zOpt,
   district: zOpt,
   objectType: zOpt,
-  foremanName: zOpt,
-  foremanPhone: zOpt,
   clientTypeId: zOpt,
   sourceId: zStr(T.form.sourceRequired),
   ownerId: zOpt,
@@ -51,8 +49,6 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
 
   const phone = d.phone ? normalizePhone(d.phone) : null;
   if (d.phone && !phone) return { error: T.form.phoneInvalid, field: "phone" };
-  const foremanPhone = d.foremanPhone ? normalizePhone(d.foremanPhone) : null;
-  if (d.foremanPhone && !foremanPhone) return { error: T.form.foremanPhoneInvalid, field: "foremanPhone" };
   if (d.link && !/^https?:\/\//i.test(d.link)) return { error: T.form.linkInvalid, field: "link" };
 
   const cur = id ? await db.customer.findFirst({ where: { id, isInternal: false } }) : null;
@@ -94,7 +90,7 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
   if (!core.ok) return { error: core.error };
 
   const crm = {
-    region: d.region, district: d.district, objectType: d.objectType, foremanName: d.foremanName, foremanPhone,
+    region: d.region, district: d.district, objectType: d.objectType,
     clientTypeId: d.clientTypeId, sourceId: d.sourceId, ownerId, crmStatus, crmStatusManual, link: d.link, crmNote: d.crmNote,
     crmAt: cur?.crmAt ?? new Date(),
   };

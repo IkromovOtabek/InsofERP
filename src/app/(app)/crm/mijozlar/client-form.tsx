@@ -10,7 +10,7 @@ import { CRM_STATUSES, STATUS_LABEL, T } from "@/lib/crm/labels";
 import { checkDuplicates, saveClient } from "./actions";
 
 /** Xatosi maydon ostida ko'rinadiganlar; qolgani (dublikat, umumiy) — forma pastida */
-const INLINE = ["name", "phone", "sourceId", "inn", "foremanPhone", "link", "ownerId", "clientTypeId"];
+const INLINE = ["name", "phone", "sourceId", "inn", "link", "ownerId", "clientTypeId"];
 
 export type ClientFormValues = {
   name: string; inn: string; phone: string; contactPerson: string; region: string; district: string; objectType: string;
@@ -31,8 +31,8 @@ export function ClientForm({ id, values, sources, clientTypes, users, manager, c
   const [, startCheck] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const err = (f: string) => (state?.field === f ? state.error : undefined);
-  const inMore = ["inn", "clientTypeId", "foremanPhone", "link"].includes(state?.field ?? "");
-  const hasMore = !!(values.district || values.objectType || values.foremanName || values.foremanPhone || values.clientTypeId || values.link || values.crmNote || values.inn);
+  const inMore = ["inn", "clientTypeId", "link"].includes(state?.field ?? "");
+  const hasMore = !!(values.district || values.objectType || values.clientTypeId || values.link || values.crmNote || values.inn);
 
   const check = () => {
     const f = form.current;
@@ -118,12 +118,6 @@ export function ClientForm({ id, values, sources, clientTypes, users, manager, c
           </Field>
           <Field label={T.field.objectType}>
             <Input name="objectType" defaultValue={values.objectType} />
-          </Field>
-          <Field label={T.field.foremanName}>
-            <Input name="foremanName" defaultValue={values.foremanName} />
-          </Field>
-          <Field label={T.field.foremanPhone} error={err("foremanPhone")}>
-            <Input name="foremanPhone" type="tel" inputMode="tel" defaultValue={values.foremanPhone} aria-invalid={!!err("foremanPhone")} />
           </Field>
           <Field label={T.field.link} error={err("link")} className="sm:col-span-2">
             <Input name="link" type="url" inputMode="url" defaultValue={values.link} aria-invalid={!!err("link")} placeholder="https://tender.mc.uz/…" />

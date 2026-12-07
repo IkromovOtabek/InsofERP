@@ -182,3 +182,67 @@ export async function saveUnsavedAction(input: { phone: string; customerId: stri
   revalidatePath(`/crm/mijozlar/${id}`);
   return { ok: true, note: "Saqlandi", id };
 }
+
+/** Kartada ustiga bosib to'ldiriladigan maydonlar */
+const CORE_FIELDS = ["phone", "contactPerson", "inn"] as const;
+const CRM_FIELDS = ["region", "district", "objectType", "link", "crmNote", "sourceId", "clientTypeId", "ownerId"] as const;
+export type InlineField = (typeof CORE_FIELDS)[number] | (typeof CRM_FIELDS)[number];
+
+/**
+ * Mijoz kartasidagi bitta maydonni joyida saqlash (ustiga bosib to'ldirish). Asosiy maydonlar (telefon, ism, STIR) —
+ * ERP mijoz kartasi qoidasi bilan (`saveCustomerLib`: STIR tekshiruvi, audit); qolganlari CRM maydoni sifatida auditga yoziladi.
+ * Telefon boshqa mijozda bo'lsa — `force` bilan tasdiqlanmaguncha saqlanmaydi.
+ */
+export async function updateClientFieldAction(customerId: string, field: InlineField, raw: string, force = false): Promise<ActionState & { dup?: boolean }> {
+  const s = await requireAction("crm", "client");
+  const { normalizePhone } = await import("@/lib/phone");
+  const { findDuplicates } = await import("@/lib/crm/clients");
+  const cur = await db.customer.findFirst({ where: { id: customerId, isInternal: false } });
+  if (!cur) return { error: "Mijoz topilmadi" };
+  const value = raw.trim() ? raw.trim().slice(0, field === "crmNote" ? 4000 : 300) : null;
+
+  if ((CORE_FIELDS as readonly string[]).includes(field)) {
+    let phone = cur.phone, inn = cur.inn, contactPerson = cur.contactPerson;
+    if (field === "phone") {
+      phone = value ? normalizePhone(value) : null;
+      if (value && !phone) return { error: "Telefon raqami noto'g'ri — +998 XX XXX XX XX" };
+      if (phone && !force) {
+        const dups = await findDuplicates({ phone, excludeId: customerId });
+        if (dups.length) return { error: `Bu raqam boshqa mijozda bor: ${dups.map((x) => x.name).join(", ")}`, dup: true };
+      }
+    } else if (field === "inn") {
+      inn = value ? value.replace(/\D/g, "") : null;
+      if (inn) {
+        const byInn = (await findDuplicates({ inn, excludeId: customerId })).find((x) => x.by === "inn");
+        if (byInn) return { error: `Bu STIR bilan mijoz bor: ${byInn.name}` };
+      }
+    } else contactPerson = value;
+    const { saveCustomerLib } = await import("@/lib/customer-admin");
+    const r = await saveCustomerLib(customerId, {
+      name: cur.name, inn, phone, contactPerson, address: cur.address, isActive: cur.isActive, creditLimit: Number(cur.creditLimit),
+    }, { userId: s.userId, role: s.role }, String(cur.creditLimit));
+    if (!r.ok) return { error: r.error };
+    if (!cur.crmAt) await db.customer.update({ where: { id: customerId }, data: { crmAt: new Date() } });
+  } else if ((CRM_FIELDS as readonly string[]).includes(field)) {
+    if (field === "link" && value && !/^https?:\/\//i.test(value)) return { error: "Havola http:// yoki https:// bilan boshlansin" };
+    if (field === "sourceId") {
+      if (!value || !(await db.crmOption.findFirst({ where: { id: value, kind: "SOURCE" }, select: { id: true } }))) return { error: "Manbani tanlang" };
+    }
+    if (field === "clientTypeId" && value && !(await db.crmOption.findFirst({ where: { id: value, kind: "CLIENT_TYPE" }, select: { id: true } }))) return { error: "Mijoz turi noto'g'ri" };
+    if (field === "ownerId") {
+      if (!canDo(s, "crm", "manage")) return { error: "Mas'ulni faqat CRM menejeri almashtiradi" };
+      if (value && !(await db.user.findFirst({ where: { id: value, isActive: true }, select: { id: true } }))) return { error: "Xodim topilmadi" };
+    }
+    const data = { [field]: value, ...(cur.crmAt ? {} : { crmAt: new Date() }) };
+    await db.$transaction(async (tx) => {
+      await tx.customer.update({ where: { id: customerId }, data });
+      await audit(tx, s.userId, "UPDATE", "CustomerCrm", customerId, { [field]: cur[field] }, { [field]: value, via: "karta" });
+    });
+  } else return { error: "Maydon noto'g'ri" };
+
+  const { syncCustomerLater } = await import("@/lib/eco/customers");
+  syncCustomerLater(customerId);
+  revalidatePath(`/crm/mijozlar/${customerId}`);
+  revalidatePath("/crm/mijozlar");
+  return { ok: true, note: "Saqlandi" };
+}

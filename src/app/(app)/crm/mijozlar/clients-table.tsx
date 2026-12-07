@@ -44,7 +44,7 @@ export function ClientsTable({ rows, manager, users, notCrmLabel, canTask = fals
     const pick = rows.filter((r) => sel.has(r.id));
     void downloadXlsx(`Mijozlar ${pick.length} ta`, [{
       name: "Mijozlar",
-      rows: [["Nomi", "Telefon", "Holat", "Mas'ul", "Manba", "Viloyat", "Keyingi aloqa"],
+      rows: [["Nomi", "Telefon", "Holat", "Mas'ul", "Manba", "Lokatsiya", "Keyingi aloqa"],
         ...pick.map((r) => [r.name, r.phone ? formatPhone(r.phone) : "", r.inCrm ? STATUS_LABEL[r.status] : "", r.owner ?? "", r.source ?? "", r.region ?? "", dmy(r.next)])],
     }]);
   };

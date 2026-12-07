@@ -112,7 +112,7 @@ export const LIST_LIMIT = 300;
 
 /**
  * Qidiruv — nom (va boshqa nomlari), telefon (raqamlarning istalgan qismi, bo'sh joy/tire hisobga olinmaydi),
- * STIR, viloyat, prorab. Qidiruvda ERP'ning barcha mijozlari; qidiruvsiz — faqat CRM mijozlari.
+ * STIR, lokatsiya, ism. Qidiruvda ERP'ning barcha mijozlari; qidiruvsiz — faqat CRM mijozlari.
  */
 export async function listClients(p: { q?: string; filter: ClientFilter; sourceId?: string; ownerId?: string }): Promise<{ rows: ClientRow[]; total: number }> {
   const q = (p.q ?? "").trim();
@@ -120,7 +120,9 @@ export async function listClients(p: { q?: string; filter: ClientFilter; sourceI
   if (q) {
     const like = `%${q}%`;
     const d = digits(q);
-    const dLike = d.length >= 3 ? `%${d}%` : "";
+    // To'liq raqam (+998 bilan yoki bazada 998'siz yozilgan) — oxirgi 9 raqam bo'yicha ham topiladi
+    const tail = d.length >= 9 ? d.slice(-9) : "";
+    const dLike = d.length >= 3 ? `%${tail || d}%` : "";
     const hits = await db.$queryRaw<{ id: string }[]>`
       SELECT id FROM "Customer" WHERE "isInternal" = false AND (
         name ILIKE ${like} OR coalesce(region, '') ILIKE ${like} OR coalesce(district, '') ILIKE ${like}

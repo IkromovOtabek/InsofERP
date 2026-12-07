@@ -17,8 +17,8 @@ export type FeedItem = { id: string; kind: FeedKind; at: Date } & (
 );
 
 const FIELD_LABEL: Record<string, string> = {
-  name: "Nomi", phone: "Telefon", ownerId: "Mas'ul", crmStatus: "Holat", sourceId: "Manba", clientTypeId: "Mijoz turi", region: "Viloyat",
-  district: "Tuman", contactPerson: "Aloqa shaxsi", inn: "STIR", objectType: "Nima qurilmoqda", foremanName: "Prorab", foremanPhone: "Prorab telefoni",
+  name: "Nomi", phone: "Telefon", ownerId: "Mas'ul", crmStatus: "Holat", sourceId: "Manba", clientTypeId: "Mijoz turi", region: "Lokatsiya",
+  district: "Tuman", contactPerson: "Ism", inn: "STIR", objectType: "Nima qurilmoqda", foremanName: "Prorab", foremanPhone: "Prorab telefoni",
   crmNote: "Izoh", link: "Havola", crmBlockedAt: "Blok", crmBlockReason: "Blok sababi", tags: "Belgilar", creditLimit: "Limit",
   doneAt: "Vazifa bajarildi", result: "Natija", cancelledAt: "Bekor qilindi",
 };

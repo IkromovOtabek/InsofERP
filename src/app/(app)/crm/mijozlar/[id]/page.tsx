@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlarmClock, Ban, CalendarClock, ClipboardList, ClipboardPlus, ExternalLink, History, ListTodo, MessageCircle, Pencil, Send, StickyNote } from "lucide-react";
-import { Badge, Card, CardHeader, DL, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
+import { Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,8 @@ import { db } from "@/lib/db";
 import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
 import { orderPayments, PAY_COLOR, PAY_LABEL } from "@/lib/crm/order-pay";
 import { clientTimeline, openTasks, type FeedItem } from "@/lib/crm/timeline";
-import { crmUsers } from "@/lib/crm/clients";
+import { crmOptions, crmUsers } from "@/lib/crm/clients";
+import { InfoEdit } from "./info-edit";
 import { BlockControl, Composer, TagPicker, TaskActions } from "./card-ui";
 import { customerDeals, stageColor } from "@/lib/crm/deals";
 import { Handshake, Plus } from "lucide-react";
@@ -54,15 +55,16 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
   const manager = canDo(s, "crm", "manage");
   const records = canDo(s, "crm", "records");
   const phone = c.phone ? formatPhone(c.phone) : null;
-  const [pays, pbx, feed, tasks, tagRows, users, blockedBy, deals] = await Promise.all([
+  const [pays, pbx, feed, tasks, tagRows, users, blockedBy, deals, opts] = await Promise.all([
     orderPayments([id]),
     canPbxCall(s.userId),
     clientTimeline(id),
     openTasks(id),
     db.crmOption.findMany({ where: { kind: "TAG", OR: [{ isActive: true }, { tagClients: { some: { customerId: id } } }] }, orderBy: [{ sort: "asc" }, { label: "asc" }], select: { id: true, label: true, tagClients: { where: { customerId: id }, select: { customerId: true } } } }),
-    manager ? crmUsers() : Promise.resolve([]),
+    manager ? crmUsers(c.ownerId) : Promise.resolve([]),
     c.crmBlockedById ? db.user.findUnique({ where: { id: c.crmBlockedById }, select: { fullName: true } }) : Promise.resolve(null),
     customerDeals(id),
+    crmOptions([c.sourceId, c.clientTypeId]),
   ]);
   const FEED_TABS: { key: string; label: string; kinds: FeedItem["kind"][] }[] = [
     { key: "all", label: "Hammasi", kinds: ["contact", "call", "note", "task", "order"] },
@@ -156,20 +158,25 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
           </Card>
 
           <Card>
-            <CardHeader title={T.card.info} />
-            <DL items={[
-              { k: T.field.phone, v: tel && phone ? <a href={tel} className="font-medium text-slate-900 underline-offset-2 hover:underline">{phone}</a> : "—" },
-              { k: T.field.contactPerson, v: c.contactPerson || "—" },
-              { k: T.field.region, v: [c.region, c.district].filter(Boolean).join(", ") || "—" },
-              { k: T.field.source, v: c.source?.label ?? "—" },
-              { k: T.field.owner, v: c.owner?.fullName ?? "—" },
-              { k: T.field.nextContact, v: c.nextContactAt ? fullIso(dbToIso(c.nextContactAt)) : "—" },
-              { k: T.field.clientType, v: c.clientType?.label ?? "—" },
-              { k: T.field.objectType, v: c.objectType || "—" },
-              { k: T.field.inn, v: c.inn || "—" },
-              { k: T.field.foremanName, v: c.foremanName ? <>{c.foremanName}{c.foremanPhone && <> · <a href={telLink(c.foremanPhone) ?? undefined} className="underline-offset-2 hover:underline">{formatPhone(c.foremanPhone)}</a></>}</> : "—" },
-              { k: T.field.link, v: c.link ? <a href={c.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-blue-700 hover:underline">{c.link.replace(/^https?:\/\//, "").slice(0, 48)} <ExternalLink size={12} /></a> : "—" },
-              ...(c.crmNote ? [{ k: T.field.note, v: <span className="whitespace-pre-line">{c.crmNote}</span> }] : []),
+            <CardHeader title={T.card.info} description={canEdit ? "Ustiga bosib to'ldiring" : undefined} />
+            <InfoEdit customerId={id} canEdit={canEdit} items={[
+              { label: T.field.phone, field: "phone", type: "tel", value: phone ?? "", placeholder: "+998 90 123 45 67",
+                view: tel && phone ? <a href={tel} className="font-medium text-slate-900 underline-offset-2 hover:underline">{phone}</a> : "—" },
+              { label: T.field.contactPerson, field: "contactPerson", value: c.contactPerson ?? "", view: c.contactPerson || "—" },
+              { label: T.field.region, field: "region", value: c.region ?? "", view: c.region || "—", placeholder: "Toshkent, Chilonzor…" },
+              { label: T.field.source, field: "sourceId", type: "select", required: true, value: c.sourceId ?? "", view: c.source?.label ?? "—",
+                options: opts.SOURCE.map((o) => ({ id: o.id, label: o.label })) },
+              manager
+                ? { label: T.field.owner, field: "ownerId", type: "select", value: c.ownerId ?? "", view: c.owner?.fullName ?? "—", options: users.map((u) => ({ id: u.id, label: u.fullName })) }
+                : { label: T.field.owner, view: c.owner?.fullName ?? "—" },
+              { label: T.field.nextContact, view: c.nextContactAt ? fullIso(dbToIso(c.nextContactAt)) : "—" },
+              { label: T.field.clientType, field: "clientTypeId", type: "select", value: c.clientTypeId ?? "", view: c.clientType?.label ?? "—",
+                options: opts.CLIENT_TYPE.map((o) => ({ id: o.id, label: o.label })) },
+              { label: T.field.objectType, field: "objectType", value: c.objectType ?? "", view: c.objectType || "—" },
+              { label: T.field.inn, field: "inn", value: c.inn ?? "", view: c.inn || "—", placeholder: "9 raqam" },
+              { label: T.field.link, field: "link", type: "url", value: c.link ?? "", placeholder: "https://…",
+                view: c.link ? <a href={c.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-blue-700 hover:underline">{c.link.replace(/^https?:\/\//, "").slice(0, 48)} <ExternalLink size={12} /></a> : "—" },
+              { label: T.field.note, field: "crmNote", type: "textarea", value: c.crmNote ?? "", view: c.crmNote ? <span className="whitespace-pre-line">{c.crmNote}</span> : "—" },
             ]} />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               {canDo(s, "customers", "edit") ? <Link href={`/customers/${id}`} className="inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900">{T.card.erpCard} <ExternalLink size={12} /></Link> : <span />}

@@ -12,9 +12,9 @@ export const T = {
   field: {
     name: "Mijoz nomi",
     inn: "STIR",
-    contactPerson: "Aloqa shaxsi",
+    contactPerson: "Ism",
     phone: "Telefon",
-    region: "Viloyat / shahar",
+    region: "Lokatsiya",
     district: "Tuman",
     objectType: "Nima qurilmoqda",
     foremanName: "Prorab",
@@ -32,7 +32,7 @@ export const T = {
 
   clients: {
     title: "Mijozlar",
-    search: "Qidirish: nom, telefon, STIR, viloyat, prorab",
+    search: "Qidirish: telefon raqam, nom, ism, STIR, lokatsiya",
     add: "Yangi mijoz",
     empty: "Mijoz topilmadi",
     emptyCrm: "CRM'da hali mijoz yo'q — «Yangi mijoz» tugmasi bilan qo'shing",
