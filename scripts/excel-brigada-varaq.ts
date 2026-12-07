@@ -226,7 +226,8 @@ async function main() {
       let qty = 0, sum = 0, zeros = 0;
       for (const w of want.values()) {
         const autoDays = (w.productId && auto.find((a) => a.productId === w.productId)?.byDay) || new Map<number, number>();
-        const days = new Set([...w.byDay.keys(), ...autoDays.keys()]);
+        // qo'lda yozilgan, lekin Excel'da shu kuni yo'q son ham «0» ga tushadi
+        const days = new Set([...w.byDay.keys(), ...autoDays.keys(), ...Object.keys(sheet?.qty[w.name] ?? {}).map(Number)]);
         for (const d of [...days].sort((x, y) => x - y)) {
           if (d > lastDay || !excelDays.has(d)) continue; // faqat Excel qamragan kunlar (qisman davr fayli boshqa kunlarga tegmaydi)
           const q = w.byDay.get(d) ?? 0;
