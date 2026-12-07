@@ -6,6 +6,13 @@ import { isoDate } from "./format";
 import { ISSUE_BACK_DAYS } from "./stock-issue";
 import { Prisma, type Role } from "@/generated/prisma";
 
+/**
+ * Brigada omboriga qo'lda qo'shilgan tayyor mahsulot — shu brigada ishlab chiqargani: `StockMove.refId` belgisi.
+ * Ish haqi → brigada varag'iga avtomatik son bo'lib tushadi (`hr/brigade-sheet.ts` → `autoBrigadeOutput`), topshiriqdagi
+ * «bajarildi» kabi (Otabek, 2026-12-07: «Excel'dagidek kuniga bir marta kiritilsin»). Umumiy hovliga qo'shilgani — tushmaydi.
+ */
+export const MANUAL_OUTPUT_REF = "BrigadaIshlabChiqardi";
+
 /** Bitta formada qo'shiladigan qatorlar soni chegarasi */
 const MAX_LINES = 100;
 
@@ -98,7 +105,7 @@ export async function addProductStockLines(
     let first = true;
     for (const { productId, brigadeId, qty } of merged.values()) {
       const p = byId.get(productId)!;
-      const m = await tx.stockMove.create({ data: { type: "ADJUSTMENT", date, warehouseId: wh.id, productId, ownerBrigadeId: brigadeId, qty, note: note ?? "Qo'lda qo'shildi", refType: "Manual", clientToken: first ? clientToken : null, createdById: actor.userId } });
+      const m = await tx.stockMove.create({ data: { type: "ADJUSTMENT", date, warehouseId: wh.id, productId, ownerBrigadeId: brigadeId, qty, note: note ?? "Qo'lda qo'shildi", refType: "Manual", refId: brigadeId ? MANUAL_OUTPUT_REF : null, clientToken: first ? clientToken : null, createdById: actor.userId } });
       await audit(tx, actor.userId, "CREATE", "StockMove", m.id, undefined, { product: p.code, qty, brigade: brigadeId ? brigadeName.get(brigadeId) : null, note, date });
       first = false;
     }

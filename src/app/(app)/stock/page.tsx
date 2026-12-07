@@ -206,6 +206,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             {/* «Tayyor mahsulot qo'shish» tugmasi Sklad oynasidan olindi (foydalanuvchi so'rovi, 2026-11-14): tayyor mahsulot
                 hovliga brigada topshirig'i orqali kiradi */}
             {/* Kelgan xomashyoni brigadalarga taqsimlash — sklad xodimining kundalik ishi, menyuda tab yo'q */}
+            {bolim === "hovli" && canDo(s, "stock", "products") && <LinkButton href="/stock/products/new" variant="success" size="lg"><PackagePlus size={18} /> <span>Tayyor mahsulot qo&apos;shish</span></LinkButton>}
             {canDo(s, "stock", "brigade") && canSee(s, "stock", "brigada") && <LinkButton href="/stock?tab=brigades" variant="secondary" size="lg"><HardHat size={18} /> <span>Brigadalarga berish</span></LinkButton>}
             {/* Nakladnoy rasmi → Kirim formasi o'zi to'ladi (AI kaliti bo'lsa) */}
             {canSeePrixod(s) && canDo(s, "stock", "receipt") && visionEnabled() && <LinkButton href="/stock/prixod/new?scan=1" variant="secondary" size="lg"><ScanText size={18} /> <span>Nakladnoyni skanerlash</span></LinkButton>}

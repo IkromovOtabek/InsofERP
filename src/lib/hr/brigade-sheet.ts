@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma";
+import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { dayUtc, isoDay, monthDays, monthTitle, today } from "@/lib/davomat";
@@ -208,6 +209,12 @@ export async function autoBrigadeOutput(month: string, toIso: string, brigadeIds
     out.set(brigadeId, list);
   };
   for (const r of rows) add(r.task.brigadeId, r.task.orderItem.product, r.date, Number(r.qty));
+  // Sklad → «Tayyor mahsulot qo'shish»da brigada omboriga qo'shilgani (`MANUAL_OUTPUT_REF`) — tahrir/o'chirish ham shu yerda aks etadi
+  const manual = await db.stockMove.findMany({
+    where: { type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF, ownerBrigadeId: brigadeIds ? { in: brigadeIds } : { not: null }, date: { gte: new Date(y!, m! - 1, 1), lt: new Date(ly!, lm! - 1, ld! + 1) }, product: { isNot: null } },
+    select: { qty: true, date: true, ownerBrigadeId: true, product: { select: { id: true, name: true, pieceRate: true } } },
+  });
+  for (const r of manual) if (r.product) add(r.ownerBrigadeId!, r.product, r.date, Number(r.qty));
   // BRU (Brigade.isBru): yetkazilgan beton reyslari — mijoz qabul qilgan m³ (`tripCoveredQty`), yetkazilgan kuni, BRU si bo'yicha
   const trips = await db.trip.findMany({
     where: { status: "DELIVERED", bruId: brigadeIds ? { in: brigadeIds } : { not: null }, deliveredAt: { gte: new Date(y!, m! - 1, 1), lt: new Date(ly!, lm! - 1, ld! + 1) } },
