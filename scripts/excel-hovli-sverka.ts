@@ -9,6 +9,10 @@
  *
  * Serverda: cd /var/www/insof-erp/current && ENV_FILE=/var/www/insof-erp/tenants/<slug>.env npx tsx /tmp/excel-hovli-sverka.ts …
  *
+ * `--oy-jami` — qisman davr fayli (masalan 23.11-30.11.xlsx + «Noyabr» ustuni): oy boshidan Excel kunlarigacha bitta davr
+ * (oy jami − kunlar yig'indisi, harakatlar o'sha davr oxirgi kuni sanasi bilan), keyin kunma-kun. Boshlang'ich qoldiq = oy boshi.
+ *   · Umumiy hovlidan reys/realizatsiya chiqimi — Excelda chiqimi ko'p brigadadan umumiy hovliga ko'chirish bilan qoplanadi.
+ *
  * Qanday tenglashtiriladi (faqat farq yoziladi — qayta ishga tushirilsa hech narsa qo'shilmaydi):
  *   · Excel bo'limi («Jami <ism> Brigadr» qatorigacha) → brigada (BRIGADES); oxirgi bo'lim (plita/opora/FBS…) → LAST_SECTION_BRIGADE.
  *   · Boshlang'ich qoldiq (1-kun qoldig'i − 1-kun ishlab ch. + 1-kun chiqim) ↔ tizimda oy boshigacha + 1-kundagi qo'lda
@@ -72,9 +76,12 @@ const at = (day: string, hh: number) => new Date(`${day}T${String(hh).padStart(2
 // ───────────────────────── Excel ─────────────────────────
 
 type XRow = { section: string; brigade: string | null; name: string; open: number; prod: number[]; out: number[]; close: number };
-type XData = { days: string[]; rows: XRow[]; skipped: string[]; warnings: string[] };
+/** `days[i]` — davr oxiri (kun); `starts[i]` — davr boshi. Oddiy faylda har davr bitta kun; `--oy-jami` da birinchi davr oy boshidan Excel kunlarigacha. */
+type XData = { days: string[]; starts: string[]; rows: XRow[]; skipped: string[]; warnings: string[] };
+/** Umumiy hovlidan chiqqan (reys/realizatsiya) mahsulotni Excelda chiqim qilgan brigadadan qoplash — chiqim sifatida hisoblanadi */
+const CHIQIM_TAG = "chiqim uchun ko'chirish";
 
-function readExcel(file: string): XData {
+function readExcel(file: string, oyJami = false): XData {
   const X = createRequire(join(ROOT, "package.json"))("xlsx") as typeof import("xlsx");
   const wb = X.readFile(file);
   const grid = X.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1, defval: "" });
@@ -82,6 +89,14 @@ function readExcel(file: string): XData {
   const days: string[] = [];
   for (let c = 2; typeof head[c] === "number"; c += 3) days.push(serialDay(head[c] as number));
   if (!days.length) fail("Excel sarlavhasida sanalar topilmadi (1-qator, C ustundan har 3 ustunda)");
+  // --oy-jami: kunlardan keyingi «Noyabr» kabi ustun (Ishlab ch. / Chiqim / Qoldiq oy bo'yicha); oy boshidan Excel kunlarigacha — bitta davr
+  let monthCol = -1;
+  if (oyJami) {
+    for (let c = 2 + 3 * days.length; c < head.length; c++) if (typeof head[c] === "string" && String(head[c]).trim()) { monthCol = c; break; }
+    if (monthCol < 0) fail("Excel'da oy jami ustuni (masalan «Noyabr») topilmadi");
+    if (days[0]!.slice(8) === "01") fail("--oy-jami: Excel kunlari oy boshidan boshlanadi — bu rejim kerak emas");
+  }
+  const monthStart = days[0]!.slice(0, 8) + "01";
   for (let i = 1; i < days.length; i++) if (days[i] !== tashAdd(days[i - 1]!, 1)) fail(`Excel sanalari ketma-ket emas: ${days[i - 1]} → ${days[i]}`);
 
   // Bo'limlar: «Jami <ism> Brigadr» qatori o'zidan oldingi qatorlarni yopadi; oxirgisidan keyingisi — umumiy hovli
@@ -107,16 +122,25 @@ function readExcel(file: string): XData {
     const merged = new Map<string, XRow>();
     for (const { i, name } of s.rows) {
       const r = grid[i]!;
-      const prod = days.map((_, d) => num(r[2 + 3 * d]));
-      const out = days.map((_, d) => num(r[3 + 3 * d]));
-      const q = days.map((_, d) => num(r[4 + 3 * d]));
+      let prod = days.map((_, d) => num(r[2 + 3 * d]));
+      let out = days.map((_, d) => num(r[3 + 3 * d]));
+      let q = days.map((_, d) => num(r[4 + 3 * d]));
+      if (monthCol >= 0) {
+        const mP = num(r[monthCol]), mC = num(r[monthCol + 1]), mQ = num(r[monthCol + 2]);
+        if (Math.abs(mQ - q[days.length - 1]!) > EPS) warnings.push(`${s.title} · ${name}: oy qoldig'i ${mQ}, oxirgi kun qoldig'i ${q[days.length - 1]}`);
+        const preP = r3(mP - prod.reduce((a, b) => a + b, 0)), preC = r3(mC - out.reduce((a, b) => a + b, 0));
+        if (preP < -EPS || preC < -EPS) warnings.push(`${s.title} · ${name}: oy jami kunlar yig'indisidan kam (ishlab ch. ${preP}, chiqim ${preC})`);
+        const firstOpen = r3(q[0]! - prod[0]! + out[0]!);
+        prod = [preP, ...prod]; out = [preC, ...out]; q = [firstOpen, ...q];
+      }
       const open = r3(q[0]! - prod[0]! + out[0]!);
-      const close = q[days.length - 1]!;
+      const close = q[q.length - 1]!;
       // Ichki tekshiruv: har kun qoldiq = kecha + ishlab ch. − chiqim
       let run = open;
-      for (let d = 0; d < days.length; d++) {
+      for (let d = 0; d < q.length; d++) {
         run = r3(run + prod[d]! - out[d]!);
-        if (Math.abs(run - q[d]!) > EPS) { warnings.push(`${s.title} · ${name} · ${days[d]}: Excelda qoldiq ${q[d]}, hisob bo'yicha ${run}`); run = q[d]!; }
+        const lbl = monthCol >= 0 ? (d ? days[d - 1] : `${monthStart}…`) : days[d];
+        if (Math.abs(run - q[d]!) > EPS) { warnings.push(`${s.title} · ${name} · ${lbl}: Excelda qoldiq ${q[d]}, hisob bo'yicha ${run}`); run = q[d]!; }
       }
       if (/brak/i.test(name)) {
         if (open || prod.some(Boolean) || out.some(Boolean)) skipped.push(`${s.title} · ${name} (qoldiq ${close})`);
@@ -133,7 +157,8 @@ function readExcel(file: string): XData {
     }
     rows.push(...merged.values());
   }
-  return { days, rows, skipped, warnings };
+  if (monthCol >= 0) return { days: [tashAdd(days[0]!, -1), ...days], starts: [monthStart, ...days], rows, skipped, warnings };
+  return { days, starts: [...days], rows, skipped, warnings };
 }
 
 function tashAdd(day: string, n: number) {
@@ -166,9 +191,9 @@ async function loadCtx(tx: Tx): Promise<Ctx> {
 }
 
 async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise<Plan> {
-  const from = at(x.days[0]!, 0);
+  const from = at(x.starts[0]!, 0);
   const to = at(tashAdd(x.days[x.days.length - 1]!, 1), 0);
-  const dayIdx = new Map(x.days.map((d, i) => [d, i]));
+  const segOf = (day: string) => x.days.findIndex((d, i) => day >= x.starts[i]! && day <= d);
 
   // Mahsulot: nom/alias kaliti bo'yicha (faol ustun), dona
   const resolve = (name: string): string | null => {
@@ -205,7 +230,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
   const before = await tx.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { productId: { in: [...excelProducts] }, warehouseId: wh.id, date: { lt: from } }, _sum: { qty: true } });
   const moves = await tx.stockMove.findMany({
     where: { productId: { in: [...excelProducts] }, warehouseId: wh.id, date: { gte: from, lt: to } },
-    select: { date: true, type: true, productId: true, ownerBrigadeId: true, qty: true },
+    select: { date: true, type: true, productId: true, ownerBrigadeId: true, qty: true, note: true },
   });
   const sysOpen = new Map<string, number>();
   const sysP = new Map<string, number[]>(), sysC = new Map<string, number[]>();
@@ -218,10 +243,10 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
   for (const m of moves) {
     const k = `${m.ownerBrigadeId ?? ""}|${m.productId}`;
     const day = tashDay(m.date);
-    const d = dayIdx.get(day)!;
+    const d = segOf(day);
     const q = Number(m.qty);
-    if (d === 0 && m.type === "ADJUSTMENT") sysOpen.set(k, r3((sysOpen.get(k) ?? 0) + q));
-    else if (OUT_TYPES.has(m.type)) arr(sysC, k)[d] = r3(arr(sysC, k)[d]! - q);
+    if (day === x.starts[0] && m.type === "ADJUSTMENT") sysOpen.set(k, r3((sysOpen.get(k) ?? 0) + q));
+    else if (OUT_TYPES.has(m.type) || (m.type === "OWNER_TRANSFER" && m.note?.includes(CHIQIM_TAG))) arr(sysC, k)[d] = r3(arr(sysC, k)[d]! - q);
     else arr(sysP, k)[d] = r3(arr(sysP, k)[d]! + q);
   }
 
@@ -234,6 +259,34 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
     if (ourOwners.has(o || null) && excelProducts.has(pid!)) keys.add(k);
   }
   const xP = (k: string, d: number) => xl.get(k)?.prod[d] ?? 0;
+  const xC = (k: string, d: number) => xl.get(k)?.out[d] ?? 0;
+
+  // 1b) Umumiy hovlidan chiqim (reys/realizatsiya mahsulotni brigada omborida topmagan) — Excelda shu davrda chiqimi tizimdagidan
+  // ko'p brigadadan umumiy hovliga ko'chirish: brigada chiqimi Excel'dagidek, umumiy hovli qoldig'i manfiy bo'lmaydi
+  for (const k of keys) {
+    const [o, pid] = k.split("|");
+    if (o) continue;
+    const sc = sysC.get(k);
+    if (!sc) continue;
+    for (let d = 0; d < x.days.length; d++) {
+      let surplus = r3(sc[d]! - xC(k, d));
+      if (surplus <= EPS) continue;
+      for (const bk of keys) {
+        const [bo, bpid] = bk.split("|");
+        if (!bo || bpid !== pid || surplus <= EPS) continue;
+        const need = r3(xC(bk, d) - (sysC.get(bk)?.[d] ?? 0));
+        if (need <= EPS) continue;
+        const q = Math.min(need, surplus);
+        const date = at(x.days[d]!, 16);
+        const note = `${NOTE}: ${CHIQIM_TAG} — ${ownerName(bo)} → Umumiy hovli`;
+        out.push({ type: "OWNER_TRANSFER", date, productId: pid!, owner: bo, qty: -q, refType: REF, note, what: `chiqim ko'chirish ${x.days[d]} ${name(pid!)}: ${ownerName(bo)} → Umumiy hovli ${q}` });
+        out.push({ type: "OWNER_TRANSFER", date, productId: pid!, owner: null, qty: q, refType: REF, note, what: "" });
+        sc[d] = r3(sc[d]! - q);
+        arr(sysC, bk)[d] = r3(arr(sysC, bk)[d]! + q);
+        surplus = r3(surplus - q);
+      }
+    }
+  }
 
   // 1) Umumiy hovliga topshiriqdan tushgan ortiqcha → shu kuni Excelda chiqargan brigadaga ko'chirish
   for (const k of keys) {
@@ -269,7 +322,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
     const e = xl.get(k);
     const dOpen = r3((e?.open ?? 0) - (sysOpen.get(k) ?? 0));
     if (Math.abs(dOpen) > EPS) {
-      out.push({ type: "ADJUSTMENT", date: at(tashAdd(x.days[0]!, -1), 12), productId: pid!, owner, qty: dOpen, refType: "Manual", note: `${NOTE}: boshlang'ich qoldiq`, what: `boshl. qoldiq ${ownerName(owner)} · ${name(pid!)} ${dOpen > 0 ? "+" : ""}${dOpen}` });
+      out.push({ type: "ADJUSTMENT", date: at(tashAdd(x.starts[0]!, -1), 12), productId: pid!, owner, qty: dOpen, refType: "Manual", note: `${NOTE}: boshlang'ich qoldiq`, what: `boshl. qoldiq ${ownerName(owner)} · ${name(pid!)} ${dOpen > 0 ? "+" : ""}${dOpen}` });
     }
     for (let d = 0; d < x.days.length; d++) {
       const dp = r3((e?.prod[d] ?? 0) - (sysP.get(k)?.[d] ?? 0));
@@ -290,7 +343,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
 }
 
 function report(x: XData, p: Plan) {
-  console.log(`\nExcel: ${x.days[0]} … ${x.days[x.days.length - 1]} (${x.days.length} kun), ${x.rows.length} qator; sklad «${p.warehouseName}»`);
+  console.log(`\nExcel: ${x.starts[0]} … ${x.days[x.days.length - 1]} (${x.days.length} davr${x.starts[0] !== x.days[0] ? `, 1-davr ${x.starts[0]}…${x.days[0]} oy jamidan` : ""}), ${x.rows.length} qator; sklad «${p.warehouseName}»`);
   if (x.skipped.length) console.log(`\nO'tkazib yuborildi (brak qatorlari):\n  ${x.skipped.join("\n  ")}`);
   if (x.warnings.length) console.log(`\nExcel ichidagi nomuvofiqlik (${x.warnings.length}):\n  ${x.warnings.slice(0, 40).join("\n  ")}`);
   if (p.matchedVia.length) console.log(`\nBoshqa nom bilan topildi:\n  ${[...new Set(p.matchedVia)].join("\n  ")}`);
@@ -310,6 +363,8 @@ function report(x: XData, p: Plan) {
   const op = p.moves.filter((m) => m.type === "ADJUSTMENT");
   if (op.length) console.log(`\nBoshlang'ich qoldiq tuzatishi (${op.length}):\n  ${op.map((m) => m.what).join("\n  ")}`);
   console.log(`\nOxirgi qoldig'i o'zgaradigan qatorlar: ${p.diffs.length}`);
+  const ch = p.moves.filter((m) => m.what.startsWith("chiqim ko'chirish"));
+  if (ch.length) console.log(`\nUmumiy hovlidan chiqqanini brigadadan qoplash (${ch.length}):\n  ${ch.map((m) => m.what).join("\n  ")}`);
   if (flag("batafsil")) console.log(`  ${p.diffs.join("\n  ")}\n\nBarcha harakatlar:\n  ${p.moves.filter((m) => m.what).map((m) => m.what).join("\n  ")}`);
 }
 
@@ -331,7 +386,7 @@ async function main() {
   const N = (await import(join(ROOT, "src/lib/product-name"))) as typeof NameMod;
   const ND = (await import(join(ROOT, "src/lib/product-name-db"))) as typeof NameDbMod;
   const { nextCatalogCode } = (await import(join(ROOT, "src/lib/numbering"))) as typeof NumMod;
-  const x = readExcel(file);
+  const x = readExcel(file, flag("oy-jami"));
 
   try {
     if (!yes) {
