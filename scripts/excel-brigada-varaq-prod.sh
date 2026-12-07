@@ -3,7 +3,7 @@
 # 1) skript va Excel serverga /tmp ga; 2) pg_dump zaxira; 3) faqat zaxira muvaffaqiyatli bo'lsa — --yes --expect; 4) qayta dry-run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FILE="${1:?Excel fayl yo'li}"
+FILE="${1:?Excel fayl manzili}"
 MONTH="${2:-2026-11}"
 EXPECT="${3:?dry-run dagi katak soni}"
 scp scripts/excel-brigada-varaq.ts insof:/tmp/excel-brigada-varaq.ts
