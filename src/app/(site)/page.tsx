@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { PRODUCTS as SEO_PRODUCTS } from "@/lib/seo-content/products";
 import { articlePath, productPath } from "@/lib/seo-content/lang";
-import { ArrowRight, ArrowUpRight, CalendarClock, FileCheck2, LogIn, Mail, MapPin, Phone, Ruler, ShieldCheck, Timer, Truck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarClock, Download, FileCheck2, LogIn, Mail, MapPin, Phone, Ruler, ShieldCheck, Smartphone, Timer, Truck } from "lucide-react";
+import { apkInfo, apkSize, iosAppUrl } from "@/lib/apk";
 import { db } from "@/lib/db";
 import { getCompany } from "@/lib/company";
 import { SITE_URL } from "@/lib/site";
@@ -55,10 +56,10 @@ function safeJsonLd(data: unknown): string {
 /**
  * Bosh sahifa — «yorqin B» maketi (2026-12-01): faqat zavod haqida (dastur ko'rinishlarisiz).
  * Hero → raqamlar lentasi → zavod videolari → zavod haqida (bento) → mahsulotlar → katalog →
- * ish tartibi → kalkulyator → aloqa va ariza → joylashuv → poydevor. Fonda katak naqsh yo'q.
+ * ish tartibi → kalkulyator → aloqa va ariza → mobil ilova → joylashuv → poydevor. Fonda katak naqsh yo'q.
  */
 export default async function LandingPage() {
-  const [company, groups, products] = await Promise.all([
+  const [company, groups, products, apk] = await Promise.all([
     getCompany(),
     db.productGroup.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.product.findMany({
@@ -66,7 +67,10 @@ export default async function LandingPage() {
       orderBy: [{ groupId: "asc" }, { name: "asc" }],
       select: { id: true, code: true, name: true, unit: true, strengthClass: true, price: true, groupId: true },
     }),
+    apkInfo(),
   ]);
+  // Insof ECO: Android — serverdagi APK (bo'lmasa tugma chiqmaydi), iPhone — App Store (`lib/apk.ts`)
+  const iosUrl = iosAppUrl();
 
   const phone = company.phone?.trim() || null;
   const email = company.email?.trim() || null;
@@ -314,6 +318,44 @@ export default async function LandingPage() {
           </div>
         </section>
 
+        {/* ───────── Mobil ilova (Insof ECO) ───────── */}
+        <section id="ilova" className="scroll-mt-6 pt-16 sm:pt-[100px]">
+          <div className="mx-auto max-w-[1760px] px-5 lg:px-10">
+            <div className="grid items-center gap-8 rounded-[24px] bg-[radial-gradient(60%_120%_at_90%_0,rgba(112,145,226,.45),transparent_60%),linear-gradient(120deg,#0c1738,#1f3577)] px-[18px] py-8 text-white sm:rounded-[32px] sm:px-10 sm:py-14 lg:grid-cols-[1.1fr_1fr] lg:px-14">
+              <div>
+                <Eyebrow light>Mobil ilova</Eyebrow>
+                <h2 className="mt-3.5 text-[clamp(32px,4.6vw,58px)] leading-none font-black tracking-[-0.045em] text-balance">
+                  Insof ECO — <span className="text-amber-400">telefoningizda</span>
+                </h2>
+                <p className="mt-3.5 max-w-[46ch] text-[17px] text-[#d3ddfa]">Buyurtma bering, mashina qayerdaligini xaritada kuzating, QR-nakladnoyni ilovada tekshiring.</p>
+              </div>
+              <div className="grid gap-3">
+                {apk.exists && (
+                  <a href="/api/public/app/android" download
+                    className="flex items-center gap-4 rounded-2xl bg-amber-400 px-5 py-4 text-[#1c1400] transition-transform active:scale-[0.98]">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/40"><Download size={22} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[17px] font-bold">Android uchun yuklab olish</span>
+                      <span className="block text-[13px] opacity-75">APK fayl · {apkSize(apk.size)}</span>
+                    </span>
+                  </a>
+                )}
+                <a href={iosUrl} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center gap-4 rounded-2xl bg-white px-5 py-4 text-[#0f1630] transition-transform active:scale-[0.98]">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e9f0ff] text-[#1f3577]"><Smartphone size={22} /></span>
+                  <span className="min-w-0">
+                    <span className="block text-[17px] font-bold">iPhone uchun yuklab olish</span>
+                    <span className="block text-[13px] text-[#56627e]">App Store</span>
+                  </span>
+                </a>
+                <Link href="/yuklab-olish" className="inline-flex items-center gap-1.5 pt-1 text-[14px] text-[#d3ddfa] hover:text-white">
+                  O&apos;rnatish bo&apos;yicha qo&apos;llanma <ArrowUpRight size={14} />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ───────── Joylashuv ───────── */}
         <Section id="joylashuv" eyebrow="Joylashuv" title={<>Zavodimiz <Blue>shu yerda</Blue></>}
           text="Mahsulotni o'zingiz olib ketmoqchi bo'lsangiz manzil shu — yetkazib berish masofasi ham shu nuqtadan hisoblanadi.">
@@ -334,6 +376,7 @@ export default async function LandingPage() {
               <a href="#katalog" className="block hover:text-white">Katalog</a>
               <a href="#kalkulyator" className="block hover:text-white">Kalkulyator</a>
               <Link href={articlePath("uz")} className="block hover:text-white">Maqolalar</Link>
+              <Link href="/yuklab-olish" className="block hover:text-white">Mobil ilova</Link>
             </FootCol>
             <FootCol title="Bog'lanish">
               {phone && <a href={telHref} className="block text-white tabular-nums hover:text-amber-400">{phone}</a>}
