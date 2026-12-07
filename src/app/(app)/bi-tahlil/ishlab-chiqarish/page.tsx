@@ -1,5 +1,5 @@
 import { biContext, BiPage } from "../shell";
-import { OperationsTab } from "../tabs/operations";
+import { ProductionTab } from "../tabs/production";
 import { requirePage } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +8,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   await requirePage("/bi-tahlil/ishlab-chiqarish");
   const { sp, range } = await biContext(searchParams);
   return (
-    <BiPage title="Ishlab chiqarish va logistika" info="Zameslar, reyslar, mikserlar, haydovchilar scorecard va zayavkalar bajarilishi." tab="operations" range={range}>
-      <OperationsTab range={range} sp={sp} />
+    <BiPage title="Ishlab chiqarish" info="Dona mahsulot va reja bajarilishi, brigadalar samaradorligi, brak, xomashyo va kechikkan topshiriqlar. Reys, mikser va haydovchilar — Logistika tahlilida." tab="operations" range={range}>
+      <ProductionTab range={range} sp={sp} />
     </BiPage>
   );
 }
