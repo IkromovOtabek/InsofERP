@@ -77,7 +77,7 @@ const at = (day: string, hh: number) => new Date(`${day}T${String(hh).padStart(2
 
 type XRow = { section: string; brigade: string | null; name: string; open: number; prod: number[]; out: number[]; close: number };
 /** `days[i]` — davr oxiri (kun); `starts[i]` — davr boshi. Oddiy faylda har davr bitta kun; `--oy-jami` da birinchi davr oy boshidan Excel kunlarigacha. */
-type XData = { days: string[]; starts: string[]; rows: XRow[]; skipped: string[]; warnings: string[] };
+type XData = { days: string[]; starts: string[]; rows: XRow[]; skipped: string[]; warnings: string[]; empty: Set<string> };
 /** Umumiy hovlidan chiqqan (reys/realizatsiya) mahsulotni Excelda chiqim qilgan brigadadan qoplash — chiqim sifatida hisoblanadi */
 const CHIQIM_TAG = "chiqim uchun ko'chirish";
 
@@ -118,6 +118,7 @@ function readExcel(file: string, oyJami = false): XData {
   sections.push({ title: LAST_SECTION_BRIGADE, brigade: LAST_SECTION_BRIGADE, rows: body.splice(0) });
 
   const rows: XRow[] = [], skipped: string[] = [], warnings: string[] = [];
+  const empty = new Set<string>();
   for (const s of sections) {
     const merged = new Map<string, XRow>();
     for (const { i, name } of s.rows) {
@@ -146,7 +147,8 @@ function readExcel(file: string, oyJami = false): XData {
         if (open || prod.some(Boolean) || out.some(Boolean)) skipped.push(`${s.title} · ${name} (qoldiq ${close})`);
         continue;
       }
-      if (!open && !prod.some(Boolean) && !out.some(Boolean)) continue;
+      // Bo'sh qator (hammasi «–») ham maqsad: tizimda shu brigadada qoldiq bo'lsa — 0 ga tushadi (katalogda yo'q bo'lsa — ochilmaydi)
+      if (!open && !prod.some(Boolean) && !out.some(Boolean)) { empty.add(`${s.title}|${name}`); }
       const k = name.toLowerCase();
       const prev = merged.get(k);
       if (prev) {
@@ -157,8 +159,8 @@ function readExcel(file: string, oyJami = false): XData {
     }
     rows.push(...merged.values());
   }
-  if (monthCol >= 0) return { days: [tashAdd(days[0]!, -1), ...days], starts: [monthStart, ...days], rows, skipped, warnings };
-  return { days, starts: [...days], rows, skipped, warnings };
+  if (monthCol >= 0) return { days: [tashAdd(days[0]!, -1), ...days], starts: [monthStart, ...days], rows, skipped, warnings, empty };
+  return { days, starts: [...days], rows, skipped, warnings, empty };
 }
 
 function tashAdd(day: string, n: number) {
@@ -207,7 +209,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
   for (const r of x.rows) {
     const owner = r.brigade ? ctx.brigadeId.get(r.brigade) ?? fail(`Tizimda «${r.brigade}» brigadasi yo'q`) : null;
     const pid = resolve(r.name);
-    if (!pid) { missing.push({ name: r.name, section: r.section }); continue; }
+    if (!pid) { if (!x.empty.has(`${r.section}|${r.name}`)) missing.push({ name: r.name, section: r.section }); continue; }
     const p = ctx.products.find((q) => q.id === pid)!;
     if (p.name !== r.name) matchedVia.push(`«${r.name}» → «${p.name}»`);
     const k = `${owner ?? ""}|${pid}`;
