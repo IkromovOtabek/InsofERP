@@ -632,7 +632,11 @@ export async function purgeEmployeeCore(s: KadrActor, id: string): Promise<KadrR
 }
 
 /** Xodim kartasi: otdel kadr F.I.O., lavozim, telefon va sanalarni tuzatadi. */
-export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData): Promise<KadrResult> {
+/**
+ * `canChangeRole` — tahrirlovchida login boshqaruvi (employees.login) huquqi bor: kartada lavozim boshqa bo'limga
+ * almashtirilsa, login bo'limi ham shu yerda almashadi (`changeEmployeeRoleCore` tekshiruvlari bilan).
+ */
+export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData, opts?: { canChangeRole?: boolean }): Promise<KadrResult> {
   const r = parseForm(cardSchema, fd);
   if ("error" in r) return { error: r.error };
   const d = r.data;
@@ -642,11 +646,19 @@ export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData)
   const dup = await duplicateProblem(id, d.phone !== before.phone ? d.phone : null, d.pinfl !== before.pinfl ? d.pinfl : null);
   if (dup) return { error: dup };
 
-  // Lavozim o'zgarishi rolni o'zgartirmaydi: login berilgan xodimning roli o'z joyida qoladi
+  // Ishchi lavozimga (newRole yo'q) o'tkazish har doim mumkin — login va uning bo'limi o'zgarmaydi.
+  // Boshqa bo'limga (masalan Dispetcher) o'tkazilsa — login bo'limi ham almashadi (huquqi borlarga)
   const newRole = roleForPosition(d.position);
-  // Ishchi lavozimga (newRole yo'q) o'tkazish har doim mumkin — login va uning bo'limi o'zgarmaydi
-  if (before.userId && newRole && newRole !== roleForPosition(before.position)) {
-    return { error: "Login berilgan xodimning bo'limi pastdagi \"Tizimga kirish → Bo'limni almashtirish\" orqali o'zgartiriladi" };
+  let pendingRole: Role | null = null;
+  let roleNote: string | undefined;
+  if (before.userId && newRole) {
+    const cur = await db.user.findUnique({ where: { id: before.userId }, select: { role: true } });
+    if (cur && cur.role !== newRole) {
+      if (!opts?.canChangeRole) {
+        return { error: "Login berilgan xodimning bo'limi pastdagi \"Tizimga kirish → Bo'limni almashtirish\" orqali o'zgartiriladi" };
+      }
+      pendingRole = newRole;
+    }
   }
   // Excel importdan bo'lim lavozimi bilan (loginsiz) kelgan karta tahrirlanaversin — faqat lavozimni bo'limga o'zgartirish taqiqlanadi
   if (!before.userId && newRole && d.position !== before.position) {
@@ -675,6 +687,14 @@ export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData)
     if (bad) return { error: bad };
     workSchedule = buildSchedule(normTime(d.workStart), normTime(d.workEnd), d.workNote);
   }
+  // Bo'lim almashuvi — barcha forma tekshiruvlaridan keyin (sessiyalar bekor qilinadi, audit, direktorga xabar)
+  if (pendingRole) {
+    const rf = new FormData();
+    rf.set("role", pendingRole);
+    const rr = await changeEmployeeRoleCore(s, id, rf);
+    if ("error" in rr) return rr;
+    roleNote = rr.note;
+  }
   const after = await db.$transaction(async (tx) => {
     if (firing) await releaseOnDismiss(tx, id);
     const extra = firing ? { vehicleId: null } : vehicleSent ? await driverData(tx, s.userId, d) : {};
@@ -701,7 +721,7 @@ export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData)
   if (driver || before.ecoUserId || (await isDriverPosition(before.position))) pushEmployeeSilently(id);
   if (after.vehicleId && after.vehicleId !== before.vehicleId) pushVehicleSilently(after.vehicleId);
   if (firing && before.vehicleId) pushVehicleSilently(before.vehicleId);
-  return { ok: true };
+  return { ok: true, ...(roleNote ? { note: roleNote } : {}) };
 }
 
 /* ───────── Login boshqaruvi (otdel kadr) ───────── */

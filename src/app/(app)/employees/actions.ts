@@ -92,10 +92,11 @@ export async function purgeEmployee(id: string): Promise<ActionState> {
 /** Xodim kartasi: otdel kadr F.I.O., lavozim, telefon va sanalarni tuzatadi. */
 export async function updateEmployee(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("employees", "edit");
-  const r = await updateEmployeeCore(s, id, fd);
+  const { canDo } = await import("@/lib/permissions");
+  const r = await updateEmployeeCore(s, id, fd, { canChangeRole: canDo(s, "employees", "login") });
   if ("error" in r) return { error: r.error };
-  revalidatePath("/employees"); revalidatePath("/otdel-kadr"); revalidatePath("/drivers"); revalidatePath("/trips");
-  return { ok: true };
+  revalidatePath("/employees"); revalidatePath("/otdel-kadr"); revalidatePath("/drivers"); revalidatePath("/trips"); revalidatePath("/settings");
+  return state(r);
 }
 
 /* ───────── Login boshqaruvi (otdel kadr) ───────── */
