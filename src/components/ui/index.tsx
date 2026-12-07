@@ -31,8 +31,8 @@ export function PageHeader({ title, subtitle, eyebrow, action, back = HOME_BACK,
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4 animate-fade-up">
       <div className="min-w-0">
         {back && <BackLink href={back.href} label={back.label} className="mb-3" />}
-        {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{eyebrow}</div>}
-        <h1 data-tour="page-title" className="flex flex-wrap items-center gap-2 text-[24px] font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-[32px]">{title}{info && <InfoButton title={typeof title === "string" ? title : "Sahifa haqida"} size="md">{info}</InfoButton>}</h1>
+        {eyebrow && <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">{eyebrow}</div>}
+        <h1 data-tour="page-title" className="flex flex-wrap items-center gap-2 font-display text-[24px] font-semibold tracking-[-0.03em] text-slate-900 [overflow-wrap:anywhere] sm:text-[30px]">{title}{info && <InfoButton title={typeof title === "string" ? title : "Sahifa haqida"} size="md">{info}</InfoButton>}</h1>
         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
       </div>
       {/* `data-tour` — instruksiya (onboarding) shu belgilarga strelka qo'yadi. «Excel» — sahifada jadval bo'lsa o'zi chiqadi */}
@@ -42,7 +42,7 @@ export function PageHeader({ title, subtitle, eyebrow, action, back = HOME_BACK,
 }
 
 export function Card({ children, className, padded = true }: { children: React.ReactNode; className?: string; padded?: boolean }) {
-  return <div className={cn("rounded-(--radius-card) border border-slate-200/80 bg-white shadow-(--shadow-card)", padded && "p-5", className)}>{children}</div>;
+  return <div className={cn("rounded-(--radius-card) border border-slate-200/60 bg-white shadow-(--shadow-card)", padded && "p-5", className)}>{children}</div>;
 }
 
 /** `description` — qisqa ma'lumot (davr, soni); tushuntirish matni — `info` («i» tugma, bosilganda oynada). */
@@ -52,9 +52,9 @@ export function CardHeader({ title, description, action, icon: Icon, help, info 
       {/* basis-64: sarlavha uchun mo'ljallangan en. Amal tugmalari shu enga sig'masa
           butun blok keyingi qatorga tushadi — tor ekranda ikkisi bir-birini siqmaydi. */}
       <div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
-        {Icon && <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700"><Icon size={16} /></div>}
+        {Icon && <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-brand-400 dark:bg-slate-100"><Icon size={17} /></div>}
         <div className="min-w-0">
-          <h2 className="text-[19px] font-bold leading-snug text-slate-900">{title}{help && <span className="ml-1 inline-flex align-middle">{help}</span>}{info && <span className="ml-1 inline-flex align-middle"><InfoButton title={title}>{info}</InfoButton></span>}</h2>
+          <h2 className="text-[17px] font-semibold leading-snug tracking-tight text-slate-900">{title}{help && <span className="ml-1 inline-flex align-middle">{help}</span>}{info && <span className="ml-1 inline-flex align-middle"><InfoButton title={title}>{info}</InfoButton></span>}</h2>
           {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
         </div>
       </div>
@@ -67,7 +67,7 @@ export function Section({ title, action, children, className, id, info }: { titl
   return (
     <section id={id} className={cn("mt-8 scroll-mt-20", className)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 className="min-w-0 border-l-4 border-brand-400 pl-2.5 text-lg font-bold text-slate-900">{title}{info && <span className="ml-1 inline-flex align-middle"><InfoButton title={title}>{info}</InfoButton></span>}</h2>
+        <h2 className="min-w-0 text-lg font-semibold tracking-tight text-slate-900">{title}{info && <span className="ml-1 inline-flex align-middle"><InfoButton title={title}>{info}</InfoButton></span>}</h2>
         {action}
       </div>
       {children}
@@ -90,7 +90,7 @@ export type Tone = keyof typeof tones;
 /** Karta qiymati uzunligi (matn/son bo'lsa) — uzun qiymat kichikroq shriftda, kesilmasdan bir qatorga sig'sin. */
 export const valueLength = (v: React.ReactNode) => (typeof v === "string" || typeof v === "number" ? String(v).length : null);
 const statValueSize = (n: number | null) =>
-  n == null || n <= 7 ? "text-[24px] sm:text-[30px]" : n <= 10 ? "text-[22px] sm:text-[26px]" : n <= 14 ? "text-[19px] sm:text-[22px]" : "text-[16px] sm:text-[19px]";
+  n == null || n <= 7 ? "text-[22px] sm:text-[28px]" : n <= 10 ? "text-[20px] sm:text-[24px]" : n <= 14 ? "text-[18px] sm:text-[20px]" : "text-[15px] sm:text-[17px]";
 
 /** `tag` — o'ng burchakdagi qisqa yorliq: summa nimaning summasi (masalan «xarajatsiz», «tushum − chiqim»). */
 export function StatCard({ label, value, hint, icon: Icon, tone = "default", href, tag }: {
@@ -99,18 +99,18 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default", hre
   const t = tones[tone];
   // h-full — bir qatordagi kartalar bir xil balandlikda (grid qatori bo'yicha cho'ziladi)
   const body = (
-    <div className={cn("flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white p-4 shadow-(--shadow-card) transition", tone === "danger" ? "border-red-200" : "border-slate-200/80", href && "hover:border-slate-300 hover:shadow-md active:scale-[.99]")}>
+    <div className={cn("flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white p-[18px] shadow-(--shadow-card) transition", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
       {/* Ikonka yorliq qatorida — qiymat kartaning to'liq enini oladi va bo'linmaydi */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-[13px] font-medium leading-snug text-slate-500">{label}</div>
         {(tag || Icon) && (
           <div className="flex shrink-0 items-center gap-1.5">
             {tag && <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-600">{tag}</span>}
-            {Icon && <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", t.icon)}><Icon size={18} /></div>}
+            {Icon && <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl", t.icon)}><Icon size={18} /></div>}
           </div>
         )}
       </div>
-      <div className={cn("mt-1 break-words leading-tight font-bold tracking-tight tabular", statValueSize(valueLength(value)), t.value)}>{value}</div>
+      <div className={cn("mt-2 break-words font-display leading-tight font-semibold tracking-[-0.03em]", statValueSize(valueLength(value)), t.value)}>{value}</div>
       {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
     </div>
   );
@@ -120,17 +120,18 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default", hre
 
 /* ═══════════════════════ Buttons ═══════════════════════ */
 
-const btnBase = "inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-[color,background-color,border-color,transform] active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:opacity-50";
+const btnBase = "inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-[color,background-color,border-color,transform] active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:pointer-events-none disabled:opacity-50";
 /* `pointer-coarse:` — sensorli ekran (telefon/planshet): barmoq, ko'pincha qo'lqop bilan bosiladi,
    shuning uchun har qanday tugma kamida 44px (Apple/WCAG 2.5.5 tavsiyasi). Kompyuterda ixcham qoladi. */
-const btnSize = { sm: "h-8 px-3 text-[13px] pointer-coarse:h-11 pointer-coarse:px-3.5", md: "h-10 px-4 text-sm pointer-coarse:h-11", lg: "h-11 px-5 text-[15px] pointer-coarse:h-12" };
+const btnSize = { sm: "h-8 px-3.5 text-[13px] pointer-coarse:h-11 pointer-coarse:px-4", md: "h-10 px-[18px] text-sm pointer-coarse:h-11", lg: "h-12 px-6 text-[15px] pointer-coarse:h-12" };
 const btnVariant = {
-  primary: "bg-slate-900 text-white shadow-sm hover:bg-slate-800 active:bg-slate-950",
-  secondary: "border border-slate-200 bg-white text-slate-800 shadow-sm hover:bg-slate-50 hover:border-slate-300",
+  // Asosiy amal — brend amber, yumshoq «nur» soyasi bilan (sahifada bitta bo'lishi kerak)
+  primary: "bg-brand-500 text-slate-950 shadow-[0_8px_20px_-10px_rgb(255_163_0/0.9)] hover:bg-brand-400 active:bg-brand-500",
+  secondary: "bg-slate-900/[0.06] text-slate-900 hover:bg-slate-900/[0.1] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
   ghost: "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
   danger: "bg-red-600 text-white shadow-sm hover:bg-red-700",
   success: "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700",
-  brand: "bg-brand-500 font-semibold text-slate-950 shadow-sm hover:bg-brand-400",
+  brand: "bg-slate-900 text-white shadow-sm hover:bg-slate-800",
 };
 type Variant = keyof typeof btnVariant;
 type Size = keyof typeof btnSize;
@@ -144,7 +145,7 @@ export function LinkButton({ href, variant = "primary", size = "md", className, 
 }
 
 export function IconButton({ icon: Icon, label, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string }) {
-  return <button aria-label={label} title={label} className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 pointer-coarse:h-11 pointer-coarse:w-11", className)} {...p}><Icon size={16} /></button>;
+  return <button aria-label={label} title={label} className={cn("inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 pointer-coarse:h-11 pointer-coarse:w-11", className)} {...p}><Icon size={16} /></button>;
 }
 
 /* ═══════════════════════ Form ═══════════════════════ */
@@ -165,7 +166,7 @@ export function Field({ label, children, hint, error, className, help }: { label
 /* Fokus — amber chegara + yumshoq halqa: qaysi maydonga yozilayotgani uzoqdan ham ko'rinadi
    (eski kulrang halqa deyarli sezilmasdi). Sensorli ekranda 44px balandlik va 16px matn —
    iOS fokusda sahifani kattalashtirib yubormaydi. Xato holati: `aria-invalid`. */
-export const inputCls = "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-500/25 aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 read-only:bg-slate-50 pointer-coarse:h-11 pointer-coarse:text-base";
+export const inputCls = "h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:outline-none focus:ring-3 focus:ring-brand-500/25 aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 read-only:bg-slate-50 pointer-coarse:h-11 pointer-coarse:text-base";
 
 export function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>) {
   // Raqam maydoni — vergul/nuqta kasr, bo'shliqli summa «1 000 000.50» (brauzerning type="number" i bularni olmaydi)
@@ -234,11 +235,11 @@ export function Badge({ color = "slate", children, dot = true }: { color?: Badge
 /** `scroll={false}` — bosilganda sahifa tepaga sakramaydi (sahifa o'rtasidagi filtrlar uchun, masalan zayavkalar doskasi). */
 export function Tabs({ items, current, className, scroll }: { items: { key: string; label: React.ReactNode; href: string; count?: number; icon?: LucideIcon }[]; current: string; className?: string; scroll?: boolean }) {
   return (
-    <nav className={cn("mb-4 flex max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200/80 bg-white p-1 shadow-(--shadow-card)", className)}>
+    <nav className={cn("mb-4 flex w-fit max-w-full gap-1 overflow-x-auto overscroll-x-contain rounded-full bg-white p-1 shadow-(--shadow-card)", className)}>
       {items.map((t) => {
         const active = t.key === current;
         return (
-          <Link key={t.key} href={t.href} scroll={scroll} aria-current={active ? "page" : undefined} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition pointer-coarse:py-2.5", active ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
+          <Link key={t.key} href={t.href} scroll={scroll} aria-current={active ? "page" : undefined} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition pointer-coarse:py-2.5", active ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900")}>
             {t.icon && <t.icon size={14} />}
             {t.label}
             {t.count !== undefined && <span className={cn("rounded-full px-1.5 text-[11px] tabular", active ? "bg-white/20" : "bg-slate-100 text-slate-500")}>{t.count}</span>}
@@ -284,14 +285,14 @@ export function StatusSteps({ steps, current, failed }: { steps: { key: string; 
  */
 export function Table({ children, className, maxHeight }: { children: React.ReactNode; className?: string; maxHeight?: string | number }) {
   return (
-    <div className={cn("relative max-w-full overflow-x-auto overscroll-x-contain rounded-(--radius-card) border border-slate-200/80 bg-white shadow-(--shadow-card)", maxHeight != null && "overflow-y-auto", className)}
+    <div className={cn("relative max-w-full overflow-x-auto overscroll-x-contain rounded-(--radius-card) border border-slate-200/60 bg-white shadow-(--shadow-card)", maxHeight != null && "overflow-y-auto", className)}
       style={maxHeight != null ? { maxHeight } : undefined}>
       <table className="w-full text-sm tabular">{children}</table>
     </div>
   );
 }
 export function Th({ children, right, className }: { children?: React.ReactNode; right?: boolean; className?: string }) {
-  return <th scope="col" className={cn("sticky top-0 z-[1] whitespace-nowrap border-b-2 border-brand-300 bg-brand-100 px-4 py-3 text-left text-[12.5px] font-bold uppercase tracking-wide text-slate-900", right && "text-right", className)}>{children}</th>;
+  return <th scope="col" className={cn("sticky top-0 z-[1] whitespace-nowrap border-b border-slate-200 bg-slate-50 px-4 py-3 text-left text-[12.5px] font-semibold text-slate-500", right && "text-right", className)}>{children}</th>;
 }
 export function Td({ children, right, className, colSpan }: { children?: React.ReactNode; right?: boolean; className?: string; colSpan?: number }) {
   // Asosiy uslub — `ui-td` (globals.css): har katakda uzun sinflar qatori takrorlanmasin.

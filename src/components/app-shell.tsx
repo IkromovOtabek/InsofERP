@@ -100,8 +100,8 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
   // Har bir yozuv (guruh sarlavhasi, band, ichki band) ketma-ket paydo bo'ladi — --i tartib raqami CSS'da kechikishga aylanadi
   let seq = 0;
   const stagger = (j: number) => ({ "--i": seq++, "--j": j } as React.CSSProperties);
-  // Bitta band (ichki bandlari bilan). `hasHeader` — bo'lim ichida: ikonka o'rniga nuqta (ikonka faqat yig'ilgan menyuda)
-  const renderItem = (i: NavItem, j: number, hasHeader: boolean) => {
+  // Bitta band (ichki bandlari bilan): har doim ikonka bilan — qorong'i panelda nuqtadan ko'ra tezroq topiladi
+  const renderItem = (i: NavItem, j: number) => {
     const Icon = ICONS[i.href] ?? LayoutGrid;
     const isActive = active === i.href;
     const childActive = (i.children ?? []).some((c) => active === c.href);
@@ -111,12 +111,10 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
         <div className="relative flex items-center">
           {/* Yig'ilganda yozuv ko'rinmaydi, shuning uchun nomni sichqoncha ostida ko'rsatamiz */}
           <Link href={i.href} onClick={onNavigate} title={collapsed ? i.label : undefined} data-tour={`nav:${i.href}`}
-            className={cn("sb-row sb-link group relative flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-3 py-2 text-[17px] pointer-coarse:py-3 pointer-coarse:text-[18px]",
-              isActive ? "bg-slate-100 font-medium text-slate-900" : childActive ? "text-slate-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900")}>
-            {isActive && <span className="sb-active absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-r bg-brand-500" />}
+            className={cn("sb-row sb-link group relative flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] pointer-coarse:py-3 pointer-coarse:text-[15px]",
+              isActive ? "sb-on font-semibold" : childActive ? "text-slate-900" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900")}>
             {/* Bo'lim ichidagi bandlarda ikonka o'rniga nuqta (faol — brend rangi, kattaroq); ikonka faqat yig'ilgan menyuda — u yerda nom ko'rinmaydi */}
-            {hasHeader && <span aria-hidden className={cn("sb-dot shrink-0 rounded-full transition-all [.sb-collapsed_&]:hidden", isActive || childActive ? "h-2 w-2 bg-brand-500" : "h-1.5 w-1.5 bg-slate-300 group-hover:bg-brand-400")} />}
-            <Icon size={19} className={cn("sb-icon shrink-0", hasHeader && "hidden [.sb-collapsed_&]:block", isActive || childActive ? "text-brand-600 dark:text-brand-400" : "text-slate-400 group-hover:text-slate-600")} />
+            <Icon size={18} className={cn("sb-icon shrink-0", isActive ? "text-current" : childActive ? "text-brand-500" : "text-slate-400 group-hover:text-slate-700")} />
             <span className="sb-fade truncate">{i.label}</span>
           </Link>
           {i.children && (
@@ -127,12 +125,12 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
           )}
         </div>
         {i.children && expanded && (
-          <div className="sb-sub animate-fade-up ml-[22px] mt-0.5 space-y-0.5 border-l border-slate-200 pl-3">
+          <div className="sb-sub animate-fade-up ml-[21px] mt-0.5 space-y-0.5 border-l border-slate-200 pl-3">
             {i.children.map((c, ci) => {
               const ca = active === c.href;
               return (
                 <Link key={c.href} href={c.href} onClick={onNavigate} style={{ "--i": ci, "--j": j + ci + 1 } as React.CSSProperties}
-                  className={cn("sb-item sb-link group flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[16px] pointer-coarse:py-2.5 pointer-coarse:text-[17px]", ca ? "bg-slate-100 font-medium text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900")}>
+                  className={cn("sb-item sb-link group flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px] pointer-coarse:py-2.5 pointer-coarse:text-[15px]", ca ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900")}>
                   <span className={cn("sb-dot h-1.5 w-1.5 shrink-0 rounded-full", ca ? "bg-brand-500" : "bg-slate-300 group-hover:bg-brand-400")} />
                   <span className="truncate">{c.label}</span>
                 </Link>
@@ -154,8 +152,8 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
             {hasHeader && (
               <button type="button" style={stagger(0)} aria-expanded={groupOpen} data-tour={`group:${g}`}
                 onClick={() => (own ? setTahlilOpen(!groupOpen) : setOpenGroup(groupOpen ? "" : g))}
-                className={cn("sb-item sb-group sb-fade sb-ghead mb-0.5 flex w-full items-center justify-between rounded-md px-3 py-1.5 text-[14px] font-bold uppercase tracking-[0.1em] transition-colors hover:bg-slate-50 hover:text-slate-700 pointer-coarse:py-2.5 pointer-coarse:text-[15px]",
-                  groupActive ? "text-slate-700" : "text-slate-500")}>
+                className={cn("sb-item sb-group sb-fade sb-ghead mb-0.5 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition-colors hover:text-slate-700 pointer-coarse:py-2.5 pointer-coarse:text-[12px]",
+                  groupActive ? "text-brand-500" : "text-slate-400")}>
                 <span className="flex items-center gap-2">
                   {(() => { const GIcon = GROUP_ICONS[g]; return GIcon && <GIcon size={13} className="shrink-0" />; })()}
                   {g}
@@ -166,8 +164,8 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
             <div className="sb-gbody" data-open={groupOpen}>
               <div className="min-h-0 overflow-hidden">
                 {/* Guruh ichidagi bandlar sarlavhadan chekinib, chap chiziq bilan ajraladi (sarlavha bilan bir qatorda turmasin) */}
-                <div className={cn("space-y-0.5", hasHeader && "sb-gitems ml-[18px] mt-0.5 border-l border-slate-200 pl-2")}>
-            {items.map((i, j) => renderItem(i, j, hasHeader))}
+                <div className={cn("space-y-0.5", hasHeader && "sb-gitems mt-0.5")}>
+            {items.map((i, j) => renderItem(i, j))}
                 </div>
               </div>
             </div>
@@ -177,7 +175,7 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
   if (flat) {
     return (
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
-        {items.map((i, j) => renderItem(i, j, false))}
+        {items.map((i, j) => renderItem(i, j))}
       </nav>
     );
   }
@@ -188,8 +186,8 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
         <div>
           <button type="button" style={stagger(0)} aria-expanded={moreOpen} data-tour="group:Boshqa bo'limlar"
             onClick={() => setMoreOpen(!moreOpen)}
-            className={cn("sb-item sb-group sb-ghead flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-[14px] font-semibold transition-colors hover:bg-slate-50 hover:text-slate-900 pointer-coarse:py-3 pointer-coarse:text-[15px]",
-              moreOpen ? "bg-slate-50 text-slate-900" : "text-slate-600")}>
+            className={cn("sb-item sb-group sb-ghead flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-[14px] font-semibold transition-colors hover:bg-slate-100 hover:text-slate-900 pointer-coarse:py-3 pointer-coarse:text-[15px]",
+              moreOpen ? "text-slate-900" : "text-slate-500")}>
             <span className="flex items-center gap-2.5">
               <LayoutGrid size={17} className="shrink-0 text-slate-400" />
               <span className="sb-fade">Boshqa bo&apos;limlar</span>
@@ -210,26 +208,26 @@ function NavList({ items, onNavigate, collapsed, flat }: { items: NavItem[]; onN
 function SidebarInner({ items, flat, user, brand, product, onNavigate, collapsed, onToggle }:
   { items: NavItem[]; flat?: boolean; user: User; brand: string; product: string; onNavigate?: () => void; collapsed?: boolean; onToggle?: () => void }) {
   return (
-    <div className="relative flex h-full flex-col border-r border-slate-200/80 bg-(--sidebar) text-slate-700">
+    <div className="sb-panel dark relative flex h-full flex-col text-slate-700">
       {/* Yig'ish/yoyish strelkasi — chekkaga osilgan dumaloq tugma. Strelka yo'nalishini CSS buradi. */}
       {onToggle && (
         <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={collapsed ? "Menyuni yoyish" : "Menyuni yig'ish"}
           title={collapsed ? "Menyuni yoyish" : "Menyuni yig'ish"}
-          className="sb-toggle absolute -right-3 top-7 z-10 hidden h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-(--shadow-card) transition hover:border-brand-500 hover:text-slate-900 lg:flex">
+          className="sb-toggle absolute -right-3 top-7 z-10 hidden h-6 w-6 items-center justify-center rounded-full bg-brand-500 text-slate-950 shadow-(--shadow-pop) transition hover:bg-brand-400 lg:flex">
           <ChevronLeft size={14} />
         </button>
       )}
       <div className="sb-row flex items-center gap-2.5 px-5 pb-4 pt-5">
         <LogoMark className="h-9 w-9 shrink-0" />
         <div className="sb-fade min-w-0">
-          <div className="truncate text-[15px] font-semibold text-slate-900">{product}</div>
+          <div className="truncate font-display text-[15px] font-semibold tracking-tight text-slate-900">{product}</div>
           {/* Korxona nomi — ro'yxatdan o'tgan yuridik nom, kirillga o'girilmaydi */}
           <div data-no-translit className="truncate text-[11px] text-slate-500">{brand}</div>
         </div>
       </div>
       <NavList items={items} onNavigate={onNavigate} collapsed={collapsed} flat={flat} />
-      <div className="border-t border-slate-200/80 p-3">
-        <div className="sb-user flex items-center gap-3 rounded-lg px-2 py-2">
+      <div className="p-3">
+        <div className="sb-user flex items-center gap-3 rounded-2xl bg-slate-50 px-2 py-2">
           {/* Ism — "Mening hisobim" (login/parolni o'zi o'zgartirish), har qanday rolga ochiq */}
           <Link href="/hisobim" onClick={onNavigate} title="Mening hisobim — login va parol" className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 transition hover:bg-slate-100">
             <Avatar name={user.fullName} className="h-8 w-8 shrink-0 text-xs" />
@@ -264,7 +262,7 @@ function HeaderClock() {
 
   return (
     // Faqat keng ekranda (xl): 640–1280px oralig'ida o'ng tomondagi tugmalar («Yordam», AI…) bilan to'qnashmasin
-    <div className="hidden shrink-0 items-center gap-2 rounded-xl border border-slate-200/80 bg-gradient-to-b from-white to-slate-50 px-3 py-1.5 shadow-xs xl:flex">
+    <div className="hidden shrink-0 items-center gap-2 rounded-full bg-white px-3.5 py-2 shadow-(--shadow-card) xl:flex">
       <Clock size={15} className="text-brand-500" />
       <div className="flex items-baseline font-semibold tabular-nums tracking-tight text-slate-900">
         <span className="text-[15px] leading-none">{hh}</span>
@@ -334,7 +332,7 @@ export function AppShell({ items, flat = false, user, brand, product = "Insof ER
     <div className="flex min-h-screen">
       <NavHistoryTracker />
       {/* Desktop sidebar */}
-      <aside data-tour="sidebar" className="fixed inset-y-0 left-0 z-30 hidden w-[var(--sb-w)] transition-[width] duration-200 lg:block">
+      <aside data-tour="sidebar" className="fixed inset-y-3 left-3 z-30 hidden w-[var(--sb-w)] transition-[width] duration-200 lg:block">
         <SidebarInner items={items} flat={flat} user={user} brand={brand} product={product} collapsed={collapsed} onToggle={toggleSidebar} />
       </aside>
 
@@ -349,9 +347,9 @@ export function AppShell({ items, flat = false, user, brand, product = "Insof ER
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col transition-[padding] duration-200 lg:pl-[var(--sb-w)]">
+      <div className="flex min-w-0 flex-1 flex-col transition-[padding] duration-200 lg:pl-[calc(var(--sb-w)+0.75rem)]">
         {/* Topbar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-2 backdrop-blur sm:px-4 lg:px-6 print:hidden">
+        <header className="app-topbar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-2 backdrop-blur-md sm:px-4 lg:px-6 print:hidden">
           {/* Chap guruh qisqaradi va kesiladi (overflow-hidden) — soat hech qachon o'ng tugmalar ustiga chiqmaydi */}
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-3">
             <button onClick={() => setOpen(true)} data-tour="menu" aria-expanded={open} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 lg:hidden" aria-label="Menyu"><Menu size={22} /></button>

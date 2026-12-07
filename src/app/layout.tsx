@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, Inter, Unbounded } from "next/font/google";
 import "./globals.css";
 import { ScriptProvider } from "@/components/script-provider";
 import { ModalScrollGuard } from "@/components/modal-scroll-guard";
@@ -9,6 +9,8 @@ import { YOZUV_SCRIPT, YOZUV_STYLE } from "@/lib/translit";
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-jakarta", display: "swap" });
 // Kirill matnlar uchun zaxira (Jakarta kirillni qo'llab-quvvatlamaydi); cyrillic-ext — ў қ ғ ҳ uchun
 const inter = Inter({ subsets: ["cyrillic", "cyrillic-ext", "latin"], variable: "--font-inter", display: "swap" });
+// Sahifa sarlavhasi va katta raqamlar (PageHeader, StatCard — `font-display`): saytdagi bilan bir xil shrift, kirill bor
+const unbounded = Unbounded({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--font-unbounded", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Insof ERP", template: "%s · Insof ERP" },
@@ -20,7 +22,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f4f7" },
+    { media: "(prefers-color-scheme: light)", color: "#eceef2" },
     { media: "(prefers-color-scheme: dark)", color: "#111418" },
   ],
 };
@@ -31,7 +33,7 @@ const THEME_SCRIPT = `(function(){try{var d=document.documentElement;var t=local
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" className={`${jakarta.variable} ${inter.variable}`} suppressHydrationWarning>
+    <html lang="uz" className={`${jakarta.variable} ${inter.variable} ${unbounded.variable}`} suppressHydrationWarning>
       <head>
         {/* Rejimni birinchi bo'yoqdan oldin qo'llash — oq "flash" bo'lmasligi uchun */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

@@ -18,13 +18,14 @@ export type SheetTone = "plain" | "head" | "green" | "red" | "gray" | "yellow" |
 const mix = (hex: string, pct: number) => `color-mix(in srgb, ${hex} ${pct}%, var(--color-white))`;
 
 const HEAD_BG: Record<SheetTone, string> = {
+  // 2026-12: sarlavhalar yengil — to'yingan rang «1C» ko'rinishini berardi; guruh ma'nosi och tusda qoladi
   plain: "var(--color-slate-50)",
-  head: mix("#16a34a", 26), // Приход/Расход jurnali — yashil sarlavha (Excel'dagi kabi)
-  green: mix("#16a34a", 30),
-  red: mix("#dc2626", 26),
-  gray: mix("#64748b", 22),
-  yellow: mix("#eab308", 30),
-  blue: mix("#3b82f6", 24),
+  head: "var(--color-slate-50)",
+  green: mix("#16a34a", 12),
+  red: mix("#dc2626", 11),
+  gray: mix("#64748b", 10),
+  yellow: mix("#eab308", 14),
+  blue: mix("#3b82f6", 11),
 };
 
 /**
@@ -35,7 +36,7 @@ const TONED = new Set<SheetTone>(["green", "red", "gray", "yellow", "blue"]);
 
 export function Sheet({ children, className, maxHeight = "72vh", lang = "ru" }: { children: React.ReactNode; className?: string; maxHeight?: string | number; lang?: string }) {
   return (
-    <div lang={lang} className={cn("relative max-w-full overflow-auto overscroll-contain rounded-(--radius-card) border border-slate-300/80 bg-white shadow-(--shadow-card)", className)} style={{ maxHeight }}>
+    <div lang={lang} className={cn("relative max-w-full overflow-auto overscroll-contain rounded-(--radius-card) border border-slate-200/70 bg-white", className)} style={{ maxHeight }}>
       <table className="w-full border-separate border-spacing-0 font-(family-name:--font-inter) text-[13px] tabular text-slate-800">{children}</table>
     </div>
   );
@@ -51,7 +52,7 @@ export function SheetTh({ children, tone = "head", colSpan, rowSpan, right, clas
   return (
     <th scope="col" colSpan={colSpan} rowSpan={rowSpan} title={title}
       style={{ background: HEAD_BG[tone] }}
-      className={cn("border-r border-b border-slate-300/90 px-2.5 py-2 text-center align-middle text-[13px] font-bold leading-tight whitespace-nowrap text-slate-900 last:border-r-0", right && "text-right", className)}>
+      className={cn("border-r border-b border-slate-200 px-2.5 py-2.5 text-center align-middle text-[12.5px] font-semibold leading-tight whitespace-nowrap text-slate-600 last:border-r-0", right && "text-right", className)}>
       {children}
     </th>
   );
