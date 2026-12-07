@@ -61,6 +61,8 @@ export const NAV: NavItem[] = [
   // (DRIVER/BRIGADIER kabi). DIRECTOR/HR/SALES — mijozni agentga biriktirish uchun shu sahifaga kiradi.
   // Otdel kadr kabinetida Sotuv guruhi yo'q — ruxsat ilova (ECO) va havolalar uchun qoladi.
   { href: "/agent",       label: "Sotuv agentlari",    roles: ["AGENT", "HR", "SALES"], group: "Sotuv", menuHide: ["HR"] },
+  // Agentlar (sotuvchilar scorecard) Tahlil'dan Sotuvga ko'chdi (2026-12-07). Yo'l va ruxsat (`bi-tahlil` → @agentlar) o'zgarmadi
+  { href: "/bi-tahlil/agentlar", label: "Agentlar",          roles: BI_ROLES, group: "Sotuv" },
   // Saytdagi (`/`) formadan tushgan so'rovlar — mijozga aylantirilgandan keyingina Customer yaratiladi
   { href: "/leads",       label: "Sayt arizalari",     roles: ["SALES"], group: "Sotuv" },
   // amoCRM menyudan olib tashlandi (2026-11-30): o'rnini Sotuv CRM bosdi. Sahifa va kod qoldi (`/amocrm`, `lib/amocrm`) —
@@ -165,6 +167,8 @@ export const NAV: NavItem[] = [
   // kategoriyalar) menyuda yo'q — bosh sahifa va Nazorat havolalaridan ochiladi; ruxsat shu `/moliya` prefiksidan.
   // Ko'rish — direktor, moliya, buxgalteriya; kiritish — buxgalteriya (FIN_REPORT_WRITERS)
   { href: "/moliya",      label: "Kreditlar va qarzlar", roles: ["ACCOUNTING", "FINANCE"], group: "Moliya" },
+  // Kontragentlar (debitorka / kreditorka) Tahlil'dan Moliyaga ko'chdi (2026-12-07). Yo'l va ruxsat (`bi-tahlil` → @mijoz_tahlil, @debitorka, @kreditorka) o'zgarmadi
+  { href: "/bi-tahlil/mijozlar", label: "Kontragentlar",     roles: BI_ROLES, group: "Moliya", children: [{ href: "/bi-tahlil/mijozlar/xaridorlar", label: "Mijoz debitorka / kreditorka" }, { href: "/bi-tahlil/mijozlar/taminotchilar", label: "Ta'minotchi kreditorka / debitorka" }] },
   // Oy yopish: bo'lim × oy jadvali. Yopish — `moliya.period_close` (buxgalteriya), ochish — `moliya.period_reopen` (direktor beradi).
   // Ruxsat berilgan boshqa xodimga ham ochiladi (perms tugma rejimi `@oyyopish`)
   { href: "/moliya/oy-yopish", label: "Oy yopish",     roles: ["ACCOUNTING", "FINANCE"], group: "Moliya" },
@@ -204,8 +208,6 @@ export const NAV: NavItem[] = [
   { href: "/bi-tahlil/sotuvlar",         label: "Sotuvlar",         roles: BI_ROLES, group: "Tahlil", children: [{ href: "/bi-tahlil/sotuvlar/realizatsiya", label: "Kunlik realizatsiya hisoboti" }] },
   // Moliya: tahlil + «Insof 2026» jadvalidagi rasmiy hisobotlar (`bi-tahlil/moliya/report-page.tsx`)
   { href: "/bi-tahlil/moliya",           label: "Moliya",           roles: BI_ROLES, group: "Tahlil", children: [{ href: "/bi-tahlil/moliya/pnl", label: "Foyda va zarar (PNL)" }, { href: "/bi-tahlil/moliya/dds", label: "Pul oqimi (DDS)" }, { href: "/bi-tahlil/moliya/kirim-chiqim", label: "Kirim-chiqim jamlanmasi" }, { href: "/bi-tahlil/moliya/balans", label: "Balans (BSH)" }, { href: "/bi-tahlil/moliya/ish-haqi", label: "Ish haqi vedomosti" }, { href: "/bi-tahlil/moliya/kalendar", label: "To'lov kalendari" }, { href: "/bi-tahlil/moliya/tolov-rejasi", label: "To'lov rejasi" }, { href: "/bi-tahlil/moliya/mahsulot-foydasi", label: "Mahsulot foydasi" }, { href: "/bi-tahlil/moliya/tannarx", label: "Tannarx hisobi" }] },
-  { href: "/bi-tahlil/agentlar",         label: "Agentlar",         roles: BI_ROLES, group: "Tahlil" },
-  { href: "/bi-tahlil/mijozlar",         label: "Kontragentlar",    roles: BI_ROLES, group: "Tahlil", children: [{ href: "/bi-tahlil/mijozlar/xaridorlar", label: "Mijoz debitorka / kreditorka" }, { href: "/bi-tahlil/mijozlar/taminotchilar", label: "Ta'minotchi kreditorka / debitorka" }] },
   { href: "/bi-tahlil/ombor",            label: "Ombor",            roles: BI_ROLES, group: "Tahlil", children: [{ href: "/bi-tahlil/ombor/xomashyo", label: "Xom-ashyo balansi" }, { href: "/bi-tahlil/ombor/tayyor-mahsulot", label: "Tayyor mahsulot" }] },
   // Logistika (zayavka, jo'natish, transport ehtiyoji) va Mexanik (texnika: ta'mir, ehtiyot qism, texnik xizmat) — direktor menyusida
   // Mexanik Logistika ichida turadi; o'z bandi ruxsat uchun qoladi (oyna alohida berilgan xodim menyusida — alohida band)
