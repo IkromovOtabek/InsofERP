@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Pencil, Plus, X } from "lucide-react";
-import { saveTeam, setTeamActive } from "./team-actions";
+import { Archive, ArchiveRestore, Hammer, Pencil, Plus, X } from "lucide-react";
+import { saveTeam, setTeamActive, teamToBrigade } from "./team-actions";
 import { Button, Field, FormError, FormSuccess, IconButton, Input, Select } from "@/components/ui";
 
 type Emp = { id: string; fullName: string; position: string; teamName?: string | null };
@@ -75,10 +75,15 @@ export function TeamTools({ team, employees, active }: { team: TeamData; employe
   const [err, setErr] = useState<string | undefined>();
   const router = useRouter();
   const flip = () => start(async () => { const r = await setTeamActive(team.id, !active); setErr(r?.error); router.refresh(); });
+  const toBrigade = () => {
+    if (!window.confirm(`«${team.name}» brigadaga aylantiriladi: a'zolar brigadaga o'tadi, Ish haqi → Tabel da brigada varag'i (mahsulot soni × narx) ochiladi, fond a'zolarga teng bo'linadi. Komanda yopiladi. Davom etasizmi?`)) return;
+    start(async () => { const r = await teamToBrigade(team.id); setErr(r?.error); router.refresh(); });
+  };
   return (
     <div>
       <div className="flex justify-end gap-1">
         {active && <IconButton type="button" icon={edit ? X : Pencil} label={edit ? "Yopish" : "Tahrirlash"} onClick={() => setEdit((v) => !v)} />}
+        {active && <IconButton type="button" icon={Hammer} label="Brigadaga aylantirish (ishlab chiqarish varag'i bilan)" disabled={pending} onClick={toBrigade} />}
         <IconButton type="button" icon={active ? Archive : ArchiveRestore} label={active ? "Komandani yopish" : "Qayta ochish"} disabled={pending} onClick={flip} />
       </div>
       {err && <p className="text-xs text-red-600">{err}</p>}

@@ -60,3 +60,29 @@ export async function setTeamActive(id: string, isActive: boolean): Promise<Acti
   revalidatePath("/otdel-kadr");
   return { ok: true };
 }
+
+/**
+ * Komandani brigadaga aylantirish (PB zavod kabi: oklad + ishlab chiqarish ulushi): shu nomli brigada ochiladi (fond
+ * a'zolarga teng bo'linadi — Brigadalar sahifasida o'zgartiriladi), a'zolar va brigadiri brigadaga o'tadi, komanda
+ * yopiladi (o'chirilmaydi — kassa yozuvlari bog'langan bo'lishi mumkin). Davomat va tabel soatlari o'zgarmaydi.
+ */
+export async function teamToBrigade(id: string): Promise<ActionState> {
+  const s = await requireAction("employees", "teams", ["HR"]);
+  const team = await db.team.findUnique({ where: { id }, include: { members: { where: { firedAt: null }, select: { id: true, fullName: true } } } });
+  if (!team || !team.isActive) return { error: "Komanda topilmadi yoki yopilgan" };
+  if (await db.brigade.findFirst({ where: { name: { equals: team.name, mode: "insensitive" } }, select: { id: true } })) return { error: `«${team.name}» nomli brigada bor — komanda nomini o'zgartiring` };
+  const ids = team.members.map((m) => m.id);
+  const res = await db.$transaction(async (tx) => {
+    // Shartli: shu orada yopilgan bo'lsa — ikki marta aylantirilmasin
+    const closed = await tx.team.updateMany({ where: { id, isActive: true }, data: { isActive: false, leaderId: null } });
+    if (!closed.count) return null;
+    const b = await tx.brigade.create({ data: { name: team.name, leaderId: team.leaderId, phone: team.phone, note: team.note, equalSplit: true } });
+    if (ids.length) await tx.employee.updateMany({ where: { id: { in: ids }, teamId: id }, data: { teamId: null, brigadeId: b.id } });
+    await audit(tx, s.userId, "CREATE", "Brigade", b.id, undefined, { ...b, komandadan: team.name, azolar: team.members.map((m) => m.fullName) });
+    await audit(tx, s.userId, "STATUS_CHANGE", "Team", id, { isActive: true }, { isActive: false, brigadagaAylandi: b.id });
+    return b;
+  });
+  if (!res) return { error: "Komanda holati o'zgargan — sahifani yangilang" };
+  revalidatePath("/otdel-kadr"); revalidatePath("/brigades"); revalidatePath("/ish-haqi");
+  return { ok: true, note: `«${team.name}» brigadaga aylandi — ${ids.length} a'zo, fond teng bo'linadi` };
+}

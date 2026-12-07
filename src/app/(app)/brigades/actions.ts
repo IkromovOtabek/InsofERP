@@ -15,6 +15,7 @@ const schema = z.object({
   phone: zOpt,
   note: zOpt,
   turi: zOpt,
+  bolish: zOpt,
 });
 
 /** Brigada ochish / tahrirlash — qoida `lib/brigades.ts` da (mobil ilova ham shuni chaqiradi). */
@@ -22,8 +23,9 @@ export async function saveBrigade(id: string | null, _prev: ActionState, fd: For
   const s = await requireAction("tasks", "brigade");
   const r = parseForm(schema, fd);
   if ("error" in r) return { error: r.error };
-  const { turi, ...rest } = r.data;
-  const res = await saveBrigadeData(id, { ...rest, isBru: turi === "bru" }, s.userId);
+  const { turi, bolish, ...rest } = r.data;
+  // Fond bo'linishi tanlanmagan (eski forma) — BRU teng, qolgani soat bo'yicha
+  const res = await saveBrigadeData(id, { ...rest, isBru: turi === "bru", equalSplit: bolish ? bolish === "teng" : turi === "bru" }, s.userId);
   if ("error" in res) return { error: res.error };
   revalidatePath("/brigades"); revalidatePath("/orders/new"); revalidatePath("/ish-haqi");
   return { ok: true };

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { dayUtc, isoDay, monthDays, monthTitle, today } from "@/lib/davomat";
 import { employeesInWindow } from "@/lib/attendance-report";
-import { calcBrigadeSheet, type SheetLine } from "./brigade-calc";
+import { calcBrigadeSheet, equalDays, type SheetLine } from "./brigade-calc";
 import { tabelLock } from "./tabel-lock";
 import { parseTabelValue } from "./tabel-value";
 import { attendanceHours } from "./attendance-hours";
@@ -21,7 +21,7 @@ import { tripCoveredQty } from "@/lib/trips";
  */
 
 export type BrigadeSheetData = {
-  month: string; title: string; brigade: { id: string; name: string; isBru: boolean };
+  month: string; title: string; brigade: { id: string; name: string; isBru: boolean; equalSplit: boolean };
   days: { day: number; iso: string; weekend: boolean; future: boolean }[];
   members: { id: string; fullName: string; position: string; payType: string; guest: boolean; from: number; to: number }[];
   hours: Record<string, Record<number, number>>;
@@ -64,7 +64,7 @@ async function defectSum(brigadeIds: string[], month: string): Promise<Map<strin
 
 export async function brigadeSheet(month: string, brigadeId: string): Promise<BrigadeSheetData | null> {
   const { days, from, to } = monthRangeUtc(month);
-  const brigade = await db.brigade.findUnique({ where: { id: brigadeId }, select: { id: true, name: true, isBru: true } });
+  const brigade = await db.brigade.findUnique({ where: { id: brigadeId }, select: { id: true, name: true, isBru: true, equalSplit: true } });
   if (!brigade) return null;
   const now = today();
   const [hoursRows, outRows, bm, prevBm, members, locked, brak, autoAll, autoOut] = await Promise.all([
@@ -139,8 +139,8 @@ export async function autoBrigadeHours(month: string, toIso: string, brigadeIds?
   // Brigadasi yozilmagan brigadir (faqat Brigade.leaderId) — o'zi boshqaradigan brigadaga
   const led = { brigades: { some: brigadeIds ? { id: { in: brigadeIds } } : {} } };
   const rows = await db.employee.findMany({
-    // BRU a'zolari oklad oladi (SALARY) — beton m³ puli ustiga, ulush shu soatdan: ular ham davomatdan soat oladi
-    where: { AND: [{ OR: [{ brigadeId: brigadeIds ? { in: brigadeIds } : { not: null } }, { brigadeId: null, ...led }] }, { OR: [{ payType: "PIECE" }, { brigade: { isBru: true } }] }, employeesInWindow(from, to)] },
+    // BRU / teng bo'linadigan brigada a'zolari oklad oladi (SALARY) — ishlab chiqarish puli ustiga: ular ham davomatdan soat oladi
+    where: { AND: [{ OR: [{ brigadeId: brigadeIds ? { in: brigadeIds } : { not: null } }, { brigadeId: null, ...led }] }, { OR: [{ payType: "PIECE" }, { brigade: { OR: [{ isBru: true }, { equalSplit: true }] } }] }, employeesInWindow(from, to)] },
     select: { id: true, brigadeId: true, hiredAt: true, firedAt: true, workSchedule: true, brigades: { where: { isActive: true }, select: { id: true }, take: 1 } },
   });
   const members = rows
@@ -389,10 +389,13 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
   const byEmp = new Map<string, SheetPayItem[]>();
   if (!brigades.size) return { brigades, byEmp };
   const [names, defects] = await Promise.all([
-    db.brigade.findMany({ where: { id: { in: [...brigades] } }, select: { id: true, name: true } }),
+    db.brigade.findMany({ where: { id: { in: [...brigades] } }, select: { id: true, name: true, equalSplit: true } }),
     opts.final ? defectSum([...brigades], month) : Promise.resolve(new Map<string, number>()),
   ]);
   const nameOf = new Map(names.map((b) => [b.id, b.name]));
+  // Teng bo'linadigan brigadalar (BRU, PB): a'zolar va ishda bo'lgan kunlari — varaqdagi bilan bir xil (`equalDays`)
+  const eqIds = names.filter((b) => b.equalSplit).map((b) => b.id);
+  const eqMembers = eqIds.length ? await sheetMembers(month, eqIds) : new Map<string, { id: string; from: number; to: number }[]>();
   const prevLines = new Map<string, SheetLine[]>();
   const missing = [...brigades].filter((b) => !months.some((m) => m.brigadeId === b));
   if (missing.length) {
@@ -419,7 +422,18 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
     // Bugun hali ishda («davom etmoqda») — ketgach kiradi: hisob vaqtiga bog'liq bo'lmasin
     for (const [emp, byDay] of auto.get(bid) ?? []) for (const [day, c] of byDay) if (!c.live) (hours[emp] ??= Array<number | null>(nDays).fill(null))[day - 1] ??= c.h;
     const brak = opts.final ? (bm?.brak != null ? Number(bm.brak) : defects.get(bid) ?? 0) : 0;
-    const c = calcBrigadeSheet({ days: nDays, hours, lines: lines.map((l) => ({ ...l, qty: qtyByLine.get(l.name) ?? [] })), brak, round: opts.final });
+    let equal: Record<string, boolean[]> | undefined;
+    if (eqMembers.has(bid)) {
+      const mem = eqMembers.get(bid)!;
+      const memSet = new Set(mem.map((m) => m.id));
+      const manualH = new Map<string, number>();
+      for (const h of hoursRows) if (h.brigadeId === bid) manualH.set(`${h.employeeId}:${dayIdx(h.date) + 1}`, Number(h.hours));
+      const guests = [...new Set(hoursRows.filter((h) => h.brigadeId === bid && !memSet.has(h.employeeId)).map((h) => h.employeeId))];
+      // Avans davri (`toIso`) dan keyingi kunlar hisobga kirmaydi
+      const lastDay = Math.min(nDays, Number(toIso.slice(8, 10)));
+      equal = equalDays([...mem.map((m) => ({ ...m, guest: false, to: Math.min(m.to, lastDay) })), ...guests.map((id) => ({ id, guest: true, from: 1, to: lastDay }))], nDays, (id, d) => manualH.get(`${id}:${d}`));
+    }
+    const c = calcBrigadeSheet({ days: nDays, hours, lines: lines.map((l) => ({ ...l, qty: qtyByLine.get(l.name) ?? [] })), brak, round: opts.final, equal });
     for (const [emp, r] of Object.entries(c.emp)) {
       if (!r.amount && !r.brak) continue;
       const list = byEmp.get(emp) ?? [];
@@ -428,4 +442,23 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
     }
   }
   return { brigades, byEmp };
+}
+
+/**
+ * Brigada a'zolari (varaqdagi kabi): shu brigadadagi xodim + brigadiri, oy ichida ishda bo'lgan kun chegarasi (1..31).
+ */
+async function sheetMembers(month: string, brigadeIds: string[]): Promise<Map<string, { id: string; from: number; to: number }[]>> {
+  const { days, from, to } = monthRangeUtc(month);
+  const emps = await db.employee.findMany({
+    where: { AND: [{ OR: [{ brigadeId: { in: brigadeIds } }, { brigades: { some: { id: { in: brigadeIds } } } }] }, employeesInWindow(from, to)] },
+    select: { id: true, brigadeId: true, hiredAt: true, firedAt: true, brigades: { where: { id: { in: brigadeIds } }, select: { id: true } } },
+  });
+  const first = days[0]!.iso, last = days[days.length - 1]!.iso;
+  const out = new Map<string, { id: string; from: number; to: number }[]>();
+  for (const e of emps) {
+    const hi = e.hiredAt ? isoDay(e.hiredAt) : first, fi = e.firedAt ? isoDay(e.firedAt) : last;
+    const m = { id: e.id, from: hi > first ? Number(hi.slice(8, 10)) : 1, to: fi < last ? Number(fi.slice(8, 10)) : days.length };
+    for (const bid of new Set([...(e.brigadeId && brigadeIds.includes(e.brigadeId) ? [e.brigadeId] : []), ...e.brigades.map((b) => b.id)])) out.set(bid, [...(out.get(bid) ?? []), m]);
+  }
+  return out;
 }

@@ -1685,6 +1685,9 @@ model Brigade {
   /// BRU (beton qorishma uzeli): ishlab chiqarish topshirig'iga tushmaydi; zayavkada beton qatori shu BRU dan olinadi,
   /// brigada varag'iga (Ish haqi → Tabel) yetkazilgan beton reyslarining m³ si tushadi
   isBru     Boolean  @default(false)
+  /// Brigada varag'ida oy fondi a'zolarga TENG bo'linadi (soatga qaramay): har kun fondi shu kuni ishda bo'lgan a'zolar
+  /// soniga; «0» soat yozilgan kun — ishlamadi. BRU va PB kabi oklad + ishlab chiqarish ulushi oladigan brigadalar
+  equalSplit Boolean @default(false)
   createdAt DateTime @default(now())
 
   leader       Employee?         @relation("BrigadeLeader", fields: [leaderId], references: [id])

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, numText } from "@/lib/format";
-import { calcBrigadeSheet, type SheetLine } from "@/lib/hr/brigade-calc";
+import { calcBrigadeSheet, equalDays, type SheetLine } from "@/lib/hr/brigade-calc";
 import type { BrigadeSheetData } from "@/lib/hr/brigade-sheet";
 import { Button, Input, Select } from "@/components/ui";
 import { saveBrigadeHoursAction, saveBrigadeMonthAction, saveBrigadeOutputAction } from "./tabel-actions";
@@ -116,8 +116,13 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       return a && !a.live ? a.h : null;
     });
     const brak = brakTxt.trim() ? Number(numText(brakTxt)) || 0 : data.brakAuto;
+    // Teng bo'lish (BRU, PB): a'zo ishda bo'lgan har kun — fond kishi soniga; «0» — shu kuni ishlamadi
+    const equal = data.brigade.equalSplit ? equalDays(members, nDays, (id, d) => {
+      const v = (hv[`${id}:${d}`] ?? "").trim();
+      return !v ? undefined : /^0([.,]0+)?$/.test(v) ? 0 : toNum(v);
+    }) : undefined;
     return calcBrigadeSheet({
-      days: nDays, hours, brak,
+      days: nDays, hours, brak, equal,
       lines: lines.map((l) => ({ ...l, qty: Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1)) })),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- qtyOf: qv va data.autoQty dan
@@ -164,7 +169,9 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
   return (
     <div ref={rootRef} className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
-        <span>Kunlik fond = Σ soni × narx → shu kungi soatga bo&apos;linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab. <i className="text-slate-400">Kul rang soat</i> — davomatdan (qo&apos;lda yozilmagan katak), <i className="font-medium text-emerald-600">yashil</i> — bugun ishda; <b>0</b> — shu kuni brigadada ishlamadi. <i className="text-slate-400">Kul rang son</i> — {data.brigade.isBru ? <>shu BRU dan yetkazilgan beton (mijoz qabul qilgan m³, yetkazilgan kuni)</> : <>ishlab chiqarishda brigada «bajarildi» qayd qilgani</>}; ustiga yozilsa — qo&apos;lda, <b>0</b> — olinmaydi.</span>
+        <span>{data.brigade.equalSplit
+          ? <>Kunlik fond = Σ soni × narx → shu kuni ishda bo&apos;lgan a&apos;zolarga <b>teng</b> bo&apos;linadi (soatga qaramay); oy jami 10 000 ga yaxlitlanadi; brak ham teng.</>
+          : <>Kunlik fond = Σ soni × narx → shu kungi soatga bo&apos;linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab.</>} <i className="text-slate-400">Kul rang soat</i> — davomatdan (qo&apos;lda yozilmagan katak), <i className="font-medium text-emerald-600">yashil</i> — bugun ishda; <b>0</b> — shu kuni brigadada ishlamadi. <i className="text-slate-400">Kul rang son</i> — {data.brigade.isBru ? <>shu BRU dan yetkazilgan beton (mijoz qabul qilgan m³, yetkazilgan kuni)</> : <>ishlab chiqarishda brigada «bajarildi» qayd qilgani</>}; ustiga yozilsa — qo&apos;lda, <b>0</b> — olinmaydi.</span>
         {data.inherited && <span className="text-amber-700">Qatorlar va narxlar o&apos;tgan oydan — o&apos;zgartirsangiz shu oy uchun saqlanadi.</span>}
         <span className="ml-auto flex items-center gap-1">{busy > 0 ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}</span>
       </div>
@@ -173,8 +180,8 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
           <span>{msg.text}</span><button type="button" className="opacity-70 hover:underline" onClick={() => setMsg(null)}>Yopish</button>
         </div>
       )}
-      {calc.lost > 0 && <p className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle size={13} /> {fmtNum(Math.round(calc.lost))} so&apos;m fond soat yozilmagan kunlarda — hech kimga tushmadi. Fond shu kuni soati yozilgan a&apos;zolarga bo&apos;linadi.</p>}
-      {notPiece.length > 0 && (
+      {calc.lost > 0 && <p className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle size={13} /> {fmtNum(Math.round(calc.lost))} so&apos;m fond {data.brigade.equalSplit ? "a'zosi ishda bo'lmagan kunlarda" : "soat yozilmagan kunlarda"} — hech kimga tushmadi. {data.brigade.equalSplit ? "Fond shu kuni ishda bo'lgan a'zolarga bo'linadi." : "Fond shu kuni soati yozilgan a'zolarga bo'linadi."}</p>}
+      {notPiece.length > 0 && !data.brigade.equalSplit && (
         <p className="flex items-start gap-1 text-xs text-amber-700">
           <AlertTriangle size={13} className="mt-px shrink-0" />
           <span>{notPiece.length} a&apos;zo «Sdelka» turida emas ({notPiece.slice(0, 3).map((m) => m.fullName).join(", ")}{notPiece.length > 3 ? "…" : ""}): davomatdan soati bu varaqqa o&apos;zi tushmaydi va oy yakunida oklad ham, varaq ulushi ham hisoblanadi. Xodim kartasida «Ish haqi turi» → Sdelka qiling yoki soatni shu yerda qo&apos;lda yozing.</span>

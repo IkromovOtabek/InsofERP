@@ -20,3 +20,11 @@ export function parseTabelValue(raw: string): TabelParsed | { error: string } {
   if (n > TABEL_MAX_HOURS) return { error: `«${raw}» — bir kunda ${TABEL_MAX_HOURS} soatdan ko'p bo'lmaydi` };
   return { kind: "hours", hours: Math.round(n * 100) / 100 };
 }
+
+/** Tabel «Hisob» iga tabeldan tashqari qo'shiladigan qism (`lib/hr/tabel-earnings.ts` → `tabelExtras`). */
+export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number };
+
+/** Oklad / kunbay / soatbay hisobi (tabel kunlari va soatidan); sdelka — null (puli brigada varag'idan). */
+export function tabelBase(r: { payType: string; rate: number; normDays: number }, days: number, hours: number): number | null {
+  return r.payType === "SALARY" ? (r.normDays > 0 ? (r.rate * days) / r.normDays : 0) : r.payType === "DAILY" ? r.rate * days : r.payType === "HOURLY" ? r.rate * hours : null;
+}

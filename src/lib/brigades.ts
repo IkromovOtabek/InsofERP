@@ -106,7 +106,9 @@ export async function clearBrigadeLeader(employeeId: string, userId: string, bri
 
 /** Brigada rekvizitlari (veb «Brigadalar» formasi va mobil «Brigadani tahrirlash» — bir xil maydonlar). */
 /** `isBru` — BRU (beton qorishma uzeli); berilmasa o'zgarmaydi (mobil formada yo'q). */
-export type BrigadeData = { name: string; leaderId: string | null; phone: string | null; note: string | null; isBru?: boolean };
+export type BrigadeData = { name: string; leaderId: string | null; phone: string | null; note: string | null; isBru?: boolean;
+  /** Brigada varag'ida fond a'zolarga teng bo'linadi (Ish haqi → Tabel) */
+  equalSplit?: boolean };
 
 /**
  * Brigada ochish (`id` = null) yoki tahrirlash — yagona joy (veb `brigades/actions.ts` ham, mobil ilova ham).

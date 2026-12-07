@@ -24,6 +24,8 @@ import { BrigadeCardActions } from "./card-actions";
  * «Oylik» — sdelka fondi − brak = brigada oyligi, «Brak» — kunlik brak va summasini tahrirlash (`lib/brigade-pay.ts`).
  */
 const TURI: [string, string][] = [["", "Brigada (ishlab chiqarish)"], ["bru", "BRU (beton qorishma uzeli)"]];
+/** Ish haqi → Tabel: brigada varag'ida oy fondi a'zolarga qanday bo'linadi */
+const BOLISH: [string, string][] = [["soat", "Soat bo'yicha (sdelka)"], ["teng", "A'zolarga teng (oklad + ulush)"]];
 
 export default async function BrigadesPage({ searchParams }: { searchParams: Promise<{ tab?: string; oy?: string; brigada?: string }> }) {
   const s = await requireRoles(["SUPERVISOR", "PRODUCTION", "HR", "SALES"], { module: "tasks" });
@@ -104,6 +106,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
             { name: "leaderId", label: "Brigadir", type: "select", options: leaderOptions },
             { name: "phone", label: "Telefon" },
             { name: "turi", label: "Turi", type: "select", options: TURI },
+            { name: "bolish", label: "Fond bo'linishi", type: "select", defaultValue: "soat", options: BOLISH },
             { name: "note", label: "Izoh" },
           ]} />
         </Card>
@@ -127,6 +130,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                   </div>
                   <div className="flex shrink-0 gap-1">
                     {b.isBru && <Badge color="blue">BRU</Badge>}
+                    {b.equalSplit && <Badge color="amber" dot={false}>Fond teng</Badge>}
                     {b.isActive ? <Badge color="green">Faol</Badge> : <Badge>Nofaol</Badge>}
                   </div>
                 </div>
@@ -185,6 +189,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                       options: b.leader && !employees.some((e) => e.id === b.leaderId) ? [...leaderOptions, [b.leader.id, `${b.leader.fullName} (nofaol)`]] : leaderOptions },
                     { name: "phone", label: "Telefon", defaultValue: b.phone ?? "" },
                     { name: "turi", label: "Turi", type: "select", defaultValue: b.isBru ? "bru" : "", options: TURI },
+                    { name: "bolish", label: "Fond bo'linishi", type: "select", defaultValue: b.equalSplit ? "teng" : "soat", options: BOLISH },
                     { name: "note", label: "Izoh", defaultValue: b.note ?? "" },
                   ]} />
                 )}

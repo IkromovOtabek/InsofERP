@@ -10,6 +10,10 @@ import { roundHalfAway } from "@/lib/format";
  *   qo'lga (сумма)    = hisoblangan − brak ulushi
  *
  * Soat yozilmagan kundagi fond hech kimga tushmaydi — `lost` da ko'rsatiladi (Excel'da ham shunday).
+ *
+ * Teng bo'lish (`equal`, Brigade.equalSplit — BRU, PB): kun fondi shu kuni ishda bo'lgan a'zolar soniga teng bo'linadi
+ * (soatga qaramay); `equal[id][d]` — a'zo shu kuni ishdami (ishga kirgan/bo'shagan chegarasi, «0» soat — ishlamadi).
+ * Brak ham a'zolarga teng.
  */
 
 export type SheetLine = { name: string; rate: number; productId?: string | null };
@@ -21,6 +25,8 @@ export type SheetCalcInput = {
   brak: number;
   /** false — 10 000 ga yaxlitlanmaydi (avans davri uchun) */
   round?: boolean;
+  /** Teng bo'lish: xodim id → kunlar (0-indeks) bo'yicha ishdami. Berilsa — ulush soatga emas, kishi soniga */
+  equal?: Record<string, boolean[]>;
 };
 export type SheetEmp = { hours: number; raw: number; amount: number; brak: number; net: number };
 export type SheetCalc = {
@@ -33,20 +39,27 @@ const n = (v: number | null | undefined) => (typeof v === "number" && Number.isF
 
 export function calcBrigadeSheet(x: SheetCalcInput): SheetCalc {
   const pool = Array.from({ length: x.days }, (_, d) => x.lines.reduce((s, l) => s + n(l.qty[d]) * l.rate, 0));
-  const ids = Object.keys(x.hours);
-  const dayHours = Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + n(x.hours[id]![d]), 0));
-  const lost = pool.reduce((s, p, d) => s + (dayHours[d]! > 0 ? 0 : p), 0);
+  const eq = x.equal;
+  const ids = [...new Set([...Object.keys(x.hours), ...(eq ? Object.keys(eq) : [])])];
+  const hOf = (id: string, d: number) => n(x.hours[id]?.[d]);
+  // Ulush og'irligi: soat, teng bo'lishda — ishda bo'lgan kun 1
+  const wOf = (id: string, d: number) => (eq ? (eq[id]?.[d] ? 1 : 0) : hOf(id, d));
+  const dayHours = Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + hOf(id, d), 0));
+  const dayW = eq ? Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + wOf(id, d), 0)) : dayHours;
+  const lost = pool.reduce((s, p, d) => s + (dayW[d]! > 0 ? 0 : p), 0);
   const totalHours = dayHours.reduce((s, h) => s + h, 0);
+  const totalW = dayW.reduce((s, h) => s + h, 0);
   const emp: Record<string, SheetEmp> = {};
   for (const id of ids) {
-    let raw = 0, hours = 0;
+    let raw = 0, hours = 0, w = 0;
     for (let d = 0; d < x.days; d++) {
-      const h = n(x.hours[id]![d]);
-      hours += h;
-      if (h > 0 && dayHours[d]! > 0) raw += (pool[d]! * h) / dayHours[d]!;
+      hours += hOf(id, d);
+      const wd = wOf(id, d);
+      w += wd;
+      if (wd > 0 && dayW[d]! > 0) raw += (pool[d]! * wd) / dayW[d]!;
     }
     const amount = x.round === false ? Math.round(raw) : roundHalfAway(raw, -4);
-    const brak = totalHours > 0 ? Math.round((x.brak * hours) / totalHours) : 0;
+    const brak = totalW > 0 ? Math.round((x.brak * w) / totalW) : 0;
     emp[id] = { hours, raw, amount, brak, net: amount - brak };
   }
   const vals = Object.values(emp);
@@ -59,4 +72,21 @@ export function calcBrigadeSheet(x: SheetCalcInput): SheetCalc {
       brak: vals.reduce((s, e) => s + e.brak, 0), net: vals.reduce((s, e) => s + e.net, 0),
     },
   };
+}
+
+/**
+ * Teng bo'lish uchun a'zolarning ish kunlari: brigada a'zosi — ishga kirgan/bo'shagan chegarasi ichidagi har kun
+ * (qo'lda «0» yozilgan kun — ishlamadi); boshqa brigadadan kelgan — faqat soati yozilgan kun.
+ * `manual(id, day)` — qo'lda yozilgan soat (1..31 kun), yozilmagan — undefined/null.
+ */
+export function equalDays(
+  members: { id: string; guest: boolean; from: number; to: number }[], days: number,
+  manual: (id: string, day: number) => number | null | undefined,
+): Record<string, boolean[]> {
+  const out: Record<string, boolean[]> = {};
+  for (const m of members) out[m.id] = Array.from({ length: days }, (_, i) => {
+    const v = manual(m.id, i + 1);
+    return m.guest ? v != null && v > 0 : i + 1 >= m.from && i + 1 <= m.to && v !== 0;
+  });
+  return out;
 }

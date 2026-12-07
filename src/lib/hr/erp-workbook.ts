@@ -1,10 +1,11 @@
 import type { PayType } from "@/generated/prisma";
-import { tripPayByEmployee } from "@/lib/driver-pay";
 import { db } from "@/lib/db";
 import { monthTitle } from "@/lib/davomat";
 import { date, fmtNum, money } from "@/lib/format";
 import { addrOf, type Cell, type SheetData, type SheetStyle } from "@/lib/sheet-calc";
-import { calcBrigadeSheet } from "./brigade-calc";
+import { calcBrigadeSheet, equalDays } from "./brigade-calc";
+import { tabelBase, tabelExtras } from "./tabel-earnings";
+import { driverPayMonth, payEarned } from "@/lib/driver-pay";
 import { brigadeSheet } from "./brigade-sheet";
 import { DEDUCTION_CATS } from "./deduction-cats";
 import { deductionsMonth, listWithholdings } from "./deductions";
@@ -192,7 +193,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     out.push({ id: `erp:${month}:${out.length}`, name: n, hidden: false, data: sh.data(), ...(Object.keys(sh.rates).length ? { rates: sh.rates } : {}), ...(sh.filter ? { filter: sh.filter } : {}) });
   };
 
-  const [tabel, ded, st, given, tripPay] = await Promise.all([tabelMonth(month, "all"), deductionsMonth(month), payrollSettings(), givenAdvances(month), tripPayByEmployee(month)]);
+  const [tabel, ded, st, given, extras] = await Promise.all([tabelMonth(month, "all"), deductionsMonth(month), payrollSettings(), givenAdvances(month), tabelExtras(month)]);
   const nDays = tabel.days.length;
   // Har xodimning shu oy ushlanmasi (Ushlanmalar jadvali: yozilgani, bo'sh bo'lsa — avtomatik) — tabel va brigada
   // varaqlarida «Ushlanmalar» ustuni shundan
@@ -202,8 +203,8 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const taxCol = `Soliq ${String(pct).replace(".", ",")}%`;
   const taxOf = (x: number) => r0((x * pct) / 100);
   const taxF = (r: number, c: number) => `ROUND(${addrOf(r, c)}*${pct}/100,0)`;
-  // Jami — xodim qo'liga tegadigan: hisob − soliq − ushlanmalar − berilgan avans
-  const jamiF = (r: number, cHisob: number, cTax: number, cUsh: number, cAdv: number) => `${addrOf(r, cHisob)}-${addrOf(r, cTax)}-${addrOf(r, cUsh)}-${addrOf(r, cAdv)}`;
+  // Jami — xodim qo'liga tegadigan: hisob − brak − soliq − ushlanmalar − berilgan avans
+  const jamiF = (r: number, cHisob: number, cBrak: number, cTax: number, cUsh: number, cAdv: number) => `${addrOf(r, cHisob)}-${addrOf(r, cBrak)}-${addrOf(r, cTax)}-${addrOf(r, cUsh)}-${addrOf(r, cAdv)}`;
   const advOf = (id: string) => r0(given.get(id) ?? 0);
 
   // ── Brigada varaqlari ma'lumoti (parallel yuklanadi) — avval: sdelkachining soliq va jamisi «Barcha xodimlar» da ham ──
@@ -224,24 +225,37 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       const a = b.auto[id]?.[d];
       return a ? { h: a.h, kind: a.live ? "l" : "a" } : null;
     };
+    // Teng bo'lish (BRU, PB): varaqdagi va vedomostdagi qoida (`equalDays`)
+    const equal = b.brigade.equalSplit ? equalDays(b.members, nDays, (id, d) => b.hours[id]?.[d]) : undefined;
     const calc = calcBrigadeSheet({
-      days: nDays, brak: b.brakManual ?? b.brakAuto,
+      days: nDays, brak: b.brakManual ?? b.brakAuto, equal,
       // Bugun hali ishda («davom etmoqda») — vedomost kabi pulga kirmaydi, katakda ko'rinadi
       hours: Object.fromEntries(b.members.map((m) => [m.id, Array.from({ length: nDays }, (_, i) => { const x = hourOf(m.id, i + 1); return x && x.kind !== "l" ? x.h : null; })])),
       lines: b.lines.map((l) => ({ ...l, qty: Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1)?.q ?? null) })),
     });
     return { b, qtyOf, hourOf, calc };
   });
-  // Sdelkachi (o'z brigadasi varag'ida): soliq — «Hisoblandi» dan, jami — Summa (brak ayirilgan) − soliq − ushlanma − avans
-  const pieceOut = new Map<string, { tax: number; jami: number }>();
-  for (const p of bPrep) {
-    if (!p) continue;
-    for (const m of p.b.members) {
-      if (m.guest || m.payType !== "PIECE") continue;
-      const c = p.calc.emp[m.id];
-      const tax = taxOf(c?.amount ?? 0);
-      pieceOut.set(m.id, { tax, jami: (c?.net ?? 0) - tax - r0(held.get(m.id) ?? 0) - advOf(m.id) });
+  // Har xodimning oylik hisobi — Tabel sahifasidagi «Hisob» bilan bir manba: tabel (oklad/kunbay/soatbay) + brigada varag'i
+  // ulushi + haydovchi haqi (Hisob varag'i, `tabelExtras`). Soliq — Hisobdan, haydovchi haqisiz (u logistikadan to'lanadi,
+  // vedomostga kirmaydi); Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.
+  type Person = { days: number; hours: number; base: number | null; hisob: number; brak: number; trip: number; tax: number; ush: number; adv: number; jami: number };
+  const personOut = new Map<string, Person>();
+  for (const r of tabel.rows) {
+    let days = 0, hours = 0;
+    for (let d = Math.max(1, r.from); d <= Math.min(nDays, r.to); d++) {
+      const c = r.cells[d];
+      const p = c ? parseTabelValue(c.v) : null;
+      if (!c || !p || "error" in p || p.kind !== "hours") continue;
+      const h = p.hours ?? tabel.hoursPerDay;
+      hours += h; days += c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay;
     }
+    const base = tabelBase(r, days, hours);
+    const x = extras[r.id];
+    const trip = x?.trip ?? 0;
+    const hisob = r0(base ?? 0) + (x?.sheet ?? 0) + trip;
+    const brak = x?.brak ?? 0;
+    const tax = taxOf(hisob - trip), ush = r0(held.get(r.id) ?? 0), adv = advOf(r.id);
+    personOut.set(r.id, { days, hours, base, hisob, brak, trip, tax, ush, adv, jami: hisob - brak - tax - ush - adv });
   }
 
   // ── Tabel: komandalar va biriktirilmaganlar; brigadadagi oklad/kunbay/soatbay xodimlar — «<brigada> — tabel» ──
@@ -250,18 +264,15 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const groupLabel = new Map(tabel.groups.map((g) => [g.key, g.label]));
   const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false) => {
     const sh = new Sheet();
-    // Reys haqi ustuni — haydovchining Hisob varag'idagi haqi (faqat ma'lumot: logistika hisobidan to'lanadi, Jami'ga kirmaydi)
-    const hasTrip = rows.some((r) => tripPay.has(r.id));
     sh.line(0, `${label} — ${title} tabeli`, S.title);
-    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). ${taxCol} — Hisobdan; Ushlanmalar — Ish haqi → Ushlanmalar jadvalidan; Avans — shu oy berilgan avans; Jami = Hisob − Soliq − Ushlanmalar − Avans (qo'lga tegadi). Sdelkachining soliq va jamisi (ko'k) — brigada varag'idan.${hasTrip ? " Reys haqi — haydovchining Hisob varag'idagi haqi (oylikka + naqd), logistika hisobidan to'lanadi, Jami'ga kirmaydi." : ""}`, S.note);
+    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
     const H = 3, c0 = 3, cS = c0 + nDays;
-    // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Soliq · +6 Ushlanmalar · +7 Avans · +8 Jami
-    const cH = cS + 4, cT = cS + 5, cU = cS + 6, cA = cS + 7, cJ = cS + 8;
-    const cR = hasTrip ? cS + 9 : null; // +9 Reys haqi
-    const sumCols = [cS, cS + 1, cH, cT, cU, cA, cJ, ...(cR != null ? [cR] : [])];
+    // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Brak · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
+    const cH = cS + 4, cB = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
+    const sumCols = [cS, cS + 1, cH, cB, cT, cU, cA, cJ];
     ["№", "F.I.O.", "Lavozim"].forEach((t, i) => sh.set(H, i, t, S.head));
     tabel.days.forEach((d, i) => sh.set(H, c0 + i, d.day, d.weekend ? S.headWe : S.head));
-    ["Soat", "Kun", "Norma", "Stavka", "Hisob", taxCol, "Ushlanmalar", "Avans", "Jami", ...(cR != null ? ["Reys haqi (logistika)"] : [])].forEach((t, i) => sh.set(H, cS + i, t, S.head));
+    ["Soat", "Kun", "Norma", "Stavka", "Hisob", "Brak", taxCol, "Ushlanmalar", "Avans", "Jami"].forEach((t, i) => sh.set(H, cS + i, t, S.head));
     const rowAt = (rr: number, r: (typeof rows)[number], no: number) => {
       sh.set(rr, 0, no, S.hrs); sh.set(rr, 1, r.fullName, S.txt); sh.set(rr, 2, r.position, S.txt);
       let days = 0, hours = 0;
@@ -275,7 +286,6 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
         if (inJob) { hours += h; days += c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay; }
         sh.set(rr, c0 + d - 1, h, !inJob ? S.note : c.live ? S.live : c.auto ? S.auto : S.hrs);
       }
-      const sum = r.payType === "SALARY" ? (r.normDays > 0 ? (r.rate * days) / r.normDays : 0) : r.payType === "DAILY" ? r.rate * days : r.payType === "HOURLY" ? r.rate * hours : null;
       const whole = r.from === 1 && r.to === nDays;
       sh.set(rr, cS, hours, S.totDec, whole ? sumF(rr, c0, rr, c0 + nDays - 1) : sumF(rr, c0 + r.from - 1, rr, c0 + r.to - 1));
       sh.set(rr, cS + 1, Math.round(days * 100) / 100, S.dec);
@@ -283,21 +293,16 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       sh.set(rr, cS + 3, r.rate || null, S.num);
       // Stavka qalami (oklad / kunbay / soatbay); sdelkachining puli brigada varag'idan — stavka ishlatilmaydi
       if (r.payType !== "PIECE") sh.rates[addrOf(rr, cS + 3)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate };
-      sh.set(rr, cH, sum == null ? "sdelka" : r0(sum), S.num);
-      const ush = r0(held.get(r.id) ?? 0), adv = advOf(r.id);
-      if (cR != null) sh.set(rr, cR, tripPay.has(r.id) ? r0(tripPay.get(r.id)!.total) : null, S.num);
-      sh.set(rr, cU, ush || null, S.num);
-      sh.set(rr, cA, adv, S.num0);
-      if (sum != null) {
-        const tax = taxOf(r0(sum));
-        sh.set(rr, cT, tax, S.num, taxF(rr, cH));
-        sh.set(rr, cJ, r0(sum) - tax - ush - adv, S.numB, jamiF(rr, cH, cT, cU, cA));
-      } else {
-        // Sdelka: soliq va jami o'z brigadasi varag'idan (Hisoblandi → soliq, Summa − soliq − ushlanma − avans)
-        const p = pieceOut.get(r.id);
-        sh.set(rr, cT, p?.tax || null, S.autoNum);
-        if (p) sh.set(rr, cJ, p.jami, S.autoNumB);
-      }
+      // Hisob, brak, soliq, jami — `personOut` (Tabel sahifasi bilan bir manba)
+      const po = personOut.get(r.id)!;
+      const piece = po.base == null && !po.hisob;
+      sh.set(rr, cH, piece ? "sdelka" : po.hisob, po.trip ? S.autoNum : S.num);
+      sh.set(rr, cB, po.brak || null, S.num);
+      // Soliq formulasi faqat haydovchi haqisiz qatorda (aks holda Hisobning bir qismidan — qiymat)
+      sh.set(rr, cT, po.tax || null, S.num, po.trip || piece ? undefined : taxF(rr, cH));
+      sh.set(rr, cU, po.ush || null, S.num);
+      sh.set(rr, cA, po.adv, S.num0);
+      sh.set(rr, cJ, po.jami, S.numB, piece ? undefined : jamiF(rr, cH, cB, cT, cU, cA));
     };
     let tr: number;
     if (grouped) {
@@ -336,13 +341,12 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       for (let d = 0; d < nDays; d++) sh.set(tr, c0 + d, null, S.totDec, sumF(H + 1, c0 + d, tr - 1, c0 + d));
       sh.set(tr, cS, null, S.totDec, sumF(H + 1, cS, tr - 1, cS));
       sh.set(tr, cS + 1, null, S.totDec, sumF(H + 1, cS + 1, tr - 1, cS + 1));
-      for (const c of [cH, cT, cU, cA, cJ, ...(cR != null ? [cR] : [])]) sh.set(tr, c, null, S.tot, sumF(H + 1, c, tr - 1, c));
+      for (const c of [cH, cB, cT, cU, cA, cJ]) sh.set(tr, c, null, S.tot, sumF(H + 1, c, tr - 1, c));
     }
     sh.width(0, 32); sh.width(1, 220); sh.width(2, 140);
     for (let d = 0; d < nDays; d++) sh.width(c0 + d, 34);
     sh.width(cS + 3, 100);
-    for (const c of [cH, cT, cU, cA, cJ]) sh.width(c, 100);
-    if (cR != null) sh.width(cR, 130);
+    for (const c of [cH, cB, cT, cU, cA, cJ]) sh.width(c, 100);
     sh.frz = [H + 1, c0];
     return sh;
   };
@@ -370,7 +374,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     if (!hasAny && !b.members.length) continue;
     const sh = new Sheet();
     sh.line(0, `${b.brigade.name} — ${title} (brigada varag'i)`, S.title);
-    sh.line(1, `Kunlik fond = Σ soni × narx, shu kungi soatga bo'linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "shu BRU dan yetkazilgan beton (m³)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi).`, S.note);
+    sh.line(1, `Kunlik fond = Σ soni × narx, ${b.brigade.equalSplit ? "shu kuni ishda bo'lgan a'zolarga teng bo'linadi (soatga qaramay); brak ham teng" : "shu kungi soatga bo'linadi; brak soatga qarab"}; oy jami 10 000 ga yaxlitlanadi. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "shu BRU dan yetkazilgan beton (m³)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi); ko'k — xodimning butun oyligi bo'yicha (oklad, boshqa varaq yoki haydovchi haqi bilan).`, S.note);
     const H = 3, c0 = 2, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Ulush · +3 Hisoblandi · +4 Brak · +5 Summa · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cAm = cS + 3, cSum = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
@@ -391,16 +395,16 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       sh.set(rr, cS + 3, c?.amount ?? null, S.num);
       sh.set(rr, cS + 4, c?.brak || null, S.num);
       sh.set(rr, cS + 5, c ? c.net : null, S.tot);
-      // Soliq, ushlanma, avans va jami — xodimning o'z brigadasi varag'ida (boshqa brigadadan kelgani — o'z varag'ida;
-      // oklad/kunbay a'zo — tabelida)
-      const own = !m.guest && m.payType === "PIECE";
-      if (own) {
-        const po = pieceOut.get(m.id);
-        const ush = r0(held.get(m.id) ?? 0);
-        sh.set(rr, cT, po?.tax || null, S.num, taxF(rr, cAm));
-        sh.set(rr, cU, ush || null, S.num);
-        sh.set(rr, cA, advOf(m.id), S.num0);
-        sh.set(rr, cJ, po?.jami ?? 0, S.numB, jamiF(rr, cSum, cT, cU, cA));
+      // Soliq, ushlanma, avans va jami — xodimning o'z brigadasi varag'ida (boshqa brigadadan kelgani — o'z varag'ida),
+      // tabel varaqlaridagi bilan bir xil (`personOut`). Puli faqat shu varaqdan bo'lsa — formula, aks holda (oklad,
+      // boshqa brigada, haydovchi haqi) — butun oylik bo'yicha qiymat (ko'k)
+      const po = !m.guest ? personOut.get(m.id) : undefined;
+      if (po) {
+        const only = po.base == null && !po.trip && po.hisob === (c?.amount ?? 0) && po.brak === (c?.brak ?? 0);
+        sh.set(rr, cT, po.tax || null, only ? S.num : S.autoNum, only ? taxF(rr, cAm) : undefined);
+        sh.set(rr, cU, po.ush || null, S.num);
+        sh.set(rr, cA, po.adv, S.num0);
+        sh.set(rr, cJ, po.jami, only ? S.numB : S.autoNumB, only ? `${addrOf(rr, cSum)}-${addrOf(rr, cT)}-${addrOf(rr, cU)}-${addrOf(rr, cA)}` : undefined);
       }
     });
     const tr = H + 1 + b.members.length;
@@ -446,6 +450,34 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     for (let i = 0; i < 10; i++) sh.width(cS + i, 90);
     sh.frz = [H + 1, 2];
     push(b.brigade.name, sh);
+  }
+
+  // ── Haydovchilar oyligi (Tabel → «Haydovchilar» ostidagi jadval; Logistika → «Oylik hisoblash» bilan bir hisob) ──
+  {
+    const pay = await driverPayMonth(month);
+    const rows = pay.rows.filter((r) => payEarned(r) > 0 || r.trips || r.unpriced);
+    if (rows.length) {
+      const sh = new Sheet();
+      sh.line(0, `Haydovchilar oyligi — ${title} (Hisob varag'idagi reys haqi va qo'lda haq)`, S.title);
+      sh.line(1, "Oylikka — ish boshqaruvchi tasdiqlagan; naqd — kassadan. Jami hisoblangan — tabel varaqlaridagi «Hisob» ga qo'shilgan haydovchi haqi. Logistika hisobidan to'lanadi.", S.note);
+      const H = 3;
+      const cols = ["№", "Haydovchi", "Raqam", "Reys", "Qo'lda", "Oylikka", "Oylik — tasdiqda", "Naqd berildi", "Naqd — kassada", "Naqd — tasdiqda", "Narxsiz", "Jami hisoblangan"];
+      cols.forEach((t, i) => sh.set(H, i, t, S.head));
+      rows.forEach((r, i) => {
+        const rr = H + 1 + i;
+        sh.set(rr, 0, i + 1, S.hrs); sh.set(rr, 1, r.name, S.txt); sh.set(rr, 2, r.plate ?? null, S.txt);
+        sh.set(rr, 3, r.trips || null, S.hrs); sh.set(rr, 4, r.manual || null, S.hrs);
+        [r.payroll, r.payrollWait, r.cashPaid, r.cashDesk, r.cashWait, r.unpricedSum].forEach((v, k) => sh.set(rr, 5 + k, r0(v) || null, S.num));
+        sh.set(rr, 11, r0(payEarned(r)), S.numB, sumF(rr, 5, rr, 9));
+      });
+      const tr = H + 1 + rows.length;
+      sh.set(tr, 1, `Jami (${rows.length})`, S.tot);
+      for (let c = 3; c <= 11; c++) sh.set(tr, c, null, c < 5 ? S.totDec : S.tot, sumF(H + 1, c, tr - 1, c));
+      sh.width(0, 32); sh.width(1, 220); sh.width(2, 90);
+      for (let c = 3; c <= 11; c++) sh.width(c, c < 5 ? 60 : 110);
+      sh.frz = [H + 1, 2];
+      push("Haydovchilar oyligi", sh);
+    }
   }
 
   // ── Ushlanmalar ──
