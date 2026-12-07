@@ -22,7 +22,10 @@ const SAVE_DELAY = 700;
 type Key = string; // `${employeeId}:${day}`
 const k = (id: string, d: number): Key => `${id}:${d}`;
 
-export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolean }) {
+/** `tripPay` — haydovchi reys haqi (Hisob varag'i): faqat ma'lumot, logistika hisobidan to'lanadi, «Hisob» ga qo'shilmaydi. */
+export function TabelGrid({ data, canEdit, tripPay }: { data: TabelMonth; canEdit: boolean; tripPay?: Record<string, { payroll: number; cash: number; total: number }> }) {
+  const showTrip = !!tripPay && data.rows.some((r) => tripPay[r.id]);
+  const tripTotal = showTrip ? data.rows.reduce((a, r) => a + (tripPay![r.id]?.total ?? 0), 0) : 0;
   const editable = canEdit && !data.locked;
   const init = useCallback(() => {
     const o: Record<Key, string> = {};
@@ -195,7 +198,8 @@ export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolea
               <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}`}>Kun</th>
               <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right font-semibold" title="Oy normasi (ish kunlari)">Norma</th>
               <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right font-semibold">Stavka</th>
-              <th className="border-b border-slate-300 bg-amber-50 px-2 py-1.5 text-right font-semibold" title="Taxminiy hisob: oklad × kun ÷ norma, kunbay × kun, soatbay × soat. Yakuniy summa — vedomostda">Hisob</th>
+              <th className={cn("border-b border-slate-300 bg-amber-50 px-2 py-1.5 text-right font-semibold", showTrip && "border-r")} title="Taxminiy hisob: oklad × kun ÷ norma, kunbay × kun, soatbay × soat. Yakuniy summa — vedomostda">Hisob</th>
+              {showTrip && <th className="border-b border-slate-300 bg-blue-50 px-2 py-1.5 text-right font-semibold" title="Hisob varag'idagi haydovchi haqi (oylikka + naqd). Logistika hisobidan to'lanadi — «Hisob» ga qo'shilmaydi">Reys haqi</th>}
             </tr>
           </thead>
           <tbody>
@@ -243,11 +247,15 @@ export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolea
                   </td>
                   <td className="border-r border-b border-slate-200 px-2 text-right text-slate-500">{r.payType === "SALARY" ? r.normDays : ""}</td>
                   <td className="border-r border-b border-slate-200 px-2 text-right text-slate-600">{r.rate ? fmtNum(r.rate) : ""}</td>
-                  <td className="border-b border-slate-200 bg-amber-50/40 px-2 text-right font-medium text-slate-900">{t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
+                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right font-medium text-slate-900", showTrip && "border-r")}>{t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
+                  {showTrip && (() => {
+                    const p = tripPay![r.id];
+                    return <td className="border-b border-slate-200 bg-blue-50/40 px-2 text-right font-medium text-blue-700" title={p ? [p.payroll ? `Oylikka: ${fmtNum(Math.round(p.payroll))}` : null, p.cash ? `Naqd: ${fmtNum(Math.round(p.cash))}` : null].filter(Boolean).join(" · ") : undefined}>{p ? fmtNum(Math.round(p.total)) : ""}</td>;
+                  })()}
                 </tr>
               );
             })}
-            {data.rows.length === 0 && <tr><td colSpan={data.days.length + 7} className="px-3 py-8 text-center text-slate-500">Bu guruhda shu oyda ishlagan xodim yo&apos;q — a&apos;zolarni Otdel kadr → «Komanda va brigadalar» da qo&apos;shing</td></tr>}
+            {data.rows.length === 0 && <tr><td colSpan={data.days.length + 7 + (showTrip ? 1 : 0)} className="px-3 py-8 text-center text-slate-500">Bu guruhda shu oyda ishlagan xodim yo&apos;q — a&apos;zolarni Otdel kadr → «Komanda va brigadalar» da qo&apos;shing</td></tr>}
           </tbody>
           {data.rows.length > 0 && (
             <tfoot className="sticky bottom-0 z-20">
@@ -259,7 +267,8 @@ export function TabelGrid({ data, canEdit }: { data: TabelMonth; canEdit: boolea
                 <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right">{fmtNum(grand.days, 2)}</td>
                 <td className="border-t-2 border-r border-slate-300 bg-slate-100" />
                 <td className="border-t-2 border-r border-slate-300 bg-slate-100" />
-                <td className="border-t-2 border-slate-300 bg-amber-100 px-2 text-right">{fmtNum(Math.round(grand.sum))}</td>
+                <td className={cn("border-t-2 border-slate-300 bg-amber-100 px-2 text-right", showTrip && "border-r")}>{fmtNum(Math.round(grand.sum))}</td>
+                {showTrip && <td className="border-t-2 border-slate-300 bg-blue-100 px-2 text-right text-blue-800">{fmtNum(Math.round(tripTotal))}</td>}
               </tr>
             </tfoot>
           )}

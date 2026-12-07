@@ -251,6 +251,16 @@ export async function driverPayMonth(month: string): Promise<{ rows: DriverPayRo
   return driverPayRows({ staff, entries, trips, plates: new Map(vehicles.map((v) => [v.id, v.plate])) });
 }
 
+/** Xodim bo'yicha reys haqi (Hisob varag'i bilan bir hisob): oylikka, naqd va jami. Faqat ko'rsatish uchun —
+ *  pul logistika hisobidan to'lanadi, vedomost / varaqlardagi «Qo'lga» va «Jami» ga qo'shilmaydi (2026-11-25 qarori). */
+export type TripPayInfo = { payroll: number; cash: number; total: number; trips: number; manual: number };
+export async function tripPayByEmployee(month: string): Promise<Map<string, TripPayInfo>> {
+  const { rows } = await driverPayMonth(month);
+  return new Map(rows.filter((r) => payEarned(r) > 0).map((r) => [r.id, {
+    payroll: r.payroll + r.payrollWait, cash: r.cashPaid + r.cashDesk + r.cashWait, total: payEarned(r), trips: r.trips, manual: r.manual,
+  }]));
+}
+
 export const DRIVERS_TEAM = "Haydovchilar";
 
 /**

@@ -13,6 +13,7 @@ import { PayForm, RunActions, UnpayForm, type UnpayGroup } from "../forms";
 import { CreditCard, FileSpreadsheet, Printer, Table2 } from "lucide-react";
 import { Sheet, SheetHead, SheetTd, SheetTh, SheetTr, SheetFoot } from "@/components/ui/sheet";
 import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
+import { tripPayByEmployee } from "@/lib/driver-pay";
 
 const STEPS = [{ key: "DRAFT", label: "Hisoblandi" }, { key: "SUBMITTED", label: "Direktor tasdig'ida" }, { key: "APPROVED", label: "Tasdiqlandi" }, { key: "PAID", label: "To'landi" }];
 
@@ -31,6 +32,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const unpaid = run.lines.filter((l) => !l.paidAt && Number(l.net) > 0);
   const n = (v: unknown) => Number(v ?? 0);
   const final = run.kind === "FINAL";
+  // Haydovchi reys haqi (Hisob varag'i) — faqat ma'lumot: logistika hisobidan to'lanadi, «Qo'lga» ga kirmaydi
+  const tripAll = final ? await tripPayByEmployee(run.month) : new Map<string, never>();
+  const tripPay = new Map(run.lines.flatMap((l) => { const t = tripAll.get(l.employee.id); return t ? [[l.employee.id, t] as const] : []; }));
+  const tripSum = [...tripPay.values()].reduce((a, t) => a + t.total, 0);
   // To'lovni bekor qilish (direktor): to'langan qatorlar to'lov (kassa chiqimi) bo'yicha guruhlanadi — chiqim bo'linmaydi
   const canUndo = canPayroll(s, "approve") && (run.status === "APPROVED" || run.status === "PAID");
   const paidLines = canUndo ? run.lines.filter((l) => l.paidAt) : [];
@@ -96,7 +101,9 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
             <tr>
               <Th>Xodim</Th><Th>Turi / stavka</Th><Th right>Kun / soat</Th><Th right>Asosiy</Th>
               {final && <><Th right>Ta&apos;til / kasallik</Th><Th right>Bonus</Th><Th right>Jarima</Th><Th right>JShDS</Th><Th right>Avans</Th></>}
-              <Th right>Qo&apos;lga</Th><Th>To&apos;lov</Th>
+              <Th right>Qo&apos;lga</Th>
+              {tripPay.size > 0 && <Th right><span title="Hisob varag'idagi haydovchi haqi (oylikka + naqd). Logistika hisobidan to'lanadi — «Qo'lga» ga kirmaydi">Reys haqi (logistika)</span></Th>}
+              <Th>To&apos;lov</Th>
             </tr>
           </thead>
           <tbody>
@@ -136,6 +143,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                     </>
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
+                  {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
                   <Td>{l.paidAt ? <Badge color="green">{dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? <Badge color="amber">kutmoqda</Badge> : <span className="text-xs text-slate-400">—</span>}</Td>
                 </Tr>
               );
@@ -144,7 +152,9 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
               <Td>Jami</Td><Td /><Td />
               <Td right>{money(sum("base"))}</Td>
               {final && <><Td right>{money(sum("leavePay") + sum("sickPay"))}</Td><Td right>{money(sum("bonus"))}</Td><Td right>{money(sum("penalty"))}</Td><Td right>{money(sum("incomeTax"))}</Td><Td right>{money(sum("advanceDeducted"))}</Td></>}
-              <Td right>{money(n(run.net))}</Td><Td />
+              <Td right>{money(n(run.net))}</Td>
+              {tripPay.size > 0 && <Td right className="text-blue-700">{money(tripSum)}</Td>}
+              <Td />
             </Tr>
           </tbody>
         </Table>
@@ -159,6 +169,17 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         </div>
       )}
     </div>
+  );
+}
+
+/** Reys haqi katagi: jami, ostida oylikka / naqd bo'linishi. */
+function TripPayTd({ t }: { t?: { payroll: number; cash: number; total: number } }) {
+  if (!t) return <Td right className="text-slate-300">—</Td>;
+  return (
+    <Td right className="text-blue-700">
+      {money(t.total)}
+      <div className="text-xs text-slate-500">{[t.payroll ? `oylikka ${money(t.payroll)}` : null, t.cash ? `naqd ${money(t.cash)}` : null].filter(Boolean).join(" · ")}</div>
+    </Td>
   );
 }
 

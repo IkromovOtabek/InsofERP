@@ -34,7 +34,8 @@ import { advanceGroups, canAdvance, canDeleteAdvance, canGiveAdvance, listAdvanc
 import { payAccounts } from "@/lib/mechanic-requests";
 import { ManualAdvanceForm, NewAdvanceForm } from "../avans/avans-forms";
 import { AdvanceSheetList } from "../avans/sheet-list";
-import { DRIVERS_TEAM, driverPayMonth, payEarned, syncDriversTeam } from "@/lib/driver-pay";
+import { DRIVERS_TEAM, driverPayMonth, payEarned, syncDriversTeam, tripPayByEmployee } from "@/lib/driver-pay";
+import { driverPositionNames } from "@/lib/positions";
 import { pathAllowed } from "@/lib/nav";
 
 /**
@@ -306,6 +307,13 @@ const TABEL_INFO = (
 );
 
 /** «Tabel»: oy va guruh tanlash, Excel kabi soat jadvali, Excel'dan import. */
+/** Tabel guruhida haydovchi lavozimidagi xodim bormi (reys haqi ustuni kerakmi). */
+async function hasDriverRows(rows: { position: string }[]) {
+  if (!rows.length) return false;
+  const names = new Set((await driverPositionNames()).map((n) => n.trim().toLowerCase()));
+  return rows.some((r) => names.has(r.position.trim().toLowerCase()));
+}
+
 async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= cur ? oy : cur;
@@ -315,6 +323,10 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
   // «Haydovchilar» komandasi — Logistikada yozilgan reys haqi va qo'lda haq (oylikka / naqd) tabel ostida
   const driverTeam = data.groups.find((g) => g.key === data.group)?.label.toLowerCase() === DRIVERS_TEAM.toLowerCase();
   const driverPay = driverTeam ? await driverPayMonth(month) : null;
+  // Reys haqi ustuni (faqat ma'lumot) — guruhda haydovchi bo'lsa; «Haydovchilar» da karta ma'lumotidan
+  const tripPay = sheet ? null : driverPay
+    ? Object.fromEntries(driverPay.rows.filter((r) => payEarned(r) > 0).map((r) => [r.id, { payroll: r.payroll + r.payrollWait, cash: r.cashPaid + r.cashDesk + r.cashWait, total: payEarned(r) }]))
+    : await hasDriverRows(data.rows) ? Object.fromEntries(await tripPayByEmployee(month)) : null;
   const href = (m: string, g: string) => `/ish-haqi?tab=tabel&oy=${m}&guruh=${encodeURIComponent(g)}`;
   const days = monthDays(month);
   const employees = canEdit && !data.locked
@@ -334,7 +346,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
           Ular uchun ham tabel shu yerda yuritiladi. Guruhga o&apos;tkazish — <Link href="/otdel-kadr?tab=komandalar" className="font-medium text-brand-700 hover:underline">Otdel kadr → Komanda va brigadalar</Link>.
         </Callout>
       )}
-      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} />}
+      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} tripPay={tripPay ?? undefined} />}
       {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null} />}
       {employees.length > 0 && (
         <Fold title="Excel'dan import (oylik fayldagi tabel varaqlari)">

@@ -1,4 +1,5 @@
 import type { PayType } from "@/generated/prisma";
+import { tripPayByEmployee } from "@/lib/driver-pay";
 import { db } from "@/lib/db";
 import { monthTitle } from "@/lib/davomat";
 import { date, fmtNum, money } from "@/lib/format";
@@ -191,7 +192,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     out.push({ id: `erp:${month}:${out.length}`, name: n, hidden: false, data: sh.data(), ...(Object.keys(sh.rates).length ? { rates: sh.rates } : {}), ...(sh.filter ? { filter: sh.filter } : {}) });
   };
 
-  const [tabel, ded, st, given] = await Promise.all([tabelMonth(month, "all"), deductionsMonth(month), payrollSettings(), givenAdvances(month)]);
+  const [tabel, ded, st, given, tripPay] = await Promise.all([tabelMonth(month, "all"), deductionsMonth(month), payrollSettings(), givenAdvances(month), tripPayByEmployee(month)]);
   const nDays = tabel.days.length;
   // Har xodimning shu oy ushlanmasi (Ushlanmalar jadvali: yozilgani, bo'sh bo'lsa — avtomatik) — tabel va brigada
   // varaqlarida «Ushlanmalar» ustuni shundan
@@ -249,15 +250,18 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const groupLabel = new Map(tabel.groups.map((g) => [g.key, g.label]));
   const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false) => {
     const sh = new Sheet();
+    // Reys haqi ustuni — haydovchining Hisob varag'idagi haqi (faqat ma'lumot: logistika hisobidan to'lanadi, Jami'ga kirmaydi)
+    const hasTrip = rows.some((r) => tripPay.has(r.id));
     sh.line(0, `${label} — ${title} tabeli`, S.title);
-    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). ${taxCol} — Hisobdan; Ushlanmalar — Ish haqi → Ushlanmalar jadvalidan; Avans — shu oy berilgan avans; Jami = Hisob − Soliq − Ushlanmalar − Avans (qo'lga tegadi). Sdelkachining soliq va jamisi (ko'k) — brigada varag'idan.`, S.note);
+    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). ${taxCol} — Hisobdan; Ushlanmalar — Ish haqi → Ushlanmalar jadvalidan; Avans — shu oy berilgan avans; Jami = Hisob − Soliq − Ushlanmalar − Avans (qo'lga tegadi). Sdelkachining soliq va jamisi (ko'k) — brigada varag'idan.${hasTrip ? " Reys haqi — haydovchining Hisob varag'idagi haqi (oylikka + naqd), logistika hisobidan to'lanadi, Jami'ga kirmaydi." : ""}`, S.note);
     const H = 3, c0 = 3, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Soliq · +6 Ushlanmalar · +7 Avans · +8 Jami
     const cH = cS + 4, cT = cS + 5, cU = cS + 6, cA = cS + 7, cJ = cS + 8;
-    const sumCols = [cS, cS + 1, cH, cT, cU, cA, cJ];
+    const cR = hasTrip ? cS + 9 : null; // +9 Reys haqi
+    const sumCols = [cS, cS + 1, cH, cT, cU, cA, cJ, ...(cR != null ? [cR] : [])];
     ["№", "F.I.O.", "Lavozim"].forEach((t, i) => sh.set(H, i, t, S.head));
     tabel.days.forEach((d, i) => sh.set(H, c0 + i, d.day, d.weekend ? S.headWe : S.head));
-    ["Soat", "Kun", "Norma", "Stavka", "Hisob", taxCol, "Ushlanmalar", "Avans", "Jami"].forEach((t, i) => sh.set(H, cS + i, t, S.head));
+    ["Soat", "Kun", "Norma", "Stavka", "Hisob", taxCol, "Ushlanmalar", "Avans", "Jami", ...(cR != null ? ["Reys haqi (logistika)"] : [])].forEach((t, i) => sh.set(H, cS + i, t, S.head));
     const rowAt = (rr: number, r: (typeof rows)[number], no: number) => {
       sh.set(rr, 0, no, S.hrs); sh.set(rr, 1, r.fullName, S.txt); sh.set(rr, 2, r.position, S.txt);
       let days = 0, hours = 0;
@@ -281,6 +285,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       if (r.payType !== "PIECE") sh.rates[addrOf(rr, cS + 3)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate };
       sh.set(rr, cH, sum == null ? "sdelka" : r0(sum), S.num);
       const ush = r0(held.get(r.id) ?? 0), adv = advOf(r.id);
+      if (cR != null) sh.set(rr, cR, tripPay.has(r.id) ? r0(tripPay.get(r.id)!.total) : null, S.num);
       sh.set(rr, cU, ush || null, S.num);
       sh.set(rr, cA, adv, S.num0);
       if (sum != null) {
@@ -331,12 +336,13 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       for (let d = 0; d < nDays; d++) sh.set(tr, c0 + d, null, S.totDec, sumF(H + 1, c0 + d, tr - 1, c0 + d));
       sh.set(tr, cS, null, S.totDec, sumF(H + 1, cS, tr - 1, cS));
       sh.set(tr, cS + 1, null, S.totDec, sumF(H + 1, cS + 1, tr - 1, cS + 1));
-      for (const c of [cH, cT, cU, cA, cJ]) sh.set(tr, c, null, S.tot, sumF(H + 1, c, tr - 1, c));
+      for (const c of [cH, cT, cU, cA, cJ, ...(cR != null ? [cR] : [])]) sh.set(tr, c, null, S.tot, sumF(H + 1, c, tr - 1, c));
     }
     sh.width(0, 32); sh.width(1, 220); sh.width(2, 140);
     for (let d = 0; d < nDays; d++) sh.width(c0 + d, 34);
     sh.width(cS + 3, 100);
     for (const c of [cH, cT, cU, cA, cJ]) sh.width(c, 100);
+    if (cR != null) sh.width(cR, 130);
     sh.frz = [H + 1, c0];
     return sh;
   };
