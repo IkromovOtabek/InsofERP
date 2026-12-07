@@ -90,6 +90,11 @@ export function expenseForecast(category: string, fact: number, plan: number | n
 
 type Sum = Map<string, number>;
 const add = (m: Sum, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+
+/** Reys birligi: mahsuloti yozilgan bo'lsa — o'sha, bo'lmasa zayavkada beton (m³) qatori bor-yo'qligi (`lib/trips.ts` qoidasi). */
+const TRIP_UNIT_SELECT = { product: { select: { unit: true } }, order: { select: { items: { select: { product: { select: { unit: true } } } } } } } as const;
+type TripUnit = { product: { unit: string } | null; order: { items: { product: { unit: string } }[] } };
+const isConcreteTrip = (t: TripUnit) => (t.product ? t.product.unit === "m3" : t.order.items.some((i) => i.product.unit === "m3"));
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 /**
@@ -155,8 +160,8 @@ export async function ownerDashboard() {
       select: { id: true, orderNo: true, status: true, deliveryDate: true, customerId: true, deliveryFee: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, price: true } }, invoices: { where: { status: { not: "CANCELLED" } }, select: { payments: { select: { id: true, amount: true } } } }, payments: { select: { id: true, amount: true } } },
     }),
     db.order.findMany({ where: { kind: "SALE", status: { in: ["CONFIRMED", "IN_PRODUCTION"] }, deliveryDate: { lt: today } }, select: { id: true, orderNo: true, deliveryDate: true, deliveryFee: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, price: true } } } }),
-    db.trip.findMany({ where: { OR: [{ createdAt: { gte: today } }, { status: { in: ["LOADED", "ON_ROAD"] } }], status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, vehicleId: true, deliveredAt: true } }),
-    db.trip.findMany({ where: { status: "DELIVERED", deliveredAt: { gte: monthStart, lt: tomorrow } }, select: { qtyM3: true, vehicleId: true } }),
+    db.trip.findMany({ where: { OR: [{ createdAt: { gte: today } }, { status: { in: ["LOADED", "ON_ROAD"] } }], status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, vehicleId: true, deliveredAt: true, ...TRIP_UNIT_SELECT } }),
+    db.trip.findMany({ where: { status: "DELIVERED", deliveredAt: { gte: monthStart, lt: tomorrow } }, select: { qtyM3: true, vehicleId: true, ...TRIP_UNIT_SELECT } }),
     db.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true, type: true, status: true, statusNote: true, statusSince: true } }),
     materialOverview(),
     db.recipe.findMany({ where: { isActive: true }, select: { productId: true, items: { select: { materialId: true, qtyPerM3: true } } } }),
@@ -345,8 +350,10 @@ export async function ownerDashboard() {
   ];
   const unpaidShipments = ordersMonth.filter((o) => ["DELIVERED", "CLOSED"].includes(o.status) && orderPaid(o) < orderSum(o) - 1).map((o) => ({ id: o.id, orderNo: o.orderNo, customer: o.customer.name, customerId: o.customerId, left: orderSum(o) - orderPaid(o) }));
   const stuck = overdueOrders.map((o) => ({ id: o.id, orderNo: o.orderNo, customer: o.customer.name, deliveryDate: o.deliveryDate, sum: orderSum(o), days: Math.floor((today.getTime() - startOfDay(o.deliveryDate).getTime()) / 86400000) }));
-  const shippedToday = sum(tripsToday.filter((t) => t.status === "DELIVERED" && t.deliveredAt && t.deliveredAt >= today).map((t) => Number(t.qtyM3)));
-  const shippedMonth = sum(tripsMonth.map((t) => Number(t.qtyM3)));
+  // Otgruzka (beton) — faqat m³ reyslar: bort mashina reysida `qtyM3` dona sonini saqlaydi
+  const concreteTripsMonth = tripsMonth.filter(isConcreteTrip);
+  const shippedToday = sum(tripsToday.filter((t) => isConcreteTrip(t) && t.status === "DELIVERED" && t.deliveredAt && t.deliveredAt >= today).map((t) => Number(t.qtyM3)));
+  const shippedMonth = sum(concreteTripsMonth.map((t) => Number(t.qtyM3)));
   const soldM3Month = sum(salesMonth.filter((r) => r.unit === "m3").map((r) => r.qty)); // otgruzka plani = sotilgan hajm
 
   /* ───────────────────────── Sklad ───────────────────────── */
@@ -367,7 +374,7 @@ export async function ownerDashboard() {
     total: vehicles.length, working: vehicles.filter((v) => v.status === "ACTIVE" && onTrip.has(v.id)).length, free: vehicles.filter((v) => v.status === "ACTIVE" && !onTrip.has(v.id)).length,
     repair: vehicles.filter((v) => v.status === "REPAIR"), idle: vehicles.filter((v) => v.status === "IDLE"),
     tripsToday: tripsToday.filter((t) => t.deliveredAt ? t.deliveredAt >= today : true).length, tripsMonth: tripsMonth.length,
-    avgM3: tripsMonth.length ? shippedMonth / tripsMonth.length : 0,
+    avgM3: concreteTripsMonth.length ? shippedMonth / concreteTripsMonth.length : 0,
     fuelFact: fuel?.month ?? 0, fuelNorm: fuel?.plan ?? null, fuelOver: fuel?.deviation !== null && fuel?.deviation !== undefined ? Math.max(0, fuel.deviation) : 0,
     repairFact: repair?.month ?? 0,
     idleDays: sum(vehicles.filter((v) => v.status !== "ACTIVE").map((v) => v.statusSince ? Math.max(1, Math.floor((today.getTime() - startOfDay(v.statusSince).getTime()) / 86400000) + 1) : 1)),

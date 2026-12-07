@@ -125,13 +125,13 @@ export async function avtoReport(from: Date, to: Date, opts: { vehicleId?: strin
   // Pul — Hisob varag'i qatorlaridan (yoqilg'i summasi, haydovchi haqi, ta'mir + zapchast, vulkanizator + boshqa, bajarilgan ish)
   for (const l of ledger.rows) {
     const known = vById.has(l.vehicleId);
-    // «Mashinasiz xarajat» qatori (kassa / jurnal puli) — mashina hisobotiga emas, logistika hisobiga (Hisob varag'i)
-    if (l.kind === "cost" && l.vehicleId === LEDGER_NO_VEHICLE) continue;
+    // «Mashinasiz xarajat» (kassa / jurnal puli) — «Mashina yo'q» qatoriga: jami foyda Hisob varag'i bilan bir xil chiqsin
     if (!known && !(l.total || l.revenue)) continue;
-    const r = row(known ? l.vehicleId : NO_VEH), d = day(l.at);
-    const repair = l.repair + l.parts, other = l.vulc + l.other;
-    r.fuelSum += l.fuelSum; r.pay += l.pay; r.repair += repair; r.other += other; r.revenue += l.revenue;
-    d.fuelSum += l.fuelSum; d.pay += l.pay; d.repair += repair; d.other += other; d.revenue += l.revenue;
+    const r = row(known && l.vehicleId !== LEDGER_NO_VEHICLE ? l.vehicleId : NO_VEH), d = day(l.at);
+    // Yoqilg'i — haqiqatda berilgan puli (`fuelCost`); `l.fuelSum` (norma × narx) xarajat emas, faqat nazorat
+    const repair = l.repair + l.parts, other = l.vulc + l.other + l.extCost;
+    r.fuelSum += l.fuelCost; r.pay += l.pay; r.repair += repair; r.other += other; r.revenue += l.revenue;
+    d.fuelSum += l.fuelCost; d.pay += l.pay; d.repair += repair; d.other += other; d.revenue += l.revenue;
   }
   for (const e of manual) {
     const v = vById.get(e.vehicleId!); if (!v) continue;

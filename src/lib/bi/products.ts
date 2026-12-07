@@ -24,7 +24,9 @@ export async function productsTab(r: Range) {
     const monthly = months.map((m) => sum(hist.filter((h) => h.productId === id && bucketKey(h.order.date, "month") === m).map((h) => Number(h.qtyM3))));
     const monthlyRev = months.map((m) => sum(hist.filter((h) => h.productId === id && bucketKey(h.order.date, "month") === m).map((h) => Number(h.qtyM3) * Number(h.price))));
     const avgPrice = safeDiv(revenue, qty);
-    const cmUnit = c.cost === null ? null : (avgPrice || c.price) - c.cost;
+    // Marja — QQSsiz va dastavkasiz narxdan (tannarx ham QQSsiz): «Jami»dagi QQS va dastavka marjani oshirib ko'rsatmasin
+    const netPrice = safeDiv(sum(cRows.map((x) => x.net)), qty);
+    const cmUnit = c.cost === null ? null : (netPrice || c.price) - c.cost;
     const first = monthly.slice(0, 3), last = monthly.slice(3);
     // Avvalgi 3 oyda sotuv yo'q bo'lsa (yangi mahsulot yoki tizimga yangi o'tilgan) trend yo'q — "+100%" emas
     const trend = sum(first) > 0 ? safeDiv(sum(last) - sum(first), sum(first)) * 100 : 0;

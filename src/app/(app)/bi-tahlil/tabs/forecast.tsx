@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PackageSearch, AlertTriangle, UserX, Gauge, CalendarDays, CalendarRange, Activity, Clock } from "lucide-react";
 import { forecastTab, anomaliesTab } from "@/lib/bi/forecast";
 import { fmtNum, qty, moneyShort, date as fmtDate } from "@/lib/format";
@@ -20,7 +21,7 @@ export async function ForecastTab({ sp }: { sp: SP }) {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {f.enough ? <Kpi label="Stockout xavfi" value={String(f.zones.critical)} icon={PackageSearch} tone={f.zones.critical ? "danger" : "success"} badge={<Badge color={f.zones.critical ? "red" : "green"} dot={false}>{f.zones.critical ? "KRITIK" : "OK"}</Badge>} hint={`${f.matForecast.length} xomashyodan ${f.zones.critical} tasi ${f.warnDays} kun ichida tugaydi`} href="#stockout" /> : <Kpi label="Stockout xavfi" value="—" icon={PackageSearch} hint={short} href="#stockout" />}
-        <Kpi label="Yuqori anomaliya" value={String(a.cards.high)} icon={AlertTriangle} tone={a.cards.high ? "danger" : "default"} badge={<Badge color={a.cards.high ? "red" : "slate"} dot={false}>HIGH</Badge>} hint={`jami ${a.cards.total} anomaliyaning ${a.cards.total ? fmtNum((a.cards.high / a.cards.total) * 100, 0) : 0}%i`} href="#anomalies" />
+        <Kpi label="Yuqori anomaliya" value={String(a.cards.high)} icon={AlertTriangle} tone={a.cards.high ? "danger" : "default"} badge={<Badge color={a.cards.high ? "red" : "slate"} dot={false}>HIGH</Badge>} hint={`jami ${a.cards.total} anomaliyaning ${a.cards.total ? fmtNum((a.cards.high / a.cards.total) * 100, 0) : 0}%i`} href="/bi-tahlil/ml/anomaliyalar" />
         <Kpi label="Churn xavfi" value="→" icon={UserX} tone="warning" hint="Mijozlar bo'limida — xavf zonalari va harakat markazi" href="/bi-tahlil/ml/churn" />
         {w === null ? <Kpi label="Model aniqligi" value="—" icon={Gauge} hint={wapeNote} href="#bashorat" /> : <Kpi label="Model aniqligi" value={`WAPE ${fmtNum(w, 1)}%`} icon={Gauge} tone={w < 30 ? "success" : w < 60 ? "warning" : "danger"} badge={<Badge color={w < 30 ? "green" : w < 60 ? "amber" : "red"} dot={false}>{accuracy}</Badge>} hint={`MAE ${fmtNum(f.mae, 1)} m³/kun · bias ${f.bias >= 0 ? "+" : ""}${fmtNum(f.bias, 0)}%`} href="#bashorat" />}
       </div>
@@ -62,13 +63,14 @@ export async function ForecastTab({ sp }: { sp: SP }) {
         </Panel>
       </div>
 
-      <Panel title="Model registry" info="Tizimdagi tahlil modellari va ularning holati." padded={false}>
-        <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0 text-[13px]">
+      <Panel title="Tahlil modellari" info="Tizimdagi tahlil modellari va ularning holati. Holat — ma'lumot yetarliligi bo'yicha; har model sahifa ochilganda qayta hisoblanadi." padded={false}>
+        <div className="grid grid-cols-1 divide-y divide-slate-100 md:grid-cols-4 md:divide-x md:divide-y-0 text-[13px]">
           {[
-            { name: "Demand Forecast", type: "Trend × mavsumiylik", trained: fmtDate(f.modelTrained), retrain: "Har sahifa ochilganda", metrics: w === null ? [["MAE", "—"], ["WAPE", "—"], ["Bias", "—"]] : [["MAE", `${fmtNum(f.mae, 1)} m³`], ["WAPE", `${fmtNum(w, 1)}%`], ["Bias", `${fmtNum(f.bias, 0)}%`]] },
-            { name: "Anomaly Detection", type: "Qoidalar (7 ta qolip) + σ-chetlanish", trained: fmtDate(new Date()), retrain: `Oxirgi ${days} kun`, metrics: [["Anomaliyalar", String(a.cards.total)], ["High", String(a.cards.high)], ["Qoliplar", String(a.patterns.length)]] },
-            { name: "Churn / RFM", type: "Recency-Frequency-Monetary ballari", trained: fmtDate(new Date()), retrain: "Jonli", metrics: [["Segmentlar", "6"], ["Xavf zonalari", "5"], ["Manba", "Mijozlar bo'limi"]] },
-          ].map((m) => <div key={m.name} className="p-4"><div className="flex items-center justify-between"><div className="font-semibold">{m.name}</div><Badge color="green" dot>active</Badge></div><div className="mt-2 space-y-1 text-xs text-slate-600"><div className="flex justify-between"><span className="text-slate-400">Turi</span><span>{m.type}</span></div><div className="flex justify-between"><span className="text-slate-400">Oxirgi hisob</span><span>{m.trained}</span></div><div className="flex justify-between"><span className="text-slate-400">Yangilanish</span><span>{m.retrain}</span></div>{m.metrics.map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-slate-400">{k}</span><span className="font-medium text-slate-800">{v}</span></div>)}</div></div>)}
+            { name: "Talab bashorati", href: "#bashorat", ok: f.enough, type: "Trend × mavsumiylik", trained: fmtDate(f.modelTrained), retrain: "Har sahifa ochilganda", metrics: w === null ? [["MAE", "—"], ["WAPE", "—"], ["Bias", "—"]] : [["MAE", `${fmtNum(f.mae, 1)} m³`], ["WAPE", `${fmtNum(w, 1)}%`], ["Bias", `${fmtNum(f.bias, 0)}%`]] },
+            { name: "Anomaliyalar", href: "/bi-tahlil/ml/anomaliyalar", ok: true, type: `Qoidalar (${a.patterns.length} ta qolip) + σ-chetlanish`, trained: "jonli", retrain: `Oxirgi ${days} kun`, metrics: [["Anomaliyalar", String(a.cards.total)], ["Yuqori", String(a.cards.high)], ["Qoliplar", String(a.patterns.length)]] },
+            { name: "Churn / RFM", href: "/bi-tahlil/ml/churn", ok: true, type: "Recency-Frequency-Monetary ballari", trained: "jonli", retrain: "Har sahifa ochilganda", metrics: [["Manba", "Mijozlar bo'limi"]] },
+            { name: "Klasterlar", href: "/bi-tahlil/ml/klasterlar", ok: true, type: "Mijoz va mahsulot guruhlari", trained: "jonli", retrain: "Har sahifa ochilganda", metrics: [["Manba", "Sotuvlar"]] },
+          ].map((m) => <div key={m.name} className="p-4"><div className="flex items-center justify-between"><Link href={m.href} className="font-semibold hover:text-brand-700 hover:underline">{m.name}</Link>{m.ok ? <Badge color="green" dot>ishlaydi</Badge> : <Badge color="amber" dot>ma&apos;lumot kam</Badge>}</div><div className="mt-2 space-y-1 text-xs text-slate-600"><div className="flex justify-between"><span className="text-slate-400">Turi</span><span>{m.type}</span></div><div className="flex justify-between"><span className="text-slate-400">Oxirgi hisob</span><span>{m.trained}</span></div><div className="flex justify-between"><span className="text-slate-400">Yangilanish</span><span>{m.retrain}</span></div>{m.metrics.map(([k, v]) => <div key={k} className="flex justify-between"><span className="text-slate-400">{k}</span><span className="font-medium text-slate-800">{v}</span></div>)}</div></div>)}
         </div>
       </Panel>
 

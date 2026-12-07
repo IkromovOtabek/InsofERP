@@ -11,6 +11,7 @@ import { savePlan, deletePlan } from "./actions";
 import { cn } from "@/lib/utils";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
+import { isModuleOff } from "@/lib/platform-modules";
 
 export const dynamic = "force-dynamic";
 
@@ -115,7 +116,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         )}
         <Why label="Reja qanday o'qiladi?"><p>Reja % — hozirgacha bajarilgan ulush. Prognoz % — hozirgi kunlik temp oy oxirigacha davom etsa qancha bo'ladi; signal shu bo'yicha. Gap — prognoz − reja.</p><p>Bonus ≥110%, Normal ≥90%, Ogohlantirish 70–90%, Xavf &lt;70%. Ish kunlari — dushanbadan shanbagacha.</p></Why>
         <Insight>{d.companyPlan ? `${MONTHS_UZ[month - 1]}: reja ${money(d.companyPlan)}, fakt ${money(d.fact)} (${pct(d.pct)}). Hozirgi temp bilan oy oxirida ${pct(d.fpct)} — ${d.fpct !== null && d.fpct >= 100 ? "reja bajariladi" : `rejaga ${moneyShort(Math.abs(d.gap))} so'm yetmaydi, kuniga ${d.needPerDay ? moneyShort(d.needPerDay) : "—"} kerak (hozir ${moneyShort(d.avgPerDay)})`}.` : "Bu oy uchun reja kiritilmagan — yuqoridagi formadan zavod va sotuvchilar rejasini kiriting; shundan keyin bajarilish, prognoz va signal hisoblanadi."}</Insight>
-        <div><Action href="/bi-tahlil/agentlar">Sotuvchilar scorecard — kim qanday ishlayapti</Action></div>
+        {!isModuleOff("agent") && <div><Action href="/bi-tahlil/agentlar">Sotuvchilar scorecard — kim qanday ishlayapti</Action></div>}
       </div>
     </BiPage>
   );

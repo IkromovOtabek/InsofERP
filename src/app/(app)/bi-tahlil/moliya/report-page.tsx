@@ -105,7 +105,8 @@ async function ReportKpis({ tab, sp }: { tab: ReportTab; sp: SP }) {
     const uncosted = totalOf(rows, "uncosted");
     // «Zavod daromadi» — rejimdan qat'i nazar: yetkazilgan mahsulot (QQS bilan) va shu davrda mijozlardan tushgan pul yonma-yon
     const [sold, cashPnl] = await Promise.all([loadRevenue(monthStart(months[0]!), monthEnd(months[months.length - 1]!)), pnlReport(months, "cash")]);
-    const soldGross = sold.reduce((s, r) => s + r.revenue, 0), soldNet = sold.reduce((s, r) => s + r.net, 0);
+    // Reestr qatorining «Jami»si dostavkani ham o'z ichiga oladi — karta va qarz farqi uchun faqat mahsulot (QQS bilan)
+    const soldGross = sold.reduce((s, r) => s + r.revenue - (r.rz ? r.rz.delivery + r.rz.deliveryVat : 0), 0), soldNet = sold.reduce((s, r) => s + r.net, 0);
     // Mijoz mahsulot + dostavka uchun to'laydi: qarz farqida dostavka ham hisobga olinadi (daromadga esa kirmaydi — logistikaniki)
     const delivery = await deliveryBilled(sold);
     // Tushgan pul — mijozga qaytarilgani ayirilgan holda

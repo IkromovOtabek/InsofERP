@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { goLiveDate, sellerOf } from "@/lib/bi/core";
 import { ageDays, customerBalances, customerTurnover, receivablesReport } from "@/lib/receivables";
+import { debtSales } from "@/lib/debt-sales";
 import { supplierPositions, supplierTurnover } from "./balance";
 
 /**
@@ -98,7 +99,7 @@ export async function customerKinds(ids: string[]): Promise<Map<string, Customer
   if (!ids.length) return new Map();
   const [set, last] = await Promise.all([
     db.customer.findMany({ where: { id: { in: ids }, payKind: { not: null } }, select: { id: true, payKind: true } }),
-    db.order.findMany({ where: { customerId: { in: ids }, payMethod: { not: null } }, orderBy: { date: "desc" }, distinct: ["customerId"], select: { customerId: true, payMethod: true } }),
+    db.order.findMany({ where: { customerId: { in: ids }, payMethod: { not: null }, status: { not: "CANCELLED" } }, orderBy: { date: "desc" }, distinct: ["customerId"], select: { customerId: true, payMethod: true } }),
   ]);
   const manual = new Map(set.map((c) => [c.id, c.payKind as CustomerKind]));
   const m = new Map(last.map((o) => [o.customerId, o.payMethod as CustomerKind]));
@@ -161,15 +162,29 @@ export async function debtAgeReport(day: Date): Promise<AgeReport> {
   const asOf = nextDay(day);
   const [rep, since] = await Promise.all([receivablesReport({ asOf, edges: AGE_EDGES }), goLiveDate()]);
   const ids = rep.rows.map((r) => r.customerId);
-  const [sales, pays, sellers] = ids.length
+  // Oxirgi xarid / to'lov — debitorka bilan bir manbadan: schyot + Realizatsiya reestri; to'lov + kassa kirimi + qarz o'tkazmasi
+  const [sales, pays, sellers, regSales, cashPays, transferPays] = ids.length
     ? await Promise.all([
       db.invoice.groupBy({ by: ["customerId"], where: { customerId: { in: ids }, status: { not: "CANCELLED" }, isOpening: false, date: { lt: asOf } }, _max: { date: true } }),
       db.payment.groupBy({ by: ["customerId"], where: { customerId: { in: ids }, register: { is: null }, date: { lt: asOf } }, _max: { date: true } }),
       db.order.findMany({ where: { customerId: { in: ids }, status: { not: "CANCELLED" }, date: { lt: asOf } }, orderBy: { date: "desc" }, distinct: ["customerId"], select: { customerId: true, createdById: true, createdBy: { select: { fullName: true } }, customer: { select: { name: true, agentId: true, agent: { select: { fullName: true } } } } } }),
+      debtSales({ ids, asOf }),
+      db.cashTransaction.groupBy({ by: ["customerId"], where: { customerId: { in: ids }, cancelledAt: null, type: "INCOME", date: { lt: asOf } }, _max: { date: true } }),
+      db.customerDebtTransfer.groupBy({ by: ["payerId"], where: { payerId: { in: ids }, cancelledAt: null, date: { lt: asOf } }, _max: { date: true } }),
     ])
-    : [[], [], []];
-  const saleOf = new Map(sales.map((s) => [s.customerId, s._max.date]));
-  const payOf = new Map(pays.map((p) => [p.customerId, p._max.date]));
+    : [[], [], [], [], [], []];
+  const latest = (m: Map<string, Date | null>, id: string | null, d: Date | null) => {
+    if (!id || !d) return;
+    const cur = m.get(id);
+    if (!cur || d > cur) m.set(id, d);
+  };
+  const saleOf = new Map<string, Date | null>();
+  for (const s of sales) latest(saleOf, s.customerId, s._max.date);
+  for (const s of regSales) if (s.total > 0) latest(saleOf, s.customerId, s.date);
+  const payOf = new Map<string, Date | null>();
+  for (const p of pays) latest(payOf, p.customerId, p._max.date);
+  for (const p of cashPays) latest(payOf, p.customerId, p._max.date);
+  for (const p of transferPays) latest(payOf, p.payerId, p._max.date);
   const sellerName = new Map(sellers.map((o) => [o.customerId, sellerOf(o).seller]));
 
   const rows: AgeRow[] = rep.rows.map((r) => {

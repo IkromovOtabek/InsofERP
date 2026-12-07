@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isModuleOff } from "@/lib/platform-modules";
 import { ArrowRight, Banknote, Boxes, ClipboardList, Clock, Container, HandCoins, Landmark, PiggyBank, UserPlus, Wallet } from "lucide-react";
 import type { CashAccountType, OrderStatus } from "@/generated/prisma";
 import { requirePage } from "@/lib/page-guard";
@@ -173,7 +174,7 @@ export default async function SalesOverviewPage({ searchParams }: { searchParams
           </Table>
         </Section>
 
-        <Section title="Sotuvchilar bo'yicha" info="Sotuvchi — mijozga biriktirilgan agent, bo'lmasa zayavkani kiritgan xodim." action={<More href={go(`/bi-tahlil/agentlar?${q}`)} />}>
+        <Section title="Sotuvchilar bo'yicha" info="Sotuvchi — mijozga biriktirilgan agent, bo'lmasa zayavkani kiritgan xodim." action={isModuleOff("agent") ? undefined : <More href={go(`/bi-tahlil/agentlar?${q}`)} />}>
           <Table>
             <thead><tr><Th>Sotuvchi</Th><Th right>Mijoz</Th><Th right>Zayavka</Th><Th right>Summa</Th></tr></thead>
             <tbody>

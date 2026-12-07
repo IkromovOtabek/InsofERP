@@ -43,7 +43,8 @@ export async function LedgerPage({ who, id, sp, session }: { who: "customer" | "
   const sup = who === "supplier";
   const base = sup ? "/bi-tahlil/mijozlar/taminotchilar" : "/bi-tahlil/mijozlar/xaridorlar";
   // Davr: varaqdan kelgan `dan` (boshidan — 2000-01-01) … `gacha`; to'g'ridan-to'g'ri ochilsa — boshidan bugungacha
-  const range = parseAktRange(sp.dan ?? isoDate(DEBT_EPOCH), sp.gacha);
+  // Formada «Davr boshi» bo'sh qoldirilsa `dan=` bo'sh satr keladi — u ham «boshidan»
+  const range = parseAktRange(sp.dan || isoDate(DEBT_EPOCH), sp.gacha);
   const { from, to } = range;
   const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "akt";
   const canFix = canEnterDebts(session, who);
