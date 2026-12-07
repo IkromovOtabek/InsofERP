@@ -232,7 +232,7 @@ export async function createEmployeeCore(s: KadrActor, fd: FormData): Promise<Ka
   const role: Role | null = deptRole ?? (hasCreds ? (chosen ?? tpl?.role ?? (driver ? "DRIVER" : leader ? "BRIGADIER" : null)) : null);
   const perms = templatePerms(tpl, role);
   if (deptRole && !hasCreds) return { error: `"${d.position}" lavozimi tizimga kiradi — login va parol kiriting` };
-  if (chosen && !hasCreds) return { error: "Login va parol kiriting yoki bo'limni «login kerak emas» qilib qo'ying" };
+  // Ishchi lavozimda bo'lim tanlangan-u, login/parol yozilmagan bo'lsa — xodim loginsiz saqlanadi (lavozim baribir beriladi)
   if (role && !["HR", "DIRECTOR"].includes(s.role)) return { error: "Tizimga kiradigan xodimni faqat Otdel kadr yoki direktor qo'sha oladi" };
   if (role === "DIRECTOR" && !isTop(s.role)) return { error: DIRECTOR_ONLY };
   const dup = await duplicateProblem(d.employeeId, d.phone);
@@ -644,7 +644,8 @@ export async function updateEmployeeCore(s: KadrActor, id: string, fd: FormData)
 
   // Lavozim o'zgarishi rolni o'zgartirmaydi: login berilgan xodimning roli o'z joyida qoladi
   const newRole = roleForPosition(d.position);
-  if (before.userId && newRole !== roleForPosition(before.position)) {
+  // Ishchi lavozimga (newRole yo'q) o'tkazish har doim mumkin — login va uning bo'limi o'zgarmaydi
+  if (before.userId && newRole && newRole !== roleForPosition(before.position)) {
     return { error: "Login berilgan xodimning bo'limi pastdagi \"Tizimga kirish → Bo'limni almashtirish\" orqali o'zgartiriladi" };
   }
   // Excel importdan bo'lim lavozimi bilan (loginsiz) kelgan karta tahrirlanaversin — faqat lavozimni bo'limga o'zgartirish taqiqlanadi

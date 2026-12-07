@@ -265,7 +265,7 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
             {needsLogin
               ? "Bu lavozim egasi tizimga kirib, faqat o'z bo'limi sahifalarini ko'radi."
               : loginRole
-                ? `Login «${departments.find((p) => p.role === loginRole)?.label ?? "Haydovchi (ilova)"}» huquqi bilan ochiladi — xodim faqat shu bo'lim sahifalarini ko'radi.`
+                ? `Ixtiyoriy: login yozilsa «${departments.find((p) => p.role === loginRole)?.label ?? "Haydovchi (ilova)"}» huquqi bilan ochiladi — xodim faqat shu bo'lim sahifalarini ko'radi. Bo'sh qoldirsangiz — xodim loginsiz, shu lavozim bilan saqlanadi.`
                 : "Ixtiyoriy: haydovchi ERP ilovasiga shu login/parol bilan kiradi va faqat o'z reyslarini ko'radi. Bo'sh qoldirsangiz — ECO ilovasiga telefon raqami bilan kiraveradi."}
             {!canGrant && " Login berish uchun Otdel kadr yoki direktor kerak."}
           </p>
