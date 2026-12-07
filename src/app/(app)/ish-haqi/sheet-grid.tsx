@@ -7,11 +7,11 @@ import { Check, Eye, EyeOff, Loader2, Minus, Pencil, Plus, Undo2, X } from "luci
 import { cn } from "@/lib/utils";
 import { fmtNum, numText } from "@/lib/format";
 import { Book, addrOf, colName, displayVal, isErr, parseInput, rawText, type Cell, type SheetData, type SheetStyle, type Val } from "@/lib/sheet-calc";
-import { Button, Field, FormError } from "@/components/ui";
+import { Button, Field, FormError, Input } from "@/components/ui";
 import { MoneyInput } from "@/components/money-input";
 import { PAY_RATE_HINT, PAY_TYPE_LABEL } from "@/lib/hr/labels";
 import type { RateCell, SheetFilter } from "@/lib/hr/erp-workbook";
-import { saveCellsAction, saveRateAction } from "./varaq-actions";
+import { saveCellsAction, saveHisobFixAction, saveRateAction } from "./varaq-actions";
 
 /**
  * Oylik varaqlari — Excel kabi jadval: varaq tablari (pastda), formula satri, katak/blok tanlash, tahrir.
@@ -22,7 +22,7 @@ import { saveCellsAction, saveRateAction } from "./varaq-actions";
  */
 
 /**
- * `rates` — ERP kitobida «Stavka» katagidagi qalam (manzil → xodim), `canRate` bo'lsa ko'rinadi.
+ * `rates` — ERP kitobida «Stavka» va «Hisob» kataklaridagi qalam (manzil → xodim), `canRate` bo'lsa ko'rinadi.
  * `filter` — guruh filtri (komanda / brigada bo'limlari): tanlanganidan boshqa bo'limlar va Jami qatori yashiriladi.
  */
 export type GridSheet = { id: string; name: string; hidden: boolean; data: SheetData; rates?: Record<string, RateCell>; filter?: SheetFilter };
@@ -181,7 +181,7 @@ const GridRow = memo(function GridRow({ ctx, vi, selC1, selC2, actC, edit, setEd
           <div className={cn("xl-c", st?.w && "xl-w")} style={{ width: ow - PAD * 2 - 1, maxHeight: height - 1, paddingInline: PAD, boxSizing: "content-box" }}>{text}</div>
         )}
         {rate && !editing && (
-          <button type="button" onClick={() => ctx.onRate!(rate)} title={`${rate.fullName} — stavkani o'zgartirish`} aria-label={`${rate.fullName} — stavkani o'zgartirish`}
+          <button type="button" onClick={() => ctx.onRate!(rate)} title={`${rate.fullName} — ${rate.hisob ? "Hisobni tahrirlash" : "stavkani o'zgartirish"}`} aria-label={`${rate.fullName} — ${rate.hisob ? "Hisobni tahrirlash" : "stavkani o'zgartirish"}`}
             className="absolute top-1/2 left-0.5 inline-flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:bg-brand-50 hover:text-brand-700">
             <Pencil size={11} />
           </button>
@@ -657,7 +657,9 @@ export function SheetGrid({ sheets, canEdit, initial, canRate = false }: { sheet
           </span>
         )}
       </div>
-      {rateFor && <RateDialog target={rateFor} onClose={() => setRateFor(null)} />}
+      {rateFor && (rateFor.hisob
+        ? <HisobDialog target={rateFor} hisob={rateFor.hisob} onClose={() => setRateFor(null)} />
+        : <RateDialog target={rateFor} onClose={() => setRateFor(null)} />)}
     </div>
   );
 }
@@ -699,6 +701,69 @@ function RateDialog({ target, onClose }: { target: RateCell; onClose: () => void
         <p className="text-xs text-slate-500">Xodim kartasidagi tarif stavka o&apos;zgaradi: tabel varaqlaridagi Hisob, Soliq va Jami shu zahoti qayta hisoblanadi, keyingi vedomostlar ham yangi stavka bilan. Tasdiqlangan vedomostlar o&apos;zgarmaydi. Amallar tarixiga yoziladi.</p>
         <FormError error={err} />
         <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Bekor qilish</Button>
+          <Button disabled={pending}><Check size={16} /> {pending ? "Saqlanmoqda…" : "Saqlash"}</Button>
+        </div>
+      </form>
+    </div>
+  ), document.body);
+}
+
+/**
+ * «Hisob» qalami: yangi Hisob summasi yoziladi, avtomatik hisobdan farqi qo'lda tuzatish (±) bo'lib saqlanadi —
+ * Tabel, Oylik varaqlari (Soliq, Jami) va oy yakuni vedomosti (bonus / jarima) shuni ko'radi.
+ */
+function HisobDialog({ target, hisob, onClose }: { target: RateCell; hisob: NonNullable<RateCell["hisob"]>; onClose: () => void }) {
+  const router = useRouter();
+  const [value, setValue] = useState(String(hisob.calc + hisob.fix));
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState("");
+  const [pending, run] = useTransition();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const t = value.replace(/[\s'’]/g, "").replace(",", ".");
+  const n = t === "" ? null : Number(t);
+  const valid = n != null && Number.isFinite(n);
+  const fix = valid ? Math.round(n) - hisob.calc : 0;
+  const sign = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmtNum(Math.abs(x))}`;
+  return createPortal((
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+      <form role="dialog" aria-label="Hisobni tahrirlash" onMouseDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) { setErr("Summani yozing"); return; }
+          run(async () => {
+            const r = await saveHisobFixAction(target.employeeId, hisob.month, fix, reason);
+            if (r.error) { setErr(r.error); return; }
+            router.refresh();
+            onClose();
+          });
+        }}
+        className="w-full max-w-sm space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Hisobni tahrirlash</h2>
+            <p className="text-sm text-slate-600">{target.fullName} · {PAY_TYPE_LABEL[target.payType]}</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={18} /></button>
+        </div>
+        <div className="space-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+          <div className="flex justify-between gap-3"><span className="text-slate-500">Avtomatik hisob</span><span className="tabular">{fmtNum(hisob.calc)}</span></div>
+          <div className="flex justify-between gap-3"><span className="text-slate-500">Tuzatish</span><span className={cn("tabular font-medium", fix > 0 ? "text-emerald-700" : fix < 0 ? "text-red-700" : "text-slate-400")}>{sign(fix)}</span></div>
+        </div>
+        <Field label="Hisob">
+          <MoneyInput value={value} onChange={setValue} decimals={0} ariaLabel="Hisob" placeholder="0" />
+        </Field>
+        <Field label="Sabab" hint="Ixtiyoriy — amallar tarixiga va vedomostga yoziladi">
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} aria-label="Sabab" />
+        </Field>
+        <p className="text-xs text-slate-500">Farq qo&apos;lda tuzatish bo&apos;lib saqlanadi: Tabel, Soliq va Jami shu zahoti qayta hisoblanadi, oy yakuni vedomostiga bonus (+) yoki jarima (−) bo&apos;lib tushadi. Tabel keyin o&apos;zgarsa ham tuzatish saqlanib qoladi. Avtomatik summani yozsangiz — tuzatish olib tashlanadi.</p>
+        <FormError error={err} />
+        <div className="flex justify-end gap-2">
+          {hisob.fix !== 0 && <Button type="button" variant="ghost" onClick={() => setValue(String(hisob.calc))}><Undo2 size={16} /> Avtomatikka qaytarish</Button>}
           <Button type="button" variant="secondary" onClick={onClose}>Bekor qilish</Button>
           <Button disabled={pending}><Check size={16} /> {pending ? "Saqlanmoqda…" : "Saqlash"}</Button>
         </div>

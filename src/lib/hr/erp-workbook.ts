@@ -27,8 +27,12 @@ import { SHEET_COLS, sheetGroups, type SheetSrcLine } from "./vedomost-sheet";
  * soat jamilari — Excel formulasi (SUM), pul — ERP hisobi.
  */
 
-/** «Stavka» katagidagi qalam (tahrir oynasi) — manzil (A1) → xodim. Ko'rsatish ruxsatini sahifa hal qiladi (payroll.rate). */
-export type RateCell = { employeeId: string; fullName: string; payType: PayType; rate: number };
+/** «Stavka» va «Hisob» kataklaridagi qalam (tahrir oynasi) — manzil (A1) → xodim. Ko'rsatish ruxsatini sahifa hal qiladi (payroll.rate). */
+export type RateCell = {
+  employeeId: string; fullName: string; payType: PayType; rate: number;
+  /** «Hisob» katagidagi qalam: avtomatik hisob (tuzatishsiz) va joriy qo'lda tuzatish (±) */
+  hisob?: { month: string; calc: number; fix: number };
+};
 /** Guruh filtri («Barcha xodimlar»): har komanda / brigada bo'limi qatorlari (bo'sh qator + sarlavha + xodimlar) va Jami qatori. */
 export type SheetFilter = { groups: { label: string; r1: number; r2: number }[]; total: number };
 export type ErpSheet = { id: string; name: string; hidden: boolean; data: SheetData; rates?: Record<string, RateCell>; filter?: SheetFilter };
@@ -238,7 +242,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   // Har xodimning oylik hisobi — Tabel sahifasidagi «Hisob» bilan bir manba: tabel (oklad/kunbay/soatbay) + brigada varag'i
   // ulushi + haydovchi haqi (Hisob varag'i, `tabelExtras`). Soliq — Hisobdan, haydovchi haqisiz (u logistikadan to'lanadi,
   // vedomostga kirmaydi); Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.
-  type Person = { days: number; hours: number; base: number | null; hisob: number; brak: number; trip: number; tax: number; ush: number; adv: number; jami: number };
+  type Person = { days: number; hours: number; base: number | null; hisob: number; fix: number; brak: number; trip: number; tax: number; ush: number; adv: number; jami: number };
   const personOut = new Map<string, Person>();
   for (const r of tabel.rows) {
     let days = 0, hours = 0;
@@ -252,10 +256,10 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     const base = tabelBase(r, days, hours);
     const x = extras[r.id];
     const trip = x?.trip ?? 0;
-    const hisob = r0(base ?? 0) + (x?.sheet ?? 0) + trip;
+    const hisob = r0(base ?? 0) + (x?.sheet ?? 0) + trip + (x?.fix ?? 0);
     const brak = x?.brak ?? 0;
     const tax = taxOf(hisob - trip), ush = r0(held.get(r.id) ?? 0), adv = advOf(r.id);
-    personOut.set(r.id, { days, hours, base, hisob, brak, trip, tax, ush, adv, jami: hisob - brak - tax - ush - adv });
+    personOut.set(r.id, { days, hours, base, hisob, fix: x?.fix ?? 0, brak, trip, tax, ush, adv, jami: hisob - brak - tax - ush - adv });
   }
 
   // ── Tabel: komandalar va biriktirilmaganlar; brigadadagi oklad/kunbay/soatbay xodimlar — «<brigada> — tabel» ──
@@ -296,7 +300,9 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       // Hisob, brak, soliq, jami — `personOut` (Tabel sahifasi bilan bir manba)
       const po = personOut.get(r.id)!;
       const piece = po.base == null && !po.hisob;
-      sh.set(rr, cH, piece ? "sdelka" : po.hisob, po.trip ? S.autoNum : S.num);
+      sh.set(rr, cH, piece ? "sdelka" : po.hisob, po.trip || po.fix ? S.autoNum : S.num);
+      // Hisob qalami: qo'lda tuzatish (±) — avtomatik hisob ustiga (payroll.rate)
+      sh.rates[addrOf(rr, cH)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate, hisob: { month, calc: po.hisob - po.fix, fix: po.fix } };
       sh.set(rr, cB, po.brak || null, S.num);
       // Soliq formulasi faqat haydovchi haqisiz qatorda (aks holda Hisobning bir qismidan — qiymat)
       sh.set(rr, cT, po.tax || null, S.num, po.trip || piece ? undefined : taxF(rr, cH));

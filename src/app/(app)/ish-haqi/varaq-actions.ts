@@ -6,7 +6,7 @@ import { requireAction } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import { SHEETS_MAX_BYTES, SheetImportError, cancelWorkbook, createWorkbook, parseWorkbook, saveCells } from "@/lib/payroll-sheets";
 import type { Cell } from "@/lib/sheet-calc";
-import { saveEmployeeRate } from "@/lib/hr/deductions";
+import { saveEmployeeRate, saveHisobFix } from "@/lib/hr/deductions";
 
 /* Oylik varaqlari (Excel kitobi) — qoidalar `lib/payroll-sheets.ts` da. Ruxsat: payroll.sheets (Sekretar). */
 
@@ -44,6 +44,16 @@ export async function saveRateAction(employeeId: string, value: string): Promise
   const s = await requireAction("payroll", "rate");
   if (typeof employeeId !== "string" || typeof value !== "string") return { error: "So'rov noto'g'ri" };
   const r = await saveEmployeeRate(s, employeeId, value);
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/ish-haqi");
+  return { ok: true };
+}
+
+/** ERP kitobidagi «Hisob» qalami — qo'lda tuzatish (±, yangi Hisob − avtomatik). Ruxsat: payroll.rate (Sekretar, direktor). */
+export async function saveHisobFixAction(employeeId: string, month: string, fix: number, reason: string): Promise<{ error?: string; ok?: boolean }> {
+  const s = await requireAction("payroll", "rate");
+  if (typeof employeeId !== "string" || typeof month !== "string" || typeof fix !== "number" || typeof reason !== "string") return { error: "So'rov noto'g'ri" };
+  const r = await saveHisobFix(s, employeeId, month, fix, reason);
   if ("error" in r) return { error: r.error };
   revalidatePath("/ish-haqi");
   return { ok: true };

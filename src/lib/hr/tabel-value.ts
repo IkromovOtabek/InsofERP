@@ -22,7 +22,11 @@ export function parseTabelValue(raw: string): TabelParsed | { error: string } {
 }
 
 /** Tabel «Hisob» iga tabeldan tashqari qo'shiladigan qism (`lib/hr/tabel-earnings.ts` → `tabelExtras`). */
-export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number };
+/** `fix` — Oylik varaqlarida «Hisob» qalami bilan qo'lda tuzatish (±, `PayAdjustment.category = "HISOB"`). */
+export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number; fix: number };
+
+/** «Hisob» tuzatishi saqlanadigan `PayAdjustment.category` — ushlanma emas, vedomostda bonus (+) / jarima (−) bo'lib tushadi. */
+export const HISOB_FIX_CAT = "HISOB";
 
 /** Oklad / kunbay / soatbay hisobi (tabel kunlari va soatidan); sdelka — null (puli brigada varag'idan). */
 export function tabelBase(r: { payType: string; rate: number; normDays: number }, days: number, hours: number): number | null {

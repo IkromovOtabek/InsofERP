@@ -431,7 +431,7 @@ async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: strin
         </div>
         <Callout tone="info" title="Excel yuklanmagan — kitob ERP ma'lumotidan">
           Varaqlar Tabel, brigada varaqlari, Ushlanmalar, Avans, Vedomostlar va qarzlar daftaridan o&apos;zi tuziladi (faqat ko&apos;rish). O&apos;zgartirish — shu bo&apos;limlarning o&apos;zida; bu yerda darhol ko&apos;rinadi.
-          {canRate && <> Xodim stavkasi — «Stavka» katagidagi qalam bilan shu yerda.</>}
+          {canRate && <> Xodim stavkasi — «Stavka», oy hisobiga qo&apos;lda tuzatish — «Hisob» katagidagi qalam bilan shu yerda.</>}
         </Callout>
         <SheetGrid key={`erp:${erpMonth}`} canEdit={false} canRate={canRate} initial={varaq} sheets={sheets} />
         {upload && <Fold title="Oylik Excel faylini yuklash (o'tish davrida solishtirish uchun)">{upload}</Fold>}

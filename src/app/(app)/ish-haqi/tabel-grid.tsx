@@ -166,13 +166,14 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
     // Hisob = oklad/kunbay/soatbay + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i) — Oylik varaqlaridagidek
     const base = tabelBase(r, days, hours);
     const x = extras[r.id];
-    const add = (x?.sheet ?? 0) + (x?.trip ?? 0);
+    const add = (x?.sheet ?? 0) + (x?.trip ?? 0) + (x?.fix ?? 0);
     const sum = base == null && !add ? null : Math.round(base ?? 0) + add;
     const tip = [
       base != null ? `Tabel: ${fmtNum(Math.round(base))}` : null,
       x?.sheet ? `Brigada varag'i (${x.brigades.join(", ")}): ${fmtNum(x.sheet)}` : null,
       x?.brak ? `Brak ulushi: −${fmtNum(x.brak)} (Oylik varaqlarida alohida ayiriladi)` : null,
       x?.trip ? `Haydovchi haqi (Hisob varag'i): ${fmtNum(x.trip)} — logistika hisobidan to'lanadi` : null,
+      x?.fix ? `Qo'lda tuzatish (Oylik varaqlari): ${x.fix > 0 ? "+" : "−"}${fmtNum(Math.abs(x.fix))}` : null,
     ].filter(Boolean).join("\n");
     return { hours, days, codes, sum, tip };
   };

@@ -6,6 +6,7 @@ import { dayUtc, monthDays, monthTitle, shiftMonth } from "@/lib/davomat";
 import { employeesInWindow } from "@/lib/attendance-report";
 import { isStaffSettle } from "@/lib/cash-categories";
 import { tabelLock } from "./tabel-lock";
+import { HISOB_FIX_CAT } from "./tabel-value";
 import { allocOf, closedLines, debtHeld, debtsDue, dueIn, listDebts, type Alloc, type HeldLine } from "./employee-debt";
 import { deductionLabel, installment, isDeductionCat, type DeductionCat } from "./deduction-cats";
 
@@ -394,5 +395,35 @@ export async function saveEmployeeRate(who: Who, employeeId: string, value: stri
       await audit(tx, who.userId, "UPDATE", "Employee", employeeId, { tariffRate: before }, { tariffRate: rate, xodim: cur.fullName, manba: "Ish haqi → Oylik varaqlari" });
     }
     return { ok: true as const, rate };
+  });
+}
+
+/**
+ * Oylik varaqlaridagi «Hisob» qalami — avtomatik hisob ustiga qo'lda tuzatish (±). Xodim × oy bo'yicha bitta yozuv
+ * (`PayAdjustment`, category HISOB: + BONUS, − PENALTY); 0 — tuzatish olib tashlanadi. Tabel, Oylik varaqlari va oy yakuni
+ * vedomosti shu yozuvni ko'radi. Tabel yopiq bo'lsa (yakuniy vedomost yuborilgan) — o'zgarmaydi.
+ */
+export async function saveHisobFix(who: Who, employeeId: string, month: string, fix: number, reason: string): Promise<{ error: string } | { ok: true }> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oy noto'g'ri" };
+  if (!Number.isFinite(fix) || Math.abs(fix) > 1e11) return { error: "Summa noto'g'ri" };
+  const delta = r0(fix);
+  const why = reason.trim().slice(0, 300);
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"ushlanma:" + month}))`;
+    const locked = await tabelLock(month, tx);
+    if (locked) return { error: locked };
+    const emp = await tx.employee.findUnique({ where: { id: employeeId }, select: { fullName: true } });
+    if (!emp) return { error: "Xodim topilmadi" };
+    const cur = await tx.payAdjustment.findMany({ where: { month, employeeId, category: HISOB_FIX_CAT, cancelledAt: null }, select: { id: true, kind: true, amount: true } });
+    const before = cur.reduce((sm, c) => sm + (c.kind === "BONUS" ? 1 : -1) * num(c.amount), 0);
+    if (before === delta && cur.length <= 1) return { ok: true as const };
+    if (cur.length) await tx.payAdjustment.updateMany({ where: { id: { in: cur.map((c) => c.id) } }, data: { cancelledAt: new Date(), cancelledById: who.userId, cancelReason: "Oylik varaqlarida Hisob qayta tuzatildi" } });
+    if (delta !== 0) {
+      await tx.payAdjustment.create({
+        data: { employeeId, month, kind: delta > 0 ? "BONUS" : "PENALTY", category: HISOB_FIX_CAT, amount: Math.abs(delta), reason: why ? `Hisob tuzatish: ${why}` : "Hisob tuzatish (Oylik varaqlari)", createdById: who.userId },
+      });
+    }
+    await audit(tx, who.userId, "UPDATE", "HisobTuzatish", `${employeeId}:${month}`, { tuzatish: before }, { xodim: emp.fullName, oy: month, tuzatish: delta, sabab: why || null, manba: "Ish haqi → Oylik varaqlari" });
+    return { ok: true as const };
   });
 }
