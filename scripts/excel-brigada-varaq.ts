@@ -12,7 +12,9 @@
  *
  * Excel ustun: varaqdagi qo'lda yozilgan son topshiriqdan (TaskProgress) avtomatik tushgan sonning o'rnini bosadi. Topshiriqdan
  * son tushgan, lekin Excel'da shu kuni yo'q katakka «0» yoziladi — varaq Excel bilan aynan bir xil bo'ladi.
- * Kelajak kuni yozilmaydi. Qayta ishga tushirish xavfsiz (upsert): faqat farq yoziladi. Oy yopilgan bo'lsa — to'xtaydi.
+ * `--oy-jami` — Excel kunlaridan oldingi kunlarni ham mahsulot oy jamiga («Noyabr» ustuni) tenglaydi (qisman davr fayli uchun).
+ * Faqat Excel sarlavhasidagi kunlarga tegiladi (masalan 23–30 noyabr fayli 1–22 kunlarni o'zgartirmaydi); `--batafsil` — kunma-kun
+ * «hozir → Excel» va o'zgaradigan kataklar. Kelajak kuni yozilmaydi. Qayta ishga tushirish xavfsiz (upsert): faqat farq yoziladi. Oy yopilgan bo'lsa — to'xtaydi.
  */
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -62,6 +64,16 @@ const RATE_LIKE: Record<string, string> = {
   "Bardyor 10x18x20": "FBS 09-4-6",
 };
 
+/**
+ * Katalogda umuman yo'q mahsulot (23.11-30.11.xlsx, 2-Brigada) — varaqqa nom bilan qator (productId'siz, Hovliga ta'sir qilmaydi),
+ * sdelka narxi o'xshash mahsulotdan.
+ */
+const LINE_ONLY_LIKE: Record<string, string> = {
+  "PK 39-10-8 A 400": "PK 38-10-8 A 400",
+  "PK 27-12-8 A 400": "PK 29-12-8 A 400",
+  "PK 27-10-8 A 400": "PK 29-10-8 A 400",
+};
+
 const argv = process.argv.slice(2);
 const flag = (n: string) => argv.includes(`--${n}`);
 function opt(n: string): string | null {
@@ -85,11 +97,17 @@ function readExcel(file: string, month: string) {
   for (let c = 2; typeof head[c] === "number"; c += 3) days.push(serialDay(head[c] as number));
   if (!days.length || !days.every((d) => d.startsWith(month))) fail(`Excel sanalari ${month} oyiga mos emas (${days[0]} … ${days[days.length - 1]})`);
   const out = new Map<string, Map<string, Map<number, number>>>();
+  /** «Noyabr» kabi oy jami ustuni (kunlardan keyingi birinchi matnli sarlavha) — brigada → nom → oy «Ishlab ch.» */
+  let monthCol = -1;
+  for (let c = 2 + 3 * days.length; c < head.length; c++) if (typeof head[c] === "string" && String(head[c]).trim()) { monthCol = c; break; }
+  const totals = new Map<string, Map<string, number>>();
   let body: { i: number; name: string }[] = [];
   const flush = (brigade: string) => {
     const m = out.get(brigade) ?? new Map<string, Map<number, number>>();
+    const tot = totals.get(brigade) ?? new Map<string, number>();
     for (const { i, name } of body) {
       if (/brak/i.test(name)) continue;
+      if (monthCol >= 0) tot.set(name, (tot.get(name) ?? 0) + num(grid[i]![monthCol]));
       days.forEach((d, k) => {
         const q = num(grid[i]![2 + 3 * k]);
         if (!q) return;
@@ -100,6 +118,7 @@ function readExcel(file: string, month: string) {
       });
     }
     out.set(brigade, m);
+    totals.set(brigade, tot);
     body = [];
   };
   for (let i = 2; i < grid.length; i++) {
@@ -110,7 +129,7 @@ function readExcel(file: string, month: string) {
     if (name) body.push({ i, name });
   }
   flush(LAST_SECTION_BRIGADE);
-  return out;
+  return { out, totals: monthCol >= 0 ? totals : null, days: new Set(days.map((d) => Number(d.slice(8, 10)))) };
 }
 
 async function main() {
@@ -131,7 +150,14 @@ async function main() {
   const SH = (await import(join(ROOT, "src/lib/hr/brigade-sheet"))) as typeof SheetMod;
   const { tabelLock } = (await import(join(ROOT, "src/lib/hr/tabel-lock"))) as typeof LockMod;
   const { today } = (await import(join(ROOT, "src/lib/davomat"))) as typeof DavMod;
-  const excel = readExcel(file, month);
+  const { out: excel, totals, days: excelDays } = readExcel(file, month);
+  const detail = flag("batafsil");
+  // --oy-jami: Excel kunlaridan oldingi kunlar ham tenglanadi — mahsulot oy jami («Noyabr» ustuni) = varaq oy jami.
+  // Oldingi kunlarning kunma-kun bo'linishi Excel'da yo'q: farq o'sha mahsulot soni bor eng oxirgi kunga qo'shiladi
+  // (kamaysa — oxirgi kunlardan ayiriladi); soni yo'q bo'lsa Excel kunlaridan oldingi kunga.
+  const oyJami = flag("oy-jami");
+  if (oyJami && !totals) fail("Excel'da oy jami ustuni (masalan «Noyabr») topilmadi");
+  const firstX = Math.min(...excelDays);
 
   try {
     const lock = await tabelLock(month);
@@ -163,44 +189,94 @@ async function main() {
     // 2) Har brigada: qatorlar va kunlik son (Excel ustun, topshiriqdan tushgan Excel'da yo'q kunga «0»)
     const now = today();
     const lastDay = Number(month === now.slice(0, 7) ? now.slice(8, 10) : "31");
-    const plan: { brigadeId: string; brigade: string; lines: { name: string; rate: number; productId: string }[]; items: { line: string; day: number; value: string }[]; qty: number; sum: number; zeros: number; noRate: string[] }[] = [];
+    const plan: { brigadeId: string; brigade: string; lines: { name: string; rate: number; productId: string | null }[]; items: { line: string; day: number; value: string }[]; qty: number; sum: number; zeros: number; adj: string[]; noRate: string[] }[] = [];
     const missing: string[] = [];
     for (const [bName, rows] of excel) {
       const b = brigades.find((x) => x.name === bName) ?? fail(`Tizimda «${bName}» brigadasi yo'q`);
       const auto = (await SH.autoBrigadeOutput(month, `${month}-31`, [b.id])).get(b.id) ?? [];
       const sheet = await SH.brigadeSheet(month, b.id);
       const existing = new Map((sheet?.lines ?? []).filter((l) => l.productId).map((l) => [l.productId!, l]));
-      const want = new Map<string, { name: string; rate: number; productId: string; byDay: Map<number, number> }>();
-      for (const [xName, byDay] of rows) {
+      const want = new Map<string, { name: string; rate: number; productId: string | null; byDay: Map<number, number>; month?: number }>();
+      const xNames = new Set([...rows.keys(), ...(oyJami ? [...(totals!.get(bName)?.entries() ?? [])].filter(([, q]) => q).map(([n]) => n) : [])]);
+      for (const xName of xNames) {
+        const byDay = rows.get(xName) ?? new Map<number, number>();
         const p = findProduct(xName);
-        if (!p) { missing.push(`${bName}: ${xName}`); continue; }
-        const line = existing.get(p.id) ?? { name: p.name, rate: rateOf.get(p.id) ?? 0, productId: p.id };
-        const w = want.get(p.id) ?? { name: line.name, rate: line.rate || (rateOf.get(p.id) ?? 0), productId: p.id, byDay: new Map() };
+        let key: string, base: { name: string; rate: number; productId: string | null };
+        if (p) {
+          key = p.id;
+          const line = existing.get(p.id) ?? { name: p.name, rate: rateOf.get(p.id) ?? 0, productId: p.id };
+          base = { name: line.name, rate: line.rate || (rateOf.get(p.id) ?? 0), productId: p.id };
+        } else if (LINE_ONLY_LIKE[xName]) {
+          key = `nom:${xName}`;
+          const like = findProduct(LINE_ONLY_LIKE[xName]!);
+          const line = (sheet?.lines ?? []).find((l) => l.name === xName);
+          base = { name: xName, rate: line?.rate || Number(like?.pieceRate ?? 0), productId: null };
+        } else { missing.push(`${bName}: ${xName}`); continue; }
+        const w = want.get(key) ?? { ...base, byDay: new Map<number, number>(), month: undefined as number | undefined };
         for (const [d, q] of byDay) w.byDay.set(d, (w.byDay.get(d) ?? 0) + q);
-        want.set(p.id, w);
+        if (oyJami) w.month = (w.month ?? 0) + (totals!.get(bName)?.get(xName) ?? 0);
+        want.set(key, w);
       }
       for (const a of auto) if (!want.has(a.productId)) {
         const line = existing.get(a.productId);
         want.set(a.productId, { name: line?.name ?? a.name, rate: line?.rate || (rateOf.get(a.productId) ?? a.rate), productId: a.productId, byDay: new Map() });
       }
       const items: { line: string; day: number; value: string }[] = [];
+      const adj: string[] = [];
       let qty = 0, sum = 0, zeros = 0;
       for (const w of want.values()) {
-        const autoDays = auto.find((a) => a.productId === w.productId)?.byDay ?? new Map<number, number>();
+        const autoDays = (w.productId && auto.find((a) => a.productId === w.productId)?.byDay) || new Map<number, number>();
         const days = new Set([...w.byDay.keys(), ...autoDays.keys()]);
         for (const d of [...days].sort((x, y) => x - y)) {
-          if (d > lastDay) continue;
+          if (d > lastDay || !excelDays.has(d)) continue; // faqat Excel qamragan kunlar (qisman davr fayli boshqa kunlarga tegmaydi)
           const q = w.byDay.get(d) ?? 0;
           const cur = sheet?.qty[w.name]?.[d];
           if (cur === q) continue;
           items.push({ line: w.name, day: d, value: String(q) });
           if (!q) zeros++;
         }
-        const t = [...w.byDay].filter(([d]) => d <= lastDay).reduce((a, [, q]) => a + q, 0);
+        let t = [...w.byDay].filter(([d]) => d <= lastDay && excelDays.has(d)).reduce((a, [, q]) => a + q, 0);
+        if (oyJami && w.month != null) {
+          const eff = (d: number) => sheet?.qty[w.name]?.[d] ?? autoDays.get(d) ?? 0;
+          const pre = Array.from({ length: firstX - 1 }, (_, k) => k + 1);
+          const erpPre = pre.reduce((a, d) => a + eff(d), 0);
+          let delta = w.month - t - erpPre;
+          if (delta) {
+            adj.push(`${w.name}: 1–${firstX - 1} kunlar ${erpPre} → ${erpPre + delta}`);
+            if (delta > 0) {
+              const d = [...pre].reverse().find((x) => eff(x) > 0) ?? firstX - 1;
+              items.push({ line: w.name, day: d, value: String(eff(d) + delta) });
+            } else {
+              for (const d of [...pre].reverse()) {
+                if (!delta) break;
+                const v = eff(d); if (v <= 0) continue;
+                const take = Math.min(v, -delta);
+                items.push({ line: w.name, day: d, value: String(v - take) });
+                delta += take;
+              }
+              if (delta) fail(`${b.name} / ${w.name}: 1–${firstX - 1} kunlarda kamaytirishga son yetmadi`);
+            }
+          }
+          t = w.month;
+        }
         qty += t; sum += t * w.rate;
       }
       const lines = [...want.values()].map(({ name, rate, productId }) => ({ name, rate, productId }));
-      plan.push({ brigadeId: b.id, brigade: b.name, lines, items, qty, sum, zeros, noRate: lines.filter((l) => !(l.rate > 0)).map((l) => l.name) });
+      plan.push({ brigadeId: b.id, brigade: b.name, lines, items, qty, sum, zeros, adj, noRate: lines.filter((l) => !(l.rate > 0)).map((l) => l.name) });
+      if (detail) {
+        const ds = [...excelDays].sort((x, y) => x - y);
+        // varaqda ko'rinadigan son: qo'lda yozilgani, bo'lmasa topshiriqdan tushgani
+        const cur = (w: { name: string; productId: string | null }, d: number) =>
+          sheet?.qty[w.name]?.[d] ?? auto.find((a) => a.productId === w.productId)?.byDay.get(d) ?? 0;
+        const was = (d: number) => [...want.values()].reduce((a, w) => a + cur(w, d), 0);
+        const will = (d: number) => [...want.values()].reduce((a, w) => a + (w.byDay.get(d) ?? 0), 0);
+        console.log(`\n${b.name} — kun: hozir varaqda → Excel`);
+        console.log("  " + ds.map((d) => `${d}: ${was(d)} → ${will(d)}`).join(" | "));
+        for (const w of want.values()) {
+          const ch = ds.filter((d) => cur(w, d) !== (w.byDay.get(d) ?? 0));
+          if (ch.length) console.log(`  ${w.name}: ` + ch.map((d) => `${d}-kun ${cur(w, d)}→${w.byDay.get(d) ?? 0}`).join(", "));
+        }
+      }
     }
 
     // Hisobot
@@ -209,10 +285,15 @@ async function main() {
     for (const p of plan) {
       console.log(`\n${p.brigade}: ${p.lines.length} qator, ${p.qty} dona, ${money(p.sum)} so'm; yoziladigan katak ${p.items.length}${p.zeros ? ` (shundan ${p.zeros} ta «0» — topshiriqdan tushgan, Excel'da yo'q)` : ""}`);
       if (p.noRate.length) console.log(`  Narxsiz qator (0 so'm): ${p.noRate.join(", ")}`);
+      if (p.adj.length) console.log(`  Oy jamiga tenglash:\n    ${p.adj.join("\n    ")}`);
     }
     if (missing.length) console.log(`\nKatalogda topilmadi: ${missing.join("; ")}`);
     console.log(`\nJami: ${plan.reduce((a, p) => a + p.qty, 0)} dona, ${money(plan.reduce((a, p) => a + p.sum, 0))} so'm (sdelka fondi, brak va soatlarsiz).`);
-    if (!yes) { console.log("\nHech narsa yozilmadi (faqat o'qildi). Yozish: … --yes (oldin pg_dump!)\n"); return; }
+    const total = plan.reduce((a, p) => a + p.items.length, 0);
+    console.log(`Yoziladigan katak jami: ${total}`);
+    if (!yes) { console.log("\nHech narsa yozilmadi (faqat o'qildi). Yozish: … --yes --expect <katak soni> (oldin pg_dump!)\n"); return; }
+    const expect = opt("expect");
+    if (expect != null && Number(expect) !== total) fail(`--expect ${expect}, lekin hozir ${total} katak — baza o'zgargan, qayta dry-run qiling`);
 
     // Yozish
     if (rateFix.length) {
@@ -226,7 +307,7 @@ async function main() {
     const who = { userId: director.id };
     for (const p of plan) {
       const sheet = await SH.brigadeSheet(month, p.brigadeId);
-      const keep = (sheet?.lines ?? []).filter((l) => !p.lines.some((x) => x.productId === l.productId || x.name === l.name));
+      const keep = (sheet?.lines ?? []).filter((l) => !p.lines.some((x) => (x.productId && x.productId === l.productId) || x.name === l.name));
       const m = await SH.saveBrigadeMonth(who, month, p.brigadeId, { lines: [...keep, ...p.lines], brak: null });
       if ("error" in m && m.error) throw new Error(`${p.brigade}: ${m.error}`);
       for (let i = 0; i < p.items.length; i += 500) {
