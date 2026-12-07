@@ -46,24 +46,26 @@ export default async function PayrollPrintPage({ params, searchParams }: { param
             <th className="border border-black px-2 py-1 text-left">F.I.O.</th>
             <th className="w-36 border border-black px-2 py-1 text-right">Summa, so&apos;m</th>
             <th className="w-40 border border-black px-2 py-1">Imzo</th>
+            <th className="w-20 border border-black px-1 py-1 text-[11px]">Berildi</th>
           </tr>
         </thead>
         <tbody>
           {groups.map((g) => [
-            <tr key={`g-${g.label}`}><td colSpan={4} className="border border-black bg-slate-50 px-2 py-0.5 text-center font-semibold">{g.label}</td></tr>,
+            <tr key={`g-${g.label}`}><td colSpan={5} className="border border-black bg-slate-50 px-2 py-0.5 text-center font-semibold">{g.label}</td></tr>,
             ...g.rows.map((r) => (
               <tr key={r.lineId} className="h-7">
                 <td className="border border-black px-1 text-center">{++no}</td>
                 <td className="border border-black px-2">{r.fullName}</td>
                 <td className="border border-black px-2 text-right tabular-nums">{fmtNum(amountOf(r.v))}</td>
                 <td className="border border-black" />
+                <td className="border border-black px-1 text-center text-[11px]">{r.paid ? "berildi" : ""}</td>
               </tr>
             )),
           ])}
-          {groups.length === 0 && <tr><td colSpan={4} className="border border-black px-2 py-4 text-center text-slate-500">{card ? "Plastik qismi yo'q" : "To'lanadigan summa yo'q"}</td></tr>}
+          {groups.length === 0 && <tr><td colSpan={5} className="border border-black px-2 py-4 text-center text-slate-500">{card ? "Plastik qismi yo'q" : "To'lanadigan summa yo'q"}</td></tr>}
         </tbody>
         <tfoot>
-          <tr className="font-bold"><td className="border border-black" /><td className="border border-black px-2 py-1">Jami ({no} kishi)</td><td className="border border-black px-2 text-right tabular-nums">{fmtNum(total)}</td><td className="border border-black" /></tr>
+          <tr className="font-bold"><td className="border border-black" /><td className="border border-black px-2 py-1">Jami ({no} kishi)</td><td className="border border-black px-2 text-right tabular-nums">{fmtNum(total)}</td><td className="border border-black" /><td className="border border-black" /></tr>
         </tfoot>
       </table>
       <div className="mt-2 text-[12px] italic">Jami so&apos;z bilan: {words.charAt(0).toUpperCase() + words.slice(1)} so&apos;m</div>

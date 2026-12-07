@@ -628,3 +628,43 @@ export async function removeFromGroup(who: Who, month: string, employeeId: strin
   });
   return { name: brigade.name };
 }
+
+/** Biriktirish uchun guruhlar ro'yxati (faol komandalar va brigadalar) — Tabel «Biriktirilmagan» qatoridagi tanlov. */
+export async function groupTargets(): Promise<{ key: string; label: string }[]> {
+  const [teams, brigades] = await Promise.all([
+    db.team.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  return [...teams.map((t) => ({ key: `t:${t.id}`, label: `Komanda · ${t.name}` })), ...brigades.map((b) => ({ key: `b:${b.id}`, label: `Brigada · ${b.name}` }))];
+}
+
+/**
+ * Tabeldagi «Guruhga…»: biriktirilmagan xodimni komanda yoki brigadaga qo'shish — Otdel kadr → «Komanda va brigadalar»
+ * bilan bir xil: xodim bitta guruhda (komandaga qo'shilsa brigadadan chiqadi va aksincha). Shartli yozuv — shu orada
+ * boshqa joyda biriktirilgan bo'lsa rad etiladi. Yopiq oyda — mumkin emas.
+ */
+export async function assignToGroup(who: Who, month: string, employeeId: string, group: string): Promise<{ error?: string; name?: string }> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oy noto'g'ri" };
+  const m = /^([tb]):(.+)$/.exec(group);
+  if (!m) return { error: "Guruh noto'g'ri" };
+  const locked = await tabelLock(month);
+  if (locked) return { error: locked };
+  const emp = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, teamId: true, brigadeId: true } });
+  if (!emp) return { error: "Xodim topilmadi" };
+  if (emp.teamId || emp.brigadeId) return { error: `${emp.fullName} allaqachon guruhga biriktirilgan — sahifani yangilang` };
+  const id = m[2]!;
+  const brigade = m[1] === "b";
+  const target = brigade
+    ? await db.brigade.findUnique({ where: { id }, select: { name: true, isActive: true } })
+    : await db.team.findUnique({ where: { id }, select: { name: true, isActive: true } });
+  if (!target || !target.isActive) return { error: brigade ? "Brigada topilmadi yoki yopilgan" : "Komanda topilmadi yoki yopilgan" };
+  const ok = await db.$transaction(async (tx) => {
+    const n = await tx.employee.updateMany({ where: { id: emp.id, teamId: null, brigadeId: null }, data: brigade ? { brigadeId: id } : { teamId: id } });
+    if (n.count !== 1) return false;
+    await audit(tx, who.userId, "UPDATE", "Employee", emp.id, { teamId: null, brigadeId: null },
+      { ...(brigade ? { brigadeId: id, brigada: target.name } : { teamId: id, komanda: target.name }), xodim: emp.fullName, manba: "Tabel → guruhga biriktirish" });
+    return true;
+  });
+  if (!ok) return { error: `${emp.fullName} shu orada boshqa guruhga biriktirildi — sahifani yangilang` };
+  return { name: target.name };
+}

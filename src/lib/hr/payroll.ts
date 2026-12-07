@@ -556,12 +556,29 @@ export async function submitRun(id: string, user: PayrollWho) {
   });
 }
 
+/** Tasdiqlangan vedomost: har xodimga alohida xabar — qancha hisoblandi, ushlandi va qo'lga tegadi (ilovada «Oyligim»). */
+async function notifyPayslips(runId: string, docNo: string, month: string, kind: PayrollKind) {
+  const lines = await db.payrollLine.findMany({ where: { runId, net: { gt: 0 } }, select: { employeeId: true, gross: true, net: true, cardAmount: true } });
+  for (const l of lines) {
+    const gross = num(l.gross), net = num(l.net), card = Math.min(net, num(l.cardAmount));
+    const parts = [
+      kind === "FINAL" ? `Hisoblandi ${money(gross)}` : null,
+      kind === "FINAL" && gross - net > 0 ? `ushlanma ${money(gross - net)}` : null,
+      `qo'lga ${money(net)}`,
+      card > 0 ? `(plastikka ${money(card)}, naqd ${money(net - card)})` : null,
+    ].filter(Boolean).join(" · ");
+    await notifyEmployees([l.employeeId], { type: "PAYROLL_SLIP", title: `${PAYROLL_KIND_LABEL[kind]} — ${monthTitle(month)}`, body: `${parts}. Kassadan olib, vedomostga imzo qo'ying · ${docNo}`, link: { key: "oyligim", id: runId }, channel: "oddiy" });
+  }
+}
+
 export async function approveRun(id: string, user: PayrollWho) {
   if (!canPayroll(user, "approve")) return { error: "Ish haqini faqat direktor tasdiqlaydi" };
   return wrap(async () => {
     const r = await transition(id, ["SUBMITTED"], { status: "APPROVED", approvedById: user.userId, approvedAt: new Date() }, user.userId, "approve");
     notifyAfter(() => notifyRoles(["CASHIER", "HR"], { type: "PAYROLL_APPROVED", title: `${r.docNo} tasdiqlandi — to'lovga`, body: `${monthTitle(r.month)} · ${PAYROLL_KIND_LABEL[r.kind]} · ${money(num(r.net))}`, link: { key: "ish-haqi", id } }, { except: user.userId }));
-    return { ok: true as const, note: "Tasdiqlandi — kassa to'laydi" };
+    // Har xodimga o'z hisob-kitobi (ilovada «Oyligim» — to'liq tafsilot): hisoblangan, ushlanma, qo'lga
+    notifyAfter(() => notifyPayslips(id, r.docNo, r.month, r.kind));
+    return { ok: true as const, note: "Tasdiqlandi — kassa to'laydi, xodimlarga hisob-kitobi yuborildi" };
   });
 }
 

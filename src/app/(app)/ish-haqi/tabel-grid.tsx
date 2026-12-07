@@ -9,6 +9,7 @@ import type { TabelMonth, TabelRow } from "@/lib/hr/tabel";
 import { tabelBase, type TabelExtra } from "@/lib/hr/tabel-value";
 import { saveTabelAction } from "./tabel-actions";
 import { RemoveMemberButton } from "./remove-member";
+import { AssignMemberSelect } from "./assign-member";
 
 /**
  * Tabel jadvali — Excel tabeli kabi: qatorda xodim, ustunda 1..31 kun, katakka soat (8, 4…) yoki H/K/T/D.
@@ -27,7 +28,7 @@ const k = (id: string, d: number): Key => `${id}:${d}`;
  * `extras` — «Hisob» ga qo'shiladigan brigada varag'i ulushi va haydovchi haqi (Logistika → Hisob varag'i);
  * Oylik varaqlaridagi «Hisob» bilan bir manba (`lib/hr/tabel-earnings.ts`).
  */
-export function TabelGrid({ data, canEdit, extras = {} }: { data: TabelMonth; canEdit: boolean; extras?: Record<string, TabelExtra> }) {
+export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: TabelMonth; canEdit: boolean; extras?: Record<string, TabelExtra>; targets?: { key: string; label: string }[] }) {
   const editable = canEdit && !data.locked;
   const init = useCallback(() => {
     const o: Record<Key, string> = {};
@@ -225,6 +226,9 @@ export function TabelGrid({ data, canEdit, extras = {} }: { data: TabelMonth; ca
                     {editable && /^[tb]:/.test(r.group) && (
                       <RemoveMemberButton month={data.month} employeeId={r.id} fullName={r.fullName} group={r.group} groupLabel={groupLabel.get(r.group) ?? ""}
                         brigade={r.group.startsWith("b:")} onError={(text) => setMsg({ tone: "error", text })} />
+                    )}
+                    {editable && r.group === "none" && (
+                      <AssignMemberSelect month={data.month} employeeId={r.id} fullName={r.fullName} targets={targets} onError={(text) => setMsg({ tone: "error", text })} />
                     )}
                   </td>
                   {data.days.map((d) => {

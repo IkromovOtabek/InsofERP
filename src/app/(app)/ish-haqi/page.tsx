@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, CalendarDays, ChevronLeft, ChevronRight, FileSpreadsheet, HandCoins, MinusCircle, Settings2, Sheet as SheetIcon, Wallet } from "lucide-react";
+import { Banknote, CalendarDays, ChevronLeft, ChevronRight, FileSpreadsheet, HandCoins, MinusCircle, Printer, Settings2, Sheet as SheetIcon, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
@@ -17,7 +17,7 @@ import { cancelEmployeeDebt } from "./actions";
 import { cancelWorkbookAction } from "./varaq-actions";
 import { SheetGrid } from "./sheet-grid";
 import { WorkbookPicker, WorkbookUploadForm } from "./varaq-forms";
-import { NO_GROUP, tabelMonth } from "@/lib/hr/tabel";
+import { NO_GROUP, groupTargets, tabelMonth } from "@/lib/hr/tabel";
 import { employeesInWindow } from "@/lib/attendance-report";
 import { TabelGrid } from "./tabel-grid";
 import { BrigadeSheetGrid } from "./brigade-sheet-grid";
@@ -131,7 +131,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           <Card padded={false}>
             <div id="vedomostlar" className="scroll-mt-20" />
             <Table>
-              <thead><tr><Th>Vedomost</Th><Th>Oy</Th><Th>Turi</Th><Th right>Xodim</Th><Th right>Hisoblangan</Th><Th right>Qo&apos;lga</Th><Th right>To&apos;langan</Th><Th>Holat</Th></tr></thead>
+              <thead><tr><Th>Vedomost</Th><Th>Oy</Th><Th>Turi</Th><Th right>Xodim</Th><Th right>Hisoblangan</Th><Th right>Qo&apos;lga</Th><Th right>To&apos;langan</Th><Th>Holat</Th><Th>Imzo varag&apos;i</Th></tr></thead>
               <tbody>
                 {runs.length === 0 && <Empty text="Vedomost hali yo'q — yuqorida oy va turini tanlab hisoblang" />}
                 {runs.map((r) => (
@@ -144,6 +144,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                     <Td right className="font-medium">{money(Number(r.net))}</Td>
                     <Td right>{money(Number(r.paid))}</Td>
                     <Td><Badge color={PAYROLL_STATUS_BADGE[r.status]}>{PAYROLL_STATUS_LABEL[r.status]}</Badge></Td>
+                    <Td>{r.status !== "CANCELLED" && <Link href={`/ish-haqi/${r.id}/chop?tur=naqd`} title="To'lov vedomosti — xodimlar imzosi bilan (chop etish)" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Printer size={13} /> Chop etish</Link>}</Td>
                   </Tr>
                 ))}
               </tbody>
@@ -322,6 +323,8 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
   const sheetTabel = sheet ? data.rows.filter((r) => r.payType !== "PIECE") : [];
   const href = (m: string, g: string) => `/ish-haqi?tab=tabel&oy=${m}&guruh=${encodeURIComponent(g)}`;
   const days = monthDays(month);
+  // «Biriktirilmagan» qatorlarida guruh tanlovi (Barchasi ko'rinishida ham)
+  const targets = canEdit && !data.locked && data.rows.some((r) => r.group === NO_GROUP.key) ? await groupTargets() : [];
   const employees = canEdit && !data.locked
     ? await db.employee.findMany({ where: employeesInWindow(dayUtc(days[0]!.iso), dayUtc(days[days.length - 1]!.iso)), orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } })
     : [];
@@ -336,10 +339,10 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
       {data.locked && <Callout tone="warning" title="Tabel yopiq">{data.locked}</Callout>}
       {data.group === NO_GROUP.key && data.rows.length > 0 && (
         <Callout tone="info" title="Komanda yoki brigadaga biriktirilmagan xodimlar">
-          Ular uchun ham tabel shu yerda yuritiladi. Guruhga o&apos;tkazish — <Link href="/otdel-kadr?tab=komandalar" className="font-medium text-brand-700 hover:underline">Otdel kadr → Komanda va brigadalar</Link>.
+          Ular uchun ham tabel shu yerda yuritiladi. Guruhga o&apos;tkazish — ism ostidagi «Guruhga biriktirish…» tanlovidan yoki <Link href="/otdel-kadr?tab=komandalar" className="font-medium text-brand-700 hover:underline">Otdel kadr → Komanda va brigadalar</Link>. Guruhdan chiqarish — guruh qatoridagi ism yonidagi «×».
         </Callout>
       )}
-      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} extras={extras} />}
+      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} extras={extras} targets={targets} />}
       {sheetTabel.length > 0 && (
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-slate-900">Tabel — oklad / kunbay a&apos;zolar <span className="font-normal text-slate-500">(Hisob = oklad + varaq ulushi)</span></h3>

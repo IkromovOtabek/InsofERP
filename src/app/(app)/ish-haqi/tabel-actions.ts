@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
-import { applyTabelImport, previewTabelImport, removeFromGroup, saveTabel, type ImportPreview, type TabelItem } from "@/lib/hr/tabel";
+import { applyTabelImport, assignToGroup, previewTabelImport, removeFromGroup, saveTabel, type ImportPreview, type TabelItem } from "@/lib/hr/tabel";
 import { SHEETS_MAX_BYTES, SheetImportError } from "@/lib/payroll-sheets";
 import { saveBrigadeHours, saveBrigadeMonth, saveBrigadeOutput } from "@/lib/hr/brigade-sheet";
 
@@ -26,6 +26,18 @@ export async function removeFromGroupAction(month: string, employeeId: string, g
   const s = await requireAction("payroll", "tabel");
   if (!MONTH_RE.test(month) || typeof employeeId !== "string" || typeof group !== "string") return { error: "So'rov noto'g'ri" };
   const r = await removeFromGroup(s, month, employeeId, group);
+  if (r.error) return { error: r.error };
+  revalidatePath("/ish-haqi");
+  revalidatePath("/otdel-kadr");
+  revalidatePath("/brigades");
+  return r;
+}
+
+/** «Biriktirilmagan» qatoridagi tanlov — xodimni komanda / brigadaga qo'shish (Otdel kadr, brigada, tabel, oylik varaqlari). */
+export async function assignToGroupAction(month: string, employeeId: string, group: string): Promise<{ error?: string; name?: string }> {
+  const s = await requireAction("payroll", "tabel");
+  if (!MONTH_RE.test(month) || typeof employeeId !== "string" || typeof group !== "string") return { error: "So'rov noto'g'ri" };
+  const r = await assignToGroup(s, month, employeeId, group);
   if (r.error) return { error: r.error };
   revalidatePath("/ish-haqi");
   revalidatePath("/otdel-kadr");

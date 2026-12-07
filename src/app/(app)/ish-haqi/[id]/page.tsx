@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requirePage } from "@/lib/page-guard";
@@ -14,6 +14,7 @@ import { CreditCard, FileSpreadsheet, Printer, Table2 } from "lucide-react";
 import { Sheet, SheetHead, SheetTd, SheetTh, SheetTr, SheetFoot } from "@/components/ui/sheet";
 import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
 import { tripPayByEmployee } from "@/lib/driver-pay";
+import { PayDesk, PayRowButton } from "./pay-desk";
 
 const STEPS = [{ key: "DRAFT", label: "Hisoblandi" }, { key: "SUBMITTED", label: "Direktor tasdig'ida" }, { key: "APPROVED", label: "Tasdiqlandi" }, { key: "PAID", label: "To'landi" }];
 
@@ -57,6 +58,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
     g.amount += n(l.paid);
     g.lines.push({ id: l.id, fullName: l.employee.fullName });
   }
+  // Kassir: jadvalning o'zida har qatorda «Berdim» (kassa tanlovi jadval ustida)
+  const DeskWrap = ({ children }: { children: ReactNode }) => canPay && unpaid.length > 0
+    ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)}>{children}</PayDesk>
+    : <>{children}</>;
   const sum = (k: "base" | "leavePay" | "sickPay" | "bonus" | "penalty" | "gross" | "incomeTax" | "inps" | "advanceDeducted" | "employerTax") => run.lines.reduce((x, l) => x + n(l[k]), 0);
 
   return (
@@ -79,9 +84,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
 
       {/* Excel C2026 ko'rinishi, eksport va imzo ustunli to'lov ro'yxatlari */}
       <div className="flex flex-wrap items-center gap-2">
+        <LinkButton href={`/ish-haqi/${run.id}/chop?tur=naqd`} size="sm"><Printer size={14} /> Imzo varag&apos;i — naqd (chop etish)</LinkButton>
         <LinkButton href={sp.view === "c2026" ? `/ish-haqi/${run.id}` : `/ish-haqi/${run.id}?view=c2026`} variant={sp.view === "c2026" ? "primary" : "secondary"} size="sm"><Table2 size={14} /> {sp.view === "c2026" ? "Oddiy ko'rinish" : "C2026 ko'rinish (Excel kabi)"}</LinkButton>
         <a href={`/ish-haqi/${run.id}/excel`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"><FileSpreadsheet size={14} /> Excel</a>
-        <LinkButton href={`/ish-haqi/${run.id}/chop?tur=naqd`} variant="secondary" size="sm"><Printer size={14} /> To&apos;lov ro&apos;yxati — naqd</LinkButton>
+
         {run.lines.some((l) => n(l.cardAmount) > 0) && <LinkButton href={`/ish-haqi/${run.id}/chop?tur=plastik`} variant="secondary" size="sm"><CreditCard size={14} /> Plastik ro&apos;yxati</LinkButton>}
       </div>
       {sheet && <C2026View sheet={sheet} />}
@@ -89,13 +95,14 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       {canPay && unpaid.length > 0 && (
         <Card>
           <div id="tolash" className="scroll-mt-20" />
-          <CardHeader title="Kassadan to'lash" info="Har to'lov Kirim-Chiqimda «Ish haqi» chiqimi bo'lib yoziladi; kassa qoldig'i tekshiriladi" />
+          <CardHeader title="Kassadan to'lash — bir yo'la" info="Hammaga yoki belgilanganlarga bitta chiqim bilan. Bittadan berish — pastdagi jadvalda har xodim qatoridagi «Berdim». Har to'lov Kirim-Chiqimda «Ish haqi» chiqimi bo'lib yoziladi; kassa qoldig'i tekshiriladi" />
           <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} />
         </Card>
       )}
 
       <Card padded={false} className={sheet ? "hidden" : undefined}>
         <div id="qatorlar" className="scroll-mt-20" />
+        <DeskWrap>
         <Table>
           <thead>
             <tr>
@@ -144,7 +151,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
-                  <Td>{l.paidAt ? <Badge color="green">{dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? <Badge color="amber">kutmoqda</Badge> : <span className="text-xs text-slate-400">—</span>}</Td>
+                  <Td>{l.paidAt ? <Badge color="green">berildi · {dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
                 </Tr>
               );
             })}
@@ -158,6 +165,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
             </Tr>
           </tbody>
         </Table>
+        </DeskWrap>
       </Card>
       {final && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">

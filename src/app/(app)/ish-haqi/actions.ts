@@ -68,6 +68,13 @@ export async function payAction(id: string, _prev: ActionState, fd: FormData): P
   refresh(id);
   return asState(r);
 }
+/** Vedomost qatoridagi «Berdim» — bitta xodimga to'lash (kassir pulni berib, xodim imzo qo'ygach). Qoidalar `payRun` da. */
+export async function payLineAction(id: string, lineId: string, cashAccountId: string, bankAccountId: string | null): Promise<ActionState> {
+  if (typeof lineId !== "string" || !lineId) return { error: "Qator tanlanmagan" };
+  const r = await payRun(id, { cashAccountId, bankAccountId: bankAccountId || null, lineIds: [lineId], note: null }, await who());
+  refresh(id);
+  return asState(r);
+}
 /** To'lovni bekor qilish — faqat direktor (`payroll.approve`, topshirilmaydi); chiqim kassada bekor qilinadi. */
 export async function unpayAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("payroll", "approve");
