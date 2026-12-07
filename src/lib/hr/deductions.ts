@@ -64,6 +64,7 @@ export function allocate<T extends { id: string; left: number | null }>(items: T
 
 // ───────────────────────── Kassadan berilgan pul ─────────────────────────
 
+/** `amount` manfiy — xodim kassaga qaytargan pul (kirim): shu oy berilganidan ayiriladi. */
 export type StaffCash = { id: string; date: Date; amount: number; account: string; sub: string | null; note: string | null; carried: boolean };
 
 /**
@@ -82,7 +83,8 @@ export async function staffCashFor(month: string, employeeIds: string[]): Promis
   // (Excel C2026 / qo'lda summa odatda shu pulni ham o'z ichiga oladi, ikki marta ushlanmasin).
   const prevRun = await db.payrollRun.findFirst({ where: { month: prev, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] }, calculatedAt: { not: null } }, orderBy: { calculatedAt: "desc" }, select: { calculatedAt: true } });
   const prevManual = prevRun ? new Set((await db.payAdjustment.findMany({ where: { month: prev, category: "SALARY_DEBT", cancelledAt: null, employeeId: { in: employeeIds } }, select: { employeeId: true } })).map((x) => x.employeeId)) : new Set<string>();
-  const base = { type: "EXPENSE" as const, employeeId: { in: employeeIds }, cancelledAt: null, debt: { is: null } };
+  // Chiqim — xodimga berilgan; kirim (o'sha manba/sub manba bilan, «… qarz qaytarildi») — xodim qaytargan, ayiriladi
+  const base = { type: { in: ["EXPENSE", "INCOME"] as ("EXPENSE" | "INCOME")[] }, employeeId: { in: employeeIds }, cancelledAt: null, debt: { is: null } };
   const rows = await db.cashTransaction.findMany({
     where: {
       ...base,
@@ -92,14 +94,14 @@ export async function staffCashFor(month: string, employeeIds: string[]): Promis
       ],
     },
     orderBy: { date: "asc" },
-    select: { id: true, employeeId: true, date: true, amount: true, category: true, subCategory: true, note: true, cashAccount: { select: { name: true } } },
+    select: { id: true, employeeId: true, type: true, date: true, amount: true, category: true, subCategory: true, note: true, cashAccount: { select: { name: true } } },
   });
   const from = new Date(y!, m! - 1, 1);
   for (const r of rows) {
     if (!r.employeeId || !isStaffSettle(r.category, r.subCategory)) continue;
     if (r.date < from && prevManual.has(r.employeeId)) continue;
     const list = out.get(r.employeeId) ?? [];
-    list.push({ id: r.id, date: r.date, amount: num(r.amount), account: r.cashAccount.name, sub: r.subCategory, note: r.note, carried: r.date < from });
+    list.push({ id: r.id, date: r.date, amount: r.type === "INCOME" ? -num(r.amount) : num(r.amount), account: r.cashAccount.name, sub: r.subCategory, note: r.note, carried: r.date < from });
     out.set(r.employeeId, list);
   }
   return out;
@@ -160,9 +162,10 @@ export async function deductionsMonth(month: string): Promise<DeductionMonth> {
     // Oylikdan qarz: Kirim-Chiqimda xodimga berilgan pul — avtomatik
     const given = cash.get(e.id) ?? [];
     const givenSum = given.reduce((s, c) => s + c.amount, 0);
-    if (givenSum > 0) {
-      auto.SALARY_DEBT = r0(givenSum);
-      hints.SALARY_DEBT = `Kirim-Chiqimdan: ${given.slice(0, 6).map((c) => `${dmy(c.date)} — ${fmtNum(r0(c.amount))}${c.sub ? ` (${c.sub})` : ""}${c.carried ? " [o'tgan oy, vedomostdan keyin]" : ""}`).join("; ")}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}`;
+    if (given.length) {
+      if (givenSum > 0) auto.SALARY_DEBT = r0(givenSum);
+      const list = given.slice(0, 6).map((c) => `${dmy(c.date)} — ${c.amount < 0 ? `qaytardi ${fmtNum(r0(-c.amount))}` : fmtNum(r0(c.amount))}${c.sub ? ` (${c.sub})` : ""}${c.carried ? " [o'tgan oy, vedomostdan keyin]" : ""}`).join("; ");
+      hints.SALARY_DEBT = `Kirim-Chiqimdan: ${list}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}${givenSum < 0 ? `. Qaytargani berilganidan ${fmtNum(r0(-givenSum))} ko'p — eski qarz bo'lsa «Qarz to'lovi»/qarz qoldig'ida hisobga oling` : ""}`;
     }
     if (fund) suggest.FUND = fund;
     const group = e.brigade?.name ?? e.team?.name ?? "";

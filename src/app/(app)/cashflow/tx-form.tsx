@@ -79,8 +79,10 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const supplierList = merge(suppliers, added.suppliers, (p) => p.id);
   const cat = cur?.name ?? "";
   const perekit = type === "EXPENSE" && cat === PEREKIT_CATEGORY;
-  const staffMode = type === "EXPENSE" && !!staff && isStaffSettle(cat, sub);
-  const staffOpts = !staff ? [] : groupMode
+  // Kirimda — xodim qaytargan pul (faqat xodim, brigada/komanda va nasiyasiz)
+  const staffMode = (type === "EXPENSE" || type === "INCOME") && !!staff && isStaffSettle(cat, sub);
+  const staffIn = staffMode && type === "INCOME";
+  const staffOpts = !staff ? [] : groupMode && !staffIn
     ? [...staff.brigades.map((b) => ({ id: `b:${b.id}`, name: `Brigada · ${b.name}` })), ...staff.teams.map((t) => ({ id: `t:${t.id}`, name: `Komanda · ${t.name}` }))]
     : staff.employees.map((e) => ({ id: `e:${e.id}`, name: e.name }));
   const toEmployee = staffPick.startsWith("e:");
@@ -271,15 +273,15 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
             <Select name="toAccountId" defaultValue="" required><option value="" disabled>Hisobni tanlang…</option>{accounts.filter((a) => a.id !== accId).map((a) => <option key={a.id} value={a.id}>{accLabel(a)}</option>)}</Select>
           </Field>
         ) : staffMode ? (
-          <Field label={groupMode ? "Kimga — brigada / komanda *" : "Kimga — xodim *"} hint={groupMode ? "xodimlarga qaytish — o'ng tomondagi tugma" : "brigada yoki komanda — o'ng tomondagi «+»"}>
+          <Field label={staffIn ? "Kimdan — xodim *" : groupMode ? "Kimga — brigada / komanda *" : "Kimga — xodim *"} hint={staffIn ? "qaytargan pul shu oy «Oylikdan qarz» dan ayiriladi" : groupMode ? "xodimlarga qaytish — o'ng tomondagi tugma" : "brigada yoki komanda — o'ng tomondagi «+»"}>
             <div className="flex">
               <SearchSelect name="staff" value={staffOptsHas(staffOpts, staffPick) ? staffPick : ""} onChange={setStaffPick} options={staffOpts}
-                placeholder={groupMode ? "Brigada yoki komandani qidiring…" : "Xodimni yozib qidiring…"} ariaLabel="Kimga" className="min-w-0 flex-1 [&_input]:rounded-r-none" />
-              <button type="button" onClick={() => { setGroupMode((g) => !g); setStaffPick(""); setDebtOn(false); }}
+                placeholder={groupMode && !staffIn ? "Brigada yoki komandani qidiring…" : "Xodimni yozib qidiring…"} ariaLabel={staffIn ? "Kimdan" : "Kimga"} className={cn("min-w-0 flex-1", !staffIn && "[&_input]:rounded-r-none")} />
+              {!staffIn && <button type="button" onClick={() => { setGroupMode((g) => !g); setStaffPick(""); setDebtOn(false); }}
                 title={groupMode ? "Xodimlar ro'yxati" : "Brigada va komandalar"} aria-label={groupMode ? "Xodimlar ro'yxati" : "Brigada va komandalar"}
                 className={cn("-ml-px flex h-10 w-10 shrink-0 items-center justify-center rounded-r-lg border border-slate-300 pointer-coarse:h-11 pointer-coarse:w-11", groupMode ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
                 {groupMode ? <UserRound size={17} /> : <Plus size={17} />}
-              </button>
+              </button>}
             </div>
           </Field>
         ) : type === "EXPENSE" ? (
@@ -300,7 +302,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
             <Select name="receiptId" defaultValue=""><option value="">— bog&apos;lanmagan —</option>{shownReceipts.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select>
           </Field>
         )}
-        {staffMode && toEmployee && (
+        {staffMode && !staffIn && toEmployee && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 sm:col-span-3">
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
               <input type="checkbox" name="debtOn" value="1" checked={debtOn} onChange={(e) => setDebtOn(e.target.checked)} className="h-4 w-4 accent-amber-600" />

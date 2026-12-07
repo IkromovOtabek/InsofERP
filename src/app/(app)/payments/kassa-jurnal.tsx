@@ -242,7 +242,7 @@ export async function KassaJurnalTab({ accounts, sp, canEdit = false, canAddSub 
     <>
       {sp.import && (
         <Callout tone="success" title="Excel importi">
-          {imported} ta qator Kassa jurnaliga yozildi.{linked > 0 && ` ${linked} tasi mijoz yoki yetkazuvchi hisobiga bog'landi (debitorka / kreditorkaga tushdi).`}{transfers > 0 && ` ${transfers} ta perekit o'tkazma hujjati bo'lib yozildi.`}{newTops > 0 && ` ${newTops} ta yangi manba qo'shildi — PNL qatorini Moliya → Kategoriyalarda tekshiring.`}{newSubs > 0 && ` ${newSubs} ta yangi sub manba kategoriyalarga qo'shildi.`}{dupes > 0 && ` ${dupes} ta qator jurnalda allaqachon bor edi — qayta yozilmadi.`} Jadval import qilingan davr bilan ko&apos;rsatilmoqda.
+          {imported} ta qator Kassa jurnaliga yozildi.{linked > 0 && ` ${linked} tasi mijoz, yetkazuvchi yoki xodim hisobiga bog'landi (debitorka / kreditorka / ushlanmalarga tushdi).`}{transfers > 0 && ` ${transfers} ta perekit o'tkazma hujjati bo'lib yozildi.`}{newTops > 0 && ` ${newTops} ta yangi manba qo'shildi — PNL qatorini Moliya → Kategoriyalarda tekshiring.`}{newSubs > 0 && ` ${newSubs} ta yangi sub manba kategoriyalarga qo'shildi.`}{dupes > 0 && ` ${dupes} ta qator jurnalda allaqachon bor edi — qayta yozilmadi.`} Jadval import qilingan davr bilan ko&apos;rsatilmoqda.
           <LastImportUndo added={imported} transfers={transfers} />
         </Callout>
       )}

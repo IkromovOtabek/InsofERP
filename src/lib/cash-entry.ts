@@ -116,7 +116,8 @@ async function staffLink(d: Pick<CashEntryInput, "type" | "employeeId" | "brigad
   const n = [d.employeeId, d.brigadeId, d.teamId].filter(Boolean).length;
   if (!n) return d.debt ? { error: "Nasiya faqat xodimga — xodimni tanlang" } : { employeeId: null, brigadeId: null, teamId: null, name: null };
   if (n > 1) return { error: "Kimga: yo xodim, yo brigada, yo komanda — bittasi" };
-  if (d.type !== "EXPENSE") return { error: "Xodim / brigada / komanda faqat chiqimda tanlanadi" };
+  // Kirimda faqat xodim — u qaytargan pul (`lib/hr/deductions.ts` → staffCashFor shu oy berilganidan ayiradi)
+  if (d.type !== "EXPENSE" && (d.type !== "INCOME" || !d.employeeId || d.debt)) return { error: "Kirimda faqat xodim tanlanadi (qaytargan pul); brigada / komanda va nasiya — chiqimda" };
   if (d.supplierId || d.customerId) return { error: "Yozuv yo xodimga, yo yetkazuvchi / mijozga — birdan emas" };
   if (d.debt && !d.employeeId) return { error: "Nasiya faqat xodimga (brigada / komandaga emas)" };
   if (d.employeeId) {

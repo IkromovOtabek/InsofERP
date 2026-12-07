@@ -346,7 +346,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
       const givenSum = r0(given.reduce((sm, c) => sm + c.amount, 0));
       if (givenSum > 0) {
         const dm = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
-        hits.push({ rule: STAFF_CASH_RULE, kind: "PENALTY", amount: givenSum, days: given.length, detail: `Kirim-Chiqim: ${given.slice(0, 6).map((c) => `${dm(c.date)} ${money(c.amount)}${c.carried ? " (o'tgan oy)" : ""}`).join(", ")}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}` });
+        hits.push({ rule: STAFF_CASH_RULE, kind: "PENALTY", amount: givenSum, days: given.length, detail: `Kirim-Chiqim: ${given.slice(0, 6).map((c) => `${dm(c.date)} ${c.amount < 0 ? `qaytardi ${money(-c.amount)}` : money(c.amount)}${c.carried ? " (o'tgan oy)" : ""}`).join(", ")}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}` });
         penalty += givenSum;
       }
       for (const m of manual.filter((x) => x.employeeId === e.id && num(x.amount) !== 0)) {

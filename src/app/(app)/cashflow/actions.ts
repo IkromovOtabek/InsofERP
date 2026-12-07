@@ -50,11 +50,11 @@ export async function createCashTx(_prev: ActionState, fd: FormData): Promise<Ac
   }
   const s = await requireAction("cashflow", "create");
   const { staff, debtOn, debtMonths, debtStart, ...data } = r.data;
-  const staffSettle = r.data.type === "EXPENSE" && isStaffSettle(r.data.category, r.data.subCategory);
+  const staffSettle = (r.data.type === "EXPENSE" || r.data.type === "INCOME") && isStaffSettle(r.data.category, r.data.subCategory);
   const m = staffSettle && staff ? /^([ebt]):(\S+)$/.exec(staff) : null;
-  if (staffSettle && !m) return { error: "Kimga: xodimni (yoki «+» bilan brigada / komandani) tanlang", field: "staff" };
+  if (staffSettle && !m) return { error: r.data.type === "INCOME" ? "Kimdan: pulni qaytargan xodimni tanlang" : "Kimga: xodimni (yoki «+» bilan brigada / komandani) tanlang", field: "staff" };
   const who = { employeeId: m?.[1] === "e" ? m[2] : null, brigadeId: m?.[1] === "b" ? m[2] : null, teamId: m?.[1] === "t" ? m[2] : null };
-  const debt = who.employeeId && debtOn ? { months: Number(debtMonths), startMonth: String(debtStart ?? "") } : null;
+  const debt = who.employeeId && debtOn && r.data.type === "EXPENSE" ? { months: Number(debtMonths), startMonth: String(debtStart ?? "") } : null;
   // Qoida `lib/cash-entry.ts` da — mobil ilovadagi kassa ham shuni chaqiradi
   // Veb formada sub manba majburiy (barcha manbalarda); mobil ilova, Excel importi va avtomatik yozuvlar — `requireSub`siz
   const res = await createCashEntry({ ...data, ...who, debt, date: new Date(r.data.date), requireSub: true }, s.userId);
@@ -64,6 +64,7 @@ export async function createCashTx(_prev: ActionState, fd: FormData): Promise<Ac
   if (who.teamId || who.brigadeId) revalidatePath("/otdel-kadr");
   if (r.data.customerId) revalidatePath("/bi-tahlil/mijozlar", "layout");
   if (debt) return { ok: true, note: `Saqlandi. Qarz ${debt.months} oyga bo'lib oylikdan ushlanadi (Ish haqi → Xodim qarzlari)` };
+  if (who.employeeId && r.data.type === "INCOME") return { ok: true, note: "Saqlandi. Ish haqi → Ushlanmalar → «Oylikdan qarz» dan shu oy ayiriladi" };
   if (who.employeeId) return { ok: true, note: "Saqlandi. Ish haqi → Ushlanmalar → «Oylikdan qarz» ga tushdi — oy yakunida oylikdan ushlanadi" };
   return { ok: true, note: r.data.category === ASSET_PURCHASE_CATEGORY ? "Saqlandi. Endi Moliya → Asosiy vositalar sahifasida shu xarid uchun kartochka oching (amortizatsiya shundan hisoblanadi)" : undefined };
 }

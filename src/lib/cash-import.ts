@@ -5,7 +5,8 @@ import { audit, auditMany } from "@/lib/audit";
 import { isoDate, money } from "@/lib/format";
 import { accountBalances, balanceDropError } from "@/lib/payments";
 import { JOURNAL_ONLY, TRANSFER_REF, isTransfer, txSign } from "@/lib/cash-tx";
-import { PEREKIT_CATEGORY, SALES_CATEGORY } from "@/lib/cash-categories";
+import { PEREKIT_CATEGORY, SALES_CATEGORY, isStaffSettle } from "@/lib/cash-categories";
+import { loadEmployeeIndex, matchEmployee } from "@/lib/hr/employee-match";
 import { insertTransfer } from "@/lib/cash-transfer";
 import { DDS_FIXED } from "@/lib/fin-report/sheet-lines";
 import { MAX_AMOUNT } from "@/lib/action";
@@ -49,6 +50,8 @@ type Fresh = {
   customerId?: string | null;
   /** «Yetkazuvchi» ustuni yoki Kontragent nomi mos kelgani — ta'minotchi hisobiga (chiqim — to'lov, kirim — qaytgan pul) */
   supplierId?: string | null;
+  /** «Oylik hisobidan avans/qarz» — Kontragent/izohdagi ism xodimga aniq mos kelsa (`lib/hr/employee-match.ts`) */
+  employeeId?: string | null;
 };
 /**
  * Fayl qatori: oddiy kirim/chiqim (`data`) yoki o'tkazma oyog'i (`leg`). `altKeys` — jurnalda boshqacha yozilgan bo'lishi
@@ -73,10 +76,11 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
   if (!list.length) return { error: "Faylda qator yo'q" };
   if (list.length > CASH_IMPORT_MAX) return { error: `Bir martada ko'pi bilan ${CASH_IMPORT_MAX} qator — faylni bo'lib yuklang` };
 
-  const [accounts, cats, parties] = await Promise.all([
+  const [accounts, cats, parties, staffIdx] = await Promise.all([
     db.cashAccount.findMany({ where: { isActive: true }, select: { id: true, name: true, type: true, allowOverdraft: true } }),
     loadCategories(),
     loadPartyIndex(),
+    loadEmployeeIndex(),
   ]);
   const accById = new Map(accounts.map((a) => [a.id, a]));
   // Hisob nomi bo'yicha (kirill/lotin, belgilarsiz); bir xil nomli ikki hisob bo'lsa — nom yetmaydi, null
@@ -209,10 +213,13 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
       subName = r?.sub && r.top.id === top.id ? r.sub.name : subOf(top, sub);
       if (!subName) return fail(`«${sub}» — sub manba nomi band, «${top.name}» ostiga qo'shib bo'lmadi (Moliya → Kategoriyalarda qo'shing)`);
     }
-    const l = link(top.name, top.pnlLine === "CUSTOMER_REFUND");
+    // Xodim bilan hisob-kitob (chiqim — berilgan, kirim — qaytargan): ism aniq mos kelsa xodimga bog'lanadi —
+    // aks holda Ish haqi → Ushlanmalarga tushmay qoladi (2026-11 da 77 ta yozuv shunday qolgan edi)
+    const emp = !cust && !sup && isStaffSettle(top.name, subName) ? matchEmployee(staffIdx, who, note) : null;
+    const l = emp?.sure ? { customerId: null, supplierId: null } : link(top.name, top.pnlLine === "CUSTOMER_REFUND");
     parsed.push({
       no: i + 1, date, accountId: acc.id, key: rowKey(date, acc.id, sign, amount, top.name),
-      data: { date, type, cashAccountId: acc.id, amount, category: top.name, subCategory: subName, counterparty: named, note, customerId: l.customerId, supplierId: l.supplierId },
+      data: { date, type, cashAccountId: acc.id, amount, category: top.name, subCategory: subName, counterparty: named, note, customerId: l.customerId, supplierId: l.supplierId, employeeId: emp?.sure ? emp.id : null },
     });
   });
   if (errors.length) return { error: `${errors.slice(0, 5).join("; ")}${errors.length > 5 ? `; yana ${errors.length - 5} ta qatorda xato` : ""}. Faylni tuzatib qayta yuklang — hech narsa yozilmadi` };
@@ -307,7 +314,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
         await audit(tx, userId, "CREATE", "CashTransfer", t.id, undefined, { ...t, legs: [outTx.id, inTx.id], via: "kassa-import" });
         docs.push({ t, legs: [outTx.id, inTx.id] });
       }
-      const linked = created.filter((t) => t.customerId || t.supplierId).length;
+      const linked = created.filter((t) => t.customerId || t.supplierId || t.employeeId).length;
       const out = { added: created.length, skipped, transfers: pairs.length, newSubs: subs.map((n) => n.name), newTops: tops.map((t) => t.name), linked };
       // Partiya belgisi — butun importni qaytarish uchun (`rollbackCashImport`): nima yozildi va qanday holatda
       const batchId = randomUUID();
