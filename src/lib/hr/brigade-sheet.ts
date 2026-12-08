@@ -24,7 +24,8 @@ import { tripCoveredQty } from "@/lib/trips";
 export type BrigadeSheetData = {
   month: string; title: string; brigade: { id: string; name: string; isBru: boolean; equalSplit: boolean };
   days: { day: number; iso: string; weekend: boolean; future: boolean }[];
-  members: { id: string; fullName: string; position: string; payType: string; guest: boolean; from: number; to: number }[];
+  /** `extra` — qo'shimcha a'zo: doim ko'rinadi, hisobda `guest` kabi (faqat shu varaqda yozilgan soat) */
+  members: { id: string; fullName: string; position: string; payType: string; guest: boolean; extra?: boolean; from: number; to: number }[];
   hours: Record<string, Record<number, number>>;
   /** Davomatdan (qo'lda soat yozilmagan kunlar, sdelkachi a'zolar) — kul rang, ustiga yozilsa qo'lda bo'ladi */
   auto: Record<string, Record<number, AutoCell>>;
@@ -73,8 +74,10 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
     db.brigadeOutput.findMany({ where: { brigadeId, date: { gte: from, lte: to } }, select: { line: true, date: true, qty: true } }),
     db.brigadeMonth.findUnique({ where: { brigadeId_month: { brigadeId, month } } }),
     db.brigadeMonth.findFirst({ where: { brigadeId, month: { lt: month } }, orderBy: { month: "desc" } }),
-    // A'zo = shu brigadadagi xodim + brigadiri (Brigade.leaderId; brigadirning Employee.brigadeId si bo'sh bo'lishi mumkin)
-    db.employee.findMany({ where: { AND: [{ OR: [{ brigadeId }, { brigades: { some: { id: brigadeId } } }] }, employeesInWindow(from, to)] }, select: { id: true } }),
+    // A'zo = shu brigadadagi xodim + brigadiri (Brigade.leaderId; brigadirning Employee.brigadeId si bo'sh bo'lishi mumkin).
+    // Qo'shimcha a'zo (asosiy brigadasi boshqa) — varaqda doim ko'rinadi, lekin hisobda «boshqa brigadadan» kabi: avto soat
+    // asosiy brigadaga tushadi, teng bo'linishda faqat shu yerda soat yozilgan kunlar sanaladi (ikki marta haq olmasin)
+    db.employee.findMany({ where: { AND: [{ OR: [{ brigadeId }, { brigades: { some: { id: brigadeId } } }, { extraBrigades: { some: { id: brigadeId } } }] }, employeesInWindow(from, to)] }, select: { id: true, brigadeId: true, brigades: { where: { id: brigadeId }, select: { id: true } } } }),
     tabelLock(month),
     defectSum([brigadeId], month),
     autoBrigadeHours(month, days[days.length - 1]!.iso, [brigadeId]),
@@ -85,7 +88,8 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
   const guestIds = [...new Set(hoursRows.map((h) => h.employeeId))].filter((id) => !members.some((m) => m.id === id));
   const emps = await db.employee.findMany({ where: { id: { in: [...members.map((m) => m.id), ...guestIds] } }, select: { id: true, fullName: true, position: true, payType: true, hiredAt: true, firedAt: true } });
   const first = days[0]!.iso, last = days[days.length - 1]!.iso;
-  const memberSet = new Set(members.map((m) => m.id));
+  const memberSet = new Set(members.filter((m) => m.brigadeId === brigadeId || m.brigades.length).map((m) => m.id));
+  const extraSet = new Set(members.filter((m) => !memberSet.has(m.id)).map((m) => m.id));
   const hours: BrigadeSheetData["hours"] = {};
   for (const h of hoursRows) (hours[h.employeeId] ??= {})[Number(isoDay(h.date).slice(8, 10))] = Number(h.hours);
   const qty: BrigadeSheetData["qty"] = {};
@@ -105,9 +109,9 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
     members: emps
       .map((e) => {
         const hi = e.hiredAt ? isoDay(e.hiredAt) : first, fi = e.firedAt ? isoDay(e.firedAt) : last;
-        return { id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, guest: !memberSet.has(e.id), from: hi > first ? Number(hi.slice(8, 10)) : 1, to: fi < last ? Number(fi.slice(8, 10)) : days.length };
+        return { id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, guest: !memberSet.has(e.id), extra: extraSet.has(e.id), from: hi > first ? Number(hi.slice(8, 10)) : 1, to: fi < last ? Number(fi.slice(8, 10)) : days.length };
       })
-      .sort((a, b) => Number(a.guest) - Number(b.guest) || a.fullName.localeCompare(b.fullName)),
+      .sort((a, b) => Number(a.guest && !a.extra) - Number(b.guest && !b.extra) || a.fullName.localeCompare(b.fullName)),
     hours, auto, lines, qty, autoQty: merged.autoQty,
     brakManual: bm?.brak != null ? Number(bm.brak) : null, brakAuto: brak.get(brigadeId) ?? 0,
     inherited, locked, addable,

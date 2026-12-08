@@ -51,15 +51,16 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
   if (tab !== "royxat") {
     const title = <PageHeader title="Brigadalar" info={tab === "xodimlar" ? <>
       <p>Xodimni brigadaga tayinlash yoki boshqasiga o&apos;tkazish — tanlansa darhol saqlanadi. Sex davomati va sdelka fondi shu tarkib bo&apos;yicha.</p>
+      <p>Xodim bir vaqtda bir nechta brigadada ishlashi mumkin: «+ Xodim qo&apos;shish» uni boshqa brigadasidan chiqarmaydi — «qo&apos;shimcha» a&apos;zo bo&apos;ladi. Tabel, oylik va davomatdan avto soat asosiy brigadaga; qo&apos;shimcha brigada varag&apos;ida ulush shu brigadada soat yozilgan kunlarga.</p>
       <p>Brigadasi o&apos;zgartirilgan xodim sex davomatida yangi brigadada ko&apos;rinadi; sdelka fondi a&apos;zolarga ishlagan soati bo&apos;yicha bo&apos;linadi.</p>
     </> : tab === "mahsulotlar" ? "Ochiq topshiriqlar mahsulot bo'yicha: berilgan, bajarilgan, qoldiq — nechta va necha pullik (mahsulot narxida)" : tab === "oylik" ? "Brigada oyligi = bajarilgan hajm × sdelka narxi − brak summasi. Vedomostda brak sdelkadagi a'zolardan fond ulushi bo'yicha ushlanadi" : "Brak kun va brigada bo'yicha. Summa yozilganda miqdor × sotuv narxi — ish boshqaruvchi tahrirlaydi"} />;
     if (tab === "xodimlar") {
       const [staff, emps] = await Promise.all([
         productionStaff(),
-        db.employee.findMany({ where: { isActive: true, firedAt: null }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, brigadeId: true } }),
+        db.employee.findMany({ where: { isActive: true, firedAt: null }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, brigadeId: true, extraBrigades: { select: { id: true } } } }),
       ]);
       const showAtt = canSeeStaffAttendance(s.role) || canDo(s, "production", "report");
-      return <div>{title}{tabs}<BrigadeStaffView staff={staff} employees={emps} canEdit={canDo(s, "production", "staff")} showAtt={showAtt} /></div>;
+      return <div>{title}{tabs}<BrigadeStaffView staff={staff} employees={emps.map((e) => ({ ...e, extraBrigadeIds: e.extraBrigades.map((b) => b.id) }))} canEdit={canDo(s, "production", "staff")} showAtt={showAtt} /></div>;
     }
     if (tab === "mahsulotlar") return <div>{title}{tabs}<BrigadeProductsView data={await brigadeProducts()} /></div>;
     const brigadaId = sp.brigada || null;
@@ -80,7 +81,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
   }
   const [brigades, employees, stocks, undistributed] = await Promise.all([
     // Brigadirning login roli ham kerak: topshiriq ECO ilovasiga faqat BRIGADIER logini bor brigadirga tushadi
-    db.brigade.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { leader: { include: { user: { select: { role: true, isActive: true } } } }, tasks: { where: { status: { in: ["NEW", "IN_PROGRESS"] } } }, _count: { select: { members: { where: { isActive: true } } } } } }),
+    db.brigade.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { leader: { include: { user: { select: { role: true, isActive: true } } } }, tasks: { where: { status: { in: ["NEW", "IN_PROGRESS"] } } }, _count: { select: { members: { where: { isActive: true } }, extraMembers: { where: { isActive: true } } } } } }),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
     // Brigada qo'lidagi xomashyo va shu xomashyo bilan qancha chiqara olishi
     brigadeStocks({ includeInactive: true }),
@@ -151,7 +152,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2">
                     <span className="text-xs text-slate-500">Xodimlar</span>
-                    <Link href="/brigades?tab=xodimlar" className="hover:underline">{b._count.members} kishi</Link>
+                    <Link href="/brigades?tab=xodimlar" className="hover:underline">{b._count.members + b._count.extraMembers} kishi</Link>
                   </div>
                 </div>
 

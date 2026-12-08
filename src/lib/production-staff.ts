@@ -6,6 +6,7 @@ import { dayPlan, plansFor } from "@/lib/hr/shifts";
 import { notifyLateAfter } from "@/lib/attendance-late";
 import type { AttendanceStatus, Prisma } from "@/generated/prisma";
 import type { FaceInput } from "@/lib/face-verify";
+import { joinBrigade, leaveBrigade } from "@/lib/hr/group-membership";
 
 /**
  * Sex (ishlab chiqarish) tarkibi va uning davomati — veb bosh sahifa, kunlik hisobot va
@@ -26,6 +27,8 @@ export const UNASSIGNED = "Taqsimlanmagan";
 export type StaffMember = {
   id: string; fullName: string; position: string; phone: string | null;
   brigadeId: string | null; brigade: string | null; leads: boolean;
+  /** Qo'shimcha brigadalari (asosiysi — `brigadeId`): shu brigadalar kartasida ham ko'rinadi */
+  extraBrigadeIds: string[];
   status: AttendanceStatus | null; checkIn: string | null; checkOut: string | null; note: string | null;
 };
 
@@ -43,7 +46,7 @@ export async function productionStaff(iso = today()) {
     productionPositions(),
     db.employee.findMany({
       where: { isActive: true, firedAt: null },
-      select: { id: true, fullName: true, position: true, phone: true, brigadeId: true, brigades: { where: { isActive: true }, select: { id: true } } },
+      select: { id: true, fullName: true, position: true, phone: true, brigadeId: true, brigades: { where: { isActive: true }, select: { id: true } }, extraBrigades: { where: { isActive: true }, select: { id: true } } },
       orderBy: { fullName: "asc" },
     }),
     db.brigade.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -53,14 +56,15 @@ export async function productionStaff(iso = today()) {
   const att = new Map(attendance.map((a) => [a.employeeId, a]));
 
   const members: StaffMember[] = employees
-    .filter((e) => (e.brigadeId && brigadeName.has(e.brigadeId)) || e.brigades.length > 0 || positions.has(norm(e.position)))
+    .filter((e) => (e.brigadeId && brigadeName.has(e.brigadeId)) || e.brigades.length > 0 || e.extraBrigades.length > 0 || positions.has(norm(e.position)))
     .map((e) => {
       // Brigadir o'zi boshqaradigan brigadada sanaladi, agar direktor boshqasiga bermagan bo'lsa
-      const bid = e.brigadeId && brigadeName.has(e.brigadeId) ? e.brigadeId : e.brigades[0]?.id ?? null;
+      const bid = e.brigadeId && brigadeName.has(e.brigadeId) ? e.brigadeId : e.brigades[0]?.id ?? e.extraBrigades[0]?.id ?? null;
       const a = att.get(e.id);
       return {
         id: e.id, fullName: e.fullName, position: e.position, phone: e.phone,
         brigadeId: bid, brigade: bid ? brigadeName.get(bid)! : null, leads: e.brigades.length > 0,
+        extraBrigadeIds: e.extraBrigades.map((b) => b.id).filter((id) => id !== bid),
         status: a?.status ?? null, checkIn: a?.checkIn ?? null, checkOut: a?.checkOut ?? null, note: a?.note ?? null,
       };
     })
@@ -69,7 +73,7 @@ export async function productionStaff(iso = today()) {
   const cnt = (st: AttendanceStatus) => members.filter((m) => m.status === st).length;
   const groups = [...brigades.map((b) => ({ id: b.id as string | null, name: b.name })), { id: null, name: UNASSIGNED }]
     .map((g) => {
-      const list = members.filter((m) => m.brigadeId === g.id);
+      const list = members.filter((m) => m.brigadeId === g.id || (g.id !== null && m.extraBrigadeIds.includes(g.id)));
       return { ...g, members: list, total: list.length, present: list.filter((m) => m.status === "PRESENT").length };
     })
     .filter((g) => g.total > 0 || g.id !== null);
@@ -232,17 +236,51 @@ export async function markAllPresent(userId: string, iso = today(), brigadeIds?:
   return { ok: true, count: left.length, skipped } as const;
 }
 
-/** Direktor: xodimni sex brigadasiga biriktiradi (null — sexdan chiqaradi / taqsimlanmagan). */
+/**
+ * Direktor: xodimning ASOSIY brigadasini almashtiradi (null — sexdan chiqaradi / taqsimlanmagan). Qo'shimcha brigadalari va
+ * komandasi o'zgarmaydi; yangi asosiy brigada qo'shimchalar ichida bo'lsa — u yerdan olinadi.
+ */
 export async function assignEmployeeBrigade(userId: string, employeeId: string, brigadeId: string | null) {
-  const e = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, brigadeId: true, teamId: true, isActive: true } });
+  const e = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, brigadeId: true, isActive: true, extraBrigades: { select: { id: true } } } });
   if (!e || !e.isActive) return { error: "Xodim topilmadi" } as const;
   if (brigadeId && !(await db.brigade.findFirst({ where: { id: brigadeId, isActive: true }, select: { id: true } }))) return { error: "Brigada topilmadi" } as const;
   if (e.brigadeId === brigadeId) return { ok: true } as const;
+  const wasExtra = !!brigadeId && e.extraBrigades.some((b) => b.id === brigadeId);
   await db.$transaction(async (tx) => {
-    // Xodim bitta guruhda: brigadaga o'tsa komandadan chiqadi (Tabel va Oylik varaqlari Otdel kadrdagidek)
-    const leaveTeam = !!brigadeId && !!e.teamId;
-    await tx.employee.update({ where: { id: employeeId }, data: { brigadeId, ...(leaveTeam ? { teamId: null } : {}) } });
-    await audit(tx, userId, "UPDATE", "Employee", employeeId, { brigadeId: e.brigadeId, ...(leaveTeam ? { teamId: e.teamId } : {}) }, { brigadeId, ...(leaveTeam ? { teamId: null } : {}), xodim: e.fullName });
+    await tx.employee.update({ where: { id: employeeId }, data: { brigadeId, ...(wasExtra ? { extraBrigades: { disconnect: { id: brigadeId! } } } : {}) } });
+    await audit(tx, userId, "UPDATE", "Employee", employeeId, { brigadeId: e.brigadeId }, { brigadeId, xodim: e.fullName, ...(wasExtra ? { qoshimchadanAsosiyga: true } : {}) });
   });
+  return { ok: true } as const;
+}
+
+/**
+ * Brigadaga xodim qo'shish («+ Xodim qo'shish»): boshqa brigadadan chiqarilmaydi — asosiy brigadasi bo'lmasa asosiy,
+ * bo'lsa qo'shimcha a'zo bo'ladi (bir vaqtda bir nechta brigadada ishlaydi).
+ */
+export async function addEmployeeToBrigade(userId: string, employeeId: string, brigadeId: string) {
+  const [e, b] = await Promise.all([
+    db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, isActive: true, firedAt: true } }),
+    db.brigade.findFirst({ where: { id: brigadeId, isActive: true }, select: { id: true, name: true } }),
+  ]);
+  if (!e || !e.isActive || e.firedAt) return { error: "Xodim topilmadi" } as const;
+  if (!b) return { error: "Brigada topilmadi" } as const;
+  const how = await db.$transaction(async (tx) => {
+    const r = await joinBrigade(tx, employeeId, brigadeId);
+    if (r !== "already") await audit(tx, userId, "UPDATE", "Employee", employeeId, undefined, { brigada: b.name, azolik: r === "primary" ? "asosiy" : "qo'shimcha", xodim: e.fullName });
+    return r;
+  });
+  return { ok: true, how } as const;
+}
+
+/** Xodimni shu brigadadan chiqarish (boshqa brigadalari qoladi; asosiysidan chiqsa — qo'shimchasi asosiyga ko'tariladi). */
+export async function removeEmployeeFromBrigade(userId: string, employeeId: string, brigadeId: string) {
+  const e = await db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, brigadeId: true } });
+  if (!e) return { error: "Xodim topilmadi" } as const;
+  const r = await db.$transaction(async (tx) => {
+    const x = await leaveBrigade(tx, employeeId, brigadeId);
+    if (x.left) await audit(tx, userId, "UPDATE", "Employee", employeeId, { brigadeId: e.brigadeId, chiqdi: brigadeId }, { brigadeId: x.brigadeId, xodim: e.fullName });
+    return x;
+  });
+  if (!r.left) return { error: `${e.fullName} bu brigadada emas — sahifani yangilang` } as const;
   return { ok: true } as const;
 }

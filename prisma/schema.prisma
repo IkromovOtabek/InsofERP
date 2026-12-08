@@ -779,6 +779,9 @@ model Employee {
   vehicle          Vehicle?                 @relation("DriverVehicle", fields: [vehicleId], references: [id])
   mainOfVehicles   Vehicle[]                @relation("VehicleMainDriver")
   brigade          Brigade?                 @relation("BrigadeMembers", fields: [brigadeId], references: [id], onDelete: SetNull)
+  /// Qo'shimcha brigadalar: xodim bir vaqtda bir nechta brigadada ishlaydi. Asosiysi — `brigadeId` (tabel, oylik, davomatdan
+  /// avto soat shunga); qo'shimchasida brigada varag'ida doim ko'rinadi, ulushi shu brigadada soat yozilgan kunlarga
+  extraBrigades    Brigade[]                @relation("BrigadeExtraMembers")
   trips            Trip[]                   @relation("TripDriver")
   brigades         Brigade[]                @relation("BrigadeLeader")
   documents        EmployeeDocument[]
@@ -807,6 +810,8 @@ model Employee {
   /// Komanda (svarshiklar va h.k.) — brigadadan alohida (`Team`)
   teamId           String?
   team             Team?                    @relation("TeamMembers", fields: [teamId], references: [id], onDelete: SetNull)
+  /// Qo'shimcha komandalar (asosiysi — `teamId`): komanda ro'yxatida ko'rinadi, tabel/oylik asosiy guruh bo'yicha
+  extraTeams       Team[]                   @relation("TeamExtraMembers")
   teamsLed         Team[]                   @relation("TeamLeader")
   /// Kirim-Chiqimda «Hodimlar bilan hisob-kitob» — shu xodimga chiqim
   cashTxs          CashTransaction[]        @relation("CashTxEmployee")
@@ -1684,24 +1689,26 @@ model OrderItem {
 // ───────────────────────── Brigadalar va topshiriqlar ─────────────────────────
 
 model Brigade {
-  id        String   @id @default(cuid())
-  name      String
-  leaderId  String? // brigadir (Employee)
-  phone     String?
-  note      String?
-  isActive  Boolean  @default(true)
+  id         String   @id @default(cuid())
+  name       String
+  leaderId   String? // brigadir (Employee)
+  phone      String?
+  note       String?
+  isActive   Boolean  @default(true)
   /// Excel varag'i nomlari (normallashgan, `lib/hr/tabel.ts` nameKey) — tabel importida shu brigadaga tushadi
-  aliases   String[] @default([])
+  aliases    String[] @default([])
   /// BRU (beton qorishma uzeli): ishlab chiqarish topshirig'iga tushmaydi; zayavkada beton qatori shu BRU dan olinadi,
   /// brigada varag'iga (Ish haqi → Tabel) yetkazilgan beton reyslarining m³ si tushadi
-  isBru     Boolean  @default(false)
+  isBru      Boolean  @default(false)
   /// Brigada varag'ida oy fondi a'zolarga TENG bo'linadi (soatga qaramay): har kun fondi shu kuni ishda bo'lgan a'zolar
   /// soniga; «0» soat yozilgan kun — ishlamadi. BRU va PB kabi oklad + ishlab chiqarish ulushi oladigan brigadalar
-  equalSplit Boolean @default(false)
-  createdAt DateTime @default(now())
+  equalSplit Boolean  @default(false)
+  createdAt  DateTime @default(now())
 
   leader       Employee?         @relation("BrigadeLeader", fields: [leaderId], references: [id])
   members      Employee[]        @relation("BrigadeMembers")
+  /// Qo'shimcha a'zolar (asosiy brigadasi boshqa) — `Employee.extraBrigades`
+  extraMembers Employee[]        @relation("BrigadeExtraMembers")
   items        OrderItem[]
   /// Zayavka qatorlari — tayyor mahsulot shu brigada omboridan olinadi («Brigadadan olish»)
   stockItems   OrderItem[]       @relation("OrderItemStockBrigade")
@@ -1735,9 +1742,10 @@ model Team {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  leader  Employee?         @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: SetNull)
-  members Employee[]        @relation("TeamMembers")
-  cashTxs CashTransaction[]
+  leader       Employee?         @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  members      Employee[]        @relation("TeamMembers")
+  extraMembers Employee[]        @relation("TeamExtraMembers")
+  cashTxs      CashTransaction[]
 }
 
 enum TaskStatus {
@@ -2720,17 +2728,17 @@ enum AdvanceSheetStatus {
 
 /// Avans varaqasi qatori: ishlagani va tavsiya (`asOf` holatida), qo'lda yozilgan avans, berilgani (kassa chiqimi bilan).
 model AdvanceLine {
-  id         String    @id @default(cuid())
-  sheetId    String
-  employeeId String
-  earned     Decimal   @default(0) @db.Decimal(18, 2)
-  suggested  Decimal   @default(0) @db.Decimal(18, 2)
-  amount     Decimal   @default(0) @db.Decimal(18, 2)
-  givenAt    DateTime?
-  givenById  String?
-  cashTxId   String?   @unique
+  id           String    @id @default(cuid())
+  sheetId      String
+  employeeId   String
+  earned       Decimal   @default(0) @db.Decimal(18, 2)
+  suggested    Decimal   @default(0) @db.Decimal(18, 2)
+  amount       Decimal   @default(0) @db.Decimal(18, 2)
+  givenAt      DateTime?
+  givenById    String?
+  cashTxId     String?   @unique
   /// «Berildi» / bekor qilingan payt — oy yakuni vedomosti shundan keyin qayta hisoblanishi shart (`submitRun`)
-  changedAt  DateTime?
+  changedAt    DateTime?
   /// «Berilmadi» (xodim olmadi) — kassaga yozilmaydi, oy yakunida ushlanmaydi; varaqa yopilishida «hal qilingan» hisoblanadi
   refusedAt    DateTime?
   refusedById  String?
@@ -5446,15 +5454,15 @@ model CrmOption {
   sort     Int           @default(0)
   isActive Boolean       @default(true)
 
-  sourceCustomers    Customer[]   @relation("CustomerSource")
-  typeCustomers      Customer[]   @relation("CustomerClientType")
-  channelContacts    CrmContact[] @relation("CrmContactChannel")
-  productContacts    CrmContact[] @relation("CrmContactProduct")
-  leadSourceContacts CrmContact[] @relation("CrmContactLeadSource")
+  sourceCustomers    Customer[]     @relation("CustomerSource")
+  typeCustomers      Customer[]     @relation("CustomerClientType")
+  channelContacts    CrmContact[]   @relation("CrmContactChannel")
+  productContacts    CrmContact[]   @relation("CrmContactProduct")
+  leadSourceContacts CrmContact[]   @relation("CrmContactLeadSource")
   tagClients         CrmClientTag[]
-  sourceDeals        CrmDeal[]    @relation("CrmDealSource")
-  productDeals       CrmDeal[]    @relation("CrmDealProduct")
-  lossDeals          CrmDeal[]    @relation("CrmDealLoss")
+  sourceDeals        CrmDeal[]      @relation("CrmDealSource")
+  productDeals       CrmDeal[]      @relation("CrmDealProduct")
+  lossDeals          CrmDeal[]      @relation("CrmDealLoss")
 
   @@unique([kind, code])
 }
@@ -5770,17 +5778,17 @@ model Waybill {
 }
 
 model WaybillLine {
-  id                 String   @id @default(cuid())
+  id                 String  @id @default(cuid())
   waybillId          String
   pos                Int
   productName        String
   unit               String // m3 | dona | … (mahsulotdan)
-  qty                Decimal  @db.Decimal(18, 3)
-  price              Decimal  @default(0) @db.Decimal(18, 3) // QQSsiz narx — realizatsiyaga yoziladi
+  qty                Decimal @db.Decimal(18, 3)
+  price              Decimal @default(0) @db.Decimal(18, 3) // QQSsiz narx — realizatsiyaga yoziladi
   note               String?
   /// Yozilgandan keyin — realizatsiya qatori
-  realizationEntryId String?  @unique
-  waybill            Waybill  @relation(fields: [waybillId], references: [id], onDelete: Cascade)
+  realizationEntryId String? @unique
+  waybill            Waybill @relation(fields: [waybillId], references: [id], onDelete: Cascade)
 
   @@index([waybillId])
 }

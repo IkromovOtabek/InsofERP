@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { Check, UserMinus } from "lucide-react";
 import { Button, FormError, Input, Select } from "@/components/ui";
-import { assignStaff } from "../dashboard/production-actions";
+import { addStaff, removeStaff } from "../dashboard/production-actions";
 import { saveDefectAmount } from "./actions";
 
 /** Brak summasi — jadval katagida tahrirlanadi (brigada oyligidan shu summa ushlanadi). */
@@ -21,14 +21,14 @@ export function DefectAmountForm({ id, amount }: { id: string; amount: number })
   );
 }
 
-/** Brigadaga xodim qo'shish: tanlansa darhol biriktiriladi (boshqa brigadada bo'lsa — shu brigadaga o'tadi). */
+/** Brigadaga xodim qo'shish: tanlansa darhol biriktiriladi (boshqa brigadada bo'lsa — u yerda ham qoladi, bu yerda qo'shimcha a'zo). */
 export function AddMemberSelect({ brigadeId, employees }: { brigadeId: string; employees: { id: string; label: string }[] }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="space-y-1">
       <Select value="" disabled={pending || !employees.length} aria-label="Xodim qo'shish" className={pending ? "opacity-60" : ""}
-        onChange={(e) => { const id = e.target.value; if (!id) return; setError(null); start(async () => { const r = await assignStaff(id, brigadeId); if (r?.error) setError(r.error); }); }}>
+        onChange={(e) => { const id = e.target.value; if (!id) return; setError(null); start(async () => { const r = await addStaff(id, brigadeId); if (r?.error) setError(r.error); }); }}>
         <option value="">{pending ? "Qo'shilmoqda…" : "+ Xodim qo'shish"}</option>
         {employees.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
       </Select>
@@ -37,15 +37,15 @@ export function AddMemberSelect({ brigadeId, employees }: { brigadeId: string; e
   );
 }
 
-/** Xodimni brigadadan chiqarish (brigadasiz qoladi; lavozimi sexga tegishli bo'lsa — «Taqsimlanmagan»da ko'rinadi). */
-export function RemoveMemberButton({ employeeId, name, brigade }: { employeeId: string; name: string; brigade: string }) {
+/** Xodimni shu brigadadan chiqarish (boshqa brigadalari qoladi; hech qayerda qolmasa — «Taqsimlanmagan»). */
+export function RemoveMemberButton({ employeeId, brigadeId, name, brigade }: { employeeId: string; brigadeId: string; name: string; brigade: string }) {
   const [pending, start] = useTransition();
   return (
     <Button type="button" size="sm" variant="secondary" disabled={pending} aria-label={`${name} — brigadadan chiqarish`} title="Brigadadan chiqarish"
       className="shrink-0 text-red-600 hover:text-red-700"
       onClick={() => {
         if (!window.confirm(`${name} «${brigade}» brigadasidan chiqarilsinmi?`)) return;
-        start(async () => { const r = await assignStaff(employeeId, ""); if (r?.error) alert(r.error); });
+        start(async () => { const r = await removeStaff(employeeId, brigadeId); if (r?.error) alert(r.error); });
       }}>
       <UserMinus size={14} /> {pending ? "…" : "Chiqarish"}
     </Button>

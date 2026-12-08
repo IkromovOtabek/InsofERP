@@ -17,11 +17,13 @@ export async function KomandaTab({ s }: { s: Session }) {
   const [teams, brigades, employees, cash] = await Promise.all([
     db.team.findMany({
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
-      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, position: true, brigade: { select: { name: true } } }, orderBy: { fullName: "asc" } } },
+      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, position: true, brigade: { select: { name: true } } }, orderBy: { fullName: "asc" } },
+        extraMembers: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, team: { select: { name: true } } }, orderBy: { fullName: "asc" } } },
     }),
     db.brigade.findMany({
       where: { isActive: true }, orderBy: { name: "asc" },
-      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true }, orderBy: { fullName: "asc" } } },
+      include: { leader: { select: { fullName: true } }, members: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true }, orderBy: { fullName: "asc" } },
+        extraMembers: { where: { isActive: true, firedAt: null }, select: { id: true, fullName: true, brigade: { select: { name: true } } }, orderBy: { fullName: "asc" } } },
     }),
     db.employee.findMany({ where: { isActive: true, firedAt: null }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, team: { select: { name: true } } } }),
     db.cashTransaction.groupBy({ by: ["teamId", "brigadeId"], where: { type: "EXPENSE", cancelledAt: null, OR: [{ teamId: { not: null } }, { brigadeId: { not: null } }] }, _sum: { amount: true } }),
@@ -44,24 +46,24 @@ export async function KomandaTab({ s }: { s: Session }) {
         {!teams.length ? <Empty text="Hali komanda yo'q" icon={UsersRound} /> : (
           <div className="space-y-2">
             {teams.map((t) => {
-              const data: TeamData = { id: t.id, name: t.name, leaderId: t.leaderId, phone: t.phone, note: t.note, memberIds: t.members.map((m) => m.id) };
+              const data: TeamData = { id: t.id, name: t.name, leaderId: t.leaderId, phone: t.phone, note: t.note, memberIds: [...t.members, ...t.extraMembers].map((m) => m.id) };
               return (
                 <div key={t.id} className={t.isActive ? "rounded-lg border border-slate-200 p-3" : "rounded-lg border border-dashed border-slate-200 p-3 opacity-60"}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-slate-900">{t.name}</span>
-                        <Badge color="blue">{t.members.length} kishi</Badge>
+                        <Badge color="blue">{t.members.length + t.extraMembers.length} kishi</Badge>
                         {!t.isActive && <Badge color="slate">Yopilgan</Badge>}
                         {paidTeam.get(t.id) ? <Badge color="amber" dot={false}>Kassadan: {money(paidTeam.get(t.id)!)}</Badge> : null}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-500">
                         Brigadir: {t.leader?.fullName ?? "—"}{t.phone ? ` · ${t.phone}` : ""}{t.note ? ` · ${t.note}` : ""}
                       </div>
-                      {t.members.length > 0 && <div className="mt-1.5 text-sm text-slate-700">{t.members.map((m) => m.fullName).join(", ")}</div>}
+                      {t.members.length + t.extraMembers.length > 0 && <div className="mt-1.5 text-sm text-slate-700">{[...t.members.map((m) => m.fullName), ...t.extraMembers.map((m) => `${m.fullName} (qo'shimcha${m.team ? `, asosiy: ${m.team.name}` : ""})`)].join(", ")}</div>}
                       {t.members.some((m) => m.brigade) && (
                         <div className="mt-1 text-xs text-amber-700">
-                          Brigadada ham: {t.members.filter((m) => m.brigade).map((m) => `${m.fullName} (${m.brigade!.name})`).join(", ")} — Tabel va Oylik varaqlarida brigada bilan ko&apos;rinadi. Brigadadan chiqarish — Ish haqi → Tabel da ism yonidagi «×», komandadan — shu yerda tahrirlab.
+                          Brigadada ham: {t.members.filter((m) => m.brigade).map((m) => `${m.fullName} (${m.brigade!.name})`).join(", ")} — Tabel va Oylik varaqlarida brigada bilan ko&apos;rinadi. Brigadadan chiqarish — Ishlab chiqarish → Brigadalar → Xodimlar, komandadan — shu yerda tahrirlab.
                         </div>
                       )}
                     </div>
@@ -83,8 +85,8 @@ export async function KomandaTab({ s }: { s: Session }) {
               <Tr key={b.id}>
                 <Td className="font-medium"><Link href="/brigades" className="hover:underline">{b.name}</Link>{b.isBru && <span className="ml-2"><Badge color="blue">BRU</Badge></span>}</Td>
                 <Td>{b.leader?.fullName ?? "—"}</Td>
-                <Td right className="tabular">{b.members.length}</Td>
-                <Td className="text-slate-600">{b.members.map((m) => m.fullName).join(", ") || "—"}</Td>
+                <Td right className="tabular">{b.members.length + b.extraMembers.length}</Td>
+                <Td className="text-slate-600">{[...b.members.map((m) => m.fullName), ...b.extraMembers.map((m) => `${m.fullName} (qo'shimcha${m.brigade ? `, asosiy: ${m.brigade.name}` : ""})`)].join(", ") || "—"}</Td>
                 <Td right className="tabular">{paidBrig.get(b.id) ? money(paidBrig.get(b.id)!) : "—"}</Td>
               </Tr>
             ))}</tbody>

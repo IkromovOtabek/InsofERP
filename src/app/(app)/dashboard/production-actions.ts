@@ -7,7 +7,7 @@ import { requireAction } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { today, validDay, validMonth } from "@/lib/davomat";
-import { assignEmployeeBrigade, markAllPresent, markProductionAttendance, markProductionCheckout } from "@/lib/production-staff";
+import { addEmployeeToBrigade, assignEmployeeBrigade, removeEmployeeFromBrigade, markAllPresent, markProductionAttendance, markProductionCheckout } from "@/lib/production-staff";
 import { submitReport } from "@/lib/production-report";
 import { addProductDefect, deleteProductDefect } from "@/lib/defects";
 
@@ -124,6 +124,24 @@ export async function assignStaff(employeeId: string, brigadeId: string): Promis
   const r = await assignEmployeeBrigade(s.userId, employeeId, brigadeId || null);
   if ("error" in r) return { error: r.error };
   revalidatePath("/dashboard/xodimlar"); revalidatePath("/brigades");
+  return done();
+}
+
+/** Brigadaga qo'shish: boshqa brigadasidan chiqarilmaydi (asosiysi bo'lsa — qo'shimcha a'zo). */
+export async function addStaff(employeeId: string, brigadeId: string): Promise<ActionState> {
+  const s = await requireAction("production", "staff");
+  const r = await addEmployeeToBrigade(s.userId, employeeId, brigadeId);
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/dashboard/xodimlar"); revalidatePath("/brigades"); revalidatePath("/ish-haqi"); revalidatePath("/otdel-kadr");
+  return done();
+}
+
+/** Shu brigadadan chiqarish (boshqa brigadalari qoladi). */
+export async function removeStaff(employeeId: string, brigadeId: string): Promise<ActionState> {
+  const s = await requireAction("production", "staff");
+  const r = await removeEmployeeFromBrigade(s.userId, employeeId, brigadeId);
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/dashboard/xodimlar"); revalidatePath("/brigades"); revalidatePath("/ish-haqi"); revalidatePath("/otdel-kadr");
   return done();
 }
 

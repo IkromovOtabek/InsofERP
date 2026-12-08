@@ -6,7 +6,7 @@ import { Badge, Card, Callout } from "@/components/ui";
 import { AssignSelect } from "../dashboard/production-forms";
 import { AddMemberSelect, RemoveMemberButton } from "./forms";
 
-type Emp = { id: string; fullName: string; position: string; brigadeId: string | null };
+type Emp = { id: string; fullName: string; position: string; brigadeId: string | null; extraBrigadeIds: string[] };
 
 /**
  * «Xodimlar» tabi: har brigada — karta, ichida a'zolari. Xodimning brigadasi o'zgartirilsa yoki «+ Xodim qo'shish»dan
@@ -16,9 +16,10 @@ type Emp = { id: string; fullName: string; position: string; brigadeId: string |
  */
 export function BrigadeStaffView({ staff, employees, canEdit, showAtt }: { staff: ProductionStaff; employees: Emp[]; canEdit: boolean; showAtt: boolean }) {
   const brigadeName = new Map(staff.brigades.map((b) => [b.id, b.name]));
+  // Boshqa brigadadagi xodim ko'chmaydi — shu brigadaga qo'shimcha a'zo bo'ladi
   const optionsFor = (bid: string) => employees
-    .filter((e) => e.brigadeId !== bid)
-    .map((e) => ({ id: e.id, label: `${e.fullName} · ${e.position}${e.brigadeId && brigadeName.has(e.brigadeId) ? ` (hozir: ${brigadeName.get(e.brigadeId)})` : ""}` }));
+    .filter((e) => e.brigadeId !== bid && !e.extraBrigadeIds.includes(bid))
+    .map((e) => ({ id: e.id, label: `${e.fullName} · ${e.position}${e.brigadeId && brigadeName.has(e.brigadeId) ? ` (${brigadeName.get(e.brigadeId)} da ham qoladi)` : ""}` }));
   return (
     <div className="space-y-3">
       {!canEdit && <Callout tone="info">Xodimlarni brigadaga direktor yoki ish boshqaruvchi taqsimlaydi — sizda faqat ko&apos;rish.</Callout>}
@@ -38,17 +39,18 @@ export function BrigadeStaffView({ staff, employees, canEdit, showAtt }: { staff
             <ul className="mt-3 divide-y divide-slate-100 text-sm">
               {g.members.map((m) => {
                 const st = showAtt && m.status ? markOf(m.status) : null;
+                const extra = !!g.id && m.brigadeId !== g.id;
                 return (
                   <li key={m.id} className="space-y-2 py-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="truncate font-medium">{m.fullName}{m.leads && <span className="ml-2"><Badge color="blue">brigadir</Badge></span>}</div>
-                        <div className="flex items-center gap-2 text-xs text-slate-500">{m.position}{st && <Badge color={st.color}>{st.label}</Badge>}</div>
+                        <div className="truncate font-medium">{m.fullName}{m.leads && <span className="ml-2"><Badge color="blue">brigadir</Badge></span>}{extra && <span className="ml-2"><Badge color="slate">qo&apos;shimcha</Badge></span>}</div>
+                        <div className="flex items-center gap-2 text-xs text-slate-500">{m.position}{extra && m.brigade && <span>· asosiy: {m.brigade}</span>}{st && <Badge color={st.color}>{st.label}</Badge>}</div>
                       </div>
                       {/* Brigadir brigadaning o'zida (leaderId) — u «Brigadalar» tabida almashtiriladi */}
-                      {canEdit && g.id && !m.leads && <RemoveMemberButton employeeId={m.id} name={m.fullName} brigade={g.name} />}
+                      {canEdit && g.id && (extra || !m.leads) && <RemoveMemberButton employeeId={m.id} brigadeId={g.id} name={m.fullName} brigade={g.name} />}
                     </div>
-                    {canEdit && <AssignSelect employeeId={m.id} brigadeId={m.brigadeId} brigades={staff.brigades} />}
+                    {canEdit && !extra && <AssignSelect employeeId={m.id} brigadeId={m.brigadeId} brigades={staff.brigades} />}
                   </li>
                 );
               })}

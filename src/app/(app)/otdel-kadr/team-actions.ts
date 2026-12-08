@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { parseForm, zOpt, zStr, type ActionState } from "@/lib/action";
+import { joinBrigade, joinTeam, leaveTeam } from "@/lib/hr/group-membership";
 
 /*
  * Otdel kadr → «Komanda va brigadalar»: komanda (svarshiklar va h.k.) — ishlab chiqarish brigadasidan alohida,
@@ -34,18 +35,18 @@ export async function saveTeam(id: string | null, _prev: ActionState, fd: FormDa
     if (n !== memberIds.length) return { error: "Tanlangan xodimlardan biri topilmadi" };
   }
   await db.$transaction(async (tx) => {
-    const before = id ? await tx.team.findUnique({ where: { id }, include: { members: { select: { id: true } } } }) : null;
+    const before = id ? await tx.team.findUnique({ where: { id }, include: { members: { select: { id: true } }, extraMembers: { select: { id: true } } } }) : null;
     if (id && !before) throw new Error("Komanda topilmadi");
     const data = { name: r.data.name, leaderId, phone: r.data.phone, note: r.data.note };
     const t = id ? await tx.team.update({ where: { id }, data }) : await tx.team.create({ data });
-    await tx.employee.updateMany({ where: { teamId: t.id, id: { notIn: memberIds } }, data: { teamId: null } });
-    // Xodim bitta guruhda (Tabel, Oylik varaqlari bir xil ko'rsatsin): komandaga yangi qo'shilgan xodim brigadadan chiqadi
-    const fromBrig = memberIds.length
-      ? await tx.employee.findMany({ where: { id: { in: memberIds }, OR: [{ teamId: null }, { teamId: { not: t.id } }], brigadeId: { not: null } }, select: { id: true, fullName: true, brigade: { select: { name: true } } } })
-      : [];
-    if (fromBrig.length) await tx.employee.updateMany({ where: { id: { in: fromBrig.map((e) => e.id) } }, data: { brigadeId: null } });
-    if (memberIds.length) await tx.employee.updateMany({ where: { id: { in: memberIds } }, data: { teamId: t.id } });
-    await audit(tx, s.userId, id ? "UPDATE" : "CREATE", "Team", t.id, before ?? undefined, { ...t, memberIds, ...(fromBrig.length ? { brigadadanChiqdi: fromBrig.map((e) => `${e.fullName} (${e.brigade?.name ?? ""})`) } : {}) });
+    // Xodim bir vaqtda bir nechta komanda va brigadada ishlaydi: komandaga qo'shilgan xodim boshqa guruhidan chiqmaydi —
+    // asosiy komandasi bo'lmasa asosiy, bo'lsa qo'shimcha a'zo (`lib/hr/group-membership.ts`)
+    const cur = new Set([...(before?.members ?? []), ...(before?.extraMembers ?? [])].map((m) => m.id));
+    const removed = [...cur].filter((x) => !memberIds.includes(x));
+    for (const e of removed) await leaveTeam(tx, e, t.id);
+    const extra: string[] = [];
+    for (const e of memberIds.filter((x) => !cur.has(x))) if ((await joinTeam(tx, e, t.id)) === "extra") extra.push(e);
+    await audit(tx, s.userId, id ? "UPDATE" : "CREATE", "Team", t.id, before ?? undefined, { ...t, memberIds, ...(extra.length ? { qoshimchaAzo: extra } : {}) });
   });
   revalidatePath("/otdel-kadr");
   return { ok: true, note: id ? "Komanda saqlandi" : `«${r.data.name}» komandasi ochildi` };
@@ -68,7 +69,7 @@ export async function setTeamActive(id: string, isActive: boolean): Promise<Acti
  */
 export async function teamToBrigade(id: string): Promise<ActionState> {
   const s = await requireAction("employees", "teams", ["HR"]);
-  const team = await db.team.findUnique({ where: { id }, include: { members: { where: { firedAt: null }, select: { id: true, fullName: true } } } });
+  const team = await db.team.findUnique({ where: { id }, include: { members: { where: { firedAt: null }, select: { id: true, fullName: true } }, extraMembers: { where: { firedAt: null }, select: { id: true, fullName: true } } } });
   if (!team || !team.isActive) return { error: "Komanda topilmadi yoki yopilgan" };
   if (await db.brigade.findFirst({ where: { name: { equals: team.name, mode: "insensitive" } }, select: { id: true } })) return { error: `«${team.name}» nomli brigada bor — komanda nomini o'zgartiring` };
   const ids = team.members.map((m) => m.id);
@@ -77,7 +78,13 @@ export async function teamToBrigade(id: string): Promise<ActionState> {
     const closed = await tx.team.updateMany({ where: { id, isActive: true }, data: { isActive: false, leaderId: null } });
     if (!closed.count) return null;
     const b = await tx.brigade.create({ data: { name: team.name, leaderId: team.leaderId, phone: team.phone, note: team.note, equalSplit: true } });
-    if (ids.length) await tx.employee.updateMany({ where: { id: { in: ids }, teamId: id }, data: { teamId: null, brigadeId: b.id } });
+    // Asosiy a'zolar komandadan brigadaga o'tadi (boshqa brigadasi bo'lsa — u qo'shimchaga tushadi), qo'shimchalar — qo'shimcha bo'lib
+    for (const m of team.members) {
+      await leaveTeam(tx, m.id, id);
+      const e = await tx.employee.findUniqueOrThrow({ where: { id: m.id }, select: { brigadeId: true } });
+      await tx.employee.update({ where: { id: m.id }, data: { brigadeId: b.id, ...(e.brigadeId ? { extraBrigades: { connect: { id: e.brigadeId } } } : {}) } });
+    }
+    for (const m of team.extraMembers) { await leaveTeam(tx, m.id, id); await joinBrigade(tx, m.id, b.id); }
     await audit(tx, s.userId, "CREATE", "Brigade", b.id, undefined, { ...b, komandadan: team.name, azolar: team.members.map((m) => m.fullName) });
     await audit(tx, s.userId, "STATUS_CHANGE", "Team", id, { isActive: true }, { isActive: false, brigadagaAylandi: b.id });
     return b;

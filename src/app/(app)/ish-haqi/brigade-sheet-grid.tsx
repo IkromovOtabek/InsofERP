@@ -96,7 +96,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
 
   const members = useMemo(() => {
     const add = extra.map((id) => data.addable.find((a) => a.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
-      .map((a) => ({ id: a.id, fullName: a.fullName, position: a.position, payType: "", guest: true, from: 1, to: nDays }));
+      .map((a) => ({ id: a.id, fullName: a.fullName, position: a.position, payType: "", guest: true, extra: false, from: 1, to: nDays }));
     return [...data.members, ...add];
   }, [data, extra, nDays]);
 
@@ -212,7 +212,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
                   <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1 text-center text-slate-500">{ri + 1}</td>
                   <td className={cn("group sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5", editable && "pr-5")}>
                     <div className="truncate font-medium text-slate-900" title={m.fullName}>{m.fullName}</div>
-                    <div className="truncate text-[11px] text-slate-500">{m.position}{m.guest ? " · boshqa brigadadan" : ""}</div>
+                    <div className="truncate text-[11px] text-slate-500">{m.position}{m.extra ? " · qo'shimcha a'zo" : m.guest ? " · boshqa brigadadan" : ""}</div>
                     {editable && (extra.includes(m.id)
                       ? <button type="button" onClick={() => setExtra((p) => p.filter((x) => x !== m.id))} title="Ro'yxatdan olish" aria-label={`${m.fullName} — olish`}
                           className="absolute top-0.5 right-0.5 rounded p-0.5 text-slate-300 hover:bg-red-50 hover:text-red-600"><X size={12} /></button>
