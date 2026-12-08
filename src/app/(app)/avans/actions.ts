@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import {
   cancelAdvanceSheet, closeAdvanceSheet, createAdvanceSheet, deleteAdvanceSheet, giveAdvance, manualAdvance, recallAdvanceSheet, refreshAdvanceSheet,
-  saveAdvanceAmounts, sendAdvanceSheet, ungiveAdvance,
+  saveAdvanceAmounts, sendAdvanceSheet, setAdvanceSheetMonth, ungiveAdvance,
 } from "@/lib/hr/advance-sheet";
 
 /* Avans varaqasi (Ish haqi → Avans, `/avans/<id>`) — qoidalar va ruxsatlar `lib/hr/advance-sheet.ts` da. */
@@ -46,6 +46,12 @@ export async function sendAdvanceSheetAction(id: string, recipientId: string, it
   const s = await requireSession();
   if (typeof recipientId !== "string") return { error: "Qabul qiluvchini tanlang" };
   return done(await sendAdvanceSheet(s, id, { recipientId, items: cleanItems(items), note: typeof note === "string" ? note : null }), id);
+}
+
+/** Qoralamada varaqa oyini o'zgartirish (yozilgan summalar shu bilan saqlanadi). */
+export async function setAdvanceMonthAction(id: string, month: string, items: Items): Promise<ActionState> {
+  const s = await requireSession();
+  return done(await setAdvanceSheetMonth(s, id, String(month ?? ""), cleanItems(items)), id);
 }
 
 export async function recallAdvanceSheetAction(id: string): Promise<ActionState> {

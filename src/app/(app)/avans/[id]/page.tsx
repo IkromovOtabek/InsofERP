@@ -6,7 +6,7 @@ import { monthTitle } from "@/lib/davomat";
 import { payAccounts } from "@/lib/mechanic-requests";
 import { ROLE_LABELS } from "@/lib/nav";
 import {
-  ADVANCE_STATUS_BADGE, ADVANCE_STATUS_LABEL, advanceRecipients, advanceSheet, canAdvance, canDeleteAdvance, canGiveAdvance, canViewSheet,
+  ADVANCE_STATUS_BADGE, ADVANCE_STATUS_LABEL, advanceMonthOptions, advanceRecipients, advanceSheet, canAdvance, canDeleteAdvance, canGiveAdvance, canViewSheet,
 } from "@/lib/hr/advance-sheet";
 import { Badge, Callout, Card, LinkButton, PageHeader, StatCard, StatusSteps } from "@/components/ui";
 import { ConfirmButton } from "../../payments/confirm-button";
@@ -45,8 +45,8 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
 
   return (
     <div className="space-y-4" data-wide="">
-      <PageHeader back={back} title={`${sh.docNo} · Avans`}
-        subtitle={`${monthTitle(sh.month)} · ${sh.groupLabel ?? "Barcha xodimlar"} · ${calc ? `${date(sh.asOf)} holatiga ishlagani` : manual ? date(sh.asOf) : "avans qo'lda yoziladi"}`}
+      <PageHeader back={back} title={`Avans · ${monthTitle(sh.month)}`}
+        subtitle={`${sh.groupLabel ?? "Barcha xodimlar"} · ${calc ? `${date(sh.asOf)} holatiga ishlagani` : manual ? date(sh.asOf) : "avans qo'lda yoziladi"}`}
         action={<Badge color={ADVANCE_STATUS_BADGE[sh.status]}>{ADVANCE_STATUS_LABEL[sh.status]}</Badge>}
         info={<>
           {calc
@@ -81,7 +81,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
             )}
             {canDeleteAdvance(s) && (
               <ConfirmButton action={deleteAdvanceSheetAction.bind(null, sh.id)} label="O'chirish" reason="optional" okText="O'chirildi" goTo={editor ? "/ish-haqi?tab=avans" : "/avans"}
-                question={`${sh.docNo} butunlay o'chirilsinmi? Amallar tarixida qoladi. Kassadan avans berilgan bo'lsa — avval «Berildi»ni qaytaring.`}
+                question={`${monthTitle(sh.month)} avans varaqasi butunlay o'chirilsinmi? Amallar tarixida qoladi. Kassadan avans berilgan bo'lsa — avval «Berildi»ni qaytaring.`}
                 className="text-xs font-medium text-red-600 hover:underline" />
             )}
           </span>
@@ -97,7 +97,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
       )}
 
       {sh.status === "DRAFT" && editor
-        ? <AdvanceEditor id={sh.id} lines={lines} recipients={recipients.map((u) => ({ id: u.id, fullName: u.fullName, role: ROLE_LABELS[u.role] }))} />
+        ? <AdvanceEditor id={sh.id} lines={lines} month={sh.month} months={advanceMonthOptions().map((m) => [m, monthTitle(m)])} recipients={recipients.map((u) => ({ id: u.id, fullName: u.fullName, role: ROLE_LABELS[u.role] }))} />
         : <AdvanceLines id={sh.id} lines={lines} canGive={canGive} accounts={accounts} />}
     </div>
   );

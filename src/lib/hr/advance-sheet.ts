@@ -232,6 +232,47 @@ export async function refreshAdvanceSheet(who: Who, id: string) {
   }, { timeout: 30_000 }));
 }
 
+/** Qoralamada tanlash mumkin bo'lgan oylar: 3 oy oldingidan keyingi oygacha (eng yangisi birinchi). */
+export function advanceMonthOptions(base = today().slice(0, 7)) {
+  const [y, m] = base.split("-").map(Number) as [number, number];
+  return [1, 0, -1, -2, -3].map((d) => {
+    const t = y * 12 + (m - 1) + d;
+    return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * Qoralamada: varaqa qaysi oyning avansi ekanini o'zgartirish. Yozilgan (saqlanmagan ham) summalar shu bilan saqlanadi;
+ * yangi oy Tabelidagi xodimlar qo'shiladi, u oyda yo'q va avansi yozilmagan qatorlar olib tashlanadi.
+ */
+export async function setAdvanceSheetMonth(who: Who, id: string, month: string, items: { lineId: string; amount: string }[]) {
+  if (!canAdvance(who)) return { error: "Ruxsat yo'q" };
+  if (!advanceMonthOptions().includes(month)) return { error: "Oy noto'g'ri tanlangan" };
+  const sh = await db.advanceSheet.findUnique({ where: { id }, select: { id: true, month: true, status: true, groupKey: true } });
+  if (!sh) return { error: "Varaqa topilmadi" };
+  if (sh.status !== "DRAFT") return { error: "Oyni faqat qoralamada o'zgartirish mumkin" };
+  if (sh.month === month) return { ok: true as const, note: "O'zgarish yo'q" };
+  const locked = await tabelLock(month);
+  if (locked) return { error: `${monthTitle(month)} oy yakuni yopilgan — avans berilsa ushlanmay qoladi (${locked.split(" — ")[0]})` };
+  const now = today();
+  const asOf = now.slice(0, 7) === month ? now : month < now.slice(0, 7) ? monthDays(month).at(-1)!.iso : `${month}-01`;
+  const rows = await advanceRoster(month, sh.groupKey);
+  const inRoster = new Set(rows.map((r) => r.employeeId));
+  return wrap(() => db.$transaction(async (tx) => {
+    const u = await tx.advanceSheet.updateMany({ where: { id, status: "DRAFT" }, data: { month, asOf: dayUtc(asOf), docNo: await nextDocNo(tx, month) } });
+    if (!u.count) throw new AdvanceError(STALE);
+    await writeAmounts(tx, who, id, items);
+    const lines = await tx.advanceLine.findMany({ where: { sheetId: id }, select: { id: true, employeeId: true, amount: true } });
+    const drop = lines.filter((l) => !inRoster.has(l.employeeId) && num(l.amount) <= 0).map((l) => l.id);
+    if (drop.length) await tx.advanceLine.deleteMany({ where: { id: { in: drop } } });
+    const have = new Set(lines.map((l) => l.employeeId));
+    const fresh = rows.filter((r) => !have.has(r.employeeId));
+    for (const r of fresh) await tx.advanceLine.create({ data: { sheetId: id, employeeId: r.employeeId, earned: 0, suggested: 0, amount: 0 } });
+    await audit(tx, who.userId, "UPDATE", "AdvanceSheet", id, { month: sh.month }, { month, qoshildi: fresh.length, olindi: drop.length });
+    return { ok: true as const, note: `${monthTitle(month)} avansi${fresh.length ? ` · ${fresh.length} xodim qo'shildi` : ""}${drop.length ? ` · ${drop.length} xodim olindi` : ""}` };
+  }, { timeout: 30_000 }));
+}
+
 const parseAmount = (v: unknown) => {
   const t = String(v ?? "").replace(/[\s'’]/g, "").replace(",", ".");
   const n = t === "" || t === "-" ? 0 : Number(t);
@@ -295,7 +336,7 @@ export async function sendAdvanceSheet(who: Who, id: string, input: { recipientI
   }));
   if ("error" in res) return res;
   notifyAfter(() => notifyUsers([rec.id], {
-    type: "ADVANCE_SENT", title: "Avans berish kerak", body: `${res.docNo} · ${monthTitle(res.month)} · ${res.count} xodim · ${money(res.total)}`, link: { key: "avans", id },
+    type: "ADVANCE_SENT", title: "Avans berish kerak", body: `${monthTitle(res.month)} · ${res.count} xodim · ${money(res.total)}`, link: { key: "avans", id },
   }));
   return { ok: true as const, note: `${rec.fullName}ga jo'natildi: ${res.count} xodim, ${money(res.total)}` };
 }
@@ -387,7 +428,7 @@ export async function giveAdvance(who: Who, id: string, input: { cashAccountId: 
       const ct = await tx.cashTransaction.create({
         data: {
           type: "EXPENSE", date: now, cashAccountId: acc.id, amount: num(l.amount), category: PAYROLL_CATEGORY, counterparty: l.employee.fullName,
-          refType: ADVANCE_REF, refId: id, createdById: who.userId, note: `Avans ${sh.docNo} · ${monthTitle(sh.month)}`,
+          refType: ADVANCE_REF, refId: id, createdById: who.userId, note: `Avans · ${monthTitle(sh.month)}`,
         },
       });
       const n = await tx.advanceLine.updateMany({ where: { id: l.id, givenAt: null }, data: { givenAt: now, givenById: who.userId, cashTxId: ct.id, changedAt: now } });
@@ -402,8 +443,8 @@ export async function giveAdvance(who: Who, id: string, input: { cashAccountId: 
   if ("error" in res) return res;
   notifyAfter(async () => {
     // Havolasiz: ilovadagi «oyligim/<id>» vedomost id kutadi (varaqa id bilan «topilmadi» chiqardi)
-    await notifyEmployees(res.employees, { type: "ADVANCE_PAID", title: `Avans berildi — ${monthTitle(sh.month)}`, body: sh.docNo, channel: "oddiy" });
-    if (!res.left) await notifyUsers([sh.sentById ?? sh.createdById].filter((u) => u !== who.userId), { type: "ADVANCE_DONE", title: "Avans to'liq berildi", body: `${sh.docNo} · ${monthTitle(sh.month)}`, link: { key: "avans", id } });
+    await notifyEmployees(res.employees, { type: "ADVANCE_PAID", title: `Avans berildi — ${monthTitle(sh.month)}`, body: "Avans varaqasi bo'yicha", channel: "oddiy" });
+    if (!res.left) await notifyUsers([sh.sentById ?? sh.createdById].filter((u) => u !== who.userId), { type: "ADVANCE_DONE", title: "Avans to'liq berildi", body: `${monthTitle(sh.month)} avans varaqasi`, link: { key: "avans", id } });
   });
   return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} berildi${cashless ? " (kassasiz)" : ""}${res.left ? ` · yana ${res.left} ta qoldi` : " · varaqa yopildi"}` };
 }
@@ -424,7 +465,7 @@ export async function ungiveAdvance(who: Who, lineId: string, reason: string) {
     if (locked) throw new AdvanceError(`${monthTitle(line.sheet.month)} oy yakuni yopilgan — avans u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
     const ct = line.cashTxId ? await tx.cashTransaction.findUnique({ where: { id: line.cashTxId } }) : null;
     if (ct && !ct.cancelledAt) {
-      const err = await cancelCashTxIn(tx, ct, `Avans qaytarildi (${line.sheet.docNo}, ${line.employee.fullName}): ${why}`, who.userId);
+      const err = await cancelCashTxIn(tx, ct, `Avans qaytarildi (${monthTitle(line.sheet.month)}, ${line.employee.fullName}): ${why}`, who.userId);
       if (err) throw new AdvanceError(err);
     }
     const now = new Date();
@@ -475,7 +516,7 @@ export async function manualAdvance(who: Who, input: { employeeId: string; amoun
       const ct = await tx.cashTransaction.create({
         data: {
           type: "EXPENSE", date: when, cashAccountId: acc.id, amount, category: PAYROLL_CATEGORY, counterparty: emp.fullName,
-          refType: ADVANCE_REF, refId: sh.id, createdById: who.userId, note: `Avans ${docNo} · ${monthTitle(month)}${note ? ` · ${note}` : ""}`,
+          refType: ADVANCE_REF, refId: sh.id, createdById: who.userId, note: `Avans · ${monthTitle(month)}${note ? ` · ${note}` : ""}`,
         },
       });
       cashTxId = ct.id;
@@ -486,8 +527,8 @@ export async function manualAdvance(who: Who, input: { employeeId: string; amoun
     return { id: sh.id, docNo };
   }));
   if ("error" in res) return res;
-  notifyAfter(() => notifyEmployees([emp.id], { type: "ADVANCE_PAID", title: `Avans berildi — ${monthTitle(month)}`, body: res.docNo, channel: "oddiy" }));
-  return { ok: true as const, id: res.id, note: `${emp.fullName}: ${money(amount)} avans yozildi (${res.docNo}${acc ? ` · ${acc.name}` : " · kassasiz"})` };
+  notifyAfter(() => notifyEmployees([emp.id], { type: "ADVANCE_PAID", title: `Avans berildi — ${monthTitle(month)}`, body: "Qo'lda avans", channel: "oddiy" }));
+  return { ok: true as const, id: res.id, note: `${emp.fullName}: ${money(amount)} avans yozildi (${monthTitle(month)}${acc ? ` · ${acc.name}` : " · kassasiz"})` };
 }
 
 /**
@@ -512,6 +553,6 @@ export async function deleteAdvanceSheet(who: Who, id: string, reason: string) {
       docNo: sh.docNo, month: sh.month, status: sh.status, guruh: sh.groupLabel ?? "hammasi",
       qatorlar: sh.lines.filter((l) => num(l.amount) > 0).map((l) => ({ xodim: l.employeeId, summa: num(l.amount), berilgan: !!l.givenAt })),
     }, { sabab: reason.trim() || null });
-    return { ok: true as const, note: `${sh.docNo} o'chirildi` };
+    return { ok: true as const, note: `${monthTitle(sh.month)} avans varaqasi o'chirildi` };
   }));
 }

@@ -11,7 +11,7 @@ import { Button, Field, FormError, FormSuccess, Input, Select, Textarea } from "
 import { ConfirmButton } from "../payments/confirm-button";
 import {
   closeAdvanceSheetAction, createAdvanceSheetAction, giveAdvanceAction, manualAdvanceAction, recallAdvanceSheetAction, refreshAdvanceSheetAction,
-  saveAdvanceAmountsAction, sendAdvanceSheetAction, ungiveAdvanceAction,
+  saveAdvanceAmountsAction, sendAdvanceSheetAction, setAdvanceMonthAction, ungiveAdvanceAction,
 } from "./actions";
 
 /** Varaqa qatori (sahifadan): sanalar serverda matn qilib beriladi — server va brauzer bir xil ko'rsatsin. */
@@ -105,7 +105,11 @@ export function SheetButtons({ id, can }: { id: string; can: { refresh?: boolean
 
 // ───────────────────────── Qoralama: avansni yozish, saqlash, jo'natish ─────────────────────────
 
-export function AdvanceEditor({ id, lines, recipients }: { id: string; lines: AdvLine[]; recipients: { id: string; fullName: string; role: string }[] }) {
+export function AdvanceEditor({ id, lines, recipients, month, months }: {
+  id: string; lines: AdvLine[]; recipients: { id: string; fullName: string; role: string }[];
+  /** Varaqa oyi va qoralamada tanlash mumkin bo'lgan oylar (["2026-12", "Dekabr 2026"]) */
+  month: string; months: [string, string][];
+}) {
   const router = useRouter();
   const init = useMemo(() => Object.fromEntries(lines.map((l) => [l.id, l.amount ? String(l.amount) : ""])), [lines]);
   const [vals, setVals] = useState<Record<string, string>>(init);
@@ -148,10 +152,18 @@ export function AdvanceEditor({ id, lines, recipients }: { id: string; lines: Ad
   };
 
   const save = () => start(async () => { const r = await saveAdvanceAmountsAction(id, items()); setState(r); if (r?.ok) router.refresh(); });
+  // Oy almashganda yozilgan (saqlanmagan ham) summalar birga saqlanadi
+  const changeMonth = (m: string) => start(async () => { const r = await setAdvanceMonthAction(id, m, items()); setState(r); if (r?.ok) router.refresh(); });
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          Qaysi oyning avansi
+          <Select value={month} disabled={pending} onChange={(e) => changeMonth(e.target.value)} className="h-9 w-44" aria-label="Qaysi oyning avansi">
+            {months.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </Select>
+        </label>
         <label className="relative">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Xodim, guruh yoki lavozim" className="h-9 w-64 pl-8" />

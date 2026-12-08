@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const lines = draft ? sh.lines : sh.lines.filter((l) => l.amount > 0);
   const head = ["№", "F.I.O.", "Lavozim", "Ishlagan (oy boshidan)", "Tavsiya", "Avans", "Berildi", "Kassa", "Kim berdi", "Imzo"];
   const aoa: (string | number | null)[][] = [
-    [`Avans varaqasi ${sh.docNo} — ${monthTitle(sh.month)} (${sh.groupLabel ?? "barcha xodimlar"}), ${date(sh.asOf)} holatiga · ${ADVANCE_STATUS_LABEL[sh.status]}`],
+    [`Avans varaqasi — ${monthTitle(sh.month)} (${sh.groupLabel ?? "barcha xodimlar"}), ${date(sh.asOf)} holatiga · ${ADVANCE_STATUS_LABEL[sh.status]}`],
     [`Tuzdi: ${sh.createdBy}${sh.recipient ? ` · jo'natildi: ${sh.recipient}${sh.sentAt ? ` (${dateTime(sh.sentAt)})` : ""}` : ""}`],
     head,
   ];
@@ -51,6 +51,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   XLSX.utils.book_append_sheet(wb, ws, "Avans");
   const file = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
   return new NextResponse(new Uint8Array(file), {
-    headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="${sh.docNo}.xlsx"`, "content-length": String(file.length), "cache-control": "no-store" },
+    headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": `attachment; filename="avans-${sh.month}.xlsx"`, "content-length": String(file.length), "cache-control": "no-store" },
   });
 }
