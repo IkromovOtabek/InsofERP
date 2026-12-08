@@ -93,11 +93,18 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** «751», «№751», «ТТН-751» — bitta raqam. */
 const noKey = (v: string | null | undefined) => (v ?? "").replace(/^.*-0*(?=\d)/, "").toLowerCase().replace(/[^0-9a-zа-яё]/g, "").replace(/^0+(?=\d)/, "");
 
-/** Keyingi TTN raqami: faol yuk xatlaridagi eng katta raqamdan keyingisi (qog'ozdagi raqamni foydalanuvchi o'zgartira oladi). */
+/**
+ * Keyingi TTN raqami: oxirgi yozilgan faol yuk xatining raqamidan keyingisi (1021 yozilgan bo'lsa — 1022). Qog'oz blankalar
+ * ketma-ket ketadi, shuning uchun «eng katta» emas, «oxirgi» olinadi (eski xato raqam ketma-ketlikni buzmasin). Band bo'lsa — keyingisi.
+ * Raqamni foydalanuvchi formada o'zgartira oladi.
+ */
 export async function nextWaybillNo(): Promise<string> {
   const rows = await db.waybill.findMany({ where: { status: { not: "CANCELLED" } }, select: { no: true }, orderBy: { createdAt: "desc" }, take: 500 });
-  const max = rows.reduce((m, r) => Math.max(m, Number(r.no.replace(/\D/g, "")) || 0), 0);
-  return String(max + 1);
+  const last = rows.map((r) => Number(r.no.replace(/\D/g, "")) || 0).find((n) => n > 0) ?? 0;
+  const taken = new Set(rows.map((r) => noKey(r.no)));
+  let n = last + 1;
+  while (taken.has(String(n))) n++;
+  return String(n);
 }
 
 /** Shu raqamli boshqa faol yuk xati yoki reys bormi. */

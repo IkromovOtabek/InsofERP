@@ -13,7 +13,7 @@ const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
 
 /**
  * TTN chop etish — jadvaldagi «🖨 PDF / chop etish»: narxlarsiz, bitta A4 varaqda ikki nusxa ustma-ust (biri mijozga, biri
- * zavodda qoladi; o'rtada qirqish chizig'i). Qobiq chekkalari olib tashlanadi, har nusxa yarim varaq (~133 mm). Qator 10 dan
+ * zavodda qoladi; o'rtada qirqish chizig'i). Qobiq chekkalari olib tashlanadi, har nusxa yarim varaq (~133 mm). Qator 7 dan
  * ko'p bo'lsa nusxalar sig'maydi — har biri alohida varaqda. QR — ommaviy `/yx/<id>?k=` tekshiruv sahifasi.
  */
 export default async function TtnPrint({ params }: { params: Promise<{ id: string }> }) {
@@ -25,7 +25,7 @@ export default async function TtnPrint({ params }: { params: Promise<{ id: strin
   ]);
   if (!w) notFound();
   const qr = await QRCode.toString(`${origin}${waybillPublicPath(w.id)}`, { type: "svg", margin: 1, width: 92, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } });
-  const twoUp = w.lines.length <= 10;
+  const twoUp = w.lines.length <= 7; // muhr to'rtburchagi bilan yarim varaqqa 7 qatorgacha sig'adi
   const rows = [...w.lines.map((l) => ({ name: l.productName, unit: unitShort(l.unit), qty: fmtNum(Number(l.qty), 3), note: l.note ?? "" }))];
   while (rows.length < 6) rows.push({ name: "", unit: "", qty: "", note: "" });
   const units = [...new Set(w.lines.map((l) => l.unit))];
@@ -65,10 +65,12 @@ export default async function TtnPrint({ params }: { params: Promise<{ id: strin
           </tr>
         </tbody>
       </table>
-      <div className="mt-auto grid grid-cols-3 gap-6 pt-3">
+      <div className="mt-auto grid grid-cols-[1fr_1fr_1fr_45mm] items-end gap-5 pt-3">
         {[["Sotuv operatori:", w.seller ?? ""], ["Haydovchi:", w.driverName ?? ""], ["Qabul qildi:", ""]].map(([k, v]) => (
           <div key={k}><div className="font-bold">{k}</div><div className="mt-5 border-b border-black" /><div className="mt-0.5 min-h-[1.2em]">{v}</div></div>
         ))}
+        {/* Muhr uchun joy — to'rtburchak */}
+        <div className="flex h-[24mm] items-end justify-center border border-black pb-0.5 text-[9px] text-slate-500">M.O&apos;. (muhr o&apos;rni)</div>
       </div>
     </section>
   );
