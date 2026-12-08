@@ -1,5 +1,6 @@
 "use server";
 
+import { FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
@@ -87,12 +88,15 @@ export async function saveAttendance(iso: string, _prev: ActionState, fd: FormDa
   if (notYet.length) return { error: `Ishga kirgan sanasidan oldingi kunga davomat qo'yilmaydi: ${notYet.map((e) => e.fullName).join(", ")}` };
   // Kechikish — shu kungi smena grafigi bo'yicha (katak bo'lmasa kartadagi ish grafigi)
   const plans = await plansFor(r.rows.map((x) => x.employeeId), day);
+  // AUP («faqat Face ID» komandasi): shu sanadan davomati qo'lda o'zgarmaydi — faqat izoh yoziladi
+  const faceOnly = await faceOnlySince(r.rows.map((x) => x.employeeId));
   const res = await db.$transaction(async (tx) => {
     const cur = await tx.attendance.findMany({ where: { date, employeeId: { in: r.rows.map((x) => x.employeeId) } } });
     const byEmp = new Map(cur.map((a) => [a.employeeId, a]));
     const names = new Map((await tx.employee.findMany({ where: { id: { in: r.rows.map((x) => x.employeeId) } }, select: { id: true, fullName: true } })).map((e) => [e.id, e.fullName]));
     const skipped: string[] = [];
     const kept: string[] = [];
+    const faceLocked: string[] = [];
     const changes: { xodim: string; oldin: Snap; keyin: Snap }[] = [];
     let marked = 0, cleared = 0, hours = 0;
     for (const x of r.rows) {
@@ -102,6 +106,11 @@ export async function saveAttendance(iso: string, _prev: ActionState, fd: FormDa
       // Yuz (skaner yoki xodimning o'zi) bilan tasdiqlangan belgi — dalil: tabeldan o'chirilmaydi, kadrlari egasiz qolmasin.
       // Xato bo'lsa — "Kelmadi" yoki boshqa belgi qo'yiladi (kadr va GPS izi yozuvda qoladi)
       const verified = !!a && (!!a.source || !!a.faceVerifiedAt);
+      const handChange = (a?.status ?? null) !== x.status || (!!a && (a.checkIn !== x.checkIn || a.checkOut !== x.checkOut));
+      if (handChange && faceOnlyOn(faceOnly, x.employeeId, day)) {
+        faceLocked.push(names.get(x.employeeId) ?? "?");
+        continue;
+      }
       if (!x.status) {
         if (!a) continue;
         if (verified) { kept.push(names.get(x.employeeId) ?? "?"); continue; }
@@ -133,7 +142,7 @@ export async function saveAttendance(iso: string, _prev: ActionState, fd: FormDa
     if (changes.length || skipped.length) {
       await audit(tx, s.userId, "UPDATE", "Attendance", day, undefined, { belgilandi: marked, tozalandi: cleared, otkazildi: skipped, ozgarishlar: changes });
     }
-    return { marked, cleared, skipped, kept, hours };
+    return { marked, cleared, skipped, kept, faceLocked, hours };
   });
 
   notifyLateAfter(s.userId, lateEvents);
@@ -143,6 +152,7 @@ export async function saveAttendance(iso: string, _prev: ActionState, fd: FormDa
     res.hours ? `jami ${(res.hours / 60).toFixed(1).replace(".0", "")} soat` : null,
     res.cleared ? `${res.cleared} ta katak tozalandi` : null,
     res.kept.length ? `${res.kept.length} tasi tozalanmadi — yuz bilan tasdiqlangan belgi o'chirilmaydi, kerak bo'lsa «Kelmadi» qo'ying: ${res.kept.join(", ")}` : null,
+    res.faceLocked.length ? `${res.faceLocked.length} tasi saqlanmadi — ${FACE_ONLY_NOTE}: ${res.faceLocked.join(", ")}` : null,
     res.skipped.length ? `${res.skipped.length} tasi o'tkazib yuborildi — sahifa ochilgandan keyin boshqa joyda o'zgartirilgan: ${res.skipped.join(", ")}. Yangi qiymatni tekshirib, kerak bo'lsa qayta saqlang` : null,
   ].filter(Boolean);
   return { ok: true, note: parts.length ? parts.join(" · ") : "O'zgarish yo'q" };

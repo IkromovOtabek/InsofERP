@@ -25,7 +25,7 @@ export const REQUEST_KIND: Record<HrRequestKind, RequestKindMeta> = {
   UNPAID: { label: "O'z hisobidan ta'til", dates: true, hint: "Tasdiqlansa — «Ta'til», lekin haq to'lanmaydi" },
   SICK: { label: "Kasallik varaqasi", dates: true, hint: "Tasdiqlansa — «Kasal»; nafaqa stajga qarab foizda" },
   DAYOFF: { label: "Dam olish kuni", dates: true, hint: "Tasdiqlansa — «Dam olish» (haq to'lanmaydi)" },
-  ADVANCE: { label: "Avans", dates: false, amount: true, hint: "Tasdiqlansa — direktor tasdig'iga avans vedomosti, keyin kassa beradi; oy yakunida ushlanadi" },
+  ADVANCE: { label: "Avans", dates: false, amount: true, hint: "Tasdiqlansa — avans vedomosti darhol kassaga, kassa beradi; oy yakunida ushlanadi" },
   LATE_REASON: { label: "Kechikish sababi", dates: true, hint: "Tasdiqlansa — shu kunlardagi kechikish uchun jarima yozilmaydi" },
   ABSENCE_REASON: { label: "Kelmaslik sababi", dates: true, hint: "Tasdiqlansa — shu kunlar «sababli» hisoblanadi, jarima yozilmaydi" },
   OTHER: { label: "Boshqa ariza", dates: false, hint: "Otdel kadr ko'rib chiqadi" },
@@ -46,7 +46,7 @@ export const RULE_TRIGGER: Record<PayRuleTrigger, { label: string; kinds: PayAdj
 };
 
 export const PAYROLL_KIND_LABEL: Record<PayrollKind, string> = { ADVANCE: "Avans", FINAL: "Oy yakuni", EXTRA: "Alohida to'lov" };
-export const PAYROLL_STATUS_LABEL: Record<PayrollStatus, string> = { DRAFT: "Qoralama", SUBMITTED: "Direktor tasdig'ida", APPROVED: "Tasdiqlandi — to'lovga", PAID: "To'landi", CANCELLED: "Bekor qilindi" };
+export const PAYROLL_STATUS_LABEL: Record<PayrollStatus, string> = { DRAFT: "Qoralama", SUBMITTED: "Tasdiqlanmagan", APPROVED: "Tasdiqlandi — to'lovga", PAID: "To'landi", CANCELLED: "Bekor qilindi" };
 export const PAYROLL_STATUS_BADGE: Record<PayrollStatus, "slate" | "amber" | "blue" | "green" | "red"> = { DRAFT: "slate", SUBMITTED: "amber", APPROVED: "blue", PAID: "green", CANCELLED: "red" };
 export const PAYROLL_STATUS_TONE: Record<PayrollStatus, "info" | "warning" | "brand" | "success" | "danger"> = { DRAFT: "info", SUBMITTED: "warning", APPROVED: "brand", PAID: "success", CANCELLED: "danger" };
 

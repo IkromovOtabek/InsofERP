@@ -1741,6 +1741,9 @@ model Team {
   note      String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+  /// Davomat faqat Face ID orqali (kiosk / xodimning o'zi yuz bilan) — shu sanadan boshlab a'zolarga qo'lda belgilash,
+  /// tabel katagi, Excel importi, «istalgan joydan» ruxsati ishlamaydi (`lib/hr/face-only.ts`). Bo'sh — cheklov yo'q
+  faceOnlySince DateTime? @db.Date
 
   leader       Employee?         @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: SetNull)
   members      Employee[]        @relation("TeamMembers")
@@ -4584,6 +4587,8 @@ model PayAdjustment {
   cancelReason  String?
   cancelledById String?
   createdAt     DateTime   @default(now())
+  /// Oxirgi o'zgarish — vedomost hisoblangandan keyin o'zgargan bo'lsa tasdiqlash bloklanadi (`payroll.ts` → `staleReason`)
+  updatedAt     DateTime   @default(now()) @updatedAt
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   rule     PayRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)

@@ -26,7 +26,7 @@ const toNum = (v: string) => { const t = numText(v.trim()); const n = t ? Number
 const groupRank = (k: string) => (k.startsWith("t:") ? 0 : k.startsWith("b:") ? 1 : 2);
 const groupLabel = (r: { groupKey: string; group: string }) => (r.groupKey === "none" ? "Biriktirilmagan" : r.group);
 
-export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdit: boolean }) {
+export function DeductionsGrid({ data, canEdit, held = null }: { data: DeductionMonth; canEdit: boolean; held?: Record<string, number> | null }) {
   const editable = canEdit && !data.locked;
   const init = useCallback(() => {
     const o: Record<string, string> = {};
@@ -125,14 +125,14 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
         <label className="flex items-center gap-1.5 text-sm text-slate-600"><input type="checkbox" checked={onlyFilled} onChange={(e) => setOnlyFilled(e.target.checked)} /> Faqat ushlanmasi yoki taklifi borlar</label>
         {canEdit && (
           <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
-            To&apos;y puli (har kishiga taklif):
+            To&apos;y puli (har oy avtomatik):
             <Input value={fund} onChange={(e) => setFund(e.target.value)} inputMode="decimal" placeholder="masalan 223 000" className="h-9 w-36"
               onBlur={async () => { const cur = data.fundAmount != null ? String(data.fundAmount) : ""; if (fund.trim() !== cur) { const r = await saveFundAmountAction(fund); if (r.error) setMsg(r.error); } }} />
           </label>
         )}
         <span className="flex items-center gap-1 text-xs text-slate-500">{busy > 0 ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}</span>
       </div>
-      <p className="text-xs text-slate-500"><span className="font-medium text-sky-700">Ko&apos;k</span> — avtomatik, yozilmasa ham oy yakunida ushlanadi: Kirim-Chiqimda xodimga «Hodimlar bilan hisob-kitob» yoki «Oylik hisobidan avans/qarz» sub manbasi bilan berilgan pul (Oylikdan qarz), kassadan nasiya va oylarga bo&apos;lingan qarz ulushi (Qarz to&apos;lovi — katakdagi taqvim tugmasi bilan bo&apos;linadi), aliment daftari. Ustiga yozilsa — yozilgani; «Oylikdan qarz» ga 0 — ushlanmaydi. <i className="text-slate-400">Kul rang</i> — taklif, ✓ bilan qo&apos;yiladi.</p>
+      <p className="text-xs text-slate-500"><span className="font-medium text-sky-700">Ko&apos;k</span> — avtomatik, yozilmasa ham oy yakunida ushlanadi: Kirim-Chiqimda xodimga «Hodimlar bilan hisob-kitob» yoki «Oylik hisobidan avans/qarz» sub manbasi bilan berilgan pul (Oylikdan qarz), barcha qarzlar ulushi — o&apos;tkazib yuborilgan oylar qo&apos;shiladi, qoldiqdan oshmaydi (Qarz to&apos;lovi — katakdagi taqvim tugmasi bilan bo&apos;linadi), aliment daftari, to&apos;y puli. Ustiga yozilsa — yozilgani; «Oylikdan qarz» yoki «To&apos;y puli» ga 0 — shu oy ushlanmaydi. <i className="text-slate-400">Kul rang</i> — taklif, ✓ bilan qo&apos;yiladi.</p>
       {msg && <div className="flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700"><span>{msg}</span><button type="button" className="opacity-70 hover:underline" onClick={() => setMsg(null)}>Yopish</button></div>}
       <div className="relative max-w-full overflow-auto overscroll-contain rounded-(--radius-card) border border-slate-300/80 bg-white shadow-(--shadow-card)" style={{ maxHeight: "calc(100dvh - 320px)", minHeight: 300 }}>
         <table ref={tableRef} className="w-full border-separate border-spacing-0 font-(family-name:--font-inter) text-[13px] tabular text-slate-800">
@@ -151,6 +151,7 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
                 </th>
               ))}
               <th className="min-w-28 border-b border-slate-300 bg-red-100 px-2 py-2 text-right font-semibold">Jami</th>
+              {held && <th className="min-w-28 border-b border-l border-slate-300 bg-emerald-50 px-2 py-2 text-right font-semibold" title="Tasdiqlangan oy yakuni vedomostida haqiqatda ushlangan">Ushlandi</th>}
             </tr>
           </thead>
           <tbody>
@@ -164,6 +165,7 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
                     <td className="sticky left-10 z-10 border-r border-b border-slate-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{groupLabel(r)} <span className="font-normal text-amber-700">· {g.length} kishi</span></td>
                     {DEDUCTION_CATS.map((c) => { const t = g.reduce((s, x) => s + eff(x, c.key), 0); return <td key={c.key} className="border-r border-b border-slate-200 bg-amber-50 px-2 text-right text-xs font-semibold text-amber-900">{t ? fmtNum(t) : ""}</td>; })}
                     <td className="border-b border-slate-200 bg-amber-100/70 px-2 text-right text-xs font-semibold text-amber-900">{fmtNum(g.reduce((s, x) => s + rowTotal(x), 0)) || ""}</td>
+                    {held && <td className="border-b border-l border-slate-200 bg-amber-50 px-2 text-right text-xs font-semibold text-amber-900">{fmtNum(g.reduce((s, x) => s + (held[x.id] ?? 0), 0)) || ""}</td>}
                   </tr>
                 );
               })()}
@@ -176,7 +178,7 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
                 {DEDUCTION_CATS.map((c, ci) => {
                   const key = k(r.id, c.key);
                   const sug = r.suggest[c.key], au = r.auto[c.key];
-                  const tip = [r.hints[c.key], au ? `Avtomatik ushlanadi: ${fmtNum(au)}${c.key === "SALARY_DEBT" ? " (0 yozilsa — ushlanmaydi)" : ""}` : null, sug ? `Taklif: ${fmtNum(sug)}` : null].filter(Boolean).join("\n");
+                  const tip = [r.hints[c.key], au ? `Avtomatik ushlanadi: ${fmtNum(au)}${c.key === "SALARY_DEBT" || c.key === "FUND" ? " (0 yozilsa — shu oy ushlanmaydi)" : ""}` : null, sug ? `Taklif: ${fmtNum(sug)}` : null].filter(Boolean).join("\n");
                   const canSplit = editable && c.key === "LOAN" && toNum(vals[key] ?? "") > 0;
                   return (
                     <td key={c.key} className="relative border-r border-b border-slate-200 p-0" title={tip || undefined}>
@@ -199,10 +201,11 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
                   );
                 })}
                 <td className="border-b border-slate-200 bg-red-50/40 px-2 text-right font-semibold">{rowTotal(r) ? fmtNum(rowTotal(r)) : ""}</td>
+                {held && <td className="border-b border-l border-slate-200 bg-emerald-50/50 px-2 text-right font-semibold text-emerald-800">{held[r.id] ? fmtNum(held[r.id]!) : r.id in held ? "0" : <span className="text-xs font-normal text-slate-400">vedomostda yo&apos;q</span>}</td>}
               </tr>
               </Fragment>
             ))}
-            {rows.length === 0 && <tr><td colSpan={DEDUCTION_CATS.length + 3} className="px-3 py-8 text-center text-slate-500">Xodim topilmadi</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={DEDUCTION_CATS.length + 3 + (held ? 1 : 0)} className="px-3 py-8 text-center text-slate-500">Xodim topilmadi</td></tr>}
           </tbody>
           <tfoot className="sticky bottom-0 z-20 font-semibold text-slate-900">
             <tr>
@@ -210,6 +213,7 @@ export function DeductionsGrid({ data, canEdit }: { data: DeductionMonth; canEdi
               <td className="sticky left-10 z-30 border-t-2 border-r border-slate-300 bg-slate-100 px-2 py-1.5">Jami ({rows.length})</td>
               {DEDUCTION_CATS.map((c) => <td key={c.key} className="border-t-2 border-r border-slate-300 bg-red-50 px-2 text-right">{fmtNum(colTotal(c.key))}</td>)}
               <td className="border-t-2 border-slate-300 bg-red-100 px-2 text-right">{fmtNum(DEDUCTION_CATS.reduce((s, c) => s + colTotal(c.key), 0))}</td>
+              {held && <td className="border-t-2 border-l border-slate-300 bg-emerald-100 px-2 text-right text-emerald-900">{fmtNum(rows.reduce((s, r) => s + (held[r.id] ?? 0), 0))}</td>}
             </tr>
           </tfoot>
         </table>

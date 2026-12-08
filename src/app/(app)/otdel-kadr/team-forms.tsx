@@ -7,10 +7,11 @@ import { saveTeam, setTeamActive, teamToBrigade } from "./team-actions";
 import { Button, Field, FormError, FormSuccess, IconButton, Input, Select } from "@/components/ui";
 
 type Emp = { id: string; fullName: string; position: string; teamName?: string | null };
-export type TeamData = { id: string; name: string; leaderId: string | null; phone: string | null; note: string | null; memberIds: string[] };
+/** `faceOnlySince` — «davomat faqat Face ID» boshlangan sana (YYYY-MM-DD) yoki null */
+export type TeamData = { id: string; name: string; leaderId: string | null; phone: string | null; note: string | null; memberIds: string[]; faceOnlySince?: string | null };
 
 /** Komanda ochish / tahrirlash: nom, brigadir, a'zolar (qidiruvli belgilash ro'yxati). */
-export function TeamForm({ team, employees, onDone }: { team?: TeamData; employees: Emp[]; onDone?: () => void }) {
+export function TeamForm({ team, employees, onDone, canFaceOnly = false }: { team?: TeamData; employees: Emp[]; onDone?: () => void; canFaceOnly?: boolean }) {
   const [state, act, pending] = useActionState(saveTeam.bind(null, team?.id ?? null), undefined);
   const [picked, setPicked] = useState<string[]>(team?.memberIds ?? []);
   const [q, setQ] = useState("");
@@ -43,6 +44,12 @@ export function TeamForm({ team, employees, onDone }: { team?: TeamData; employe
         </Field>
         <Field label="Telefon"><Input name="phone" maxLength={40} defaultValue={team?.phone ?? ""} placeholder="90 123 45 67" /></Field>
         <Field label="Izoh"><Input name="note" maxLength={300} defaultValue={team?.note ?? ""} placeholder="ixtiyoriy" /></Field>
+        {/* Faqat direktor: kadr o'zi o'chira olmasin (aylanib o'tish bo'lmasin) */}
+        {canFaceOnly && (
+          <Field label="Davomat faqat Face ID — shu sanadan" hint="Bo'sh — cheklov yo'q. A'zolar davomati qo'lda belgilanmaydi, tabelda tuzatilmaydi">
+            <Input name="faceOnlySince" type="date" defaultValue={team?.faceOnlySince ?? ""} />
+          </Field>
+        )}
       </div>
       <div>
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -69,7 +76,7 @@ export function TeamForm({ team, employees, onDone }: { team?: TeamData; employe
 }
 
 /** Komanda qatoridagi qalam (tahrir oynasi shu joyda ochiladi) va yopish / qayta ochish. */
-export function TeamTools({ team, employees, active }: { team: TeamData; employees: Emp[]; active: boolean }) {
+export function TeamTools({ team, employees, active, canFaceOnly = false }: { team: TeamData; employees: Emp[]; active: boolean; canFaceOnly?: boolean }) {
   const [edit, setEdit] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | undefined>();
@@ -89,7 +96,7 @@ export function TeamTools({ team, employees, active }: { team: TeamData; employe
       {err && <p className="text-xs text-red-600">{err}</p>}
       {edit && (
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left">
-          <TeamForm team={team} employees={employees} onDone={() => setEdit(false)} />
+          <TeamForm team={team} employees={employees} onDone={() => setEdit(false)} canFaceOnly={canFaceOnly} />
         </div>
       )}
     </div>

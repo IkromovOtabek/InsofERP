@@ -14,17 +14,50 @@ import { Readable } from "stream";
  */
 export const APK_PATH = process.env.APK_PATH || path.join(process.cwd(), "uploads", "app", "insof-eco.apk");
 
-export type ApkInfo = { exists: true; size: number; updatedAt: Date } | { exists: false };
+/**
+ * Universal APK — 32-bit (armeabi-v7a) va 64-bit (arm64-v8a) telefonlarning hammasida o'rnatiladi.
+ * `APK_PATH` dagi asosiy fayl faqat 64-bit (kichikroq): eski/arzon 32-bit telefonlar uni
+ * «Приложение не установлено» bilan rad etadi. ECO `eas build -p android --profile apk-universal`.
+ */
+export const APK_UNIVERSAL_PATH =
+  process.env.APK_UNIVERSAL_PATH || path.join(path.dirname(APK_PATH), "insof-eco-universal.apk");
 
-/** Fayl bormi, qanchalik katta va qachon yangilangan — tugmani ko'rsatish uchun. */
-export async function apkInfo(): Promise<ApkInfo> {
+/** Qaysi fayl so'raldi: `arm64` — telefon aniq 64-bit; boshqa hamma holat — universal. */
+export type ApkAbi = "arm64" | "universal";
+
+export type ApkInfo = { exists: true; size: number; updatedAt: Date; path: string } | { exists: false };
+
+async function fileInfo(p: string): Promise<ApkInfo> {
   try {
-    const s = await stat(APK_PATH);
+    const s = await stat(p);
     if (!s.isFile()) return { exists: false };
-    return { exists: true, size: s.size, updatedAt: s.mtime };
+    return { exists: true, size: s.size, updatedAt: s.mtime, path: p };
   } catch {
     return { exists: false };
   }
+}
+
+/**
+ * Berilgan telefon turi uchun fayl. Mos fayl bo'lmasa ikkinchisi beriladi: universal yo'q bo'lsa
+ * 64-bit (eski holat), 64-bit yo'q bo'lsa universal (u 64-bitda ham ishlaydi).
+ */
+async function pick(abi: ApkAbi): Promise<ApkInfo> {
+  const order = abi === "arm64" ? [APK_PATH, APK_UNIVERSAL_PATH] : [APK_UNIVERSAL_PATH, APK_PATH];
+  for (const p of order) {
+    const info = await fileInfo(p);
+    if (info.exists) return info;
+  }
+  return { exists: false };
+}
+
+/** Fayl bormi va hajmi — tugmani ko'rsatish uchun (eng katta = universal hajmi ko'rsatiladi). */
+export function apkInfo(): Promise<ApkInfo> {
+  return pick("universal");
+}
+
+/** `?abi=arm64` → 64-bit fayl; boshqa har qanday qiymat yoki yo'q — universal. */
+export function apkAbiFromUrl(url: string): ApkAbi {
+  return new URL(url).searchParams.get("abi") === "arm64" ? "arm64" : "universal";
 }
 
 /** Insof ECO'ning App Store sahifasi (ASC app id 6819408076, O'zbekiston do'koni). */
@@ -52,13 +85,13 @@ export function iosAppUrl(): string {
  * APK faylini yuklab olish javobi — `/api/app/android` (xodim) va `/api/public/app/android` (sayt) uchun umumiy.
  * Fayl oqim bilan uzatiladi: 35 MB ni xotiraga to'liq yuklash serverni band qilardi.
  */
-export async function apkResponse(): Promise<Response> {
-  const info = await apkInfo();
+export async function apkResponse(abi: ApkAbi = "universal"): Promise<Response> {
+  const info = await pick(abi);
   if (!info.exists) {
     return Response.json({ error: "Ilova fayli serverga hali yuklanmagan" }, { status: 404 });
   }
   const name = `insof-eco-${info.updatedAt.toISOString().slice(0, 10)}.apk`;
-  const stream = Readable.toWeb(createReadStream(APK_PATH)) as ReadableStream;
+  const stream = Readable.toWeb(createReadStream(info.path)) as ReadableStream;
   return new Response(stream, {
     headers: {
       "Content-Type": "application/vnd.android.package-archive",

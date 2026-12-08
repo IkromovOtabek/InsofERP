@@ -1,4 +1,4 @@
-import { apkResponse } from "@/lib/apk";
+import { apkAbiFromUrl, apkResponse } from "@/lib/apk";
 import { hit } from "@/lib/rate-limit";
 import { ipFromHeaders } from "@/lib/login-guard";
 
@@ -24,5 +24,5 @@ export function GET(req: Request) {
   if (!hit(`apk:ip:${ipFromHeaders(req.headers)}`, PER_IP_HOUR, 3_600_000) || !hit("apk:all", ALL_HOUR, 3_600_000)) {
     return Response.json({ error: "Juda ko'p yuklab olish. Birozdan keyin qayta urinib ko'ring." }, { status: 429, headers: { "Retry-After": "600" } });
   }
-  return apkResponse();
+  return apkResponse(apkAbiFromUrl(req.url));
 }

@@ -2,6 +2,7 @@ import { ExcelOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { Banknote, CalendarDays, ChevronLeft, ChevronRight, FileSpreadsheet, HandCoins, MinusCircle, Printer, Settings2, Sheet as SheetIcon, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
+import { DEDUCTION_KEYS, lineDeductions } from "@/lib/hr/vedomost-sheet";
 import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
 import { dayUtc, monthDays, monthOf, monthTitle, shiftMonth, today } from "@/lib/davomat";
@@ -109,10 +110,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Ish haqi" info="Avans va oy yakuni vedomostlari: hisoblash → direktor tasdig'i → kassadan to'lov" />
+      <PageHeader title="Ish haqi" info="Avans va oy yakuni vedomostlari: hisoblash → tasdiqlash (direktorsiz) → kassadan to'lov" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={`${monthTitle(month)} — hisoblangan`} value={money(thisMonth.filter((r) => r.kind === "FINAL").reduce((x, r) => x + Number(r.gross), 0))} icon={Wallet} href="/ish-haqi#vedomostlar" />
-        <StatCard label="Direktor tasdig'ida" value={String(waiting.length)} tone={waiting.length ? "warning" : "default"} hint={waiting.length ? money(waiting.reduce((x, r) => x + Number(r.net), 0)) : undefined} href={waiting.length === 1 ? `/ish-haqi/${waiting[0].id}` : "/ish-haqi#vedomostlar"} />
+        <StatCard label="Tasdiqlanmagan (eski)" value={String(waiting.length)} tone={waiting.length ? "warning" : "default"} hint={waiting.length ? money(waiting.reduce((x, r) => x + Number(r.net), 0)) : undefined} href={waiting.length === 1 ? `/ish-haqi/${waiting[0].id}` : "/ish-haqi#vedomostlar"} />
         <StatCard label="To'lov kutmoqda" value={String(toPay.length)} tone={toPay.length ? "brand" : "default"} hint={toPay.length ? money(toPay.reduce((x, r) => x + Number(r.net) - Number(r.paid), 0)) : undefined} href={toPay.length === 1 ? `/ish-haqi/${toPay[0].id}` : "/ish-haqi#vedomostlar"} />
         <StatCard label={`${monthTitle(month)} — to'langan`} value={money(thisMonth.reduce((x, r) => x + Number(r.paid), 0))} href="/ish-haqi#vedomostlar" />
       </div>
@@ -232,6 +233,9 @@ async function DeductionsTab({ oy, canEdit }: { oy?: string; canEdit: boolean })
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= shiftMonth(cur, 1) ? oy : cur;
   const data = await deductionsMonth(month);
+  // Shu oy yakuni vedomosti tasdiqlangan bo'lsa — har xodimdan haqiqatda ushlangan summa (vedomost qatoridan)
+  const fin = await db.payrollRun.findFirst({ where: { month, kind: "FINAL", status: { in: ["APPROVED", "PAID"] } }, select: { docNo: true, id: true, lines: { select: { employeeId: true, breakdown: true } } } });
+  const held = fin ? Object.fromEntries(fin.lines.map((l) => { const d = lineDeductions(l.breakdown); return [l.employeeId, DEDUCTION_KEYS.reduce((t, k) => t + d[k], 0)]; })) : null;
   const href = (m: string) => `/ish-haqi?tab=ushlanmalar&oy=${m}`;
   return (
     <div className="space-y-3">
@@ -241,8 +245,11 @@ async function DeductionsTab({ oy, canEdit }: { oy?: string; canEdit: boolean })
         {month < shiftMonth(cur, 1) && <LinkButton href={href(shiftMonth(month, 1))} variant="secondary" size="sm">{monthTitle(shiftMonth(month, 1))} <ChevronRight size={14} /></LinkButton>}
         <LinkButton href="/ish-haqi?tab=qarzlar" variant="ghost" size="sm"><HandCoins size={14} /> Qarzlar va ijro daftari</LinkButton>
       </div>
-      {data.locked && <Callout tone="warning" title="Ushlanmalar yopiq">{data.locked}</Callout>}
-      <DeductionsGrid key={month} data={data} canEdit={canEdit} />
+      {fin
+        ? <Callout tone="success" title={`Ushlandi — ${fin.docNo}`}>Oy yakuni vedomosti tasdiqlangan: «Ushlandi» ustunida har xodimdan vedomostda ushlangan summa (aliment, qarz, oylikdan qarz, to&apos;y puli, jarima, brak). <Link href={`/ish-haqi/${fin.id}`} className="font-medium underline">Vedomostni ochish</Link></Callout>
+        : <Callout tone="info" title="Hali ushlanmagan">Ko&apos;k summalar oy yakuni vedomosti tasdiqlanganda ushlanadi (Vedomostlar → hisoblash → «Tasdiqlash — to&apos;lovga»; direktor tasdig&apos;i kerak emas).</Callout>}
+      {data.locked && !fin && <Callout tone="warning" title="Ushlanmalar yopiq">{data.locked}</Callout>}
+      <DeductionsGrid key={month} data={data} canEdit={canEdit} held={held} />
       <Fold title="Avans va plastik summalari (xodim bo'yicha, har oy)">
         <PayoutGrid rows={await payoutAmounts()} canEdit={canEdit} />
       </Fold>

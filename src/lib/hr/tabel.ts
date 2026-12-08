@@ -1,4 +1,5 @@
 import type { AttendanceStatus, PayType, Prisma } from "@/generated/prisma";
+import { FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "./face-only";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { dayUtc, isoDay, monthDays, monthTitle, today } from "@/lib/davomat";
@@ -197,6 +198,8 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
   if (emps.length !== ids.length) return { error: "Ro'yxatdagi xodim topilmadi — sahifani yangilang", saved: 0, skipped: [] };
   const st = await payrollSettings();
   const perDay = Number(st.hoursPerDay) || 8;
+  // AUP («faqat Face ID» komandasi): shu sanadan tabel katagi / Excel importi davomatni o'zgartirmaydi
+  const faceOnly = await faceOnlySince(ids);
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"tabel:" + month}))`;
@@ -219,6 +222,7 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
         if (p.kind !== "clear") skipped.add(`${e.fullName}: ${iso} — ishda emas`);
         continue;
       }
+      if (faceOnlyOn(faceOnly, it.employeeId, iso)) { skipped.add(`${e.fullName}: ${FACE_ONLY_NOTE}`); continue; }
       const a = curOf.get(`${it.employeeId}|${iso}`);
       const verified = !!a && (!!a.source || !!a.faceVerifiedAt);
       const before = snap(a);

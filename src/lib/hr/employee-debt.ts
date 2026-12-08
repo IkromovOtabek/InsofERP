@@ -21,23 +21,41 @@ export function dueIn(d: { amount: unknown; months: number; startMonth: string }
   return { n: i + 1, amount: installment(Number(d.amount), d.months, i + 1) };
 }
 
-export type DebtDue = { id: string; employeeId: string; n: number; of: number; amount: number; total: number; note: string | null };
+/** `carried` — o'tgan oylardan ushlanmay qolgan qism (shu oy ulushiga qo'shilgan) */
+export type DebtDue = { id: string; employeeId: string; n: number; of: number; amount: number; total: number; note: string | null; carried: number };
+
+/** Jadval bo'yicha `month` oyi oxirigacha jami ushlanishi kerak bo'lgan summa (o'tkazib yuborilgan oylar ham kiradi). */
+export function scheduledThrough(d: { amount: unknown; months: number; startMonth: string }, month: string): { n: number; cum: number } | null {
+  const i = monthIndex(month) - monthIndex(d.startMonth);
+  if (i < 0) return null;
+  const n = Math.min(i + 1, d.months), amount = Number(d.amount);
+  const part = installment(amount, d.months, 1);
+  return { n, cum: n >= d.months ? amount : part * n };
+}
 
 /**
- * Oy yakuni vedomosti uchun: shu oyda AVTOMATIK ushlanadigan nasiya ulushlari — kassadan berilgan nasiya (`cashTxId`)
- * va Ushlanmalar jadvalida oylarga bo'lingan qarz (`scheduled`). Qo'lda / Excel'dan kiritilgan qoldiq (kassasiz) faqat
- * Ushlanmalar jadvalidagi «Qarz to'lovi» bilan ushlanadi (u yerda jadval ulushi taklif bo'lib turadi) — Excel'dagidek
- * har oy summasi yoziladi.
+ * Oy yakuni vedomosti uchun: shu oyda AVTOMATIK ushlanadigan qarz ulushlari — barcha ochiq qarzlar (kassadan nasiya,
+ * oylarga bo'lingan qarz, Excel / qo'lda kiritilgan qoldiq; Otabek 2026-12-08: «qarzlar avtomatik»).
+ * Ulush = jadval bo'yicha shu oygacha jami − tasdiqlangan vedomostlarda ushlangani, qarz qoldig'idan oshmaydi:
+ * vedomost tasdiqlanmagan oy keyingi oyga qo'shiladi, oldindan to'langan qarz ortiqcha ushlanmaydi.
+ * Ushlanmalar jadvalida «Qarz to'lovi» yozilsa — vedomost o'sha summani ushlaydi (`payroll.ts`).
  */
 export async function debtsDue(month: string, employeeIds: string[]): Promise<DebtDue[]> {
   if (!employeeIds.length) return [];
-  const list = await db.employeeDebt.findMany({
-    where: { employeeId: { in: employeeIds }, cancelledAt: null, startMonth: { lte: month }, OR: [{ cashTxId: { not: null } }, { scheduled: true }] },
-    select: { id: true, employeeId: true, amount: true, months: true, startMonth: true, note: true },
-  });
+  const [list, lines] = await Promise.all([
+    db.employeeDebt.findMany({
+      where: { employeeId: { in: employeeIds }, cancelledAt: null, startMonth: { lte: month } },
+      orderBy: [{ startMonth: "asc" }, { createdAt: "asc" }],
+      select: { id: true, employeeId: true, amount: true, months: true, startMonth: true, note: true },
+    }),
+    closedLines(employeeIds, month),
+  ]);
   return list.flatMap((d) => {
-    const due = dueIn(d, month);
-    return due ? [{ id: d.id, employeeId: d.employeeId, n: due.n, of: d.months, amount: due.amount, total: Number(d.amount), note: d.note }] : [];
+    const sch = scheduledThrough(d, month);
+    if (!sch) return [];
+    const total = Number(d.amount), held = debtHeld(d, lines);
+    const amount = Math.round(Math.max(0, Math.min(total - held, sch.cum - held)));
+    return amount > 0 ? [{ id: d.id, employeeId: d.employeeId, n: sch.n, of: d.months, amount, total, note: d.note, carried: Math.max(0, amount - installment(total, d.months, sch.n)) }] : [];
   });
 }
 

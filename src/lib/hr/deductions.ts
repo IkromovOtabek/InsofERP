@@ -16,14 +16,14 @@ import { deductionLabel, installment, isDeductionCat, type DeductionCat } from "
  *
  * Avtomatik (yozilmasa ham vedomost ushlaydi, ko'k): oylikdan qarz — Kirim-Chiqimda xodimga «Hodimlar bilan hisob-kitob»
  * bilan berilgan (nasiyasiz) pul (`staffCashFor`), qarz to'lovi — kassadan berilgan nasiyaning shu oy ulushi, aliment —
- * daftardagi oylik summa. Takliflar (kul rang, ✓ bilan qo'yiladi): kassasiz qarz qoldig'i ulushi, to'y puli — sozlamadan.
+ * daftardagi oylik summa, to'y puli (sozlamadan), barcha qarzlar ulushi (2026-12-08 dan). Takliflar (kul rang) — qolganlari.
  * Yozilgan summa avtomatik o'rniga ushlanadi; qarz va aliment daftardagi qoldiqdan kamayadi
- * (`lib/hr/payroll.ts` → `breakdown.debts` / `breakdown.withholds`). «Oylikdan qarz» ga 0 yozilsa — kassadagi pul ushlanmaydi.
+ * (`lib/hr/payroll.ts` → `breakdown.debts` / `breakdown.withholds`). «Oylikdan qarz» / «To'y puli» ga 0 yozilsa — shu oy ushlanmaydi.
  */
 
 type Who = { userId: string };
-/** Aniq 0 saqlanadigan tur: «Oylikdan qarz» = 0 — kassadan berilgan pul shu oy ushlanmaydi. */
-const ZERO_KEEP: DeductionCat = "SALARY_DEBT";
+/** Aniq 0 saqlanadigan turlar: «Oylikdan qarz» / «To'y puli» = 0 — shu oy avtomatik ushlanmaydi. */
+const ZERO_KEEP: DeductionCat[] = ["SALARY_DEBT", "FUND"];
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const num = (v: unknown) => Number(v ?? 0);
 const r0 = (n: number) => Math.round(n);
@@ -151,15 +151,13 @@ export async function deductionsMonth(month: string): Promise<DeductionMonth> {
       const pct = ws.filter((w) => w.monthly == null && w.percent != null);
       hints.ALIMENT = [...ws.map((w) => `${w.kind === "MIB" ? "Ijro" : "Aliment"}${w.caseNo ? ` №${w.caseNo}` : ""}${w.left != null ? `: qoldiq ${fmtNum(r0(w.left))}` : ""}`), ...(pct.length ? [`${pct.map((w) => num(w.percent)).join("%, ")}% — vedomostda qo'lga tegadigandan`] : [])].join("; ");
     }
-    // Qarz: kassadan berilgan nasiya ulushi — avtomatik; kassasiz (Excel «Карз» / qo'lda) qoldiq ulushi — taklif
+    // Qarz: barcha ochiq qarzlar (kassadan nasiya, bo'lingan, Excel / qo'lda qoldiq) — jadval ulushi avtomatik,
+    // o'tkazib yuborilgan oylar qo'shiladi, qoldiqdan oshmaydi (`debtsDue`)
     const ns = nasiya.filter((d) => d.employeeId === e.id);
-    const nsIds = new Set(ns.map((d) => d.id));
     const nsSum = ns.reduce((s, d) => s + d.amount, 0);
     if (nsSum > 0) auto.LOAN = r0(nsSum);
     const ds = led.debts.filter((d) => d.employeeId === e.id && d.left > 0);
-    const opening = ds.filter((d) => !nsIds.has(d.id)).reduce((s, d) => s + Math.min(d.due, d.left), 0);
-    if (opening > 0) suggest.LOAN = r0(nsSum + opening);
-    if (ds.length || ns.length) hints.LOAN = [`qarz qoldig'i ${fmtNum(r0(ds.reduce((s, d) => s + d.left, 0)))}`, ...ns.map((d) => `${d.n}/${d.of}-oy ulushi ${fmtNum(d.amount)} (jami ${fmtNum(r0(d.total))}) — avtomatik`)].join("; ");
+    if (ds.length || ns.length) hints.LOAN = [`qarz qoldig'i ${fmtNum(r0(ds.reduce((s, d) => s + d.left, 0)))}`, ...ns.map((d) => `${Math.min(d.n, d.of)}/${d.of}-oy ulushi ${fmtNum(d.amount)}${d.carried > 0 ? ` (o'tgan oylardan ${fmtNum(d.carried)})` : ""}, jami ${fmtNum(r0(d.total))} — avtomatik`)].join("; ");
     // Oylikdan qarz: Kirim-Chiqimda xodimga berilgan pul — avtomatik
     const given = cash.get(e.id) ?? [];
     const givenSum = given.reduce((s, c) => s + c.amount, 0);
@@ -168,7 +166,8 @@ export async function deductionsMonth(month: string): Promise<DeductionMonth> {
       const list = given.slice(0, 6).map((c) => `${dmy(c.date)} — ${c.amount < 0 ? `qaytardi ${fmtNum(r0(-c.amount))}` : fmtNum(r0(c.amount))}${c.sub ? ` (${c.sub})` : ""}${c.carried ? " [o'tgan oy, vedomostdan keyin]" : ""}`).join("; ");
       hints.SALARY_DEBT = `Kirim-Chiqimdan: ${list}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}${givenSum < 0 ? `. Qaytargani berilganidan ${fmtNum(r0(-givenSum))} ko'p — eski qarz bo'lsa «Qarz to'lovi»/qarz qoldig'ida hisobga oling` : ""}`;
     }
-    if (fund) suggest.FUND = fund;
+    // To'y puli: sozlamadagi summa har oy avtomatik (Otabek 2026-12-08); shu oy ushlanmasin — katakka 0
+    if (fund) { auto.FUND = r0(fund); hints.FUND = "Sozlamadagi summa — avtomatik. Shu oy ushlanmasin desangiz 0 yozing"; }
     const group = e.brigade?.name ?? e.team?.name ?? "";
     // `tabel.ts` → groupOf bilan bir xil (u modul payroll orqali bu faylni import qiladi — aylana bo'lmasin)
     const groupKey = e.brigadeId && e.brigade ? `b:${e.brigadeId}` : e.teamId && e.team ? `t:${e.teamId}` : "none";
@@ -190,7 +189,7 @@ export async function saveDeductions(who: Who, month: string, items: { employeeI
     const n = t === "" || t === "-" ? 0 : Number(t);
     if (!Number.isFinite(n) || n < 0 || n > 1e11) return { error: `«${it.value}» — summa noto'g'ri` };
     // «Oylikdan qarz» ga aniq 0 — kassadan berilgan pul shu oy ushlanmasin (bo'sh — avtomatik)
-    parsed.push({ employeeId: it.employeeId, category: it.category, amount: r0(n), keep: r0(n) > 0 || (n === 0 && t !== "" && t !== "-" && it.category === ZERO_KEEP) });
+    parsed.push({ employeeId: it.employeeId, category: it.category, amount: r0(n), keep: r0(n) > 0 || (n === 0 && t !== "" && t !== "-" && ZERO_KEEP.includes(it.category)) });
   }
   if (!parsed.length) return { saved: 0 };
   const ids = [...new Set(parsed.map((p) => p.employeeId))];

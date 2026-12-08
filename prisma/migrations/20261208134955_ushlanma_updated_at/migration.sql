@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "PayAdjustment" ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+

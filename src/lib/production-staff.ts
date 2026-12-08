@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { audit } from "@/lib/audit";
 import { DEFAULT_SHIFT, dayUtc, markOf, shiftProblem, toMinutes, today } from "@/lib/davomat";
 import { lateText, lateToStore } from "@/lib/attendance-time";
@@ -125,6 +126,8 @@ export async function markProductionAttendance(userId: string, employeeId: strin
   const staff = await productionStaff(iso);
   const e = staff.members.find((x) => x.id === employeeId);
   if (!e) return { error: "Xodim sex tarkibida emas — direktor avval brigadaga taqsimlashi kerak" };
+  // AUP («faqat Face ID» komandasi): faqat yuz kadri bilan (mobil `att.face`), qo'lda belgi / ketdi yo'q
+  if (!m.facePhoto && faceOnlyOn(await faceOnlySince([employeeId]), employeeId, iso)) return { error: `${e.fullName}: ${FACE_ONLY_NOTE}` };
   const present = m.status === "PRESENT";
   const checkIn = present ? (m.checkIn?.trim() || e.checkIn || nowHHMM()) : null;
   const checkOut = present ? (m.checkOut === undefined ? e.checkOut : m.checkOut?.trim() || null) : null;
@@ -214,6 +217,13 @@ export async function markAllPresent(userId: string, iso = today(), brigadeIds?:
     const withFace = new Set((await db.faceTemplate.findMany({ where: { employeeId: { in: left.map((m) => m.id) } }, select: { employeeId: true }, distinct: ["employeeId"] })).map((t) => t.employeeId));
     skipped = left.filter((m) => withFace.has(m.id)).length;
     left = left.filter((m) => !withFace.has(m.id));
+  }
+  // AUP («faqat Face ID» komandasi) — «Hammasi keldi» ularni belgilamaydi
+  if (left.length) {
+    const fo = await faceOnlySince(left.map((m) => m.id));
+    const n = left.length;
+    left = left.filter((m) => !faceOnlyOn(fo, m.id, iso));
+    skipped += n - left.length;
   }
   if (!left.length) return { ok: true, count: 0, skipped } as const;
   const now = nowHHMM();

@@ -3,7 +3,7 @@ import { Hammer, Users, UsersRound } from "lucide-react";
 import { db } from "@/lib/db";
 import type { Session } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
-import { money } from "@/lib/format";
+import { date, money } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, Table, Td, Th, Tr } from "@/components/ui";
 import { TeamForm, TeamTools, type TeamData } from "./team-forms";
 
@@ -14,6 +14,8 @@ import { TeamForm, TeamTools, type TeamData } from "./team-forms";
  */
 export async function KomandaTab({ s }: { s: Session }) {
   const editable = canDo(s, "employees", "teams", ["HR"]);
+  // «Davomat faqat Face ID» — faqat direktor (kadr o'zi o'chirib qo'ymasin)
+  const canFaceOnly = s.role === "DIRECTOR";
   const [teams, brigades, employees, cash] = await Promise.all([
     db.team.findMany({
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -37,7 +39,7 @@ export async function KomandaTab({ s }: { s: Session }) {
       {editable && (
         <Card>
           <CardHeader title="Yangi komanda" icon={UsersRound} info="Komanda — ishlab chiqarish brigadasidan alohida guruh (svarshiklar, montajchilar…). Kirim-Chiqimda «Hodimlar bilan hisob-kitob» manbasida unga chiqim yozish mumkin." />
-          <TeamForm employees={emps} />
+          <TeamForm employees={emps} canFaceOnly={canFaceOnly} />
         </Card>
       )}
 
@@ -46,7 +48,7 @@ export async function KomandaTab({ s }: { s: Session }) {
         {!teams.length ? <Empty text="Hali komanda yo'q" icon={UsersRound} /> : (
           <div className="space-y-2">
             {teams.map((t) => {
-              const data: TeamData = { id: t.id, name: t.name, leaderId: t.leaderId, phone: t.phone, note: t.note, memberIds: [...t.members, ...t.extraMembers].map((m) => m.id) };
+              const data: TeamData = { id: t.id, name: t.name, leaderId: t.leaderId, phone: t.phone, note: t.note, memberIds: [...t.members, ...t.extraMembers].map((m) => m.id), faceOnlySince: t.faceOnlySince ? t.faceOnlySince.toISOString().slice(0, 10) : null };
               return (
                 <div key={t.id} className={t.isActive ? "rounded-lg border border-slate-200 p-3" : "rounded-lg border border-dashed border-slate-200 p-3 opacity-60"}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -55,6 +57,7 @@ export async function KomandaTab({ s }: { s: Session }) {
                         <span className="font-semibold text-slate-900">{t.name}</span>
                         <Badge color="blue">{t.members.length + t.extraMembers.length} kishi</Badge>
                         {!t.isActive && <Badge color="slate">Yopilgan</Badge>}
+                        {t.faceOnlySince && <Badge color="violet">Davomat faqat Face ID · {date(t.faceOnlySince)} dan</Badge>}
                         {paidTeam.get(t.id) ? <Badge color="amber" dot={false}>Kassadan: {money(paidTeam.get(t.id)!)}</Badge> : null}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-500">
@@ -67,7 +70,7 @@ export async function KomandaTab({ s }: { s: Session }) {
                         </div>
                       )}
                     </div>
-                    {editable && <div className="w-full sm:w-auto"><TeamTools team={data} employees={emps} active={t.isActive} /></div>}
+                    {editable && <div className="w-full sm:w-auto"><TeamTools team={data} employees={emps} active={t.isActive} canFaceOnly={canFaceOnly} /></div>}
                   </div>
                 </div>
               );

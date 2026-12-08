@@ -91,8 +91,14 @@ r = await sklad.action(`${A4}#eimzoSaveAction`, [DOC, fake(payload ?? ""), {}], 
 check(!r.ok, "skladchi kadr hujjatini imzolay olmaydi");
 
 // ── 5) Hisobot va sahifalar ──
-const xl = await kadr.get(`/otdel-kadr/hisobot-excel?oy=${new Date().toLocaleDateString("sv-SE").slice(0, 7)}`);
-check(xl.status === 200 && /spreadsheetml/.test(xl.headers.get("content-type") ?? ""), "kadr hisoboti Excel yuklanadi", xl.status);
+// Excel yuklab olish — faqat ruxsat bilan (perms.excel, Ruxsatlar → «Excel yuklab olish»); sukut — yo'q
+const xlUrl = `/otdel-kadr/hisobot-excel?oy=${new Date().toLocaleDateString("sv-SE").slice(0, 7)}`;
+const xl0 = await kadr.get(xlUrl);
+check(xl0.status === 403, "Excel ruxsatisiz kadr hisobotni yuklay olmaydi (403)", xl0.status);
+q1(`update "User" set perms = coalesce(perms, '{}'::jsonb) || '{"excel":["yuklash"]}'::jsonb where login='test.kadr' returning 1`);
+const xl = await kadr.get(xlUrl);
+check(xl.status === 200 && /spreadsheetml/.test(xl.headers.get("content-type") ?? ""), "ruxsat berilgach kadr hisoboti Excel yuklanadi", xl.status);
+q1(`update "User" set perms = nullif(perms - 'excel', '{}'::jsonb) where login='test.kadr' returning 1`);
 for (const p of ["/otdel-kadr?tab=sorovnoma", "/otdel-kadr?tab=murojaatlar", "/otdel-kadr?tab=murojaatlar&holat=ALL", "/otdel-kadr?tab=hisobotlar", `/otdel-kadr/sorovnoma/${SV}`, `/employees/${SK}`]) {
   const x = await kadr.get(p); check(x.status === 200, `kadr ${p} → ${x.status}`);
 }

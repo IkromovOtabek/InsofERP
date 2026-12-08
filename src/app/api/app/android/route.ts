@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { apkResponse } from "@/lib/apk";
+import { apkAbiFromUrl, apkResponse } from "@/lib/apk";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export const runtime = "nodejs";
  * qulf — sessiyasiz so'rov 401 oladi, /login ga yo'naltirilmaydi. Ommaviy saytdagi tugma
  * `/api/public/app/android` dan oladi.
  */
-export async function GET() {
+export async function GET(req: Request) {
   if (!(await getSession())) return NextResponse.json({ error: "Avval tizimga kiring" }, { status: 401 });
-  return apkResponse();
+  return apkResponse(apkAbiFromUrl(req.url));
 }

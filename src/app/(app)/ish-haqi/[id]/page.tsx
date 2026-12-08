@@ -17,7 +17,7 @@ import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
 import { tripPayByEmployee } from "@/lib/driver-pay";
 import { PayDesk, PayRowButton } from "./pay-desk";
 
-const STEPS = [{ key: "DRAFT", label: "Hisoblandi" }, { key: "SUBMITTED", label: "Direktor tasdig'ida" }, { key: "APPROVED", label: "Tasdiqlandi" }, { key: "PAID", label: "To'landi" }];
+const STEPS = [{ key: "DRAFT", label: "Hisoblandi" }, { key: "APPROVED", label: "Tasdiqlandi" }, { key: "PAID", label: "To'landi" }];
 
 /** Vedomost: qatorlar (xodim bo'yicha hisob tafsiloti), tasdiq va kassadan to'lov. */
 export default async function PayrollRunPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string }> }) {
@@ -70,7 +70,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       <PageHeader back={{ href: "/ish-haqi", label: "Ish haqi" }} title={`${run.docNo} · ${PAYROLL_KIND_LABEL[run.kind]}`} subtitle={`${monthTitle(run.month)} · ${run.lines.length} xodim${run.note ? ` · ${run.note}` : ""}`}
         action={<Badge color={PAYROLL_STATUS_BADGE[run.status]}>{PAYROLL_STATUS_LABEL[run.status]}</Badge>} />
       {run.status !== "CANCELLED" && <StatusSteps steps={STEPS} current={run.status} />}
-      {run.rejectNote && run.status === "DRAFT" && <Callout tone="warning" title="Direktor qaytardi">{run.rejectNote}</Callout>}
+      {run.rejectNote && run.status === "DRAFT" && <Callout tone="warning" title="Qoralamaga qaytarildi">{run.rejectNote}</Callout>}
       {run.status === "CANCELLED" && <Callout tone="danger" title="Bekor qilingan">{run.cancelReason}{run.cancelledAt ? ` · ${dateTime(run.cancelledAt)}` : ""}</Callout>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -80,7 +80,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <StatCard label="To'langan" value={money(n(run.paid))} tone={n(run.paid) >= n(run.net) && n(run.net) > 0 ? "success" : "default"} hint={final ? `Ijtimoiy soliq (ish beruvchi): ${money(n(run.employerTax))}` : undefined} href={canPay && unpaid.length > 0 ? "#tolash" : "#qatorlar"} />
       </div>
 
-      <RunActions id={run.id} status={run.status} kind={run.kind} net={n(run.net) - n(run.paid)} canCalc={canPayroll(s, "calc")} canApprove={canPayroll(s, "approve")} />
+      <RunActions id={run.id} status={run.status} kind={run.kind} net={n(run.net) - n(run.paid)} paid={n(run.paid)} canCalc={canPayroll(s, "calc")} canApprove={canPayroll(s, "approve")} />
       {canUndo && <UnpayForm id={run.id} groups={undoGroups} />}
 
       {/* Excel C2026 ko'rinishi, eksport va imzo ustunli to'lov ro'yxatlari */}

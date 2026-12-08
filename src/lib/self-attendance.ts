@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { haversineMeters } from "@/lib/geo";
@@ -255,7 +256,9 @@ export async function markSelfAttendance(user: MobileUser, raw: unknown): Promis
   const distance = haversineMeters(b.lat, b.lng, place.lat, place.lng);
   if (!Number.isFinite(distance)) fail("BAD_REQUEST", "Joylashuv noto'g'ri");
   // Hududdan tashqarida — faqat ruxsat berilgan xodim va joy rasmi bilan (`lib/attendance-zone.ts`)
-  const zone = zoneDecision(distance, place.radiusM, emp.attendanceAnywhere, !!b.placePhoto);
+  // AUP («faqat Face ID» komandasi) — «istalgan joydan» ruxsati ishlamaydi: faqat ish hududida
+  const anywhere = emp.attendanceAnywhere && !faceOnlyOn(await faceOnlySince([emp.id]), emp.id, new Date().toLocaleDateString("sv-SE"));
+  const zone = zoneDecision(distance, place.radiusM, anywhere, !!b.placePhoto);
   if (!zone.ok) fail(zone.code, zone.message, zone.status);
   const outside = zone.ok && zone.outside;
   const placeFile = outside ? dataUrlFile(b.placePhoto, "joy") : null;

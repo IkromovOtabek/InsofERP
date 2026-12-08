@@ -23,7 +23,8 @@ import { allocate, ledgersFor, staffCashFor, type StaffCash } from "./deductions
 /**
  * Ish haqi — vedomost (`PayrollRun`) va qatorlar (`PayrollLine`).
  *
- * Oqim: otdel kadr hisoblaydi (DRAFT, istalgancha qayta hisoblanadi) → direktor tasdig'iga yuboradi (SUBMITTED) →
+ * Oqim (2026-12-08 dan direktor tasdig'isiz): otdel kadr hisoblaydi (DRAFT, istalgancha qayta hisoblanadi) → «Tasdiqlash» → darhol APPROVED.
+ * Eski oqim: direktor tasdig'iga yuboradi (SUBMITTED) →
  * direktor tasdiqlaydi (APPROVED) yoki qaytaradi → kassa to'laydi (qator yoki hammasi; har to'lov — Kirim-Chiqimda
  * "Ish haqi" chiqimi, refType "Payroll") → hamma qator to'langach PAID. Hech narsa o'chirilmaydi: bekor qilish —
  * holat (faqat hali to'lanmagan vedomost), auditda qoladi. Noto'g'ri to'lov — direktor «To'lovni bekor qilish» (`unpayRun`):
@@ -333,7 +334,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
       if (loanManual > 0) debtsAlloc.push(...allocate(led.debts.filter((d) => d.employeeId === e.id && d.left > 0).map((d) => ({ id: d.id, left: d.left })), loanManual));
       for (const d of loanManual > 0 ? [] : nasiya.filter((x) => x.employeeId === e.id)) {
         debtsAlloc.push({ id: d.id, amount: d.amount });
-        hits.push({ rule: "Qarz (nasiya)", kind: "PENALTY", amount: d.amount, days: 0, detail: `${d.n}/${d.of}-oy · jami ${money(d.total)}${d.note ? ` · ${d.note}` : ""}` });
+        hits.push({ rule: "Qarz (nasiya)", kind: "PENALTY", amount: d.amount, days: 0, detail: `${d.n}/${d.of}-oy${d.carried > 0 ? ` (o'tgan oylardan ${money(d.carried)})` : ""} · jami ${money(d.total)}${d.note ? ` · ${d.note}` : ""}` });
         penalty += d.amount;
       }
       for (const k of kpi.filter((x) => x.employeeId === e.id && x.reward > 0)) {
@@ -348,6 +349,14 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
         const dm = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
         hits.push({ rule: STAFF_CASH_RULE, kind: "PENALTY", amount: givenSum, days: given.length, detail: `Kirim-Chiqim: ${given.slice(0, 6).map((c) => `${dm(c.date)} ${c.amount < 0 ? `qaytardi ${money(-c.amount)}` : money(c.amount)}${c.carried ? " (o'tgan oy)" : ""}`).join(", ")}${given.length > 6 ? ` va yana ${given.length - 6}` : ""}` });
         penalty += givenSum;
+      }
+      // To'y puli: Ushlanmalar jadvalida yozilmagan bo'lsa — sozlamadagi summa avtomatik (0 yozilgan — ushlanmaydi);
+      // shu oy ish haqi hisoblangan xodimdan
+      const fundWritten = manual.some((x) => x.employeeId === e.id && x.category === "FUND");
+      const fundAuto = r0(num(st.fundAmount));
+      if (!fundWritten && fundAuto > 0 && base > 0) {
+        hits.push({ rule: FUND_RULE, kind: "PENALTY", amount: fundAuto, days: 0, detail: "sozlamadagi summa — avtomatik" });
+        penalty += fundAuto;
       }
       for (const m of manual.filter((x) => x.employeeId === e.id && num(x.amount) !== 0)) {
         manualList.push({ id: m.id, kind: m.kind, amount: num(m.amount), reason: m.reason, category: m.category });
@@ -432,6 +441,8 @@ function minutesFor(a: { checkIn: string | null; checkOut: string | null; date: 
 
 /** Vedomost qoidasi nomi: Kirim-Chiqimda xodimga berilgan pul (C2026 «Oylikdan qarz» ustuni — `vedomost-sheet.ts`). */
 export const STAFF_CASH_RULE = "Kassadan berilgan";
+/** To'y puli — sozlamadagi summa, avtomatik (Ushlanmalar jadvalida yozilmasa) */
+export const FUND_RULE = "To'y puli";
 
 const pieceBrigades = (emps: Emp[]) => [...new Set(emps.filter((e) => e.payType === "PIECE").map((e) => e.brigadeId).filter((x): x is string => !!x))];
 
@@ -493,13 +504,13 @@ export async function recalculateRun(id: string, user: PayrollWho): Promise<{ id
   return calculateRun(run.month, run.kind, user);
 }
 
-/** Tasdiqlangan avans arizasi → bitta xodimga alohida vedomost (direktor tasdig'ida). Ariza tranzaksiyasi ichida. */
+/** Tasdiqlangan avans arizasi → bitta xodimga alohida vedomost (darhol tasdiqlangan — to'lovga). Ariza tranzaksiyasi ichida. */
 export async function createAdvancePayout(tx: Prisma.TransactionClient, input: { employeeId: string; amount: number; requestId: string; docNo: string }, userId: string): Promise<string> {
   const month = today().slice(0, 7);
   const e = await tx.employee.findUniqueOrThrow({ where: { id: input.employeeId }, select: { payType: true, tariffRate: true } });
   const amount = Math.round(input.amount);
   const run = await tx.payrollRun.create({
-    data: { docNo: await nextRunNo(tx, month, "EXTRA"), month, kind: "EXTRA", status: "SUBMITTED", submittedAt: new Date(), createdById: userId, gross: amount, net: amount, note: `Avans arizasi ${input.docNo}` },
+    data: { docNo: await nextRunNo(tx, month, "EXTRA"), month, kind: "EXTRA", status: "APPROVED", submittedAt: new Date(), approvedAt: new Date(), approvedById: userId, createdById: userId, gross: amount, net: amount, note: `Avans arizasi ${input.docNo}` },
   });
   await tx.payrollLine.create({
     data: {
@@ -511,11 +522,11 @@ export async function createAdvancePayout(tx: Prisma.TransactionClient, input: {
   return run.id;
 }
 
-async function transition(id: string, from: PayrollStatus[], data: Prisma.PayrollRunUpdateManyMutationInput, userId: string, label: string) {
+async function transition(id: string, from: PayrollStatus[], data: Prisma.PayrollRunUpdateManyMutationInput, userId: string, label: string, extra: Prisma.PayrollRunWhereInput = {}) {
   return db.$transaction(async (tx) => {
     const before = await tx.payrollRun.findUnique({ where: { id }, select: { status: true, docNo: true, month: true, kind: true, net: true, paid: true } });
     if (!before) throw new PayrollError("Vedomost topilmadi");
-    const n = await tx.payrollRun.updateMany({ where: { id, status: { in: from } }, data });
+    const n = await tx.payrollRun.updateMany({ where: { ...extra, id, status: { in: from } }, data });
     if (n.count === 0) throw new PayrollError(STALE);
     await audit(tx, userId, "STATUS_CHANGE", "PayrollRun", id, { status: before.status }, { status: data.status, action: label });
     return before;
@@ -525,11 +536,36 @@ const wrap = async <T>(fn: () => Promise<T>): Promise<T | { error: string }> => 
   try { return await fn(); } catch (e) { if (e instanceof PayrollError) return { error: e.message }; throw e; }
 };
 
+/**
+ * Vedomost hisoblangandan keyin uning asosi o'zgarganmi (direktor tasdig'i yo'q — tasdiqlash shu tekshiruvdan o'tadi):
+ * shu oy davomati / tabeli, ushlanma va jarima-bonus yozuvlari, oy yakunida — xodim qarzlari va ijro/aliment daftari.
+ * O'zgargan bo'lsa — matn («Qayta hisoblash» kerak), aks holda null.
+ */
+async function staleReason(run: { month: string; kind: PayrollKind; calculatedAt: Date | null }): Promise<string | null> {
+  const c = run.calculatedAt;
+  if (!c || run.kind === "EXTRA") return null;
+  const days = monthDays(run.month);
+  // Avans faqat 1–advanceDay kunlar bo'yicha — keyingi kunlardagi belgi (kiosk «Ketdi») uni eskirtirmaydi
+  const last = run.kind === "ADVANCE" ? Math.min(days.length, (await payrollSettings()).advanceDay) : days.length;
+  const from = dayUtc(days[0]!.iso), to = dayUtc(days[last - 1]!.iso);
+  const after = { gt: c };
+  const [att, adj, debt, wh] = await Promise.all([
+    db.attendance.findFirst({ where: { date: { gte: from, lte: to }, updatedAt: after }, select: { employee: { select: { fullName: true } } } }),
+    db.payAdjustment.findFirst({ where: { month: run.month, updatedAt: after }, select: { employee: { select: { fullName: true } } } }),
+    run.kind === "FINAL" ? db.employeeDebt.findFirst({ where: { OR: [{ createdAt: after }, { cancelledAt: after }] }, select: { employee: { select: { fullName: true } } } }) : null,
+    run.kind === "FINAL" ? db.withholding.findFirst({ where: { OR: [{ createdAt: after }, { cancelledAt: after }] }, select: { employee: { select: { fullName: true } } } }) : null,
+  ]);
+  const what = att ? `davomat / tabel (${att.employee.fullName})` : adj ? `ushlanma yoki jarima-bonus (${adj.employee.fullName})` : debt ? `xodim qarzi (${debt.employee.fullName})` : wh ? `ijro / aliment (${wh.employee.fullName})` : null;
+  return what ? `Vedomost hisoblangandan keyin ${what} o'zgargan — avval «Qayta hisoblash» ni bosing` : null;
+}
+
 export async function submitRun(id: string, user: PayrollWho) {
   if (!canPayroll(user, "calc")) return { error: "Ruxsat yo'q" };
   // Oy yakuni: o'tgan oy vedomosti shu qoralamadan keyin qayta hisoblangan bo'lsa — kassadan o'tgan pul (Oylikdan qarz)
   // eskirgan, ikki marta ushlanmasin: avval qayta hisoblash kerak
   const cur = await db.payrollRun.findUnique({ where: { id }, select: { kind: true, month: true, calculatedAt: true } });
+  const stale = cur ? await staleReason(cur) : null;
+  if (stale) return { error: stale };
   if (cur?.kind === "FINAL" && cur.calculatedAt) {
     const prev = await db.payrollRun.findFirst({ where: { kind: "FINAL", month: shiftMonth(cur.month, -1), status: { not: "CANCELLED" }, calculatedAt: { gt: cur.calculatedAt } }, select: { docNo: true } });
     if (prev) return { error: `${prev.docNo} (o'tgan oy) shu vedomostdan keyin qayta hisoblangan — avval «Qayta hisoblash» ni bosing` };
@@ -550,9 +586,12 @@ export async function submitRun(id: string, user: PayrollWho) {
     if (avLate) return { error: `${avLate.sheet.docNo} avansi shu vedomost hisoblangandan keyin o'zgargan — avval «Qayta hisoblash» ni bosing (avans ushlansin)` };
   }
   return wrap(async () => {
-    const r = await transition(id, ["DRAFT"], { status: "SUBMITTED", submittedAt: new Date(), rejectNote: null }, user.userId, "submit");
-    notifyAfter(() => notifyRoles(["DIRECTOR"], { type: "PAYROLL_SUBMITTED", title: `${PAYROLL_KIND_LABEL[r.kind]} — tasdiqlang`, body: `${r.docNo} · ${monthTitle(r.month)} · qo'lga ${money(num(r.net))}`, link: { key: "ish-haqi", id } }));
-    return { ok: true as const, note: "Direktor tasdig'iga yuborildi" };
+    // Direktor tasdig'i yo'q (Otabek 2026-12-08): hisoblovchi tasdiqlaydi — darhol to'lovga, ushlanmalar «ushlangan» bo'ladi
+    const now = new Date();
+    const r = await transition(id, ["DRAFT"], { status: "APPROVED", submittedAt: now, approvedAt: now, approvedById: user.userId, rejectNote: null }, user.userId, "approve");
+    notifyAfter(() => notifyRoles(["CASHIER", "HR"], { type: "PAYROLL_APPROVED", title: `${r.docNo} tasdiqlandi — to'lovga`, body: `${monthTitle(r.month)} · ${PAYROLL_KIND_LABEL[r.kind]} · ${money(num(r.net))}`, link: { key: "ish-haqi", id } }, { except: user.userId }));
+    notifyAfter(() => notifyPayslips(id, r.docNo, r.month, r.kind));
+    return { ok: true as const, note: "Tasdiqlandi — kassa to'laydi, xodimlarga hisob-kitobi yuborildi" };
   });
 }
 
@@ -572,7 +611,11 @@ async function notifyPayslips(runId: string, docNo: string, month: string, kind:
 }
 
 export async function approveRun(id: string, user: PayrollWho) {
-  if (!canPayroll(user, "approve")) return { error: "Ish haqini faqat direktor tasdiqlaydi" };
+  // Eski (direktor tasdig'ida qolgan) vedomostlar uchun: hisoblovchi ham tasdiqlaydi
+  if (!canPayroll(user, "approve") && !canPayroll(user, "calc")) return { error: "Ruxsat yo'q" };
+  const cur = await db.payrollRun.findUnique({ where: { id }, select: { kind: true, month: true, calculatedAt: true } });
+  const stale = cur ? await staleReason(cur) : null;
+  if (stale) return { error: `${stale} (avval qoralamaga qaytaring)` };
   return wrap(async () => {
     const r = await transition(id, ["SUBMITTED"], { status: "APPROVED", approvedById: user.userId, approvedAt: new Date() }, user.userId, "approve");
     notifyAfter(() => notifyRoles(["CASHIER", "HR"], { type: "PAYROLL_APPROVED", title: `${r.docNo} tasdiqlandi — to'lovga`, body: `${monthTitle(r.month)} · ${PAYROLL_KIND_LABEL[r.kind]} · ${money(num(r.net))}`, link: { key: "ish-haqi", id } }, { except: user.userId }));
@@ -582,12 +625,17 @@ export async function approveRun(id: string, user: PayrollWho) {
   });
 }
 
-/** Direktor qaytaradi (izoh bilan) — kadr tuzatib, qayta yuboradi. */
+/**
+ * Qoralamaga qaytarish (izoh bilan) — tuzatib, qayta hisoblab, qayta tasdiqlanadi. Direktor tasdig'i yo'q bo'lgani uchun
+ * hisoblovchi ham qaytaradi, lekin faqat hali hech kimga pul berilmagan bo'lsa (`paid = 0`; to'lov qulfi `payRun` da).
+ */
 export async function returnRun(id: string, note: string, user: PayrollWho) {
-  if (!canPayroll(user, "approve")) return { error: "Faqat direktor qaytaradi" };
+  if (!canPayroll(user, "approve") && !canPayroll(user, "calc")) return { error: "Ruxsat yo'q" };
   if (!note.trim()) return { error: "Qaytarish sababini yozing" };
+  const cur = await db.payrollRun.findUnique({ where: { id }, select: { paid: true, status: true } });
+  if (cur && (cur.status === "PAID" || num(cur.paid) > 0)) return { error: "To'lov qilingan — avval to'lovni bekor qiling (direktor), keyin qaytaring" };
   return wrap(async () => {
-    const r = await transition(id, ["SUBMITTED"], { status: "DRAFT", rejectNote: note.trim().slice(0, 500) }, user.userId, "return");
+    const r = await transition(id, ["SUBMITTED", "APPROVED"], { status: "DRAFT", rejectNote: note.trim().slice(0, 500), approvedAt: null, approvedById: null }, user.userId, "return", { paid: 0 });
     notifyAfter(() => notifyRoles(["HR", "ACCOUNTING"], { type: "PAYROLL_RETURNED", title: `${r.docNo} qaytarildi`, body: note, link: { key: "ish-haqi", id } }));
     return { ok: true as const, note: "Qoralamaga qaytarildi" };
   });
@@ -613,7 +661,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
   if (!canPayroll(user, "pay")) return { error: "Ish haqini kassir to'laydi" };
   const run = await db.payrollRun.findUnique({ where: { id }, select: { id: true, docNo: true, status: true, month: true, kind: true } });
   if (!run) return { error: "Vedomost topilmadi" };
-  if (run.status !== "APPROVED") return { error: run.status === "PAID" ? "Vedomost to'liq to'langan" : "Vedomost hali direktor tomonidan tasdiqlanmagan" };
+  if (run.status !== "APPROVED") return { error: run.status === "PAID" ? "Vedomost to'liq to'langan" : "Vedomost hali tasdiqlanmagan" };
   // Avans / alohida to'lov: oy yakuni yopilgan bo'lsa (yuborilgan / tasdiqlangan) — u bu pulni ushlamaydi, ikki marta to'lanadi
   if (run.kind !== "FINAL") {
     const fin = await db.payrollRun.findFirst({ where: { month: run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { docNo: true } });
@@ -628,7 +676,9 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
   return wrap(async () => {
     const res = await db.$transaction(async (tx) => {
       // Vedomost qatori qulfi: to'lash va to'lovni bekor qilish (`unpayRun`) navbat bilan — «qolmadi» hisobi eski bo'lmasin
-      await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
+      const locked = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
+      // Qulf kutilgan paytda vedomost qoralamaga qaytarilgan bo'lishi mumkin (`returnRun`)
+      if (locked[0]?.status !== "APPROVED") throw new PayrollError(STALE);
       const lines = await tx.payrollLine.findMany({
         where: { runId: id, paidAt: null, net: { gt: 0 }, ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
         select: { id: true, net: true, cardAmount: true, employeeId: true, employee: { select: { fullName: true } } },

@@ -277,8 +277,8 @@ async function runDetail(user: MobileUser, id: string): Promise<MobileDetail> {
   const n = (v: unknown) => Number(v ?? 0);
   const actions: DetailAction[] = [];
   actions.push(...payrollRecalcActions(user, r)); // qoralamani qayta hisoblash (`./moliya-extra.ts`)
-  if (r.status === "DRAFT" && canPayroll(user, "calc")) actions.push({ id: "payroll.submit", label: "Direktor tasdig'iga yuborish", tone: "brand", confirm: "Yuborilgandan keyin qayta hisoblanmaydi. Yuborasizmi?" });
-  if (r.status === "SUBMITTED" && canPayroll(user, "approve")) {
+  if (r.status === "DRAFT" && canPayroll(user, "calc")) actions.push({ id: "payroll.submit", label: "Tasdiqlash — to'lovga", tone: "success", confirm: `${money(n(r.net))} ish haqini tasdiqlaysizmi? Kassa to'laydi, keyin qayta hisoblanmaydi` });
+  if (r.status === "SUBMITTED" && (canPayroll(user, "approve") || canPayroll(user, "calc"))) {
     actions.push({ id: "payroll.approve", label: "Tasdiqlash", tone: "success", confirm: `${money(n(r.net))} ish haqini tasdiqlaysizmi? Kassa to'laydi` });
     actions.push({ id: "payroll.return", label: "Qaytarish", tone: "danger", form: [{ name: "note", label: "Nimani tuzatish kerak", type: "text", required: true }] });
   }

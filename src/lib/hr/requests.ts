@@ -16,7 +16,7 @@ import { createAdvancePayout } from "./payroll";
  * Hal qiladi: otdel kadr yoki direktor. Holat o'tishlari shartli `updateMany` bilan (poyga bo'lmasin).
  *
  * Tasdiqlanganda: ta'til / o'z hisobidan / kasallik / dam olish kunlari davomatga yoziladi ("Keldi" bo'lgan kunga
- * tegilmaydi); avans — direktor tasdig'iga alohida vedomost; kechikish / kelmaslik sababi — shu kunlar jarimadan ozod.
+ * tegilmaydi); avans — darhol tasdiqlangan alohida vedomost (kassa to'laydi); kechikish / kelmaslik sababi — shu kunlar jarimadan ozod.
  */
 
 export const DECIDE_ROLES: Role[] = ["HR", "DIRECTOR"];
@@ -140,14 +140,14 @@ export async function decideHrRequest(id: string, approve: boolean, note: string
 
   const title = `${before.docNo}: ${meta.label} — ${approve ? "tasdiqlandi" : "rad etildi"}`;
   notifyAfter(async () => {
-    await notifyEmployees([before.employeeId], { type: approve ? "HR_REQUEST_APPROVED" : "HR_REQUEST_REJECTED", title, body: approve ? (res.runId ? "Avans direktor tasdig'idan keyin kassadan beriladi" : "Arizangiz tasdiqlandi") : `Sabab: ${note}`, link: { key: "arizalarim", id } });
-    if (res.runId) await notifyRoles(["DIRECTOR"], { type: "PAYROLL_SUBMITTED", title: "Avans tasdig'ingizni kutmoqda", body: `${before.employee.fullName} · ${money(Number(before.amount))}`, link: { key: "ish-haqi", id: res.runId } });
+    await notifyEmployees([before.employeeId], { type: approve ? "HR_REQUEST_APPROVED" : "HR_REQUEST_REJECTED", title, body: approve ? (res.runId ? "Avans kassadan beriladi" : "Arizangiz tasdiqlandi") : `Sabab: ${note}`, link: { key: "arizalarim", id } });
+    if (res.runId) await notifyRoles(["CASHIER"], { type: "PAYROLL_APPROVED", title: "Avans — to'lovga", body: `${before.employee.fullName} · ${money(Number(before.amount))}`, link: { key: "ish-haqi", id: res.runId } });
   });
   const keptNote = res.kept.length ? ` · ${res.kept.length} kun o'zgartirilmadi — «Keldi» yoki tabel yopiq (${res.kept.join(", ")})` : "";
   return {
     id, docNo: before.docNo,
     note: approve
-      ? `Tasdiqlandi${res.applied !== null ? ` — davomatga ${res.applied} kun yozildi${keptNote}` : ""}${res.runId ? " — avans direktor tasdig'iga yuborildi" : ""}`
+      ? `Tasdiqlandi${res.applied !== null ? ` — davomatga ${res.applied} kun yozildi${keptNote}` : ""}${res.runId ? " — avans kassaga to'lovga yuborildi" : ""}`
       : "Rad etildi — xodimga xabar yuborildi",
   };
 }

@@ -34,10 +34,17 @@ export async function saveTeam(id: string | null, _prev: ActionState, fd: FormDa
     const n = await db.employee.count({ where: { id: { in: memberIds } } });
     if (n !== memberIds.length) return { error: "Tanlangan xodimlardan biri topilmadi" };
   }
+  // «Davomat faqat Face ID» sanasi — faqat direktor o'zgartiradi (boshqalarda maydon yuborilmaydi va e'tiborsiz)
+  let faceOnly: Date | null | undefined;
+  if (s.role === "DIRECTOR" && fd.has("faceOnlySince")) {
+    const v = String(fd.get("faceOnlySince") ?? "").trim();
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { error: "Face ID sanasi noto'g'ri", field: "faceOnlySince" };
+    faceOnly = v ? new Date(`${v}T00:00:00Z`) : null;
+  }
   await db.$transaction(async (tx) => {
     const before = id ? await tx.team.findUnique({ where: { id }, include: { members: { select: { id: true } }, extraMembers: { select: { id: true } } } }) : null;
     if (id && !before) throw new Error("Komanda topilmadi");
-    const data = { name: r.data.name, leaderId, phone: r.data.phone, note: r.data.note };
+    const data = { name: r.data.name, leaderId, phone: r.data.phone, note: r.data.note, ...(faceOnly !== undefined ? { faceOnlySince: faceOnly } : {}) };
     const t = id ? await tx.team.update({ where: { id }, data }) : await tx.team.create({ data });
     // Xodim bir vaqtda bir nechta komanda va brigadada ishlaydi: komandaga qo'shilgan xodim boshqa guruhidan chiqmaydi —
     // asosiy komandasi bo'lmasa asosiy, bo'lsa qo'shimcha a'zo (`lib/hr/group-membership.ts`)

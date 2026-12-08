@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { monthTitle } from "@/lib/davomat";
-import { STAFF_CASH_RULE, breakdownOf } from "./payroll";
+import { FUND_RULE, STAFF_CASH_RULE, breakdownOf } from "./payroll";
 import { groupOf, groupOrder } from "./tabel";
 import { PAYROLL_KIND_LABEL } from "./labels";
 
@@ -40,7 +40,7 @@ export type DeductionKey = (typeof DEDUCTION_KEYS)[number];
 export const sheetColLabel = (k: SheetColKey) => SHEET_COLS.find((c) => c.key === k)!.label;
 
 /** Qoidaning (avtomatik ushlanma) ustuni. */
-const RULE_COL = (rule: string): DeductionKey => (rule === "Brigada braki" ? "brak" : rule === "Qarz (nasiya)" ? "loan" : rule === "Ijro varaqasi" || rule === "Aliment" ? "aliment" : rule === STAFF_CASH_RULE ? "salaryDebt" : rule === "O'tgan oydan qarz" ? "other" : "fine");
+const RULE_COL = (rule: string): DeductionKey => (rule === "Brigada braki" ? "brak" : rule === "Qarz (nasiya)" ? "loan" : rule === "Ijro varaqasi" || rule === "Aliment" ? "aliment" : rule === STAFF_CASH_RULE ? "salaryDebt" : rule === FUND_RULE ? "fund" : rule === "O'tgan oydan qarz" ? "other" : "fine");
 const CAT_COL: Record<string, DeductionKey> = { ALIMENT: "aliment", LOAN: "loan", SALARY_DEBT: "salaryDebt", FUND: "fund", FINE: "fine" };
 /** Qo'lda yozilgan ushlanma (`PayAdjustment.category`) ustuni; turi yo'q (eski jarima) — «Jarima». */
 export const manualCol = (category: string | null | undefined): DeductionKey => (category && CAT_COL[category]) || "fine";

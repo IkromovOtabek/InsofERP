@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, Check, RefreshCw, Send, Undo2, Wallet, XCircle } from "lucide-react";
+import { Calculator, Check, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
 import { approveAction, calculateAction, cancelAction, payAction, recalcAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
 import { Button, Card, CardHeader, Checkbox, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -45,13 +45,13 @@ function SimpleAction({ run, label, icon: Icon, variant = "primary", confirm }: 
   );
 }
 
-export function RunActions({ id, status, kind, canCalc, canApprove, net }: { id: string; status: string; kind: string; canCalc: boolean; canApprove: boolean; net: number }) {
+export function RunActions({ id, status, kind, canCalc, canApprove, net, paid = 0 }: { id: string; status: string; kind: string; canCalc: boolean; canApprove: boolean; net: number; paid?: number }) {
   return (
     <div className="flex flex-wrap items-start gap-2">
       {status === "DRAFT" && canCalc && kind !== "EXTRA" && <SimpleAction run={() => recalcAction(id)} label="Qayta hisoblash" icon={RefreshCw} variant="secondary" />}
-      {status === "DRAFT" && canCalc && <SimpleAction run={() => submitAction(id)} label="Direktor tasdig'iga yuborish" icon={Send} confirm="Vedomostni direktor tasdig'iga yuborasizmi? Shundan keyin qayta hisoblanmaydi" />}
-      {status === "SUBMITTED" && canApprove && <SimpleAction run={() => approveAction(id)} label="Tasdiqlash" icon={Check} variant="success" confirm={`Vedomostni tasdiqlaysizmi? Kassa ${money(net)} to'laydi`} />}
-      {status === "SUBMITTED" && canApprove && <NoteAction action={returnAction.bind(null, id)} field="note" label="Qaytarish" placeholder="Nimani tuzatish kerak" icon={Undo2} />}
+      {status === "DRAFT" && canCalc && <SimpleAction run={() => submitAction(id)} label="Tasdiqlash — to'lovga" icon={Check} variant="success" confirm={`Vedomostni tasdiqlaysizmi? Kassa ${money(net)} to'laydi, ushlanmalar ushlangan deb yoziladi. Shundan keyin qayta hisoblanmaydi`} />}
+      {status === "SUBMITTED" && (canApprove || canCalc) && <SimpleAction run={() => approveAction(id)} label="Tasdiqlash" icon={Check} variant="success" confirm={`Vedomostni tasdiqlaysizmi? Kassa ${money(net)} to'laydi`} />}
+      {(status === "SUBMITTED" || (status === "APPROVED" && !paid)) && (canApprove || canCalc) && <NoteAction action={returnAction.bind(null, id)} field="note" label="Qoralamaga qaytarish" placeholder="Nimani tuzatish kerak" icon={Undo2} />}
       {["DRAFT", "SUBMITTED", "APPROVED"].includes(status) && canApprove && <NoteAction action={cancelAction.bind(null, id)} field="reason" label="Bekor qilish" placeholder="Bekor qilish sababi" icon={XCircle} danger />}
     </div>
   );
