@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { randomUUID } from "crypto";
-import { FileSpreadsheet, PenLine, Receipt, Search, Trash2, Truck, Wallet } from "lucide-react";
+import { PenLine, Receipt, Search, Trash2, Truck, Wallet } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
 import { dateRu, fmtJami, fmtNum, fmtTiyin, isoDate, opAt } from "@/lib/format";
 import { LINE_CELLS, SOURCE_LINE_CELLS, SOURCE_NOTE_CELLS, realizationLog, realizationOptions, type AutoCell, type LogRow, type LogSource } from "@/lib/realization-log";
 import { PAY_GROUPS, type PayGroupKey } from "@/lib/order-day-sheet";
-import { Button, Callout, Input, LinkButton, PageHeader, Select, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, StatCard, Tabs } from "@/components/ui";
+import { Button, Callout, Input, PageHeader, Select, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, StatCard, Tabs } from "@/components/ui";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { DateRangeBar } from "@/components/date-range-bar";
 import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
@@ -237,7 +237,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
         </> : undefined}
         action={(
           <div className="flex flex-wrap items-center gap-2">
-            {canManual && <LinkButton href="/sales/realizatsiya/import" variant="secondary"><FileSpreadsheet size={16} /> Excel&apos;dan import</LinkButton>}
+            
             {canManual && <EntryButton clientToken={randomUUID()} />}
             <ExcelButton file={`Realizatsiya ${period}`} sheets={[{ name: "Realizatsiya", rows: excelRows }]} />
           </div>

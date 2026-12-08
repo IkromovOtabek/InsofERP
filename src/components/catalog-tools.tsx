@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import { FileSpreadsheet, FolderPlus, Grid3x3, Plus, Save } from "lucide-react";
+import { FolderPlus, Grid3x3, Plus, Save } from "lucide-react";
 import { createCatalogProduct, createProductGroup, renameCatalogProduct } from "@/lib/catalog-actions";
 import { createCatalogMaterial, createMaterialGroup } from "@/lib/material-actions";
 import { MATERIAL_CATEGORY_OPTIONS } from "@/lib/material-category";
@@ -37,10 +37,6 @@ export function ProductTools({ toggle, dupes, mixed, addOnly }: { toggle: (p: Pr
         <FolderPlus size={15} /> {mixed ? "Mahsulot papkasi" : "Papka"}
       </Button>
       {!addOnly && (<>
-      {/* Ko'p mahsulotni bittalab emas, tayyor Excel ro'yxatdan qo'shish */}
-      <Button type="button" size="sm" variant="ghost" onClick={() => toggle("excel")} title="Ochiq papkaga Excel fayldan ko'p mahsulotni birdan qo'shish">
-        <FileSpreadsheet size={15} /> Excel orqali qo&apos;shish
-      </Button>
       {/* Marka × o'lchov kesishmasi: bir necha o'nlab nomni qo'lda yozmaslik uchun */}
       <Button type="button" size="sm" variant="ghost" onClick={() => toggle("matrix")} title="Qator × ustun matritsasi bilan ko'p mahsulotni birdan qo'shish">
         <Grid3x3 size={15} /> Matritsa

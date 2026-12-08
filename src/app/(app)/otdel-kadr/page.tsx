@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BriefcaseBusiness, CakeSlice, Building2, CalendarCheck, Clock, Scale, FileSpreadsheet, IdCard, Paperclip, PhoneCall, Plus, Search, UserCheck, User, Users, UsersRound, TriangleAlert } from "lucide-react";
+import { BriefcaseBusiness, CakeSlice, Building2, CalendarCheck, Clock, Scale, IdCard, Paperclip, PhoneCall, Plus, Search, UserCheck, User, Users, UsersRound, TriangleAlert } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage, requireRoles } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
@@ -247,7 +247,6 @@ export default async function OtdelKadrPage({ searchParams }: {
               <h2 className="flex items-center gap-1 text-sm font-semibold">Xodimlar ro&apos;yxati<InfoButton title="Xodimlar ro'yxati">Yangi xodim ma&apos;lumotlari va hujjat nusxalari bilan kiritiladi.</InfoButton></h2>
             </div>
             <div className="flex flex-wrap gap-2">
-              <LinkButton href="/otdel-kadr/import" variant="secondary"><FileSpreadsheet size={16} /> Excel orqali qo&apos;shish</LinkButton>
               <LinkButton href="/otdel-kadr/yangi"><Plus size={16} /> Xodim qo&apos;shish</LinkButton>
             </div>
           </div>

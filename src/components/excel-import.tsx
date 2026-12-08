@@ -128,7 +128,7 @@ function mergeRows(rows: { r: Row; i: number }[], keys: string[], { sum: sumKeys
  * Server action `rows` (JSON, maydon kalitlari bo'yicha) va `children` ichidagi qo'shimcha maydonlarni oladi.
  * Ko'p qator bir vaqtda yuboriladi — bitta hujjat / bitta import.
  */
-export function ExcelImport({ fields, action, children, submitLabel = "Import qilish", templateName = "namuna", example, amountCols, merge, scan, matrix, dayGroups, allowExtra, onSuccess, pickSheet, onSheet }: {
+export function ExcelImport({ fields, action, children, submitLabel = "Import qilish", templateName = "namuna", example, amountCols, merge, scan, scanOnly, matrix, dayGroups, allowExtra, onSuccess, pickSheet, onSheet }: {
   fields: ImportField[];
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
   children?: React.ReactNode;
@@ -138,6 +138,8 @@ export function ExcelImport({ fields, action, children, submitLabel = "Import qi
   amountCols?: AmountCols;
   merge?: MergeCols;
   scan?: ScanCols;
+  /** Faqat kamera skaneri: Excel fayl tanlash va namuna yashirin. */
+  scanOnly?: boolean;
   /** Kesishma jadvalni ham qabul qilish (ustunlar — mijoz, qatorlar — mahsulot). */
   matrix?: MatrixCols;
   /**
@@ -853,17 +855,17 @@ export function ExcelImport({ fields, action, children, submitLabel = "Import qi
       <div className="rounded-lg border-2 border-dashed border-slate-300 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+            {!scanOnly && <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-700"><FileSpreadsheet size={14} /> Excel faylni tanlash</span>
               {/* Tanlov tozalanadi — tuzatilgan o'sha faylni qayta tanlasa ham o'qilsin (reset endi buni qilmaydi) */}
               <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
+            </label>}
             {scan?.enabled && <DocScan endpoint={scan.endpoint} label={scan.label} onResult={onScan} />}
-            <span className="text-sm text-slate-500">{fileName || ".xlsx, .xls yoki .csv"}</span>
-            <InfoButton title="Excel fayl">
+            {!scanOnly && <span className="text-sm text-slate-500">{fileName || ".xlsx, .xls yoki .csv"}</span>}
+            {!scanOnly && <InfoButton title="Excel fayl">
               <p>Birinchi qator — ustun sarlavhalari. Ustunlar tartibi muhim emas: quyida har bir maydon qaysi ustundan olinishini tanlaysiz.</p>
               {scan?.enabled && <p>Nakladnoy qog&apos;ozda bo&apos;lsa — kamera bilan suratga oling, qatorlar o&apos;zi to&apos;ldiriladi.</p>}
-            </InfoButton>
+            </InfoButton>}
             {sheetNames.length > 1 && (
               <label className="inline-flex items-center gap-2 text-sm text-slate-600">
                 Varaq:
@@ -873,7 +875,7 @@ export function ExcelImport({ fields, action, children, submitLabel = "Import qi
               </label>
             )}
           </div>
-          <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1 text-xs text-slate-600 hover:underline"><Download size={13} /> Namuna faylni yuklab olish</button>
+          {!scanOnly && <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1 text-xs text-slate-600 hover:underline"><Download size={13} /> Namuna faylni yuklab olish</button>}
         </div>
         {scan && !scan.enabled && <p className="mt-1 text-xs text-slate-400">Kamera bilan o&apos;qish uchun AI kaliti sozlanmagan (.env → ANTHROPIC_API_KEY yoki GROQ_API_KEY).</p>}
         {scanNote && (

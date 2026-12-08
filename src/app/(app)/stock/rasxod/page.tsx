@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FileUp, Plus, Search, Wrench } from "lucide-react";
+import { Plus, Search, Wrench } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
@@ -126,7 +126,7 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
         action={
           <>
             <ExcelButton file={`Chiqim ${period.fromStr} — ${period.toStr}`} sheets={[{ name: "Chiqim", rows: excelRows }]} />
-            {canIssue && <LinkButton href="/stock/rasxod/import" variant="secondary"><FileUp size={16} /> Excel'dan yuklash</LinkButton>}
+            
             {canIssue && <LinkButton href="/stock/rasxod/new"><Plus size={16} /> Yangi chiqim</LinkButton>}
           </>
         }

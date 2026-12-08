@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pathAllowed } from "@/lib/nav";
+import { canExportExcel } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { parseRange } from "@/lib/bi/core";
 import { salesExport } from "@/lib/bi/sales";
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
   const s = await getSession();
   // Mijozlar telefoni, qarzlar — modul ruxsati (perms) bo'yicha: «BI tahlil» yopilgan xodim yuklab ololmaydi
   if (!s || !pathAllowed("/bi-tahlil/export", s.role, s.perms)) return new NextResponse("Forbidden", { status: 403 });
+  if (!canExportExcel(s)) return new NextResponse("Excel yuklab olish o'chirilgan", { status: 403 });
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
   const r = parseRange(sp);
   let rows: (string | number | null | undefined)[][] = [], name = "export";

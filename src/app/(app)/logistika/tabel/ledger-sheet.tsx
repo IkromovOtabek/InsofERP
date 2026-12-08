@@ -12,7 +12,6 @@ import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelEntryAction } from "../actions";
 import { KmFix, LedgerCell, LedgerEditButton, type LedgerField } from "./ledger-forms";
-import { LedgerImportButton } from "./ledger-import";
 
 /** Bo'sh / nol — «—», aks holda son (pul — butun so'm). */
 const N = ({ v, frac = 0, neg }: { v: number | null; frac?: number; neg?: boolean }) =>
@@ -110,7 +109,7 @@ const rowCmp = (c: Col) => (a: LedgerRow, b: LedgerRow) =>
  * dispetcher Excel'idagidek «Общая расход» va «Выполнения в суммах»: perech., naqd (dostavka + usluga), obyekt; Foyda yo'q
  * (ekranda ham, Excel'da ham).
  */
-export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit, money, openTrip, vehicleId = null }: {
+export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit, money, openTrip }: {
   rows: LedgerRow[]; month: string; file: string; showDriver: boolean; showPlate: boolean; canEdit: boolean; money: boolean;
   /** `?tahrir=<reys>` — reys kartasidan haydovchi o'rniga yetkazilgach: shu reys qatorining tahrir oynasi o'zi ochiladi */
   openTrip?: string | null;
@@ -241,7 +240,6 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canEdit && <LedgerImportButton vehicleId={vehicleId} />}
           <ExcelButton file={file} load={excel} />
         </div>
       </div>

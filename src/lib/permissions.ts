@@ -312,10 +312,10 @@ export const describeWriteScripts = (v: unknown) =>
  */
 export const EXPORT_PERM = "excel";
 export const EXPORT_ON = "yuklash";
+/** Excel yuklab olish hamma uchun o'chirilgan (2026-12-08): tugmalar ko'rinmaydi, yuklash yo'llari 403. */
 export function canExportExcel(who: Who): boolean {
-  if (who.role === "DIRECTOR") return true;
-  const v = who.perms?.[EXPORT_PERM];
-  return Array.isArray(v) && v.includes(EXPORT_ON);
+  void who;
+  return false;
 }
 
 /** Rol bo'yicha (perms yo'q) bajariladigan amallar — formada "Tanlangan amallar" ga o'tganda boshlang'ich belgilar. */
