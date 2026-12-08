@@ -1,3 +1,4 @@
+import { ExcelOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { AlarmClock, CalendarCheck, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { ATTENDANCE_MARKS, hoursShort, hoursText, markOf, monthDays, monthTitle, shiftMonth, today } from "@/lib/davomat";
@@ -63,9 +64,9 @@ export function DavomatOy({ ym, rows, fine = null }: { ym: string; rows: OyRow[]
           <AlarmClock size={14} /> Jarima
         </Link>
         {/* Ish haqi asosi: jami soat, kechikish, kunlik keldi/ketdi va haydovchilar reyslari */}
-        <a href={`/otdel-kadr/davomat-excel?oy=${ym}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+        <ExcelOnly><a href={`/otdel-kadr/davomat-excel?oy=${ym}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
           <Download size={14} /> Excel
-        </a>
+        </a></ExcelOnly>
         <Link href={dayHref(now.startsWith(ym) ? now : `${ym}-01`)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
           <CalendarCheck size={14} /> Kunlik belgilash
         </Link>

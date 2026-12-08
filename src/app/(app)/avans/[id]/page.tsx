@@ -1,3 +1,4 @@
+import { ExcelOnly } from "@/components/excel-export";
 import { notFound, redirect } from "next/navigation";
 import { FileSpreadsheet } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
@@ -73,7 +74,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
           {sh.doneAt && <span className="font-medium text-emerald-700">Bajarildi: {dateTime(sh.doneAt)}</span>}
           {sh.note && <span>Izoh: {sh.note}</span>}
           <span className="ml-auto flex flex-wrap items-center gap-2">
-            <LinkButton href={`/avans/${sh.id}/excel`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton>
+            <ExcelOnly><LinkButton href={`/avans/${sh.id}/excel`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton></ExcelOnly>
             <SheetButtons id={sh.id} can={{
               refresh: editor && sh.status === "DRAFT",
               recall: editor && sh.status === "SENT" && !anyGiven,

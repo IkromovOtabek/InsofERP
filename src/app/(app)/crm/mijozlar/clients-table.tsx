@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 import { CRM_STATUSES, STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
-import { downloadXlsx } from "@/components/excel-export";
+import { downloadXlsx, useExcelAccess } from "@/components/excel-export";
 import { bulkClientsAction } from "./actions";
 import { bulkTaskAction } from "../bulk-actions";
 import { BulkTaskDialog } from "../bulk-ui";
@@ -28,6 +28,7 @@ const dmy = (iso: string | null) => (iso ? iso.split("-").reverse().join(".") : 
 export function ClientsTable({ rows, manager, users, notCrmLabel, canTask = false, myId = "" }: {
   rows: TableRow[]; manager: boolean; users: { id: string; label: string }[]; notCrmLabel: string; canTask?: boolean; myId?: string;
 }) {
+  const canExcel = useExcelAccess();
   const [taskOpen, setTaskOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pending, start] = useTransition();
@@ -86,9 +87,9 @@ export function ClientsTable({ rows, manager, users, notCrmLabel, canTask = fals
                 </select>
               </>
             )}
-            <button type="button" onClick={exportXlsx} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-medium text-slate-700 hover:bg-slate-50">
+            {canExcel && <button type="button" onClick={exportXlsx} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 font-medium text-slate-700 hover:bg-slate-50">
               <FileSpreadsheet size={15} /> Excel
-            </button>
+            </button>}
             <button type="button" onClick={() => setSel(new Set())} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 font-medium text-slate-500 hover:bg-white">
               <X size={15} /> Bekor qilish
             </button>

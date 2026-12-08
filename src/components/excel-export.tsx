@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, FileSpreadsheet, X } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -190,8 +190,25 @@ function pageTables(): HTMLTableElement[] {
 
 /* ── Tugmalar ── */
 
+/**
+ * Excel yuklab olish ruxsati (`canExportExcel`, `perms.excel`): layout bir marta beradi, ruxsat bo'lmasa hech bir
+ * «Excel» tugmasi chiqmaydi. Sukut — yo'q (layout'dan tashqaridagi sahifalarda ham).
+ */
+const ExcelAccess = createContext(false);
+export function ExcelAccessProvider({ allow, children }: { allow: boolean; children: React.ReactNode }) {
+  return <ExcelAccess.Provider value={allow}>{children}</ExcelAccess.Provider>;
+}
+export const useExcelAccess = () => useContext(ExcelAccess);
+/** Serverdagi .xlsx havolasi (ish haqi, avans, kadr hisoboti) — faqat ruxsat bo'lsa ko'rinadi; yo'lning o'zi ham tekshiradi. */
+export function ExcelOnly({ children }: { children: React.ReactNode }) {
+  return useExcelAccess() ? <>{children}</> : null;
+}
+
 /** PageHeader'da: sahifada jadval bo'lsa va o'z eksporti bo'lmasa — «Excel» tugmasi. */
 export function PageExcelButton() {
+  return useExcelAccess() ? <PageExcelInner /> : null;
+}
+function PageExcelInner() {
   const [show, setShow] = useState(false);
   const [data, setData] = useState<{ file: string; period: string; grids: ExcelGrid[] } | null>(null);
   useEffect(() => {
@@ -221,7 +238,11 @@ export function PageExcelButton() {
  * Serverda tayyorlangan qatorlar bilan eksport (katta yoki sahifalangan jadval, bir nechta varaq).
  * `load` — katta varaq sahifa bilan yuborilmaydi, tugma bosilganda server action'dan olinadi.
  */
-export function ExcelButton({ file, sheets, load }: { file: string; sheets?: RowsSheet[]; load?: () => Promise<RowsSheet[]> }) {
+export function ExcelButton(p: { file: string; sheets?: RowsSheet[]; load?: () => Promise<RowsSheet[]> }) {
+  // Ruxsatsiz — tugma yo'q, lekin `data-excel-own` qoladi: sahifaning umumiy Excel tugmasi ham chiqmasin
+  return useExcelAccess() ? <ExcelButtonInner {...p} /> : null;
+}
+function ExcelButtonInner({ file, sheets, load }: { file: string; sheets?: RowsSheet[]; load?: () => Promise<RowsSheet[]> }) {
   const [busy, setBusy] = useState(false);
   const [grids, setGrids] = useState<ExcelGrid[] | null>(null);
   const run = async () => {

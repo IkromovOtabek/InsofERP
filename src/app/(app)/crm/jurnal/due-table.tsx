@@ -5,7 +5,7 @@ import Link from "next/link";
 import { FileSpreadsheet, ListTodo, MessageCircle, X } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { downloadXlsx } from "@/components/excel-export";
+import { downloadXlsx, useExcelAccess } from "@/components/excel-export";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
 import type { CrmClientStatus } from "@/generated/prisma";
 import { CallButton } from "../call-button";
@@ -25,6 +25,7 @@ export type DueRow = {
 export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }: {
   rows: DueRow[]; pbx: boolean; canWrite: boolean; canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string;
 }) {
+  const canExcel = useExcelAccess();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [taskOpen, setTaskOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }:
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]">
             <span className="font-semibold text-slate-900">{sel.size} ta tanlandi</span>
             {canTask && <button type="button" onClick={() => setTaskOpen(true)} className={cn(btn, "bg-slate-900 text-white hover:bg-slate-800")}><ListTodo size={15} /> Vazifa qo&apos;yish</button>}
-            <button type="button" onClick={exportXlsx} className={cn(btn, "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}><FileSpreadsheet size={15} /> Excel</button>
+            {canExcel && <button type="button" onClick={exportXlsx} className={cn(btn, "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}><FileSpreadsheet size={15} /> Excel</button>}
             <button type="button" onClick={() => setSel(new Set())} className={cn(btn, "ml-auto text-slate-500 hover:text-slate-800")}><X size={15} /> Bekor</button>
           </div>
         )}

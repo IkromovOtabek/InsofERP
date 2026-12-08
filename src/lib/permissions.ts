@@ -305,6 +305,19 @@ export const writeScriptsFromForm = (vals: unknown[]): string[] => [...new Set(v
 export const describeWriteScripts = (v: unknown) =>
   ["lotin", ...(Array.isArray(v) ? v : []).flatMap((k) => WRITE_SCRIPTS.find((s) => s.key === k)?.label.split(" (")[0].toLowerCase() ?? [])].join(" + ");
 
+/**
+ * Excel yuklab olish (eksport): butun loyihadagi «Excel» tugmalari va .xlsx yuklash yo'llari. Sukut — hech kimda yo'q
+ * (Otabek 2026-12-08), direktor Ruxsatlar → «Excel yuklab olish» da beradi. `perms.excel = ["yuklash"]` — modul emas.
+ * Direktor (va SUPERADMIN) — doim. Excel orqali qo'shish (import) bunga kirmaydi.
+ */
+export const EXPORT_PERM = "excel";
+export const EXPORT_ON = "yuklash";
+export function canExportExcel(who: Who): boolean {
+  if (who.role === "DIRECTOR") return true;
+  const v = who.perms?.[EXPORT_PERM];
+  return Array.isArray(v) && v.includes(EXPORT_ON);
+}
+
 /** Rol bo'yicha (perms yo'q) bajariladigan amallar — formada "Tanlangan amallar" ga o'tganda boshlang'ich belgilar. */
 export function roleDefaultActions(role: Role, module: string): string[] {
   return delegableActions(module).filter((a) => role === "DIRECTOR" || a.roles.includes(role)).map((a) => a.key);

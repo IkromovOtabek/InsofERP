@@ -1,3 +1,4 @@
+import { ExcelOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { BarChart3, FileSpreadsheet, Megaphone, MessageSquare, Plus } from "lucide-react";
 import { db } from "@/lib/db";
@@ -112,7 +113,7 @@ export async function HisobotTab({ oy }: { oy?: string }) {
         <Link href={`/otdel-kadr?tab=hisobotlar&oy=${shiftMonth(month, -1)}`} className="rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">←</Link>
         <h2 className="text-base font-semibold">{r.title}</h2>
         {month < monthOf(today()) && <Link href={`/otdel-kadr?tab=hisobotlar&oy=${shiftMonth(month, 1)}`} className="rounded-md px-2 py-1 text-sm text-slate-600 hover:bg-slate-100">→</Link>}
-        <span className="ml-auto"><LinkButton href={`/otdel-kadr/hisobot-excel?oy=${month}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel</LinkButton></span>
+        <span className="ml-auto"><ExcelOnly><LinkButton href={`/otdel-kadr/hisobot-excel?oy=${month}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel</LinkButton></ExcelOnly></span>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Xodimlar" value={String(r.headcount)} icon={BarChart3} hint={r.avgTenure != null ? `o'rtacha staj ${r.avgTenure} yil` : undefined} href="/otdel-kadr?tab=xodimlar" />

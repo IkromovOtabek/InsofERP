@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FileSpreadsheet, ListTodo, MessageCircle, PhoneIncoming, PhoneMissed, PhoneOutgoing, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { downloadXlsx } from "@/components/excel-export";
+import { downloadXlsx, useExcelAccess } from "@/components/excel-export";
 import { CallButton } from "../call-button";
 import { CallNumber } from "../callcenter/ui";
 import { ClientAvatar } from "../client-avatar";
@@ -23,6 +23,7 @@ export type CallRow = {
 export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId }: {
   rows: CallRow[]; pbx: boolean; canWrite: boolean; canTask: boolean; manager: boolean; users: { id: string; label: string }[]; myId: string;
 }) {
+  const canExcel = useExcelAccess();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [taskOpen, setTaskOpen] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -60,9 +61,9 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
                 <ListTodo size={15} /> Vazifa qo&apos;yish{customerIds.length ? ` · ${customerIds.length}` : ""}
               </button>
             )}
-            <button type="button" onClick={exportXlsx} className={cn(btn, "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}>
+            {canExcel && <button type="button" onClick={exportXlsx} className={cn(btn, "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50")}>
               <FileSpreadsheet size={15} /> Excel
-            </button>
+            </button>}
             <button type="button" onClick={() => setSel(new Set())} className={cn(btn, "ml-auto text-slate-500 hover:text-slate-800")}>
               <X size={15} /> Bekor
             </button>

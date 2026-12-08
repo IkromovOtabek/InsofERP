@@ -1,3 +1,4 @@
+import { ExcelOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { Banknote, CalendarDays, ChevronLeft, ChevronRight, FileSpreadsheet, HandCoins, MinusCircle, Printer, Settings2, Sheet as SheetIcon, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
@@ -427,7 +428,7 @@ async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: strin
           <LinkButton href={erpHref(shiftMonth(erpMonth, -1))} variant="secondary" size="sm"><ChevronLeft size={14} /> {monthTitle(shiftMonth(erpMonth, -1))}</LinkButton>
           <span className="px-1 text-base font-semibold text-slate-900">{monthTitle(erpMonth)}</span>
           {erpMonth < thisMonth && <LinkButton href={erpHref(shiftMonth(erpMonth, 1))} variant="secondary" size="sm">{monthTitle(shiftMonth(erpMonth, 1))} <ChevronRight size={14} /></LinkButton>}
-          <span className="ml-auto"><LinkButton href={`/ish-haqi/varaq-excel?erp=${erpMonth}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton></span>
+          <span className="ml-auto"><ExcelOnly><LinkButton href={`/ish-haqi/varaq-excel?erp=${erpMonth}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton></ExcelOnly></span>
         </div>
         <Callout tone="info" title="Excel yuklanmagan — kitob ERP ma'lumotidan">
           Varaqlar Tabel, brigada varaqlari, Ushlanmalar, Avans, Vedomostlar va qarzlar daftaridan o&apos;zi tuziladi (faqat ko&apos;rish). O&apos;zgartirish — shu bo&apos;limlarning o&apos;zida; bu yerda darhol ko&apos;rinadi.
@@ -454,7 +455,7 @@ async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: strin
         <span className="text-xs text-slate-500">{wb.sheets.length} varaq · yuklangan {dateTime(wb.createdAt)}{+wb.updatedAt - +wb.createdAt > 60_000 ? ` · oxirgi tahrir ${dateTime(wb.updatedAt)}` : ""}</span>
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <LinkButton href={erpHref(wb.month <= thisMonth ? wb.month : thisMonth)} variant="ghost" size="sm">ERP ma&apos;lumotidan — {monthTitle(wb.month)}</LinkButton>
-          <LinkButton href={`/ish-haqi/varaq-excel?id=${wb.id}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton>
+          <ExcelOnly><LinkButton href={`/ish-haqi/varaq-excel?id=${wb.id}`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton></ExcelOnly>
           {editable && <ConfirmButton action={cancelWorkbookAction.bind(null, wb.id)} label="Bekor qilish" reason="required" question="Kitob bekor qilinadi (o'chirilmaydi, ro'yxatda «bekor» bo'lib qoladi, tahrir yopiladi). Sababi?" className="text-xs" />}
         </span>
       </div>

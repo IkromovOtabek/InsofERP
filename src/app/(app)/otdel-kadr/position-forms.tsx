@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Check, House, KeyRound, Plus, Wand2 } from "lucide-
 import { deleteWorkPosition, savePositionHome, savePositionTemplate, saveWorkPosition, syncEmployeePositions, toggleWorkPosition } from "./actions";
 import { PermsTree } from "../settings/perms-tree";
 import { permModules } from "@/lib/perm-modules";
-import { describeWriteScripts, SCRIPT_PERM } from "@/lib/permissions";
+import { describeWriteScripts, EXPORT_PERM, SCRIPT_PERM } from "@/lib/permissions";
 import type { Role } from "@/generated/prisma";
 import { Button, Checkbox, Field, FormError, FormSuccess, InfoButton, Input, Select } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
@@ -102,7 +102,7 @@ export function PositionRow({ p, used, logins, roles, canTemplate, blocks = [] }
   useEffect(() => { if (state?.ok) setDirty(false); }, [state]);
   const roleLabel = p.loginRole ? roles.find((r) => r.value === p.loginRole)?.label ?? p.loginRole : null;
   // «Yozish tili» (`perms.til`) bo'lim emas — sanalmaydi, alohida yoziladi
-  const modCount = Object.keys(p.perms).filter((k) => k !== SCRIPT_PERM).length;
+  const modCount = Object.keys(p.perms).filter((k) => k !== SCRIPT_PERM && k !== EXPORT_PERM).length;
   return (
     <div className="border-b border-slate-100 last:border-0">
       <form action={action} onChange={() => setDirty(true)} className="grid grid-cols-1 items-center gap-2 px-3 py-2 sm:grid-cols-2 xl:grid-cols-[1fr_1.1fr_160px_72px_150px_66px_auto]">

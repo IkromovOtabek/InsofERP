@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BarChart3, Boxes, Check, ChevronRight, Factory, Languages, Layers, Lock, Megaphone, Minus, RotateCcw, Search, ShoppingCart, Truck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Check, ChevronRight, Factory, FileSpreadsheet, Languages, Layers, Lock, Megaphone, Minus, RotateCcw, Search, ShoppingCart, Truck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { PermModule } from "@/lib/perm-modules";
-import { SCRIPT_PERM, WRITE_SCRIPTS } from "@/lib/permissions";
+import { EXPORT_ON, EXPORT_PERM, SCRIPT_PERM, WRITE_SCRIPTS } from "@/lib/permissions";
 import { InfoButton } from "@/components/ui";
 
 /**
@@ -82,6 +82,8 @@ export function PermsTree({ modules, current, onChange, footer }: {
   // Yozish tili (`perms.til`): lotin doim, qo'shimcha yozuvlar shu yerda — modul emas, daraxtdan tashqarida
   const [til, setTil] = useState<string[]>(() => { const v = current[SCRIPT_PERM]; return Array.isArray(v) ? v : []; });
   const toggleTil = (k: string) => { setTil((t) => (t.includes(k) ? t.filter((x) => x !== k) : [...t, k])); onChange?.(); };
+  // Excel yuklab olish (`perms.excel`): sukut — yo'q, modul emas
+  const [excel, setExcel] = useState<boolean>(() => { const v = current[EXPORT_PERM]; return Array.isArray(v) && v.includes(EXPORT_ON); });
 
   const stOfMod = (m: PermModule): ModState => states[m.key] ?? { kind: "orig" };
   const roleMode = (m: PermModule) => { const k = stOfMod(m).kind; return k === "role" || (k === "orig" && current[m.key] === undefined); };
@@ -93,7 +95,7 @@ export function PermsTree({ modules, current, onChange, footer }: {
     setStates((p) => ({ ...p, [m.key]: { kind: "set", set: [...new Set(fn(display(m)))] } }));
     onChange?.();
   };
-  const reset = () => { setStates(Object.fromEntries(modules.map((m) => [m.key, { kind: "role" } as ModState]))); setTil([]); onChange?.(); };
+  const reset = () => { setStates(Object.fromEntries(modules.map((m) => [m.key, { kind: "role" } as ModState]))); setTil([]); setExcel(false); onChange?.(); };
   const resetModule = (m: PermModule) => { setStates((p) => ({ ...p, [m.key]: { kind: "role" } })); onChange?.(); };
 
   // Daraxt: bo'lim → tugma → amal (sidebar tartibida), joriy belgilar va roldan farqi bilan. Belgilar modul bo'yicha saqlanadi
@@ -293,6 +295,19 @@ export function PermsTree({ modules, current, onChange, footer }: {
           })}
         </div>
         {til.map((k) => <input key={k} type="hidden" name={SCRIPT_PERM} value={k} />)}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 sm:px-4">
+        <button type="button" role="checkbox" aria-checked={excel} onClick={() => { setExcel((v) => !v); onChange?.(); }}
+          className="flex w-full items-center gap-3 text-left">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><FileSpreadsheet size={17} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Excel yuklab olish</span>
+            <span className="block text-xs text-slate-500">Barcha sahifalardagi «Excel» tugmasi va .xlsx yuklash. Excel orqali qo&apos;shish (import) bunga kirmaydi</span>
+          </span>
+          <Tri st={excel ? "all" : "none"} small />
+        </button>
+        {excel && <input type="hidden" name={EXPORT_PERM} value={EXPORT_ON} />}
       </section>
 
       {modules.map((m) => {
