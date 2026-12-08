@@ -472,7 +472,7 @@ export function AktStats({ akt }: { akt: Akt }) {
   const sup = akt.who === "supplier";
   const nDebit = akt.lines.filter((l) => l.debit > 0).length, nCredit = akt.lines.filter((l) => l.credit > 0).length;
   return (
-    <div className="mx-auto mb-4 grid max-w-4xl grid-cols-2 gap-3 md:grid-cols-4 print:hidden">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 print:hidden">
       <StatCard label={`Davr boshi saldo, ${dateShort(akt.from)}`} value={moneyShort(Math.abs(akt.opening))} hint={saldoHint(akt.opening)} icon={Scale} />
       <StatCard label={sup ? "To'lovimiz (debet)" : "Sotuv (debet)"} value={moneyShort(akt.debit)} hint={`${nDebit} ta yozuv`} icon={sup ? Wallet : FileSpreadsheet} tone="info" />
       <StatCard label={sup ? "Kirim hujjatlari (kredit)" : "To'lovlar (kredit)"} value={moneyShort(akt.credit)} hint={`${nCredit} ta yozuv`} icon={sup ? Truck : Wallet} tone="success" />

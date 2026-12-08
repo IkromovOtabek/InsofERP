@@ -42,6 +42,7 @@ import { canSeeLogiMoney } from "@/lib/logistics-finance";
 import { visibleBlocks } from "@/lib/home-blocks";
 import type { Session } from "@/lib/auth";
 import { PositionHome } from "./home-blocks";
+import { DuePromisesBanner } from "@/components/due-promises";
 
 /** Xodim lavozimining bosh sahifa bloklari (ruxsati yopiq bo'limlarnikisi tashlanadi). */
 async function positionBlocks(s: Session) {
@@ -87,6 +88,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{greeting()}, {s.fullName.split(" ")[0]}</h1>
           </div>
           {denied && <Callout tone="warning">{denied === "modul" ? MODULE_OFF_MESSAGE : "Bu sahifa sizning bo'limingizga tegishli emas."}</Callout>}
+          <div className="mb-4"><DuePromisesBanner s={s} /></div>
           <PositionHome s={s} blocks={blocks.list} />
         </div>
       );
@@ -132,6 +134,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {supervisorPanel && <Tabs current={tabKey} items={[{ key: "panel", label: "Boshqaruv paneli", href: "/dashboard" }, { key: "production", label: "Ishlab chiqarish", href: "/dashboard?view=production" }]} />}
       {biTabs && <Tabs current={tabKey} items={[{ key: "", label: "Tahlil", href: "/dashboard" }, { key: "operations", label: "Operatsion", href: "/dashboard?view=operations" }]} />}
       {denied && <Callout tone="warning">{denied === "modul" ? MODULE_OFF_MESSAGE : "Bu sahifa sizning bo'limingizga tegishli emas."}</Callout>}
+      {/* Sanasi kelgan qarz va'dalari (akt sverka yonida kiritiladi) — debitorka / kreditorka huquqi borlarga */}
+      <div className="mb-4 empty:hidden"><DuePromisesBanner s={s} /></div>
     </>
   );
   const header = (

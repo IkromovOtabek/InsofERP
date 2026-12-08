@@ -7,13 +7,14 @@ import { Badge, Button, Card, CardHeader, Field, FormError, FormSuccess, Input }
 import { MoneyInput } from "@/components/money-input";
 import { fmtJami } from "@/lib/format";
 import type { ActionState } from "@/lib/action";
+import type { PromiseSummary } from "@/lib/debt-promises";
 import { closeDebtPromiseAction, createDebtPromiseAction } from "./actions";
 import { ReasonButton } from "./debt-dialogs";
 
 export type PromiseRow = {
   id: string; date: string; dateText: string; amount: number; note: string | null;
   status: "PLANNED" | "DONE" | "CANCELLED"; by: string | null; createdText: string; closedText: string | null;
-  /** Bugundan necha kun o'tgan (musbat — muddati o'tgan) */
+  /** Necha kun kechikdi: ochiq — bugungacha, bajarilgan — yopilgan kungacha (musbat — kechikkan, manfiy — hali vaqt bor) */
   overdue: number;
 };
 
@@ -21,10 +22,10 @@ export type PromiseRow = {
  * Akt sverka yonidagi «Qarzni qachon to'laydi» paneli: yangi va'da (sana, summa, izoh) va oldingi va'dalar —
  * ochiqlari «Bajarildi» / «Bekor» bilan, yopilganlari tarix sifatida. Yozuv `PlannedFlow` — to'lov kalendariga ham tushadi.
  */
-export function DebtPromisePanel({ who, id, debt, today, rows, canEdit }: {
+export function DebtPromisePanel({ who, id, debt, today, rows, summary, canEdit }: {
   who: "customer" | "supplier"; id: string;
   /** Hozirgi qarz (musbat — to'lanishi kerak bo'lgan summa) */
-  debt: number; today: string; rows: PromiseRow[]; canEdit: boolean;
+  debt: number; today: string; rows: PromiseRow[]; summary: PromiseSummary; canEdit: boolean;
 }) {
   const sup = who === "supplier";
   const router = useRouter();
@@ -39,6 +40,15 @@ export function DebtPromisePanel({ who, id, debt, today, rows, canEdit }: {
     <Card>
       <CardHeader icon={CalendarClock} title={sup ? "Qolgan qarzni qachon to'laymiz" : "Qolgan qarzni qachon to'laydi"}
         description={debt > 0.5 ? <>Qolgan qarz: <b className="tabular text-slate-900">{fmtJami(debt)} so&apos;m</b>{promised > 0.5 && <> · va&apos;da qilingan: <b className="tabular">{fmtJami(promised)}</b></>}</> : "Hozir qarz yo'q"} />
+
+      {summary.total > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Mini label={sup ? "Jami reja" : "Jami va'da olingan"} value={`${summary.total} marta`} />
+          <Mini label="O'z vaqtida bajarildi" value={`${summary.onTime} marta`} tone="green" />
+          <Mini label="Kechiktirgan" value={`${summary.late} marta`} hint={summary.maxLate ? `eng ko'pi ${summary.maxLate} kun` : undefined} tone={summary.late ? "red" : undefined} />
+          <Mini label="Bekor / ochiq" value={`${summary.cancelled} / ${summary.open}`} />
+        </div>
+      )}
 
       {canEdit && (
         <form ref={form} action={run} className="mt-3 grid grid-cols-2 gap-3 [&>*]:min-w-0">
@@ -75,7 +85,7 @@ function PromiseItem({ r, who, partyId, canEdit }: { r: PromiseRow; who: "custom
         <div className="tabular font-semibold text-slate-900">{fmtJami(r.amount)}</div>
       </div>
       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-        {r.status === "DONE" && <Badge color="green">bajarildi</Badge>}
+        {r.status === "DONE" && (r.overdue > 0 ? <Badge color="amber">{r.overdue} kun kechikib bajarildi</Badge> : <Badge color="green">o&apos;z vaqtida bajarildi</Badge>)}
         {r.status === "CANCELLED" && <Badge color="slate">bekor</Badge>}
         {late && <Badge color="red">muddati {r.overdue} kun o&apos;tdi</Badge>}
         {r.status === "PLANNED" && !late && <Badge color="blue">{r.overdue === 0 ? "bugun" : `${-r.overdue} kun qoldi`}</Badge>}
@@ -91,6 +101,16 @@ function PromiseItem({ r, who, partyId, canEdit }: { r: PromiseRow; who: "custom
           <ReasonButton run={(why) => closeDebtPromiseAction(who, partyId, r.id, "CANCELLED", why)} label="Bekor" />
         </div>
       )}
+    </div>
+  );
+}
+
+function Mini({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "green" | "red" }) {
+  return (
+    <div className={`rounded-lg border px-2.5 py-1.5 ${tone === "red" ? "border-red-200 bg-red-50" : tone === "green" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}>
+      <div className="text-[11px] leading-tight text-slate-500">{label}</div>
+      <div className={`text-[15px] font-semibold ${tone === "red" ? "text-red-700" : tone === "green" ? "text-emerald-700" : "text-slate-900"}`}>{value}</div>
+      {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
     </div>
   );
 }

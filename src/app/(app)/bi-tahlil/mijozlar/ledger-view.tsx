@@ -25,6 +25,7 @@ import { debtEntryHref } from "./kiritish";
 import { canEnterDebts } from "@/lib/opening-balances";
 import { AktStats } from "./qarz";
 import { DebtPromisePanel, type PromiseRow } from "./debt-promise";
+import { promiseLateDays, promiseSummary, type PromiseSummary } from "@/lib/debt-promises";
 import { cn } from "@/lib/utils";
 
 /**
@@ -77,7 +78,7 @@ export async function LedgerPage({ who, id, sp, session }: { who: "customer" | "
   const transfers = !sup && canFix ? await db.customerDebtTransfer.findMany({ where: { id: { in: paid.flatMap((x) => (x.ref?.kind === "transfer" ? [x.ref.id] : [])) } }, select: { id: true, docNo: true, date: true, debtorId: true, payerId: true, amount: true, note: true } }) : [];
   const trOf = new Map(transfers.map((t) => [t.id, t]));
   const canEntry = canDo(session, "logistika", "real_manual");
-  const promises = tab === "akt" ? await promiseRows(who, id) : [];
+  const promises = tab === "akt" ? await promiseRows(who, id) : { rows: [], summary: promiseSummary([]) };
 
   return (
     <div className="space-y-5 p-1 sm:p-4 print:p-0">
@@ -122,16 +123,17 @@ export async function LedgerPage({ who, id, sp, session }: { who: "customer" | "
       })()}
       {tab === "qoldiq" && <OpenTable l={l} lines={open} canFix={canFix} entryHref={canFix ? debtEntryHref(who) : undefined} />}
       {tab === "akt" && akt && (
-        // Chapda — akt sverka hujjati, o'ngda — qarzni to'lash va'dasi va kirimlar isboti (chop etishda faqat hujjat)
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px] print:block">
-          <div className="min-w-0">
-            <AktStats akt={akt} />
-            <AktSverkaDoc akt={akt} company={company} className="xl:mx-0" />
+        // Tepada — kartalar bitta qatorda; pastda teng ikki ustun: chapda akt sverka, o'ngda qarz va'dasi va kirimlar isboti
+        // (chop etishda faqat hujjat)
+        <div className="space-y-4 print:space-y-0">
+          <AktStats akt={akt} />
+          <div className="grid items-start gap-5 xl:grid-cols-2 print:block">
+            <AktSverkaDoc akt={akt} company={company} className="w-full xl:mx-0 xl:max-w-none" />
+            <aside className="min-w-0 space-y-4 print:hidden">
+              <DebtPromisePanel who={who} id={id} debt={Math.max(0, l.closing) /* ikkala tomonda ham musbat — to'lanishi kerak qarz */} today={isoDate(new Date())} rows={promises.rows} summary={promises.summary} canEdit={canFix} />
+              <EvidenceList l={l} lines={sup ? sold : paid} />
+            </aside>
           </div>
-          <aside className="space-y-4 print:hidden">
-            <DebtPromisePanel who={who} id={id} debt={Math.max(0, l.closing) /* ikkala tomonda ham musbat — to'lanishi kerak qarz */} today={isoDate(new Date())} rows={promises} canEdit={canFix} />
-            <EvidenceList l={l} lines={sup ? sold : paid} />
-          </aside>
         </div>
       )}
     </div>
@@ -296,26 +298,25 @@ function OpenTable({ l, lines, canFix, entryHref }: { l: Ledger; lines: LedgerLi
   );
 }
 
-/** Shu mijoz / ta'minotchining qarz va'dalari: avval ochiqlari (sana bo'yicha), keyin oxirgi yopilganlari. */
-async function promiseRows(who: "customer" | "supplier", id: string): Promise<PromiseRow[]> {
+/** Shu mijoz / ta'minotchining barcha qarz va'dalari (avval ochiqlari sana bo'yicha, keyin yopilganlari) va statistikasi. */
+async function promiseRows(who: "customer" | "supplier", id: string): Promise<{ rows: PromiseRow[]; summary: PromiseSummary }> {
   const rows = await db.plannedFlow.findMany({
     where: who === "customer" ? { customerId: id } : { supplierId: id },
-    orderBy: [{ date: "desc" }], take: 40,
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     select: { id: true, date: true, amount: true, note: true, status: true, createdById: true, createdAt: true, closedAt: true },
   });
   const users = new Map((await db.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName]));
-  const today = new Date(); today.setHours(0, 0, 0, 0);
   const stamp = (d: Date) => `${dateRu(d)} ${time(d)}`;
   const open = rows.filter((r) => r.status === "PLANNED").sort((a, b) => a.date.getTime() - b.date.getTime());
-  const closed = rows.filter((r) => r.status !== "PLANNED").slice(0, 10);
-  return [...open, ...closed].map((r) => {
-    const d = new Date(r.date); d.setHours(0, 0, 0, 0);
-    return {
+  const closed = rows.filter((r) => r.status !== "PLANNED");
+  return {
+    summary: promiseSummary(rows),
+    rows: [...open, ...closed].map((r) => ({
       id: r.id, date: isoDate(r.date), dateText: dateRu(r.date), amount: Number(r.amount), note: r.note, status: r.status,
       by: users.get(r.createdById) ?? null, createdText: stamp(r.createdAt), closedText: r.closedAt ? stamp(r.closedAt) : null,
-      overdue: Math.round((today.getTime() - d.getTime()) / 86_400_000),
-    };
-  });
+      overdue: promiseLateDays(r),
+    })),
+  };
 }
 
 /**
