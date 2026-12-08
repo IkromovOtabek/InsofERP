@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { Download, KeyRound, LogIn, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react";
 import { getCompany } from "@/lib/company";
 import { apkInfo, apkSize, iosAppUrl } from "@/lib/apk";
+import { ApkLink } from "../apk-button";
 
 /**
  * Xodimlar uchun Insof ECO o'rnatish qo'llanmasi — `/yuklab-olish`.
@@ -83,14 +84,10 @@ export default async function YuklabOlishPage() {
   const android = (
     <Bolim key="android" id="android" icon={<Smartphone size={22} />} sarlavha="Android telefon" izoh="Samsung, Redmi, Xiaomi, Honor, Tecno va boshqalar">
       {apk.exists ? (
-        <a
-          href="/api/public/app/android"
-          download
-          className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl bg-signal text-lg font-semibold text-white active:scale-[0.98]"
-        >
+        <ApkLink className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl bg-signal text-lg font-semibold text-white active:scale-[0.98]">
           <Download size={22} /> Android uchun yuklab olish
           <span className="text-sm font-normal text-white/80">· {apkSize(apk.size)}</span>
-        </a>
+        </ApkLink>
       ) : (
         <Eslatma>Android fayli hozircha tayyor emas. Birozdan keyin qayta oching yoki rahbaringizga ayting.</Eslatma>
       )}

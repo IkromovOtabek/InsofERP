@@ -15,6 +15,7 @@ import { PlantLocation } from "./plant-map";
 import { Reveal, StatValue } from "./motion";
 import { VolumeCalculator } from "./calculator";
 import { MobileBar } from "./mobile-bar";
+import { ApkLink } from "./apk-button";
 
 /** Narxlar saytda ko'rsatilmaydi — mijoz hajm va manzilga qarab narx so'raydi.
  *  Ko'rsatish kerak bo'lsa shu yerni `true` qilish kifoya. */
@@ -331,14 +332,13 @@ export default async function LandingPage() {
               </div>
               <div className="grid gap-3">
                 {apk.exists && (
-                  <a href="/api/public/app/android" download
-                    className="flex items-center gap-4 rounded-2xl bg-amber-400 px-5 py-4 text-[#1c1400] transition-transform active:scale-[0.98]">
+                  <ApkLink className="flex items-center gap-4 rounded-2xl bg-amber-400 px-5 py-4 text-[#1c1400] transition-transform active:scale-[0.98]">
                     <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/40"><Download size={22} /></span>
                     <span className="min-w-0">
                       <span className="block text-[17px] font-bold">Android uchun yuklab olish</span>
                       <span className="block text-[13px] opacity-75">APK fayl · {apkSize(apk.size)}</span>
                     </span>
-                  </a>
+                  </ApkLink>
                 )}
                 <a href={iosUrl} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-4 rounded-2xl bg-white px-5 py-4 text-[#0f1630] transition-transform active:scale-[0.98]">
