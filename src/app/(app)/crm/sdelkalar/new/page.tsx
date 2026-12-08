@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Search, UserPlus } from "lucide-react";
 import { Card, CardHeader, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { canSeeClient, crmOwnOnly } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { formatPhone } from "@/lib/phone";
@@ -19,7 +20,7 @@ export default async function NewDealPage({ searchParams }: { searchParams: Prom
 
   if (!sp.mijoz) {
     const q = sp.q?.trim() ?? "";
-    const found = q ? await listClients({ q, filter: "all" }) : null;
+    const found = q ? await listClients({ q, filter: "all", ownOnly: crmOwnOnly(s) ? s.userId : undefined }) : null;
     return (
       <div className="mx-auto w-full max-w-2xl">
         <PageHeader title="Yangi sdelka" back={back} subtitle="1-qadam: mijozni tanlang" />
@@ -50,7 +51,7 @@ export default async function NewDealPage({ searchParams }: { searchParams: Prom
   }
 
   const customer = await db.customer.findFirst({ where: { id: sp.mijoz, isInternal: false }, select: { id: true, name: true, sourceId: true, objectType: true } });
-  if (!customer) notFound();
+  if (!customer || !(await canSeeClient(s, customer.id))) notFound();
   const manager = canDo(s, "crm", "manage");
   const [pls, opts, users] = await Promise.all([pipelines(), crmOptions(), manager ? crmUsers() : Promise.resolve([])]);
   if (!pls.length) notFound();

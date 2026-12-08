@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AlarmClock, Ban, CalendarClock, ClipboardList, ClipboardPlus, ExternalLink, History, ListTodo, MessageCircle, Pencil, Send, StickyNote } from "lucide-react";
 import { Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { canSeeClient } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { date, money } from "@/lib/format";
@@ -43,6 +44,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
   const s = await requirePage("/crm/mijozlar");
   const { id } = await params;
   const { t: feedTab = "all" } = await searchParams;
+  if (!(await canSeeClient(s, id))) notFound(); // faqat o'z mijozlarini ko'radigan xodim
   const card = await clientCard(id);
   if (!card) notFound();
   const { c, position, activity, status } = card;

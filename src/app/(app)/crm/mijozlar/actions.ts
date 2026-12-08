@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { findDuplicates, type DupMatch } from "@/lib/crm/clients";
 import { CRM_STATUSES, T } from "@/lib/crm/labels";
+import { canSeeClient, crmOwnOnly } from "@/lib/crm/scope";
 import type { CrmClientStatus } from "@/generated/prisma";
 
 const schema = z.object({
@@ -51,6 +52,7 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
   if (d.phone && !phone) return { error: T.form.phoneInvalid, field: "phone" };
   if (d.link && !/^https?:\/\//i.test(d.link)) return { error: T.form.linkInvalid, field: "link" };
 
+  if (id && !(await canSeeClient(s, id))) return { error: "Mijoz topilmadi" };
   const cur = id ? await db.customer.findFirst({ where: { id, isInternal: false } }) : null;
   if (id && !cur) return { error: "Mijoz topilmadi" };
 
@@ -70,7 +72,8 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
     if (dups.length && d.force !== "1") return { error: `${T.form.dupTitle}: ${dups.map((x) => x.name).join(", ")}`, field: "dup" };
   }
 
-  let ownerId = cur ? cur.ownerId : s.userId;
+  // Faqat o'z mijozlarini ko'radigan xodim mas'ulsiz lidni saqlasa — o'ziga biriktiriladi
+  let ownerId = cur ? cur.ownerId ?? (crmOwnOnly(s) ? s.userId : null) : s.userId;
   if (manager && d.ownerId !== undefined) {
     if (d.ownerId && !(await db.user.findUnique({ where: { id: d.ownerId }, select: { id: true } }))) return { error: "Xodim topilmadi", field: "ownerId" };
     ownerId = d.ownerId ?? (cur ? null : s.userId);

@@ -9,6 +9,8 @@ import { cancelContact, saveContact } from "@/lib/crm/contacts";
 import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
+import { canSeeClient, claimClient } from "@/lib/crm/scope";
+import { noteCallIntent } from "@/lib/pbx/attribution";
 
 const schema = z.object({
   customerId: z.string().min(1),
@@ -32,8 +34,10 @@ export async function saveContactAction(_prev: ActionState, fd: FormData): Promi
   const r = parseForm(schema, fd);
   if ("error" in r) return { error: r.error, field: r.field };
   const { back, ...d } = r.data;
+  if (!(await canSeeClient(s, d.customerId))) return { error: "Mijoz topilmadi" };
   const res = await saveContact({ ...d, date: d.date, resultId: d.resultId }, s.userId);
   if (!res.ok) return { error: res.error, field: res.field };
+  await claimClient(s, d.customerId);
   revalidatePath("/crm");
   // Zayavka ochish huquqi bo'lsa — forma mijoz bilan ochiladi; bo'lmasa kartochkaga (zayavkani sotuv ochadi)
   if (res.win && canDo(s, "orders", "create")) redirect(`/orders/new?customer=${d.customerId}&crm=${res.id}`);
@@ -65,8 +69,10 @@ export async function callClientAction(customerId: string): Promise<ActionState>
   ]);
   if (!me?.pbxExt) return { error: "Sizga onlinePBX ichki raqami biriktirilmagan (CRM → Sozlamalar → Telefoniya)" };
   const phone = normalizePhone(c?.phone);
-  if (!c || !phone) return { error: "Mijozning telefon raqami yo'q yoki noto'g'ri" };
+  if (!c || !phone || !(await canSeeClient(s, customerId))) return { error: "Mijozning telefon raqami yo'q yoki noto'g'ri" };
   try {
+    await noteCallIntent(s.userId, phone, "OUT"); // umumiy ichki raqamda qo'ng'iroq kimniki ekanini bilish uchun
+    await claimClient(s, customerId);
     await callNow(me.pbxExt, phone, c.name);
     return { ok: true, note: `Telefoningiz (${me.pbxExt}) jiringlaydi — ko'taring, keyin mijozga ulanadi` };
   } catch (e) {

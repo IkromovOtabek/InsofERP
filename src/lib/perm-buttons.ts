@@ -56,7 +56,7 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "mijozlar", label: "Mijozlar", paths: ["/customers"], actions: ["edit", "sites", "app_link", "agent"] },
   ],
   crm: [
-    { key: "mijozlar", label: "CRM mijozlari", paths: ["/crm"], actions: ["client", "contact", "task", "tags", "tag_settings", "block", "manage"] },
+    { key: "mijozlar", label: "CRM mijozlari", paths: ["/crm"], actions: ["client", "contact", "task", "tags", "tag_settings", "block", "all_clients", "manage"] },
     { key: "sdelkalar", label: "Sdelkalar (voronka doskasi)", paths: ["/crm/sdelkalar"], actions: ["deal", "deal_delete"] },
     { key: "callcenter", label: "Call-markaz", paths: ["/crm/callcenter"], actions: ["calls", "records"] },
     { key: "import", label: "CRM importi", paths: ["/crm/import"], actions: ["import"] },

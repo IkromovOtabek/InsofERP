@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus, Search, Settings2 } from "lucide-react";
 import { EmptyState, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { crmOwnOnly } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { moneyShort } from "@/lib/format";
@@ -23,7 +24,8 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
   const manager = canDo(s, "crm", "manage");
   const canDeal = canDo(s, "crm", "deal");
   const p = pls.find((x) => x.id === sp.v) ?? pls[0];
-  const mine = sp.kim === "men" || (sp.kim !== "hammasi" && !manager);
+  const ownOnly = crmOwnOnly(s);
+  const mine = ownOnly || sp.kim === "men" || (sp.kim !== "hammasi" && !manager);
   const q = sp.q?.trim() || undefined;
   const href = (extra: Partial<SP>) => {
     const u = new URLSearchParams(Object.entries({ ...sp, ...extra }).filter((e): e is [string, string] => !!e[1]));
@@ -55,10 +57,10 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         </div>} />
       <div className="mb-3 flex flex-wrap items-end gap-2">
         <Tabs current={p.id} scroll={false} items={pls.map((x) => ({ key: x.id, label: x.name, href: href({ v: x.id }) }))} />
-        <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
+        {!ownOnly && <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
           { key: "hammasi", label: "Hammasi", href: href({ kim: "hammasi" }) },
           { key: "men", label: "Meniki", href: href({ kim: "men" }) },
-        ]} />
+        ]} />}
         <form action="/crm/sdelkalar" className="relative ml-auto w-full sm:w-72">
           {sp.v && <input type="hidden" name="v" value={sp.v} />}
           {sp.kim && <input type="hidden" name="kim" value={sp.kim} />}

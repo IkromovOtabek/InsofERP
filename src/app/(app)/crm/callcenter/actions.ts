@@ -7,16 +7,21 @@ import { db } from "@/lib/db";
 import { normalizePhone } from "@/lib/phone";
 import type { ActionState } from "@/lib/action";
 import { findDuplicates } from "@/lib/crm/clients";
+import { callScope, canSeeClient, claimClient, crmOwnOnly } from "@/lib/crm/scope";
+import { noteCallIntent } from "@/lib/pbx/attribution";
 
 /** «Men olaman»: navbatdagi raqam (shu raqamning barcha ochiq qo'ng'iroqlari) operatorga biriktiriladi. Boshqasi olgan bo'lsa — rad */
 export async function takeCallAction(ids: string[]): Promise<ActionState> {
   const s = await requireAction("crm", "calls");
   if (!ids.length) return { error: "Qo'ng'iroq tanlanmagan" };
   const r = await db.crmCall.updateMany({
-    where: { id: { in: ids }, direction: "MISSED", handledAt: null, OR: [{ takenById: null }, { takenById: s.userId }] },
+    where: { id: { in: ids }, direction: "MISSED", handledAt: null, OR: [{ takenById: null }, { takenById: s.userId }], AND: [callScope(s)] },
     data: { takenById: s.userId, takenAt: new Date() },
   });
   if (r.count === 0) return { error: "Bu qo'ng'iroqni boshqa operator olgan yoki u hal bo'lgan" };
+  // Mas'ulsiz lid — olgan operatorga biriktiriladi (faqat o'z mijozlarini ko'radigan xodimda)
+  const custs = await db.crmCall.findMany({ where: { id: { in: ids }, customerId: { not: null } }, distinct: ["customerId"], select: { customerId: true } });
+  for (const c of custs) await claimClient(s, c.customerId);
   await audit(db, s.userId, "UPDATE", "CrmCall", ids[0], undefined, { take: ids.length });
   revalidatePath("/crm/callcenter");
   return { ok: true, note: "Sizga biriktirildi" };
@@ -27,7 +32,7 @@ export async function handleCallAction(ids: string[]): Promise<ActionState> {
   const s = await requireAction("crm", "calls");
   if (!ids.length) return { error: "Qo'ng'iroq tanlanmagan" };
   const r = await db.crmCall.updateMany({
-    where: { id: { in: ids }, direction: "MISSED", handledAt: null },
+    where: { id: { in: ids }, direction: "MISSED", handledAt: null, AND: [callScope(s)] },
     data: { handledAt: new Date(), handledById: s.userId },
   });
   if (r.count === 0) return { error: "Qo'ng'iroq allaqachon hal qilingan" };
@@ -46,9 +51,12 @@ export async function dialAction(_p: ActionState, fd: FormData): Promise<ActionS
   const me = await db.user.findUnique({ where: { id: s.userId }, select: { pbxExt: true } });
   if (!me?.pbxExt) return { error: "Sizga onlinePBX ichki raqami biriktirilmagan (CRM → Sozlamalar → Telefoniya)" };
   const cust = (await findDuplicates({ phone }))[0];
+  const seen = cust ? await canSeeClient(s, cust.id) : true;
   try {
-    await callNow(me.pbxExt, phone, cust?.name);
-    return { ok: true, note: `Telefoningiz (${me.pbxExt}) jiringlaydi — ko'taring, keyin ${cust ? cust.name : "raqam"}ga ulanadi` };
+    await noteCallIntent(s.userId, phone, "OUT");
+    if (cust && seen) await claimClient(s, cust.id);
+    await callNow(me.pbxExt, phone, seen ? cust?.name : undefined);
+    return { ok: true, note: `Telefoningiz (${me.pbxExt}) jiringlaydi — ko'taring, keyin ${cust && seen ? cust.name : "raqam"}ga ulanadi` };
   } catch (e) {
     return { error: e instanceof PbxError ? e.message : "Qo'ng'iroq boshlanmadi" };
   }
@@ -56,11 +64,11 @@ export async function dialAction(_p: ActionState, fd: FormData): Promise<ActionS
 
 /** Kiritilgan raqam bazada bormi (terish panelida oldindan ko'rsatish) */
 export async function lookupPhoneAction(raw: string): Promise<{ id: string; name: string } | null> {
-  await requireAction("crm", "calls");
+  const s = await requireAction("crm", "calls");
   const phone = normalizePhone(raw);
   if (!phone) return null;
   const d = (await findDuplicates({ phone }))[0];
-  return d ? { id: d.id, name: d.name } : null;
+  return d && (await canSeeClient(s, d.id)) ? { id: d.id, name: d.name } : null;
 }
 
 export type WrapResult = { id: string; label: string; group: string; nextRule: string; defaultDays: number | null };
@@ -81,6 +89,14 @@ export async function callWrapData(raw: string): Promise<WrapData> {
     db.crmResult.findMany({ where: { isActive: true }, orderBy: [{ sort: "asc" }], select: { id: true, label: true, group: true, nextRule: true, defaultDays: true } }),
   ]);
   // Kiruvchi/chiquvchi oyna uchun mijozning asosiy ma'lumotlari (blokdagi mijoz ham to'liq ko'rinadi)
+  // Boshqa xodimning mijozi (faqat o'z mijozlarini ko'radigan xodimga) — ma'lumoti ko'rsatilmaydi
+  if (dup && !(await canSeeClient(s, dup.id))) {
+    const { canDo } = await import("@/lib/permissions");
+    return {
+      customer: { id: dup.id, name: "Boshqa xodimning mijozi", status: null, blocked: null, owner: null, region: null, contactPerson: null, next: null, lastNote: null, lastAt: null, orders: 0 },
+      results, canClient: canDo(s, "crm", "client"), canTask: canDo(s, "crm", "task"),
+    };
+  }
   const cust = dup ? await db.customer.findUnique({
     where: { id: dup.id },
     select: {
@@ -131,6 +147,8 @@ export async function saveCallResultAction(input: {
       );
     }
   }
+  if (!(await canSeeClient(s, customerId))) return { error: "Bu mijoz boshqa xodimga biriktirilgan" };
+  await claimClient(s, customerId);
   const channel = await db.crmOption.findUnique({ where: { kind_code: { kind: "CHANNEL", code: input.direction === "in" ? "incoming" : "call" } }, select: { id: true } });
   const { saveContact } = await import("@/lib/crm/contacts");
   const { todayIso } = await import("@/lib/crm/dates");
@@ -155,7 +173,7 @@ export async function lastCallRecord(raw: string): Promise<{ uuid: string; talkS
   const phone = normalizePhone(raw) ?? (raw.replace(/\D/g, "") ? `+${raw.replace(/\D/g, "")}` : null);
   if (!phone) return null;
   const c = await db.crmCall.findFirst({
-    where: { phone, state: "ENDED", talkSec: { gt: 0 }, startedAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+    where: { phone, state: "ENDED", talkSec: { gt: 0 }, startedAt: { gte: new Date(Date.now() - 15 * 60_000) }, AND: [callScope(s)] },
     orderBy: { startedAt: "desc" }, select: { uuid: true, talkSec: true },
   });
   return c;
@@ -169,7 +187,9 @@ export type DialHit = { phone: string; name: string | null; customerId: string |
  */
 export async function dialSearchAction(q: string, limit = 6): Promise<DialHit[]> {
   const max = Math.min(Math.max(1, limit), 20);
-  await requireAction("crm", "calls");
+  const s = await requireAction("crm", "calls");
+  // Faqat o'z mijozlarini ko'radigan xodim: o'zi mas'ul yoki mas'ulsiz mijozlar, o'z qo'ng'iroqlari
+  const own = crmOwnOnly(s) ? s.userId : null;
   const raw = q.trim();
   const d = raw.replace(/\D/g, "");
   if (d.length < 3 && raw.length < 2) return [];
@@ -180,9 +200,10 @@ export async function dialSearchAction(q: string, limit = 6): Promise<DialHit[]>
     const rows: { id: string; name: string; phone: string | null; blocked: Date | null }[] = d.length >= 3
       ? await db.$queryRaw`SELECT id, name, phone, "crmBlockedAt" AS blocked FROM "Customer"
           WHERE "isInternal" = false AND "isActive" = true AND regexp_replace(coalesce(phone, ''), '\D', '', 'g') LIKE ${`%${d}%`}
+            AND (${own}::text IS NULL OR "ownerId" IS NULL OR "ownerId" = ${own})
           ORDER BY "crmAt" DESC NULLS LAST LIMIT ${max}`
       : await db.customer.findMany({
-          where: { isInternal: false, isActive: true, phone: { not: null }, name: { contains: raw, mode: "insensitive" } },
+          where: { isInternal: false, isActive: true, phone: { not: null }, name: { contains: raw, mode: "insensitive" }, ...(own ? { OR: [{ ownerId: own }, { ownerId: null }] } : {}) },
           orderBy: { crmAt: { sort: "desc", nulls: "last" } }, take: max, select: { id: true, name: true, phone: true, crmBlockedAt: true },
         }).then((r) => r.map((x) => ({ id: x.id, name: x.name, phone: x.phone, blocked: x.crmBlockedAt })));
     for (const r of rows) {
@@ -193,7 +214,7 @@ export async function dialSearchAction(q: string, limit = 6): Promise<DialHit[]>
   }
   if (d.length >= 3 && hits.length < max) {
     const calls = await db.crmCall.findMany({
-      where: { phone: { contains: d.length > 9 ? d.slice(-9) : d }, direction: { not: "INTERNAL" } },
+      where: { phone: { contains: d.length > 9 ? d.slice(-9) : d }, direction: { not: "INTERNAL" }, AND: [callScope(s)] },
       orderBy: { startedAt: "desc" }, take: 30, select: { phone: true, startedAt: true, customer: { select: { id: true, name: true, crmBlockedAt: true } } },
     });
     for (const c of calls) {

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AlarmClock, CalendarClock, ExternalLink, History, ListTodo, StickyNote } from "lucide-react";
 import { Badge, Card, CardHeader, DL, EmptyState, PageHeader } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { canSeeClient, crmOwnOnly } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
@@ -21,7 +22,8 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   const s = await requirePage("/crm/sdelkalar");
   const { id } = await params;
   const d = await dealCard(id);
-  if (!d) notFound();
+  // Faqat o'z mijozlarini ko'radigan xodim: o'z sdelkasi yoki o'z mijozining sdelkasi
+  if (!d || (crmOwnOnly(s) && d.ownerId !== s.userId && !(await canSeeClient(s, d.customerId)))) notFound();
   const manager = canDo(s, "crm", "manage");
   const canDeal = canDo(s, "crm", "deal");
   const canEdit = canDeal && (!d.ownerId || d.ownerId === s.userId || manager);

@@ -9,6 +9,12 @@ import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { isClosedKind } from "@/lib/crm/deals";
+import { canSeeClient, crmOwnOnly } from "@/lib/crm/scope";
+
+type Who = Parameters<typeof canSeeClient>[0];
+/** Faqat o'z mijozlarini ko'radigan xodim: o'z sdelkasi yoki o'z mijozining sdelkasi */
+const dealVisible = async (s: Who, d: { ownerId: string | null; customerId: string }) =>
+  !crmOwnOnly(s) || d.ownerId === s.userId || (await canSeeClient(s, d.customerId));
 
 /**
  * Sdelkalar: ochish, tahrirlash, bosqichga surish, yopish (Muvaffaqiyatli / Rad — sababi bilan). O'chirish yo'q.
@@ -42,9 +48,9 @@ async function optionOk(id: string | null, kind: "PRODUCT" | "SOURCE" | "LOSS_RE
   return !!(await db.crmOption.findFirst({ where: { id, kind }, select: { id: true } }));
 }
 
-async function check(d: z.infer<typeof schema>, s: { userId: string }, manager: boolean) {
+async function check(d: z.infer<typeof schema>, s: Who, manager: boolean) {
   const customer = await db.customer.findFirst({ where: { id: d.customerId, isInternal: false }, select: { id: true, name: true, ownerId: true } });
-  if (!customer) return { error: "Mijoz topilmadi" } as const;
+  if (!customer || !(await canSeeClient(s, customer.id))) return { error: "Mijoz topilmadi" } as const;
   const pipe = await db.crmPipeline.findFirst({ where: { id: d.pipelineId, isActive: true }, include: { stages: { where: { isActive: true }, orderBy: { sort: "asc" } } } });
   if (!pipe) return { error: "Voronka topilmadi" } as const;
   const stage = d.stageId ? pipe.stages.find((x) => x.id === d.stageId) : pipe.stages.find((x) => x.kind === "OPEN") ?? pipe.stages[0];
@@ -81,7 +87,7 @@ export async function createDealAction(_p: ActionState, fd: FormData): Promise<A
 export async function updateDealAction(id: string, _p: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("crm", "deal");
   const before = await db.crmDeal.findUnique({ where: { id } });
-  if (!before) return { error: "Sdelka topilmadi" };
+  if (!before || !(await dealVisible(s, before))) return { error: "Sdelka topilmadi" };
   const manager = canDo(s, "crm", "manage");
   if (before.ownerId && before.ownerId !== s.userId && !manager) return { error: "Bu sdelka boshqa xodimniki — faqat CRM menejeri tahrirlaydi" };
   fd.set("customerId", before.customerId);
@@ -112,7 +118,7 @@ export async function updateDealAction(id: string, _p: ActionState, fd: FormData
 export async function moveDealAction(id: string, from: string, to: string, loss?: { reasonId: string; note?: string }): Promise<ActionState> {
   const s = await requireAction("crm", "deal");
   const deal = await db.crmDeal.findUnique({ where: { id }, select: { id: true, customerId: true, pipelineId: true, ownerId: true, stageId: true } });
-  if (!deal) return { error: "Sdelka topilmadi" };
+  if (!deal || !(await dealVisible(s, deal))) return { error: "Sdelka topilmadi" };
   if (from === to) return { ok: true };
   const stage = await db.crmStage.findFirst({ where: { id: to, pipelineId: deal.pipelineId, isActive: true } });
   if (!stage) return { error: "Bosqich topilmadi" };
@@ -147,8 +153,8 @@ export async function closeDealAction(id: string, won: boolean, reasonId?: strin
 /** Boshqa voronkaga ko'chirish (birinchi ochiq bosqichiga) */
 export async function changePipelineAction(id: string, pipelineId: string): Promise<ActionState> {
   const s = await requireAction("crm", "deal");
-  const deal = await db.crmDeal.findUnique({ where: { id }, select: { stageId: true, pipelineId: true, customerId: true } });
-  if (!deal) return { error: "Sdelka topilmadi" };
+  const deal = await db.crmDeal.findUnique({ where: { id }, select: { stageId: true, pipelineId: true, customerId: true, ownerId: true } });
+  if (!deal || !(await dealVisible(s, deal))) return { error: "Sdelka topilmadi" };
   if (deal.pipelineId === pipelineId) return { ok: true };
   const stage = await db.crmStage.findFirst({ where: { pipelineId, isActive: true, kind: "OPEN", pipeline: { isActive: true } }, orderBy: { sort: "asc" } });
   if (!stage) return { error: "Voronkada ochiq bosqich yo'q" };

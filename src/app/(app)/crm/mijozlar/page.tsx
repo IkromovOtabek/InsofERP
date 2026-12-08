@@ -5,6 +5,7 @@ import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { crmOptions, crmUsers, listClients, LIST_LIMIT, type ClientFilter } from "@/lib/crm/clients";
 import { T } from "@/lib/crm/labels";
+import { crmOwnOnly } from "@/lib/crm/scope";
 import { dbToIso } from "@/lib/crm/dates";
 import { ClientsTable } from "./clients-table";
 import { FilterSelect } from "./filters";
@@ -14,9 +15,10 @@ const FILTERS: ClientFilter[] = ["all", "new", "active", "answered", "noanswer",
 export default async function CrmClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; f?: string; manba?: string; xodim?: string }> }) {
   const s = await requirePage("/crm/mijozlar");
   const sp = await searchParams;
+  const ownOnly = crmOwnOnly(s);
   const filter = (FILTERS as string[]).includes(sp.f ?? "") ? (sp.f as ClientFilter) : "all";
   const [{ rows, total }, opts, users] = await Promise.all([
-    listClients({ q: sp.q, filter, sourceId: sp.manba, ownerId: sp.xodim }),
+    listClients({ q: sp.q, filter, sourceId: sp.manba, ownerId: ownOnly ? undefined : sp.xodim, ownOnly: ownOnly ? s.userId : undefined }),
     crmOptions(),
     crmUsers(),
   ]);
@@ -45,7 +47,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: P
       <Tabs current={filter} scroll={false} className="mb-3" items={FILTERS.map((f) => ({ key: f, label: T.filter[f], href: href(f) }))} />
       <div className="mb-4 flex gap-2">
         <FilterSelect name="manba" value={sp.manba ?? ""} placeholder={T.clients.allSources} options={opts.SOURCE} />
-        <FilterSelect name="xodim" value={sp.xodim ?? ""} placeholder={T.clients.allOwners} options={users.map((u) => ({ id: u.id, label: u.fullName }))} />
+        {!ownOnly && <FilterSelect name="xodim" value={sp.xodim ?? ""} placeholder={T.clients.allOwners} options={users.map((u) => ({ id: u.id, label: u.fullName }))} />}
       </div>
 
       {rows.length === 0 ? (

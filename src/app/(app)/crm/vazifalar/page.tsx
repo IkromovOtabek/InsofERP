@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlarmClock, CalendarClock } from "lucide-react";
 import { EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { crmOwnOnly } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { db } from "@/lib/db";
@@ -35,7 +36,8 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const manager = canDo(s, "crm", "manage");
   const canTask = canDo(s, "crm", "task");
-  const mine = sp.kim === "men" || (!manager && sp.kim !== "hammasi");
+  const ownOnly = crmOwnOnly(s);
+  const mine = ownOnly || sp.kim === "men" || (!manager && sp.kim !== "hammasi");
   const assigneeId = mine ? s.userId : manager && sp.xodim ? sp.xodim : undefined;
   const [tasks, users] = await Promise.all([
     db.crmTask.findMany({
@@ -71,10 +73,10 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Vazifalar" back={false} subtitle={`${tasks.length} ta ochiq vazifa`}
         info="Vazifa mijoz kartasida qo'yiladi (pastdagi «Vazifa» maydoni). Muddati yaqinlashganda mas'ulga bildirishnoma keladi. «Bajarildi» bosilganda natija yoziladi va mijoz tarixida ko'rinadi." />
       <div className="mb-4 flex flex-wrap items-end gap-2">
-        <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
+        {!ownOnly && <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
           { key: "men", label: "Meniki", href: q({ kim: "men", xodim: undefined }) },
           { key: "hammasi", label: "Hammasi", href: q({ kim: "hammasi" }) },
-        ]} />
+        ]} />}
         {manager && !mine && <FilterSelect name="xodim" value={sp.xodim ?? ""} placeholder="Barcha xodimlar" options={users.map((u) => ({ id: u.id, label: u.fullName }))} />}
       </div>
       {tasks.length === 0 ? <EmptyState title="Ochiq vazifa yo'q" /> : (

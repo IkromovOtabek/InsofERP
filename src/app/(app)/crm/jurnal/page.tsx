@@ -9,6 +9,7 @@ import { crmUsers, telLink } from "@/lib/crm/clients";
 import { addDaysIso, shortIso, tzTime } from "@/lib/crm/dates";
 import { DateNav } from "./date-nav";
 import { callJournal } from "@/lib/crm/callcenter";
+import { callScope, crmOwnOnly } from "@/lib/crm/scope";
 import { db } from "@/lib/db";
 import { mmss } from "@/lib/pbx/me";
 import { T } from "@/lib/crm/labels";
@@ -42,7 +43,8 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const manager = canDo(s, "crm", "manage");
   const view: View = (VIEWS as readonly string[]).includes(sp.v ?? "") ? (sp.v as View) : "now";
-  const mineOnly = sp.kim === "men";
+  const ownOnly = crmOwnOnly(s);
+  const mineOnly = ownOnly || sp.kim === "men";
   const ownerId = mineOnly ? s.userId : manager && sp.xodim ? sp.xodim : null;
   await refreshStaleStatuses(); // «Ishlayotgan» → «Eski mijoz» (vaqt o'tishi bilan), soatiga bir marta
   const [{ today, rows, counts }, users, pbx] = await Promise.all([
@@ -61,7 +63,7 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
   // Tanlangan kunning qo'ng'iroqlari: o'zinikilar yoki tanlangan xodim; o'tkazib yuborilganlar hech kimga bog'lanmagan — hammaga ko'rinadi
   const qDir = sp.q === "out" ? "OUT" : sp.q === "in" ? "IN" : sp.q === "missed" ? "MISSED" : undefined;
   const callUser = ownerId;
-  const all = (await callJournal({ from: day, to: day, userId: null })).rows;
+  const all = (await callJournal({ from: day, to: day, userId: null, scope: callScope(s) })).rows;
   const mine = callUser ? new Set((await db.crmCall.findMany({
     where: { startedAt: { gte: new Date(`${day}T00:00:00+05:00`), lt: new Date(`${addDaysIso(day, 1)}T00:00:00+05:00`) }, userId: callUser }, select: { id: true },
   })).map((m) => m.id)) : null;
@@ -100,10 +102,10 @@ export default async function CrmJournal({ searchParams }: { searchParams: Promi
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <DateNav day={day} />
-        <Tabs current={mineOnly ? "mine" : "all"} scroll={false} items={[
+        {!ownOnly && <Tabs current={mineOnly ? "mine" : "all"} scroll={false} items={[
           { key: "all", label: "Hammasi", href: href({ kim: undefined }) },
           { key: "mine", label: "Meniki", href: href({ kim: "men", xodim: undefined }) },
-        ]} />
+        ]} />}
         {manager && !mineOnly && <FilterSelect name="xodim" value={sp.xodim ?? ""} placeholder={T.clients.allOwners} options={users.map((u) => ({ id: u.id, label: u.fullName }))} />}
         <JournalSearch value={sp.s ?? ""} />
       </div>

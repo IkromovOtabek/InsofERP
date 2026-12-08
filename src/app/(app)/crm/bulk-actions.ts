@@ -7,6 +7,13 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
 import { isClosedKind } from "@/lib/crm/deals";
+import { crmOwnOnly } from "@/lib/crm/scope";
+import type { Prisma } from "@/generated/prisma";
+
+/** Faqat o'z mijozlarini ko'radigan xodim: o'zi mas'ul yoki mas'ulsiz mijozlar va ularning sdelkalari (`lib/crm/scope.ts`) */
+const ownClients = (s: { userId: string }): Prisma.CustomerWhereInput => ({ OR: [{ ownerId: s.userId }, { ownerId: null }] });
+const dealScope = (s: Parameters<typeof crmOwnOnly>[0]): Prisma.CrmDealWhereInput =>
+  crmOwnOnly(s) ? { OR: [{ ownerId: s.userId }, { customer: ownClients(s) }] } : {};
 
 /**
  * Ommaviy amallar (amoCRM kabi: belgilab → pastki paneldan amal): bir nechta sdelka yoki mijozga vazifa qo'yish,
@@ -37,10 +44,10 @@ export async function bulkTaskAction(target: { dealIds?: string[]; customerIds?:
 
   const rows: { customerId: string; dealId: string | null; assigneeId: string }[] = [];
   if (target.dealIds?.length) {
-    const deals = await db.crmDeal.findMany({ where: { id: { in: [...new Set(target.dealIds)].slice(0, MAX) } }, select: { id: true, customerId: true, ownerId: true } });
+    const deals = await db.crmDeal.findMany({ where: { id: { in: [...new Set(target.dealIds)].slice(0, MAX) }, ...dealScope(s) }, select: { id: true, customerId: true, ownerId: true } });
     for (const d of deals) rows.push({ customerId: d.customerId, dealId: d.id, assigneeId: input.useOwner ? d.ownerId ?? s.userId : input.assigneeId || s.userId });
   } else if (target.customerIds?.length) {
-    const cs = await db.customer.findMany({ where: { id: { in: [...new Set(target.customerIds)].slice(0, MAX) }, isInternal: false }, select: { id: true, ownerId: true } });
+    const cs = await db.customer.findMany({ where: { id: { in: [...new Set(target.customerIds)].slice(0, MAX) }, isInternal: false, ...(crmOwnOnly(s) ? ownClients(s) : {}) }, select: { id: true, ownerId: true } });
     for (const c of cs) rows.push({ customerId: c.id, dealId: null, assigneeId: input.useOwner ? c.ownerId ?? s.userId : input.assigneeId || s.userId });
   }
   if (!rows.length) return { error: "Hech narsa tanlanmagan" };
@@ -71,7 +78,7 @@ export type BulkDealOp = { stageId?: string; ownerId?: string | null; close?: "w
 /** Tanlangan sdelkalar: bosqichga o'tkazish (bir voronka ichida), yopish (rad — sababi bilan), mas'ulni almashtirish (menejer) */
 export async function bulkDealsAction(ids: string[], op: BulkDealOp): Promise<ActionState> {
   const s = await requireAction("crm", "deal");
-  const deals = await db.crmDeal.findMany({ where: { id: { in: [...new Set(ids)].slice(0, MAX) } }, select: { id: true, pipelineId: true, stageId: true, ownerId: true, customerId: true } });
+  const deals = await db.crmDeal.findMany({ where: { id: { in: [...new Set(ids)].slice(0, MAX) }, ...dealScope(s) }, select: { id: true, pipelineId: true, stageId: true, ownerId: true, customerId: true } });
   if (!deals.length) return { error: "Sdelka tanlanmagan" };
 
   if (op.ownerId !== undefined) {

@@ -6,6 +6,7 @@ import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { addDaysIso, fullIso, period, todayIso } from "@/lib/crm/dates";
 import { deskStats } from "@/lib/crm/desk";
+import { crmOwnOnly } from "@/lib/crm/scope";
 import { dealDesk, stageColor } from "@/lib/crm/deals";
 import { moneyShort } from "@/lib/format";
 import { STATUS_COLOR, STATUS_LABEL } from "@/lib/crm/labels";
@@ -23,7 +24,8 @@ export default async function CrmDesk({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const today = todayIso();
   const per = sp.davr === "kecha" ? { from: addDaysIso(today, -1), to: addDaysIso(today, -1), key: "kecha" } : period(sp, today);
-  const mine = sp.kim === "men" || (sp.kim !== "hammasi" && !canDo(s, "crm", "manage"));
+  const ownOnly = crmOwnOnly(s);
+  const mine = ownOnly || sp.kim === "men" || (sp.kim !== "hammasi" && !canDo(s, "crm", "manage"));
   const [st, dl] = await Promise.all([
     deskStats(per.from, per.to, mine ? s.userId : null),
     dealDesk(new Date(`${per.from}T00:00:00+05:00`), new Date(`${addDaysIso(per.to, 1)}T00:00:00+05:00`), mine ? s.userId : null),
@@ -50,10 +52,10 @@ export default async function CrmDesk({ searchParams }: { searchParams: Promise<
           { key: "oy", label: "Oy", href: q({ davr: "oy", dan: undefined, gacha: undefined }) },
           { key: "tanlov", label: "Davr", href: q({ davr: "tanlov", dan: per.from, gacha: per.to }) },
         ]} />
-        <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
+        {!ownOnly && <Tabs current={mine ? "men" : "hammasi"} scroll={false} items={[
           { key: "hammasi", label: "Hammasi", href: q({ kim: "hammasi" }) },
           { key: "men", label: "Meniki", href: q({ kim: "men" }) },
-        ]} />
+        ]} />}
         {per.key === "tanlov" && <PeriodForm from={per.from} to={per.to} keep={{ kim: sp.kim }} />}
       </div>
 

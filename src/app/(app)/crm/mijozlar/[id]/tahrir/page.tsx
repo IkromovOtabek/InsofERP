@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
+import { canSeeClient } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { crmOptions, crmUsers } from "@/lib/crm/clients";
 import { T } from "@/lib/crm/labels";
@@ -11,6 +12,7 @@ export default async function EditCrmClient({ params }: { params: Promise<{ id: 
   const s = await requirePage("/crm/mijozlar");
   if (!canDo(s, "crm", "client")) notFound();
   const { id } = await params;
+  if (!(await canSeeClient(s, id))) notFound();
   const c = await db.customer.findFirst({ where: { id, isInternal: false } });
   if (!c) notFound();
   const manager = canDo(s, "crm", "manage");

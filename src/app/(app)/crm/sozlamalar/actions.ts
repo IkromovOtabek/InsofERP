@@ -107,10 +107,8 @@ export async function saveExt(userId: string, _p: ActionState, fd: FormData): Pr
   if (ext && !/^\d{2,5}$/.test(ext)) return { error: "Ichki raqam 2–5 raqam" };
   const before = await db.user.findUnique({ where: { id: userId }, select: { pbxExt: true, fullName: true } });
   if (!before) return { error: "Xodim topilmadi" };
-  if (ext) {
-    const taken = await db.user.findFirst({ where: { pbxExt: ext, id: { not: userId } }, select: { fullName: true } });
-    if (taken) return { error: `${ext} — ${taken.fullName} da` };
-  }
+  // Bir raqam bir nechta xodimda bo'lishi mumkin (umumiy telefon): qo'ng'iroq egasi `lib/pbx/attribution.ts` bo'yicha aniqlanadi
+  const shared = ext ? await db.user.findMany({ where: { pbxExt: ext, id: { not: userId } }, select: { fullName: true } }) : [];
   // Brauzer telefoni paroli: bo'sh qoldirilsa — eskisi saqlanadi; ichki raqam olib tashlansa — parol ham o'chadi. Qiymat auditga yozilmaydi
   const secret = String(fd.get("secret") ?? "");
   if (secret && (secret.length > 128 || /\s/.test(secret))) return { error: "Parol noto'g'ri (bo'sh joysiz, 128 belgigacha)" };
@@ -123,7 +121,7 @@ export async function saveExt(userId: string, _p: ActionState, fd: FormData): Pr
   await audit(db, s.userId, "UPDATE", "UserPbxExt", userId, { pbxExt: before.pbxExt },
     { pbxExt: ext || null, xodim: before.fullName, ...(secret ? { parol: "yangilandi" } : !ext ? { parol: "o'chirildi" } : {}) });
   revalidatePath("/crm/sozlamalar");
-  return { ok: true, note: "Saqlandi" };
+  return { ok: true, note: shared.length ? `Saqlandi — ${ext} umumiy: ${shared.map((x) => x.fullName).join(", ")} bilan` : "Saqlandi" };
 }
 
 /** onlinePBX webhook manzili kaliti: yaratish yoki yangilash (eski manzil ishlamay qoladi) */

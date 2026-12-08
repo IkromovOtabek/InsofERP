@@ -159,7 +159,7 @@ async function PbxCard() {
       )}
       <Card>
         <CardHeader title="Xodimlar va ichki raqamlar" description="Qo'ng'iroq qiladigan xodimga onlinePBX'dagi ichki raqamini yozing — brauzer telefoni (ERP'ning o'zidan qo'ng'iroq) avtomatik ulanadi"
-          info="Brauzer telefoni uchun parol onlinePBX API'dan avtomatik olinadi (WebRTC paroli) va faqat shu xodimning brauzeriga beriladi. Parol maydoni — faqat API ishlamagan holat uchun zaxira; odatda bo'sh qoldiring. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi." />
+          info="Brauzer telefoni uchun parol onlinePBX API'dan avtomatik olinadi (WebRTC paroli) va faqat shu xodimning brauzeriga beriladi. Parol maydoni — faqat API ishlamagan holat uchun zaxira; odatda bo'sh qoldiring. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi. Bitta ichki raqamni bir nechta xodimga berish mumkin: qo'ng'iroq ERP'dan kim qilgan yoki brauzer telefonida kim javob bergan bo'lsa, o'shaniki; aniqlanmasa — mijozning mas'uli. Brauzer telefoni bir vaqtda faqat bitta joyda ulanadi. Xodimlar bir-birining mijozini ko'rmasligi uchun Ruxsatlarda «Boshqa xodimlarning mijozlari» belgisini oling." />
         <div className="divide-y divide-slate-100">
           {users.map((u) => <ExtForm key={u.id} userId={u.id} name={u.fullName} ext={extOf.get(u.id) ?? ""} hasSecret={secretOf.has(u.id)} />)}
         </div>

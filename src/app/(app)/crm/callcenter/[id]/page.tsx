@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Download, Lock, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
 import { Badge, Card, CardHeader, DL, EmptyState, PageHeader } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { callScope, canSeeCall } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -36,11 +37,11 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
       contact: { select: { id: true, date: true, note: true, cancelledAt: true, result: { select: { label: true } }, user: { select: { fullName: true } } } },
     },
   });
-  if (!call) notFound();
+  if (!call || !(await canSeeCall(s, call.id))) notFound();
   const records = canDo(s, "crm", "records");
   const pbx = await canPbxCall(s.userId);
   const others = call.phone ? await db.crmCall.findMany({
-    where: { phone: call.phone, id: { not: call.id }, direction: { not: "INTERNAL" } },
+    where: { phone: call.phone, id: { not: call.id }, direction: { not: "INTERNAL" }, AND: [callScope(s)] },
     orderBy: { startedAt: "desc" }, take: 20,
     select: { id: true, direction: true, state: true, startedAt: true, talkSec: true, user: { select: { fullName: true } } },
   }) : [];

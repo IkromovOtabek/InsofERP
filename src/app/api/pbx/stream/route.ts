@@ -3,6 +3,7 @@ import { canDo } from "@/lib/permissions";
 import { liveCalls } from "@/lib/pbx/live";
 import { pbxBus } from "@/lib/pbx/bus";
 import { pbxEnabled } from "@/lib/pbx/onlinepbx";
+import { crmOwnOnly } from "@/lib/crm/scope";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export async function GET(req: Request) {
   if (!s) return new Response("Kirish kerak", { status: 401 });
   if (!pbxEnabled() || !canDo(s, "crm", "calls")) return new Response("Ruxsat yo'q", { status: 403 });
   const userId = s.userId;
+  const ownOnly = crmOwnOnly(s);
   const enc = new TextEncoder();
   let cleanup = () => {};
 
@@ -25,7 +27,7 @@ export async function GET(req: Request) {
       const write = (t: string) => { if (!closed) { try { ctl.enqueue(enc.encode(t)); } catch { cleanup(); } } };
       const push = async () => {
         try {
-          const json = JSON.stringify(await liveCalls(userId));
+          const json = JSON.stringify(await liveCalls(userId, ownOnly));
           if (json !== last) { last = json; write(`data: ${json}\n\n`); }
         } catch { /* baza vaqtincha javob bermasa — keyingi safar */ }
       };

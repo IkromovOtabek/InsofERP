@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Briefcase, ClipboardList, ListTodo, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOutgoing, ShieldAlert } from "lucide-react";
 import { db } from "@/lib/db";
+import { callScope } from "@/lib/crm/scope";
 import type { Session } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
@@ -123,7 +124,7 @@ async function CrmTasks({ s, b }: { s: Session; b: HomeBlockDef }) {
 async function CrmCalls({ s, b }: { s: Session; b: HomeBlockDef }) {
   const today = todayIso();
   const calls = await db.crmCall.findMany({
-    where: { startedAt: { gte: dayStart(today), lt: dayStart(addDaysIso(today, 1)) }, direction: { not: "INTERNAL" }, OR: [{ userId: s.userId }, { direction: "MISSED" }] },
+    where: { startedAt: { gte: dayStart(today), lt: dayStart(addDaysIso(today, 1)) }, direction: { not: "INTERNAL" }, OR: [{ userId: s.userId }, { direction: "MISSED" }], AND: [callScope(s)] },
     select: { direction: true, talkSec: true },
   });
   const n = (f: (c: (typeof calls)[number]) => boolean) => calls.filter(f).length;

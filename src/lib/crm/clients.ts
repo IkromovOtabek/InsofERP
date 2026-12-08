@@ -114,7 +114,8 @@ export const LIST_LIMIT = 300;
  * Qidiruv — nom (va boshqa nomlari), telefon (raqamlarning istalgan qismi, bo'sh joy/tire hisobga olinmaydi),
  * STIR, lokatsiya, ism. Qidiruvda ERP'ning barcha mijozlari; qidiruvsiz — faqat CRM mijozlari.
  */
-export async function listClients(p: { q?: string; filter: ClientFilter; sourceId?: string; ownerId?: string }): Promise<{ rows: ClientRow[]; total: number }> {
+/** `ownOnly` — faqat o'z mijozlarini ko'radigan xodim (`lib/crm/scope.ts`): ro'yxatda o'zinikilar, qidiruvda mas'ulsizlar ham (lidni olishi uchun) */
+export async function listClients(p: { q?: string; filter: ClientFilter; sourceId?: string; ownerId?: string; ownOnly?: string }): Promise<{ rows: ClientRow[]; total: number }> {
   const q = (p.q ?? "").trim();
   const where: Prisma.CustomerWhereInput = { isInternal: false, isActive: true };
   if (q) {
@@ -139,6 +140,10 @@ export async function listClients(p: { q?: string; filter: ClientFilter; sourceI
   }
   if (p.sourceId) where.sourceId = p.sourceId;
   if (p.ownerId) where.ownerId = p.ownerId;
+  if (p.ownOnly) {
+    if (q) where.AND = [{ OR: [{ ownerId: p.ownOnly }, { ownerId: null }] }];
+    else where.ownerId = p.ownOnly;
+  }
   if (p.filter === "new") where.OR = [{ crmStatus: "NEW" }, { crmStatus: null }];
   if (p.filter === "active") where.crmStatus = "ACTIVE";
 

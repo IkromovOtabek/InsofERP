@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Headset, PhoneIncoming, PhoneMissed, PhoneOutgoing, Timer } from "lucide-react";
 import { Badge, Card, CardHeader, Empty, EmptyState, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
+import { callScope } from "@/lib/crm/scope";
+import type { Prisma } from "@/generated/prisma";
 import { canDo } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
@@ -58,15 +60,15 @@ export default async function CallCenterPage({ searchParams }: { searchParams: P
         { key: "jurnal", label: "Jurnal", href: q({ tab: "jurnal" }) },
         ...(manager ? [{ key: "statistika", label: "Statistika", href: q({ tab: "statistika", yo: undefined, q: undefined }) }] : []),
       ]} />
-      {tab === "navbat" && <Queue userId={s.userId} pbx={pbx} />}
-      {tab === "jurnal" && <Journal sp={sp} q={q} manager={manager} userId={s.userId} pbx={pbx} records={canDo(s, "crm", "records")} />}
+      {tab === "navbat" && <Queue userId={s.userId} pbx={pbx} scope={callScope(s)} />}
+      {tab === "jurnal" && <Journal sp={sp} q={q} manager={manager} userId={s.userId} pbx={pbx} records={canDo(s, "crm", "records")} scope={callScope(s)} />}
       {tab === "statistika" && <Stats sp={sp} q={q} />}
     </div>
   );
 }
 
-async function Queue({ userId, pbx }: { userId: string; pbx: boolean }) {
-  const rows = await callQueue();
+async function Queue({ userId, pbx, scope }: { userId: string; pbx: boolean; scope: Prisma.CrmCallWhereInput }) {
+  const rows = await callQueue(scope);
   const now = Date.now();
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem] lg:items-start">
@@ -119,10 +121,10 @@ const DIRS = [
   { key: "", label: "Hammasi" }, { key: "IN", label: "Kiruvchi" }, { key: "OUT", label: "Chiquvchi" }, { key: "MISSED", label: "O'tkazib yuborilgan" },
 ];
 
-async function Journal({ sp, q, manager, userId, pbx, records }: { sp: SP; q: (e: Partial<SP>) => string; manager: boolean; userId: string; pbx: boolean; records: boolean }) {
+async function Journal({ sp, q, manager, userId, pbx, records, scope }: { sp: SP; q: (e: Partial<SP>) => string; manager: boolean; userId: string; pbx: boolean; records: boolean; scope: Prisma.CrmCallWhereInput }) {
   const per = period(sp, todayIso());
   const [{ rows, total }, users] = await Promise.all([
-    callJournal({ from: per.from, to: per.to, dir: sp.yo, userId: manager ? sp.xodim : sp.xodim === "men" ? userId : null, q: sp.q }),
+    callJournal({ from: per.from, to: per.to, dir: sp.yo, userId: manager ? sp.xodim : sp.xodim === "men" ? userId : null, q: sp.q, scope }),
     manager ? crmUsers() : [],
   ]);
   return (

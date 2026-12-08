@@ -20,10 +20,10 @@ export type QueueRow = {
 };
 
 /** O'tkazib yuborilgan, hali hal qilinmagan qo'ng'iroqlar — raqam bo'yicha jamlab, eng uzoq kutgani tepada */
-export async function callQueue(): Promise<QueueRow[]> {
+export async function callQueue(scope: Prisma.CrmCallWhereInput = {}): Promise<QueueRow[]> {
   const rows = await db.crmCall.findMany({
-    // Bloklangan mijozning o'tkazib yuborilgan qo'ng'irog'i navbatga tushmaydi
-    where: { direction: "MISSED", handledAt: null, state: "ENDED", startedAt: { gte: new Date(Date.now() - QUEUE_DAYS * 86_400_000) }, OR: [{ customerId: null }, { customer: { crmBlockedAt: null } }] },
+    // Bloklangan mijozning o'tkazib yuborilgan qo'ng'irog'i navbatga tushmaydi; `scope` — faqat o'z mijozlarini ko'radigan xodim (`lib/crm/scope.ts`)
+    where: { direction: "MISSED", handledAt: null, state: "ENDED", startedAt: { gte: new Date(Date.now() - QUEUE_DAYS * 86_400_000) }, OR: [{ customerId: null }, { customer: { crmBlockedAt: null } }], AND: [scope] },
     orderBy: { startedAt: "asc" }, take: 500,
     select: {
       id: true, phone: true, startedAt: true, takenAt: true,
@@ -48,7 +48,7 @@ export async function callQueue(): Promise<QueueRow[]> {
   return [...by.values()].sort((a, b) => a.firstAt.getTime() - b.firstAt.getTime());
 }
 
-export type JournalFilter = { from: string; to: string; dir?: string; userId?: string | null; onlyMissed?: boolean; q?: string };
+export type JournalFilter = { from: string; to: string; dir?: string; userId?: string | null; onlyMissed?: boolean; q?: string; scope?: Prisma.CrmCallWhereInput };
 export const JOURNAL_LIMIT = 300;
 
 export async function callJournal(f: JournalFilter) {
@@ -57,6 +57,7 @@ export async function callJournal(f: JournalFilter) {
     direction: f.onlyMissed ? "MISSED" : f.dir && ["IN", "OUT", "MISSED"].includes(f.dir) ? f.dir : { in: ["IN", "OUT", "MISSED"] },
     startedAt: { gte: tzStart(f.from), lt: tzStart(addDaysIso(f.to, 1)) },
     ...(f.userId ? { userId: f.userId } : {}),
+    ...(f.scope ? { AND: [f.scope] } : {}),
     ...(f.q?.trim() ? { OR: [
       ...(digits.length >= 4 ? [{ phone: { contains: digits.slice(-9) } }] : []),
       { customer: { name: { contains: f.q.trim(), mode: "insensitive" as const } } },

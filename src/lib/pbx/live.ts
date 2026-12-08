@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
+import { resolveCallUser } from "./attribution";
 import { normalizePhone } from "@/lib/phone";
 import { findDuplicates } from "@/lib/crm/clients";
 import { pbxConfig } from "./onlinepbx";
@@ -80,8 +81,9 @@ async function applyHook(h: PbxHook): Promise<"ok" | "skip"> {
   }
 
   const state = event === "call_answered" ? "TALKING" : "RINGING";
-  const ex = await db.crmCall.findUnique({ where: { uuid }, select: { id: true, state: true } });
-  const user = ext ? await db.user.findUnique({ where: { pbxExt: ext }, select: { id: true } }) : null;
+  const ex = await db.crmCall.findUnique({ where: { uuid }, select: { id: true, state: true, customerId: true, startedAt: true } });
+  const uid = await resolveCallUser({ ext, phone, direction: inbound ? "IN" : "OUT", startedAt: ex?.startedAt ?? at, customerId: ex?.customerId ?? null });
+  const user = uid ? { id: uid } : null;
   if (ex) {
     if (ex.state === "ENDED") return "skip";
     // Operator aniqlansa (jiringlayotgan / ko'targan) — qatorga yoziladi; TALKING dan RINGING ga qaytmaydi
@@ -115,19 +117,21 @@ export type LiveCall = {
  * Hozir davom etayotgan qo'ng'iroqlar (oyna uchun): kiruvchilar — hamma operatorga (kim ko'tarsa), chiquvchilar — faqat o'ziniki.
  * 30 daqiqadan eski «osilib qolgan» qatorlar ko'rsatilmaydi (sinxron ularni yakunlaydi).
  */
-export async function liveCalls(userId: string): Promise<LiveCall[]> {
+export async function liveCalls(userId: string, ownOnly = false): Promise<LiveCall[]> {
   const me = await db.user.findUnique({ where: { id: userId }, select: { pbxExt: true } });
+  // Ichki raqam bir nechta xodimda bo'lsa (umumiy telefon) — chiquvchi faqat o'zi boshlagani
+  const sharedExt = !!me?.pbxExt && (await db.user.count({ where: { pbxExt: me.pbxExt, isActive: true } })) > 1;
   const rows = await db.crmCall.findMany({
     where: {
       state: { in: ["RINGING", "TALKING"] }, startedAt: { gte: new Date(Date.now() - 30 * 60_000) },
-      OR: [{ direction: "IN" }, ...(me?.pbxExt ? [{ ext: me.pbxExt }] : []), { userId }],
+      OR: [{ direction: "IN" }, ...(me?.pbxExt && !sharedExt ? [{ ext: me.pbxExt }] : []), { userId }],
     },
     orderBy: { startedAt: "desc" }, take: 5,
     select: {
       uuid: true, direction: true, state: true, phone: true, ext: true, userId: true, startedAt: true,
       customer: {
         select: {
-          id: true, name: true, crmStatus: true, crmBlockedAt: true, crmBlockReason: true, owner: { select: { fullName: true } },
+          id: true, name: true, crmStatus: true, crmBlockedAt: true, crmBlockReason: true, ownerId: true, owner: { select: { fullName: true } },
           crmContacts: { where: { cancelledAt: null }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 1, select: { note: true, result: { select: { label: true } } } },
         },
       },
@@ -135,8 +139,11 @@ export async function liveCalls(userId: string): Promise<LiveCall[]> {
   });
   return rows.map((r) => ({
     uuid: r.uuid, direction: r.direction === "OUT" ? "OUT" : "IN", state: r.state === "TALKING" ? "TALKING" : "RINGING",
-    phone: r.phone, ext: r.ext, mine: r.userId === userId || (!!me?.pbxExt && r.ext === me.pbxExt), startedAt: r.startedAt.toISOString(),
-    customer: r.customer ? {
+    phone: r.phone, ext: r.ext, mine: r.userId === userId || (!sharedExt && !!me?.pbxExt && r.ext === me.pbxExt), startedAt: r.startedAt.toISOString(),
+    // Faqat o'z mijozlarini ko'radigan xodimga boshqa xodimning mijozi ma'lumoti ko'rsatilmaydi
+    customer: r.customer && ownOnly && r.customer.ownerId && r.customer.ownerId !== userId
+      ? { id: r.customer.id, name: "Boshqa xodimning mijozi", status: null, owner: null, lastNote: null, blocked: null }
+      : r.customer ? {
       id: r.customer.id, name: r.customer.name, status: r.customer.crmStatus, owner: r.customer.owner?.fullName ?? null,
       lastNote: [r.customer.crmContacts[0]?.result?.label, r.customer.crmContacts[0]?.note].filter(Boolean).join(" — ") || null,
       blocked: r.customer.crmBlockedAt ? r.customer.crmBlockReason || "sababi yozilmagan" : null,

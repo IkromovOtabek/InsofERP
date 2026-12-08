@@ -6,6 +6,7 @@ import { canDo } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
+import { canSeeClient } from "@/lib/crm/scope";
 
 /**
  * Mijoz kartasi (amoCRM kabi): izoh, vazifa (qo'yish / bajarish / bekor qilish), belgilar, blok.
@@ -17,7 +18,9 @@ const refresh = (customerId: string, dealId?: string | null) => {
   revalidatePath(`/crm/mijozlar/${customerId}`); revalidatePath("/crm/vazifalar"); revalidatePath("/crm");
   if (dealId) { revalidatePath(`/crm/sdelkalar/${dealId}`); revalidatePath("/crm/sdelkalar"); }
 };
-const live = (id: string) => db.customer.findFirst({ where: { id, isInternal: false }, select: { id: true } });
+/** Mijoz bor va xodim uni ko'ra oladi (faqat o'z mijozlari cheklovi — `lib/crm/scope.ts`) */
+const live = async (s: Parameters<typeof canSeeClient>[0], id: string) =>
+  (await canSeeClient(s, id)) ? db.customer.findFirst({ where: { id, isInternal: false }, select: { id: true } }) : null;
 /** Sdelka shu mijozniki bo'lsa — id, bo'lmasa null (bo'sh — sdelkasiz) */
 async function dealOf(customerId: string, dealId: string | null | undefined): Promise<string | null | false> {
   if (!dealId) return null;
@@ -30,7 +33,7 @@ export async function addNoteAction(customerId: string, text: string, dealIdIn?:
   const t = text.trim();
   if (!t) return { error: "Izoh yozing", field: "text" };
   if (t.length > 4000) return { error: "Izoh juda uzun (4000 belgigacha)", field: "text" };
-  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
   const dealId = await dealOf(customerId, dealIdIn);
   if (dealId === false) return { error: "Sdelka topilmadi" };
   const n = await db.crmNote.create({ data: { customerId, userId: s.userId, text: t, dealId } });
@@ -56,7 +59,7 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
     if (!u) return { error: "Xodim topilmadi" };
     assigneeId = u.id;
   }
-  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
   const dealId = await dealOf(customerId, input.dealId);
   if (dealId === false) return { error: "Sdelka topilmadi" };
   const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId, dealId } });
@@ -103,7 +106,7 @@ export async function setTagAction(customerId: string, optionId: string, on: boo
   const s = await requireAction("crm", "tags");
   const opt = await db.crmOption.findFirst({ where: { id: optionId, kind: "TAG" }, select: { id: true, label: true, isActive: true } });
   if (!opt) return { error: "Belgi topilmadi" };
-  if (!(await live(customerId))) return { error: "Mijoz topilmadi" };
+  if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
   if (on) {
     if (!opt.isActive) return { error: "Bu belgi nofaol" };
     await db.crmClientTag.upsert({ where: { customerId_optionId: { customerId, optionId } }, create: { customerId, optionId }, update: {} });
@@ -153,6 +156,7 @@ export async function saveUnsavedAction(input: { phone: string; customerId: stri
   const { SAVED_TAG_ID } = await import("@/lib/crm/unsaved");
   const phone = normalizePhone(input.phone) ?? input.phone;
   let id = input.customerId;
+  if (id && !(await canSeeClient(s, id))) return { error: "Mijoz topilmadi" };
   if (id) {
     const before = await db.customer.findFirst({ where: { id, isInternal: false }, select: { name: true } });
     if (!before) return { error: "Mijoz topilmadi" };
@@ -197,6 +201,7 @@ export async function updateClientFieldAction(customerId: string, field: InlineF
   const s = await requireAction("crm", "client");
   const { normalizePhone } = await import("@/lib/phone");
   const { findDuplicates } = await import("@/lib/crm/clients");
+  if (!(await canSeeClient(s, customerId))) return { error: "Mijoz topilmadi" };
   const cur = await db.customer.findFirst({ where: { id: customerId, isInternal: false } });
   if (!cur) return { error: "Mijoz topilmadi" };
   const value = raw.trim() ? raw.trim().slice(0, field === "crmNote" ? 4000 : 300) : null;

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { pbxChanged } from "./bus";
 import { db } from "@/lib/db";
+import { resolveCallUser } from "./attribution";
 import { audit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth";
 import { defaultCreditLimit } from "@/lib/finance";
@@ -92,12 +93,16 @@ export async function ingestCall(p: ParsedCall, live = true): Promise<boolean> {
   const ex = await db.crmCall.findUnique({ where: { uuid: p.uuid }, select: { id: true, state: true, ext: true, customerId: true, startedAt: true } });
   if (ex?.state === "ENDED") return false;
   const ext = p.ext ?? ex?.ext ?? null;
-  const user = ext ? await db.user.findUnique({ where: { pbxExt: ext }, select: { id: true } }) : null;
 
   let customerId: string | null = ex?.customerId ?? null;
   if (!customerId && p.phone && p.direction !== "INTERNAL") {
     const dups = await findDuplicates({ phone: p.phone });
     customerId = (dups.find((d) => d.inCrm) ?? dups[0])?.id ?? null;
+  }
+  // Xodim: ichki raqam egasi; umumiy raqamda — kim qo'ng'iroq qilgan/javob bergan (`lib/pbx/attribution.ts`)
+  const uid = await resolveCallUser({ ext, phone: p.phone, direction: p.direction, startedAt: ex?.startedAt ?? p.startedAt, customerId });
+  const user = uid ? { id: uid } : null;
+  if (!customerId && p.phone && p.direction !== "INTERNAL") {
     // Noma'lum raqamdan kiruvchi (javob berilgan yoki o'tkazib yuborilgan) — yangi lid; faqat O'zbekiston raqami
     if (live && !customerId && (p.direction === "IN" || p.direction === "MISSED") && normalizePhone(p.phone)) {
       const source = await db.crmOption.findUnique({ where: { kind_code: { kind: "SOURCE", code: "inbound" } }, select: { id: true } });

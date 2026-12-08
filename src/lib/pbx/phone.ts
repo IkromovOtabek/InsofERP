@@ -252,6 +252,11 @@ class Phone {
   }
 
   // ——— amallar
+  /** Umumiy ichki raqamda qo'ng'iroq kimniki ekanini bilish uchun serverga belgi (`lib/pbx/attribution.ts`); xatosi qo'ng'iroqqa ta'sir qilmaydi */
+  private intent(number: string, direction: "OUT" | "IN") {
+    void fetch("/api/pbx/intent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: number, direction }) }).catch(() => {});
+  }
+
   /** Raqamga qo'ng'iroq: raqam faqat raqamlar bilan (998901234567) — onlinePBX chiquvchi qoidasi o'zi ulaydi */
   async call(raw: string, name?: string | null): Promise<string | null> {
     const number = dialNumber(raw);
@@ -260,6 +265,7 @@ class Phone {
     if (this.snap.calls.some((c) => c.state !== "ended")) return "Avval joriy qo'ng'iroqni tugating";
     const id = uuid();
     this.addCall({ id, direction: "out", number, name: name ?? null, state: "calling" });
+    this.intent(number, "OUT");
     try {
       const stream = await this.mic();
       const pc = this.newPc(id);
@@ -279,6 +285,8 @@ class Phone {
   async answer(id: string): Promise<string | null> {
     const r = this.rtc.get(id);
     if (!r?.offer) return "Qo'ng'iroq topilmadi";
+    const num = this.snap.calls.find((c) => c.id === id)?.number;
+    if (num) this.intent(num, "IN");
     try {
       const stream = await this.mic();
       r.stream = stream;

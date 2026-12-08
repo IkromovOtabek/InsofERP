@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
+import { canSeeClient } from "@/lib/crm/scope";
 import { canDo } from "@/lib/permissions";
 import { crmOptions } from "@/lib/crm/clients";
 import { todayIso } from "@/lib/crm/dates";
@@ -13,6 +14,7 @@ export default async function WriteContactPage({ params, searchParams }: { param
   if (!canDo(s, "crm", "contact")) notFound();
   const { id } = await params;
   const { back } = await searchParams;
+  if (!(await canSeeClient(s, id))) notFound();
   const [c, results, opts] = await Promise.all([
     db.customer.findFirst({ where: { id, isInternal: false }, select: { id: true, name: true, phone: true } }),
     db.crmResult.findMany({ where: { isActive: true }, orderBy: [{ sort: "asc" }], select: { id: true, label: true, group: true, nextRule: true, defaultDays: true } }),

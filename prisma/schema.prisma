@@ -126,12 +126,15 @@ model User {
   crmNotes               CrmNote[]
   crmDealsOwned          CrmDeal[]                @relation("CrmDealOwner")
   crmDealsCreated        CrmDeal[]                @relation("CrmDealCreatedBy")
-  /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi)
-  pbxExt                 String?                  @unique
+  /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi).
+  /// Bir nechta xodimda bir xil bo'lishi mumkin (umumiy telefon) — qo'ng'iroq egasi `CrmCallIntent` bo'yicha aniqlanadi
+  pbxExt                 String?
   /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat egasining brauzeriga beriladi
   pbxSecret              String?
   /// Modul bo'yicha qo'shimcha ruxsat (direktor beradi): { "modul": "view" | "write" }. Rol ustiga qo'shiladi/cheklaydi.
   perms                  Json?
+
+  @@index([pbxExt])
 }
 
 // ───────────────────────── Zavod rekvizitlari (bitta qator) ─────────────────────────
@@ -5512,6 +5515,20 @@ model CrmContact {
   @@index([date])
   @@index([userId, date])
   @@index([resultId])
+}
+
+/// Umumiy ichki raqamdagi qo'ng'iroq kimniki: xodim ERP'dan qo'ng'iroq qilganda yoki brauzer telefonida javob berganda yoziladi,
+/// onlinePBX qo'ng'irog'i shu raqam va vaqt bo'yicha xodimga bog'lanadi (`lib/pbx/attribution.ts`). Eskilari tozalanadi.
+model CrmCallIntent {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Tashqi raqamning oxirgi 9 raqami
+  tail      String
+  /// OUT — qo'ng'iroq qildi, IN — javob berdi
+  direction String
+  createdAt DateTime @default(now())
+
+  @@index([tail, createdAt])
 }
 
 /// onlinePBX qo'ng'irog'i (`lib/pbx`) — tarixdan har daqiqada sinxronlanadi. Mijoz telefon, xodim ichki raqam bo'yicha bog'lanadi.
