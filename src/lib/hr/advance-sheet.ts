@@ -351,15 +351,18 @@ export async function closeAdvanceSheet(who: Who, id: string) {
 /**
  * «Berildi»: tanlangan (yoki hamma berilmagan) qatorlar — har biriga kassadan alohida «Ish haqi» chiqimi. Qabul qiluvchi
  * (yoki direktor), kassa huquqi bilan. Kassa qoldig'i qulf ostida tekshiriladi; qatorlar shartli yoziladi.
+ * `cashless` — kassaga yozilmaydi: pul oldin / Kirim-Chiqimda umumiy summa bo'lib chiqqan (takror chiqim bo'lmasin), qator
+ * faqat «Berildi» bo'ladi va oy yakunida xuddi shunday ushlanadi.
  */
-export async function giveAdvance(who: Who, id: string, input: { cashAccountId: string; lineIds?: string[] | null }) {
+export async function giveAdvance(who: Who, id: string, input: { cashAccountId: string; lineIds?: string[] | null; cashless?: boolean }) {
   if (!canGiveAdvance(who)) return { error: "Avansni kassa huquqi bor xodim beradi" };
   const sh = await db.advanceSheet.findUnique({ where: { id }, select: { id: true, docNo: true, month: true, status: true, recipientId: true, sentById: true, createdById: true } });
   if (!sh) return { error: "Varaqa topilmadi" };
   if (sh.recipientId !== who.userId && who.role !== "DIRECTOR") return { error: "Bu varaqa boshqa xodimga jo'natilgan" };
   if (sh.status !== "SENT") return { error: sh.status === "DONE" ? "Varaqa yopilgan" : "Varaqa hali jo'natilmagan" };
-  const acc = input.cashAccountId ? await db.cashAccount.findUnique({ where: { id: input.cashAccountId }, select: { id: true, isActive: true, name: true } }) : null;
-  if (!acc?.isActive) return { error: "Qaysi kassadan berilishini tanlang" };
+  const cashless = !!input.cashless;
+  const acc = !cashless && input.cashAccountId ? await db.cashAccount.findUnique({ where: { id: input.cashAccountId }, select: { id: true, isActive: true, name: true } }) : null;
+  if (!cashless && !acc?.isActive) return { error: "Qaysi kassadan berilishini tanlang" };
   const res = await wrap(() => db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "AdvanceSheet" WHERE id = ${id} FOR UPDATE`;
     const locked = await tabelLock(sh.month, tx);
@@ -370,10 +373,17 @@ export async function giveAdvance(who: Who, id: string, input: { cashAccountId: 
     });
     if (!lines.length) throw new AdvanceError("Beriladigan qator yo'q — hammasi berilgan");
     const total = lines.reduce((s, l) => s + num(l.amount), 0);
-    const err = await cashOutflowError(tx, acc.id, total);
-    if (err) throw new AdvanceError(err);
+    if (acc) {
+      const err = await cashOutflowError(tx, acc.id, total);
+      if (err) throw new AdvanceError(err);
+    }
     const now = new Date();
     for (const l of lines) {
+      if (!acc) {
+        const n = await tx.advanceLine.updateMany({ where: { id: l.id, givenAt: null }, data: { givenAt: now, givenById: who.userId, changedAt: now } });
+        if (n.count !== 1) throw new AdvanceError(STALE);
+        continue;
+      }
       const ct = await tx.cashTransaction.create({
         data: {
           type: "EXPENSE", date: now, cashAccountId: acc.id, amount: num(l.amount), category: PAYROLL_CATEGORY, counterparty: l.employee.fullName,
@@ -386,7 +396,7 @@ export async function giveAdvance(who: Who, id: string, input: { cashAccountId: 
     }
     const left = await tx.advanceLine.count({ where: { sheetId: id, givenAt: null, amount: { gt: 0 } } });
     if (!left) await tx.advanceSheet.update({ where: { id }, data: { status: "DONE", doneAt: now } });
-    await audit(tx, who.userId, "UPDATE", "AdvanceSheet", id, undefined, { berildi: lines.length, summa: total, kassa: acc.name, qoldi: left });
+    await audit(tx, who.userId, "UPDATE", "AdvanceSheet", id, undefined, { berildi: lines.length, summa: total, kassa: acc?.name ?? "kassasiz (oldin berilgan)", qoldi: left });
     return { count: lines.length, total, left, employees: lines.map((l) => l.employeeId) };
   }, { timeout: 30_000 }));
   if ("error" in res) return res;
@@ -395,7 +405,7 @@ export async function giveAdvance(who: Who, id: string, input: { cashAccountId: 
     await notifyEmployees(res.employees, { type: "ADVANCE_PAID", title: `Avans berildi — ${monthTitle(sh.month)}`, body: sh.docNo, channel: "oddiy" });
     if (!res.left) await notifyUsers([sh.sentById ?? sh.createdById].filter((u) => u !== who.userId), { type: "ADVANCE_DONE", title: "Avans to'liq berildi", body: `${sh.docNo} · ${monthTitle(sh.month)}`, link: { key: "avans", id } });
   });
-  return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} berildi${res.left ? ` · yana ${res.left} ta qoldi` : " · varaqa yopildi"}` };
+  return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} berildi${cashless ? " (kassasiz)" : ""}${res.left ? ` · yana ${res.left} ta qoldi` : " · varaqa yopildi"}` };
 }
 
 /**
@@ -422,7 +432,7 @@ export async function ungiveAdvance(who: Who, lineId: string, reason: string) {
     if (n.count !== 1) throw new AdvanceError(STALE);
     if (line.sheet.status === "DONE") await tx.advanceSheet.update({ where: { id: line.sheetId }, data: { status: "SENT", doneAt: null } });
     await audit(tx, who.userId, "UPDATE", "AdvanceLine", line.id, { givenAt: line.givenAt, cashTxId: line.cashTxId }, { givenAt: null, sabab: why, xodim: line.employee.fullName, summa: num(line.amount) });
-    return { ok: true as const, note: `${line.employee.fullName}: avans qaytarildi, kassa chiqimi bekor qilindi` };
+    return { ok: true as const, note: `${line.employee.fullName}: avans qaytarildi${ct && !ct.cancelledAt ? ", kassa chiqimi bekor qilindi" : ""}` };
   }));
 }
 

@@ -272,6 +272,8 @@ function SendDialog({ recipients, count, total, onClose, onSend }: {
 
 // ───────────────────────── Jo'natilgan: «Berildi» (kassa) va ko'rish ─────────────────────────
 
+const NO_CASH = "__kassasiz";
+
 export function AdvanceLines({ id, lines, accounts, canGive }: {
   id: string; lines: AdvLine[]; canGive: boolean;
   accounts: { id: string; name: string; type: string; balance: number }[];
@@ -291,16 +293,18 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
     const t = q.trim().toLowerCase();
     return act.filter((l) => !t || l.fullName.toLowerCase().includes(t) || l.groupLabel.toLowerCase().includes(t));
   }, [act, q]);
+  const cashless = acc === NO_CASH;
   const give = async (ids: string[] | null, key: string) => {
     if (!acc) { setState({ error: "Qaysi kassadan berilishini tanlang" }); return; }
+    if (cashless && !window.confirm(`Kassaga chiqim yozilmaydi — pul oldin (Kirim-Chiqimda) berilgan deb belgilanadi. ${ids?.length ?? open.length} xodim, davom etilsinmi?`)) return;
     setBusy(key);
-    const r = await giveAdvanceAction(id, acc, ids);
+    const r = await giveAdvanceAction(id, cashless ? "" : acc, ids, cashless);
     setBusy(null); setState(r);
     if (r?.ok) { setPicked(new Set()); router.refresh(); }
   };
   const sel = open.filter((l) => picked.has(l.id));
   const selSum = (picked.size ? sel : open).reduce((s, l) => s + l.amount, 0);
-  const balance = accounts.find((a) => a.id === acc)?.balance;
+  const balance = cashless ? undefined : accounts.find((a) => a.id === acc)?.balance;
 
   return (
     <div className="space-y-2">
@@ -309,13 +313,14 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
           <Field label="Qaysi kassadan" className="min-w-72">
             <Select value={acc} onChange={(e) => setAcc(e.target.value)}>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.type === "CASH" ? "naqd" : "bank"} · qoldiq {money(a.balance)}</option>)}
+              <option value={NO_CASH}>Kassasiz — pul oldin berilgan</option>
             </Select>
           </Field>
           <Button type="button" variant="success" disabled={!!busy} onClick={() => give(picked.size ? [...picked] : null, "all")}>
             {busy === "all" ? <Loader2 size={15} className="animate-spin" /> : <HandCoins size={15} />} {picked.size ? `${picked.size} xodimga berildi` : `Hammasiga berildi (${open.length})`} · {money(selSum)}
           </Button>
           {balance != null && selSum > balance && <span className="text-xs text-red-600">Kassada yetarli pul yo&apos;q</span>}
-          <span className="text-xs text-slate-500">Har xodimga kassadan alohida «Ish haqi» chiqimi yoziladi</span>
+          <span className="text-xs text-slate-500">{cashless ? "Kassaga chiqim yozilmaydi — pul Kirim-Chiqimda oldin chiqqan bo'lsa shuni tanlang (ikki marta chiqim bo'lmasin)" : "Har xodimga kassadan alohida «Ish haqi» chiqimi yoziladi"}</span>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">

@@ -34,7 +34,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
   ]);
   const lines: AdvLine[] = sh.lines.map((l) => ({
     id: l.id, fullName: l.fullName, position: l.position, groupLabel: l.groupLabel, earned: l.earned, suggested: l.suggested, amount: l.amount,
-    given: l.givenAt ? `${dateTime(l.givenAt)}${l.account ? ` · ${l.account}` : ""}` : null, givenBy: l.givenBy,
+    given: l.givenAt ? `${dateTime(l.givenAt)} · ${l.account ?? "kassasiz"}` : null, givenBy: l.givenBy,
     canUndo: !!l.givenAt && sh.status !== "CANCELLED" && (l.givenById === s.userId || s.role === "DIRECTOR"),
   }));
   const back = editor ? { href: "/ish-haqi?tab=avans", label: "Ish haqi → Avans" } : { href: "/avans", label: "Avans varaqalari" };

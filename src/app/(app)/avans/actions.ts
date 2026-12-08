@@ -63,10 +63,10 @@ export async function closeAdvanceSheetAction(id: string): Promise<ActionState> 
   return done(await closeAdvanceSheet(s, id), id);
 }
 
-export async function giveAdvanceAction(id: string, cashAccountId: string, lineIds: string[] | null): Promise<ActionState> {
+export async function giveAdvanceAction(id: string, cashAccountId: string, lineIds: string[] | null, cashless = false): Promise<ActionState> {
   const s = await requireSession();
   const ids = Array.isArray(lineIds) ? lineIds.filter((x) => typeof x === "string").slice(0, 3000) : null;
-  return done(await giveAdvance(s, id, { cashAccountId: String(cashAccountId ?? ""), lineIds: ids }), id);
+  return done(await giveAdvance(s, id, { cashAccountId: String(cashAccountId ?? ""), lineIds: ids, cashless: cashless === true }), id);
 }
 
 export async function ungiveAdvanceAction(sheetId: string, lineId: string, reason: string): Promise<ActionState> {
