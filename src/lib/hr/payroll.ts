@@ -544,7 +544,7 @@ export async function submitRun(id: string, user: PayrollWho) {
     if (late) return { error: `${late.run.docNo} shu vedomost hisoblangandan keyin to'langan — avval «Qayta hisoblash» ni bosing (avans ushlansin)` };
     // Avans varaqasi (Ish haqi → Avans): jo'natilgan, hali berilmagan qator — yakun yopilgach berilsa ushlanmay qoladi;
     // hisobdan keyin berilgan / bekor qilingan — vedomostdagi avans eskirgan
-    const avPending = await db.advanceLine.findFirst({ where: { givenAt: null, amount: { gt: 0 }, sheet: { month: cur.month, status: "SENT" } }, select: { sheet: { select: { docNo: true } } } });
+    const avPending = await db.advanceLine.findFirst({ where: { givenAt: null, refusedAt: null, amount: { gt: 0 }, sheet: { month: cur.month, status: "SENT" } }, select: { sheet: { select: { docNo: true } } } });
     if (avPending) return { error: `${avPending.sheet.docNo} (avans varaqasi) hali to'liq berilmagan — avval bering yoki varaqani yoping, keyin yakuniy vedomostni qayta hisoblang` };
     const avLate = cur.calculatedAt ? await db.advanceLine.findFirst({ where: { changedAt: { gt: cur.calculatedAt }, sheet: { month: cur.month } }, select: { sheet: { select: { docNo: true } } } }) : null;
     if (avLate) return { error: `${avLate.sheet.docNo} avansi shu vedomost hisoblangandan keyin o'zgargan — avval «Qayta hisoblash» ni bosing (avans ushlansin)` };

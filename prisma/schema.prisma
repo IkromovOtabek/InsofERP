@@ -2728,6 +2728,10 @@ model AdvanceLine {
   cashTxId   String?   @unique
   /// «Berildi» / bekor qilingan payt — oy yakuni vedomosti shundan keyin qayta hisoblanishi shart (`submitRun`)
   changedAt  DateTime?
+  /// «Berilmadi» (xodim olmadi) — kassaga yozilmaydi, oy yakunida ushlanmaydi; varaqa yopilishida «hal qilingan» hisoblanadi
+  refusedAt    DateTime?
+  refusedById  String?
+  refuseReason String?
 
   sheet    AdvanceSheet     @relation(fields: [sheetId], references: [id], onDelete: Restrict)
   employee Employee         @relation(fields: [employeeId], references: [id], onDelete: Restrict)

@@ -31,11 +31,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   for (const l of lines) {
     if (l.groupLabel !== grp) { grp = l.groupLabel; sectionRows.push(aoa.length); aoa.push([null, grp]); }
     aoa.push([++no, l.fullName, l.position, Math.round(l.earned) || null, Math.round(l.suggested) || null, Math.round(l.amount) || null,
-      l.givenAt ? dateTime(l.givenAt) : null, l.account, l.givenBy, null]);
+      l.givenAt ? dateTime(l.givenAt) : l.refusedAt ? `Berilmadi — ${l.refuseReason ?? "-"}` : null, l.account, l.givenBy ?? l.refusedBy, null]);
   }
   aoa.push([]);
   aoa.push([null, "JAMI", null, Math.round(lines.reduce((x, l) => x + l.earned, 0)), Math.round(lines.reduce((x, l) => x + l.suggested, 0)),
-    Math.round(lines.reduce((x, l) => x + l.amount, 0)), `berildi: ${Math.round(sh.given)}`]);
+    Math.round(lines.reduce((x, l) => x + l.amount, 0)), `berildi: ${Math.round(sh.given)}${sh.refused ? ` · berilmadi: ${Math.round(sh.refused)}` : ""}`]);
   // Yangi (hisob-kitobsiz) varaqada «Ishlagan» va «Tavsiya» ustunlari yo'q — faqat avans
   const calc = sh.lines.some((l) => l.earned > 0 || l.suggested > 0);
   const rows = calc ? aoa : aoa.map((r, i) => (i < 2 || r.length <= 3 ? r : [...r.slice(0, 3), ...r.slice(5)]));

@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import {
   cancelAdvanceSheet, closeAdvanceSheet, createAdvanceSheet, deleteAdvanceSheet, giveAdvance, manualAdvance, recallAdvanceSheet, refreshAdvanceSheet,
-  saveAdvanceAmounts, sendAdvanceSheet, setAdvanceSheetMonth, ungiveAdvance,
+  refuseAdvance, saveAdvanceAmounts, sendAdvanceSheet, setAdvanceSheetMonth, ungiveAdvance, unrefuseAdvance,
 } from "@/lib/hr/advance-sheet";
 
 /* Avans varaqasi (Ish haqi → Avans, `/avans/<id>`) — qoidalar va ruxsatlar `lib/hr/advance-sheet.ts` da. */
@@ -78,6 +78,18 @@ export async function giveAdvanceAction(id: string, cashAccountId: string, lineI
 export async function ungiveAdvanceAction(sheetId: string, lineId: string, reason: string): Promise<ActionState> {
   const s = await requireSession();
   return done(await ungiveAdvance(s, lineId, String(reason ?? "")), sheetId);
+}
+
+/** «Berilmadi» — xodim avansni olmadi (sabab bilan). */
+export async function refuseAdvanceAction(id: string, lineIds: string[], reason: string): Promise<ActionState> {
+  const s = await requireSession();
+  const ids = Array.isArray(lineIds) ? lineIds.filter((x) => typeof x === "string").slice(0, 3000) : [];
+  return done(await refuseAdvance(s, id, ids, String(reason ?? "")), id);
+}
+
+export async function unrefuseAdvanceAction(sheetId: string, lineId: string): Promise<ActionState> {
+  const s = await requireSession();
+  return done(await unrefuseAdvance(s, String(lineId ?? "")), sheetId);
 }
 
 /** Varaqasiz qo'lda avans (Ish haqi → Avans): bitta xodimga — kassadan yoki kassasiz. */

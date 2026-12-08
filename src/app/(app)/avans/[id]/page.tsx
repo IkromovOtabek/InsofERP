@@ -13,7 +13,7 @@ import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelAdvanceSheetAction, deleteAdvanceSheetAction } from "../actions";
 import { AdvanceEditor, AdvanceLines, SheetButtons, type AdvLine } from "../avans-forms";
 
-const STEPS = [{ key: "DRAFT", label: "Saqlangan" }, { key: "SENT", label: "Jo'natilgan" }, { key: "DONE", label: "Berildi" }];
+const STEPS = [{ key: "DRAFT", label: "Saqlangan" }, { key: "SENT", label: "Jo'natilgan" }, { key: "DONE", label: "Bajarildi" }];
 
 /**
  * Avans varaqasi: qoralamada — avansni yozish, saqlash va jo'natish (Sekretar); jo'natilganda — qabul qiluvchi kassani
@@ -36,6 +36,8 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
     id: l.id, fullName: l.fullName, position: l.position, groupLabel: l.groupLabel, earned: l.earned, suggested: l.suggested, amount: l.amount,
     given: l.givenAt ? `${dateTime(l.givenAt)} · ${l.account ?? "kassasiz"}` : null, givenBy: l.givenBy,
     canUndo: !!l.givenAt && sh.status !== "CANCELLED" && (l.givenById === s.userId || s.role === "DIRECTOR"),
+    refused: l.refusedAt ? `${dateTime(l.refusedAt)}${l.refusedBy ? ` · ${l.refusedBy}` : ""}` : null, refuseReason: l.refuseReason,
+    canUnrefuse: !!l.refusedAt && sh.status !== "CANCELLED" && (l.refusedById === s.userId || s.userId === sh.recipientId || s.role === "DIRECTOR"),
   }));
   const back = editor ? { href: "/ish-haqi?tab=avans", label: "Ish haqi → Avans" } : { href: "/avans", label: "Avans varaqalari" };
   const anyGiven = sh.givenCount > 0;
@@ -60,14 +62,15 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
         <StatCard label="Xodim (avans yozilgan)" value={String(sh.count)} hint={`${sh.lines.length} xodim varaqada`} />
         <StatCard label="Jami avans" value={money(sh.total)} tone="brand" />
         <StatCard label="Berildi" value={money(sh.given)} tone={sh.given ? "success" : "default"} hint={`${sh.givenCount} xodim`} />
-        <StatCard label="Qoldi" value={money(sh.total - sh.given)} tone={sh.total - sh.given > 0 && sh.status === "SENT" ? "warning" : "default"} />
+        <StatCard label="Qoldi" value={money(sh.total - sh.given - sh.refused)} tone={sh.total - sh.given - sh.refused > 0 && sh.status === "SENT" ? "warning" : "default"}
+          hint={sh.refusedCount ? `berilmadi: ${sh.refusedCount} xodim · ${money(sh.refused)}` : undefined} />
       </div>
 
       <Card>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-600">
           <span>Tuzdi: <b className="text-slate-900">{sh.createdBy}</b> · {dateTime(sh.createdAt)}</span>
           {sh.sentAt && <span>Jo&apos;natdi: <b className="text-slate-900">{sh.sentBy}</b> → <b className="text-slate-900">{sh.recipient}</b> · {dateTime(sh.sentAt)}</span>}
-          {sh.doneAt && <span>Yopildi: {dateTime(sh.doneAt)}</span>}
+          {sh.doneAt && <span className="font-medium text-emerald-700">Bajarildi: {dateTime(sh.doneAt)}</span>}
           {sh.note && <span>Izoh: {sh.note}</span>}
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <LinkButton href={`/avans/${sh.id}/excel`} variant="secondary" size="sm"><FileSpreadsheet size={14} /> Excel yuklab olish</LinkButton>

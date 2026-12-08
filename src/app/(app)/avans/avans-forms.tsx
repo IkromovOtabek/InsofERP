@@ -3,7 +3,7 @@
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { CheckCheck, FilePlus2, HandCoins, Loader2, RefreshCw, Save, Search, Send, Undo2, X, type LucideIcon } from "lucide-react";
+import { Ban, CheckCheck, FilePlus2, HandCoins, Loader2, RefreshCw, Save, Search, Send, Undo2, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, money, numText } from "@/lib/format";
 import type { ActionState } from "@/lib/action";
@@ -11,7 +11,7 @@ import { Button, Field, FormError, FormSuccess, Input, Select, Textarea } from "
 import { ConfirmButton } from "../payments/confirm-button";
 import {
   closeAdvanceSheetAction, createAdvanceSheetAction, giveAdvanceAction, manualAdvanceAction, recallAdvanceSheetAction, refreshAdvanceSheetAction,
-  saveAdvanceAmountsAction, sendAdvanceSheetAction, setAdvanceMonthAction, ungiveAdvanceAction,
+  refuseAdvanceAction, saveAdvanceAmountsAction, sendAdvanceSheetAction, setAdvanceMonthAction, ungiveAdvanceAction, unrefuseAdvanceAction,
 } from "./actions";
 
 /** Varaqa qatori (sahifadan): sanalar serverda matn qilib beriladi — server va brauzer bir xil ko'rsatsin. */
@@ -19,6 +19,8 @@ export type AdvLine = {
   id: string; fullName: string; position: string; groupLabel: string;
   earned: number; suggested: number; amount: number;
   given: string | null; givenBy: string | null; canUndo: boolean;
+  /** «Berilmadi»: kim · qachon, sababi; `canUnrefuse` — belgini olib tashlash mumkin */
+  refused: string | null; refuseReason: string | null; canUnrefuse: boolean;
 };
 
 const toNum = (v: string) => { const t = numText(v.trim()); const n = t ? Number(t) : 0; return Number.isFinite(n) ? n : 0; };
@@ -292,7 +294,7 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
 }) {
   const router = useRouter();
   const act = lines.filter((l) => l.amount > 0);
-  const open = act.filter((l) => !l.given);
+  const open = act.filter((l) => !l.given && !l.refused);
   // «Ishlagan» — faqat eski (hisoblangan) varaqada
   const calc = lines.some((l) => l.earned > 0);
   const span = (canGive ? 6 : 5) - (calc ? 0 : 1);
@@ -331,6 +333,12 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
           <Button type="button" variant="success" disabled={!!busy} onClick={() => give(picked.size ? [...picked] : null, "all")}>
             {busy === "all" ? <Loader2 size={15} className="animate-spin" /> : <HandCoins size={15} />} {picked.size ? `${picked.size} xodimga berildi` : `Hammasiga berildi (${open.length})`} · {money(selSum)}
           </Button>
+          {picked.size > 0 && (
+            <ConfirmButton action={async (why) => { const r = await refuseAdvanceAction(id, [...picked], why); setState(r); if (r?.ok) setPicked(new Set()); return r; }}
+              label={<><Ban size={14} /> {picked.size} xodimga berilmadi</>} reason="required" okText="Belgilandi"
+              question="Tanlangan xodimlar avansni olmadi — kassaga yozilmaydi, oy yakunida ushlanmaydi. Sababi?"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" />
+          )}
           {balance != null && selSum > balance && <span className="text-xs text-red-600">Kassada yetarli pul yo&apos;q</span>}
           <span className="text-xs text-slate-500">{cashless ? "Kassaga chiqim yozilmaydi — pul Kirim-Chiqimda oldin chiqqan bo'lsa shuni tanlang (ikki marta chiqim bo'lmasin)" : "Har xodimga kassadan alohida «Ish haqi» chiqimi yoziladi"}</span>
         </div>
@@ -362,9 +370,9 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
             {withGroups(rows).map(({ r, head }, i) => (
               <Fragment key={r.id}>
                 {head && <tr><td colSpan={span} className="border-b border-slate-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{r.groupLabel}</td></tr>}
-                <tr className={cn(r.given && "bg-emerald-50/40")}>
+                <tr className={cn(r.given && "bg-emerald-50/40", r.refused && "bg-slate-50 text-slate-500")}>
                   {canGive && <td className="border-r border-b border-slate-200 px-1 text-center">
-                    {!r.given && <input type="checkbox" aria-label={`${r.fullName} — belgilash`} checked={picked.has(r.id)} className="h-4 w-4 rounded border-slate-300"
+                    {!r.given && !r.refused && <input type="checkbox" aria-label={`${r.fullName} — belgilash`} checked={picked.has(r.id)} className="h-4 w-4 rounded border-slate-300"
                       onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />}
                   </td>}
                   <td className="border-r border-b border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
@@ -379,9 +387,23 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
                           {r.canUndo && <ConfirmButton action={(why) => ungiveAdvanceAction(id, r.id, why)} label="Qaytarish" reason="required" question="Avans qaytariladi: kassa chiqimi bekor qilinadi, qator yana berilmagan bo'ladi. Sababi?" className="text-xs" />}
                         </div>
                       )
-                      : canGive
-                        ? <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => give([r.id], r.id)}>{busy === r.id ? <Loader2 size={13} className="animate-spin" /> : <HandCoins size={13} />} Berildi</Button>
-                        : <span className="text-slate-500">Berilmagan</span>}
+                      : r.refused
+                        ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-slate-600"><b className="text-red-700">Berilmadi</b>{r.refuseReason ? ` — ${r.refuseReason}` : ""} · {r.refused}</span>
+                            {r.canUnrefuse && <ConfirmButton action={() => unrefuseAdvanceAction(id, r.id)} label="Qaytarish" question="«Berilmadi» olib tashlanadi — qator yana berilmagan bo'ladi. Davom etilsinmi?" className="text-xs" />}
+                          </div>
+                        )
+                        : canGive
+                          ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button type="button" size="sm" variant="secondary" disabled={!!busy} onClick={() => give([r.id], r.id)}>{busy === r.id ? <Loader2 size={13} className="animate-spin" /> : <HandCoins size={13} />} Berildi</Button>
+                              <ConfirmButton action={(why) => refuseAdvanceAction(id, [r.id], why)} label={<><Ban size={13} /> Berilmadi</>} reason="required" okText="Belgilandi"
+                                question={`${r.fullName} avansni olmadi — kassaga yozilmaydi, oy yakunida ushlanmaydi. Sababi?`}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50" />
+                            </div>
+                          )
+                          : <span className="text-slate-500">Berilmagan</span>}
                   </td>
                 </tr>
               </Fragment>
@@ -395,7 +417,7 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
               <td className="border-t-2 border-r border-slate-300 bg-slate-100 px-2 py-1.5">Jami ({act.length})</td>
               {calc && <td className="border-t-2 border-r border-slate-300 bg-slate-100 px-2 text-right">{fmtNum(act.reduce((s, l) => s + l.earned, 0))}</td>}
               <td className="border-t-2 border-r border-slate-300 bg-emerald-50 px-2 text-right">{fmtNum(act.reduce((s, l) => s + l.amount, 0))}</td>
-              <td className="border-t-2 border-slate-300 bg-slate-100 px-2 text-emerald-700">berildi {fmtNum(act.filter((l) => l.given).reduce((s, l) => s + l.amount, 0))}</td>
+              <td className="border-t-2 border-slate-300 bg-slate-100 px-2 text-emerald-700">berildi {fmtNum(act.filter((l) => l.given).reduce((s, l) => s + l.amount, 0))}{act.some((l) => l.refused) && <span className="ml-2 text-red-700">· berilmadi {fmtNum(act.filter((l) => l.refused).reduce((s, l) => s + l.amount, 0))}</span>}</td>
             </tr>
           </tfoot>
         </table>

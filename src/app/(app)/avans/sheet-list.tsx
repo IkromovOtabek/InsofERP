@@ -25,7 +25,7 @@ export function AdvanceSheetList({ rows, empty, canDelete = false }: { rows: Adv
               <Td right>{r.count}</Td>
               <Td right className="font-medium">{money(r.total)}</Td>
               <Td right>{r.given ? money(r.given) : "—"}</Td>
-              <Td>{r.recipient ? <>{r.recipient}<div className="text-xs text-slate-500">{r.sentAt ? dateTime(r.sentAt) : ""}</div></> : "—"}</Td>
+              <Td>{r.recipient ? <>{r.recipient}<div className="text-xs text-slate-500">{r.sentAt ? dateTime(r.sentAt) : ""}</div>{r.status === "DONE" && <div className="text-xs font-semibold text-emerald-700">Bajarildi{r.doneAt ? ` · ${dateTime(r.doneAt)}` : ""}</div>}</> : "—"}</Td>
               <Td><Badge color={ADVANCE_STATUS_BADGE[r.status]}>{ADVANCE_STATUS_LABEL[r.status]}</Badge></Td>
               {canDelete && (
                 <Td right>
