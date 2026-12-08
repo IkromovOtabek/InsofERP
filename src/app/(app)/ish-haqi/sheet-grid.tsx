@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, Eye, EyeOff, Loader2, Minus, Pencil, Plus, Undo2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, numText } from "@/lib/format";
-import { Book, addrOf, colName, displayVal, isErr, parseInput, rawText, type Cell, type SheetData, type SheetStyle, type Val } from "@/lib/sheet-calc";
+import { Book, addrOf, colName, displayVal, isErr, parseAddr, parseInput, rawText, type Cell, type SheetData, type SheetStyle, type Val } from "@/lib/sheet-calc";
 import { Button, Field, FormError, Input } from "@/components/ui";
 import { MoneyInput } from "@/components/money-input";
 import { PAY_RATE_HINT, PAY_TYPE_LABEL } from "@/lib/hr/labels";
@@ -47,15 +47,43 @@ type Model = {
 
 const key = (r: number, c: number) => `${r}:${c}`;
 
-/** `off` — filtr yashirgan satrlar («Yashirinlar» tugmasidan qat'i nazar yashirin). */
-function buildModel(d: SheetData, extra: boolean, z: number, showHidden: boolean, off: number[] = []): Model {
+/** Raqam matnining taxminiy kengligi (em): Inter, tabular raqamlar. Server va brauzerda bir xil (o'lchovsiz). */
+function textEm(t: string): number {
+  let w = 0;
+  for (const ch of t) w += ch >= "0" && ch <= "9" ? 0.62 : ch === " " || ch === "\u00a0" || ch === "," || ch === "." || ch === "%" ? 0.32 : 0.62;
+  return w;
+}
+
+/**
+ * Ustunlarning raqamlar sig'adigan eng kichik kengligi (100% masshtabda, px): Excel'dagi ustun torligi uchun
+ * summa kesilib qolmasin. Birlashtirilgan kataklar hisobga olinmaydi (ular bir necha ustunga yoyiladi).
+ */
+function fitWidths(d: SheetData, cells: Record<string, Cell>, val: (r: number, c: number) => Val): Map<number, number> {
+  const out = new Map<number, number>();
+  const basePx = ((d.bf ?? BASE_PT) * 4) / 3;
+  const merged = new Set(d.mg.map(([r1, c1]) => key(r1, c1)));
+  for (const [a, cell] of Object.entries(cells)) {
+    const p = parseAddr(a);
+    if (!p || merged.has(key(p[0], p[1]))) continue;
+    const v = val(p[0], p[1]);
+    if (typeof v !== "number") continue;
+    const st = cell.s !== undefined ? d.st[cell.s] : undefined;
+    const em = textEm(displayVal(v, st?.z)) * (st?.b ? 1.06 : 1);
+    const px = Math.ceil(em * basePx * (st?.fs ?? 1)) + PAD * 2 + 3;
+    if (px > (out.get(p[1]) ?? 0)) out.set(p[1], px);
+  }
+  return out;
+}
+
+/** `off` — filtr yashirgan satrlar («Yashirinlar» tugmasidan qat'i nazar yashirin). `fit` — raqam sig'adigan eng kichik kenglik. */
+function buildModel(d: SheetData, extra: boolean, z: number, showHidden: boolean, off: number[] = [], fit?: Map<number, number>): Model {
   const nr = Math.max(1, d.nr + (extra ? EXTRA_R : 0)), nc = Math.max(1, d.nc + (extra ? EXTRA_C : 0));
   const hr = new Set([...(showHidden ? [] : d.hr ?? []), ...off]), hc = new Set(showHidden ? [] : d.hc ?? []);
   const rows: number[] = [], cols: number[] = [];
   for (let r = 0; r < nr; r++) if (!hr.has(r)) rows.push(r);
   for (let c = 0; c < nc; c++) if (!hc.has(c)) cols.push(c);
   const rPos = new Map(rows.map((r, i) => [r, i])), cPos = new Map(cols.map((c, i) => [c, i]));
-  const w = cols.map((c) => Math.max(2, Math.round((d.cw[c] ?? d.dcw ?? DEF_W) * z))), h = rows.map((r) => Math.max(2, Math.round((d.rh[r] ?? d.drh ?? DEF_H) * z)));
+  const w = cols.map((c) => Math.max(2, Math.round(Math.max(d.cw[c] ?? d.dcw ?? DEF_W, fit?.get(c) ?? 0) * z))), h = rows.map((r) => Math.max(2, Math.round((d.rh[r] ?? d.drh ?? DEF_H) * z)));
   const span = new Map<string, Span>(), covered = new Map<string, Pos>();
   for (const [r1, c1, r2, c2] of d.mg) {
     if (hr.has(r1) || hc.has(c1)) continue;
@@ -275,7 +303,9 @@ export function SheetGrid({ sheets, canEdit, initial, canRate = false }: { sheet
     for (let r = flt.groups[0].r1; r <= flt.total; r++) if (r <= g.r1 || r > g.r2) out.push(r);
     return out;
   }, [flt, grp]);
-  const m = useMemo(() => buildModel(data, canEdit, zoom / 100, showHidden, off), [data, canEdit, zoom, showHidden, off]);
+  // Summalar kesilmasin: tor ustun raqam sig'adigan kenglikkacha kengayadi (yashirin ustun yashirinligicha qoladi)
+  const fit = useMemo(() => fitWidths(data, effCells[si], (r, c) => book.value(si, r, c)), [data, effCells, si, book]);
+  const m = useMemo(() => buildModel(data, canEdit, zoom / 100, showHidden, off, fit), [data, canEdit, zoom, showHidden, off, fit]);
   const rates = sheet.rates;
   const ctx = useMemo<Ctx>(() => ({
     m, d: data, cells: effCells[si], book, si, val: (r, c) => book.value(si, r, c),
