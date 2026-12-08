@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getCompany } from "@/lib/company";
-import { navFor, ROLE_LABELS } from "@/lib/nav";
+import { navFor, ROLE_LABELS, type NavItem } from "@/lib/nav";
 import { applyMenuPrefs, menuBase, menuPrefs } from "@/lib/menu-prefs";
 import { AppShell } from "@/components/app-shell";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -50,8 +50,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Direktor menyusida ham yo'q (sahifa havola orqali ochiladi), arenda domenida esa qoladi
   const arenda = isArendaHost(await headers());
   const nav = navFor(s.role, s.perms);
+  // «Avans varaqalari» (/avans) menyuda yashirin — faqat o'ziga varaqa jo'natilgan xodimda chiqadi, kutayotgani soni bilan
+  const advance = arenda ? null : await advanceMenuItem(s.userId);
   const items = arenda ? nav.filter((i) => i.href === ARENDA_PATH)
-    : applyMenuPrefs(menuBase(s), prefs);
+    : applyMenuPrefs(advance && !nav.some((i) => i.href === advance.href) ? [...menuBase(s), advance] : menuBase(s), prefs);
   const flat = !arenda && prefs.flat;
   // Instruksiya menyu sozlamasiga mos: bo'limsiz menyuda «guruhni oching», yashirilgan bandda «bo'limni oching» bosqichi yo'q
   // (keyingi sahifa bosqichi o'zi «sahifani oching» tugmasini beradi)
@@ -97,4 +99,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </AppShell>
     </>
   );
+}
+
+async function advanceMenuItem(userId: string): Promise<NavItem | null> {
+  const rows = await db.advanceSheet.groupBy({ by: ["status"], where: { recipientId: userId, status: { in: ["SENT", "DONE"] } }, _count: true });
+  if (!rows.length) return null;
+  const pending = rows.find((r) => r.status === "SENT")?._count ?? 0;
+  return { href: "/avans", label: pending ? `Avans varaqalari (${pending})` : "Avans varaqalari", roles: "all", group: "Asosiy" };
 }
