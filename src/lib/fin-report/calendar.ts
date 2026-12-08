@@ -33,11 +33,15 @@ import { monthTitle } from "@/lib/davomat";
 export const CAL_DAYS = 30;
 const DAY = 86_400_000;
 
-export type CalKind = "SUPPLIER" | "SUPPLY" | "RECURRING" | "PLANNED_OUT" | "PLANNED_IN" | "PREPAY";
+/** `DEBT_IN` / `DEBT_OUT` — debitorka / kreditorkada (akt sverka yonida) kiritilgan to'lov sanasi; hisobda PLANNED_IN / PLANNED_OUT bilan bir xil. */
+export type CalKind = "SUPPLIER" | "SUPPLY" | "RECURRING" | "PLANNED_OUT" | "PLANNED_IN" | "PREPAY" | "DEBT_IN" | "DEBT_OUT";
 export const CAL_KIND_LABEL: Record<CalKind, string> = {
   SUPPLIER: "Ta'minotchi", SUPPLY: "Ta'minot zayavkasi", RECURRING: "Majburiy", PLANNED_OUT: "Rejalashtirilgan", PLANNED_IN: "Va'da qilingan", PREPAY: "Zayavka avansi",
+  DEBT_IN: "Debitorka", DEBT_OUT: "Kreditorka",
 };
-const OUT_KINDS: CalKind[] = ["SUPPLIER", "SUPPLY", "RECURRING", "PLANNED_OUT"];
+const OUT_KINDS: CalKind[] = ["SUPPLIER", "SUPPLY", "RECURRING", "PLANNED_OUT", "DEBT_OUT"];
+/** Debitorka / kreditorkada sana bilan kiritilgan ochiq to'lov (30 kundan keyingisi ham). `late` — necha kun o'tdi (musbat — muddati o'tgan). */
+export type DebtDate = { id: string; who: "customer" | "supplier"; partyId: string; name: string; date: Date; amount: number; note: string | null; late: number; href: string };
 
 /** Kalendardan «To'landi» bilan yopiladigan reja: doimiy to'lovning bir oyi (`refId` = `<id>:YYYY-MM`) yoki bir martalik reja. */
 export type CalRef = { refType: "RecurringPayment" | "PlannedFlow"; refId: string; category: string | null; type: "INCOME" | "EXPENSE" };
@@ -69,6 +73,8 @@ export type CashCalendar = {
   minBalance: number; belowMin: { date: Date; balance: number } | null;
   /** Joriy oy: reja ↔ fakt (oy boshidan bugungacha) */
   planFact: { month: string; dayShare: number; rows: PlanFactRow[] };
+  /** Debitorka / kreditorkada sana kiritilgan ochiq to'lovlar (sana bo'yicha) */
+  debtDates: DebtDate[];
 };
 
 export const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -106,7 +112,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     db.cashTransaction.findMany({ where: { cancelledAt: null, type: { in: ["INCOME", "EXPENSE"] }, date: { gte: today, lt: tomorrow } }, select: { type: true, amount: true, category: true, subCategory: true, refType: true } }),
     db.payment.aggregate({ where: { date: { gte: today, lt: tomorrow } }, _sum: { amount: true } }),
     db.recurringPayment.findMany({ where: { isActive: true, cancelledAt: null }, orderBy: { dayOfMonth: "asc" } }),
-    db.plannedFlow.findMany({ where: { status: "PLANNED", date: { lt: end } }, orderBy: { date: "asc" } }),
+    db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" }, include: { customer: { select: { name: true } }, supplier: { select: { name: true } } } }),
     db.paymentRequest.findMany({ where: { status: { in: ["PENDING", "PARTIAL"] }, dueDate: { lt: end } }, select: { id: true, docNo: true, amount: true, received: true, dueDate: true, customer: { select: { name: true } } } }),
     unpaidReceipts(),
     supplierOpeningDues(),
@@ -204,8 +210,21 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     const refId = recurringRef(r.id, d);
     if (!recPaid.has(refId)) push(d, "RECURRING", r.name, r.category, Number(r.amount), undefined, { refType: "RecurringPayment", refId, category: r.category, type: "EXPENSE" });
   }
-  for (const p of planned) push(p.date, p.type === "INCOME" ? "PLANNED_IN" : "PLANNED_OUT", p.counterparty, p.note ?? p.category ?? (p.type === "INCOME" ? "Kutilayotgan tushum" : "Rejalashtirilgan to'lov"), Number(p.amount), undefined,
-    { refType: "PlannedFlow", refId: p.id, category: p.category, type: p.type === "INCOME" ? "INCOME" : "EXPENSE" });
+  const debtDates: DebtDate[] = [];
+  for (const p of planned) {
+    const partyId = p.customerId ?? p.supplierId;
+    const ref: CalRef = { refType: "PlannedFlow", refId: p.id, category: p.category, type: p.type === "INCOME" ? "INCOME" : "EXPENSE" };
+    if (partyId) {
+      // Debitorka / kreditorkada kiritilgan sana — akt sverkaga havola bilan
+      const who = p.customerId ? "customer" : "supplier";
+      const name = p.customer?.name ?? p.supplier?.name ?? p.counterparty;
+      const href = `/bi-tahlil/mijozlar/${who === "customer" ? "xaridorlar" : "taminotchilar"}/${partyId}`;
+      debtDates.push({ id: p.id, who, partyId, name, date: startOfDay(p.date), amount: r2(Number(p.amount)), note: p.note, late: Math.round((today.getTime() - startOfDay(p.date).getTime()) / DAY), href });
+      push(p.date, who === "customer" ? "DEBT_IN" : "DEBT_OUT", name, who === "customer" ? `Qarzini to'lash va'dasi${p.note ? ` · ${p.note}` : ""}` : `Qarzimizni to'lash sanasi${p.note ? ` · ${p.note}` : ""}`, Number(p.amount), href, ref);
+      continue;
+    }
+    push(p.date, p.type === "INCOME" ? "PLANNED_IN" : "PLANNED_OUT", p.counterparty, p.note ?? p.category ?? (p.type === "INCOME" ? "Kutilayotgan tushum" : "Rejalashtirilgan to'lov"), Number(p.amount), undefined, ref);
+  }
   for (const q of prepay) push(q.dueDate, "PREPAY", q.customer.name, `${q.docNo} · zayavka bosh to'lovi`, Number(q.amount) - Number(q.received), "/pul-qabul");
   items.sort((a, b) => a.day - b.day || b.amount - a.amount);
 
@@ -231,7 +250,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     const sumK = (ks: CalKind[]) => its.filter((x) => ks.includes(x.kind)).reduce((s, x) => s + x.amount, 0);
     const inForecast = i === 0 ? Math.max(0, perDayIn - inToday) : perDayIn;
     const outDaily = i === 0 ? Math.max(0, perDayOut - outTodayDaily) : perDayOut;
-    const inPromised = sumK(["PLANNED_IN", "PREPAY"]), outSupplier = sumK(["SUPPLIER", "SUPPLY"]), outMandatory = sumK(["RECURRING", "PLANNED_OUT"]);
+    const inPromised = sumK(["PLANNED_IN", "PREPAY", "DEBT_IN"]), outSupplier = sumK(["SUPPLIER", "SUPPLY"]), outMandatory = sumK(["RECURRING", "PLANNED_OUT", "DEBT_OUT"]);
     const date = addDays(today, i);
     const outMaterials = i >= termDays ? perDayMaterials : 0;
     const outDividend = dividendOn(date);
@@ -284,7 +303,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     suppliers: [...supDue.values()].map((x) => ({ ...x, debt: r2(x.debt), overdue: r2(x.overdue), due30: r2(x.due30), later: r2(x.later) })).sort((a, b) => b.overdue + b.due30 - (a.overdue + a.due30)),
     dividend: { month: monthLabel(prevMonth), profit: r2(profit), pct, limit, taken, left: r2(limit - taken), prevTaken },
     minBalance, belowMin: below ? { date: below.date, balance: below.balance } : null,
-    planFact,
+    planFact, debtDates,
   };
 }
 

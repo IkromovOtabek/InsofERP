@@ -50,6 +50,7 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
   const sheets = [
     { name: "Kunma-kun", rows: c.days.map((d) => ({ Sana: date(d.date), Kun: WD[d.date.getDay()]!, "Kirim: odatiy tushum": d.inForecast, "Kirim: va'da qilingan": d.inPromised, "Chiqim: ta'minotchilar": d.outSupplier, "Chiqim: oylik, kredit, soliq, kommunal": d.outMandatory, "Chiqim: kundalik xarajatlar": d.outDaily, "Chiqim: yangi xom-ashyo": d.outMaterials, "Chiqim: divident": d.outDividend, "Kun natijasi": d.net, "Kun oxiri pul qoldig'i": d.balance })) },
     { name: "Kimga, qachon, qancha", rows: c.items.map((i) => ({ Sana: date(i.date), "Kimga / kimdan": i.who, "Nima uchun": i.what, Turi: CAL_KIND_LABEL[i.kind], "Chiqim, so'm": isOutKind(i.kind) ? i.amount : 0, "Kirim, so'm": isOutKind(i.kind) ? 0 : i.amount, Izoh: i.overdue ? `muddati o'tgan (${dm(i.due)})` : "" })) },
+    { name: "Debitorka va kreditorka sanalari", rows: c.debtDates.map((x) => ({ Sana: date(x.date), Turi: x.who === "customer" ? "Debitorka" : "Kreditorka", "Mijoz / ta'minotchi": x.name, "Summa, so'm": x.amount, Izoh: x.note ?? "" })) },
     { name: "Ta'minotchilar", rows: sup.map((x) => ({ "Ta'minotchi": x.name, "Oy boshidagi qarzimiz": x.open, "Shu oy to'ladik": x.paid, "Shu oy tovar keldi": x.arrived, "Hozirgi qarzimiz": x.now, "Shundan muddati o'tgan": x.overdue })) },
   ];
 
@@ -88,9 +89,37 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Qoldiq prognozi" icon={CalendarRange} info="Chiziq — kun oxiridagi qoldiq; qizil ustunlar — ta'minotchi va majburiy to'lovlar kuni" />
-        <ForecastChart days={c.days} />
+        <CardHeader title="Qoldiq prognozi" icon={CalendarRange} info="Chiziq — kun oxiridagi qoldiq. Sariq zona — eng kam qoldiq chegarasi ostida, qizil — pul yetmaydi. Qizil ustunlar — ta'minotchi va majburiy to'lovlar kuni" />
+        <ForecastChart days={c.days} minBalance={c.minBalance} />
       </Card>
+
+      <Section id="qarz-sanalari" title="Debitorka va kreditorka — kiritilgan to'lov sanalari" info="Tahlil → Debitorka / Kreditorka → akt sverka yonidagi «Qolgan qarzni qachon to'laydi / to'laymiz» da kiritilgan ochiq sanalar. 30 kun ichidagilari prognozga ham kiradi.">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {([["customer", "Debitorka — mijozlar qachon to'laydi", "Mijoz", "text-emerald-700"], ["supplier", "Kreditorka — ta'minotchilarga qachon to'laymiz", "Ta'minotchi", "text-red-600"]] as const).map(([who, title, col, tone]) => {
+            const rows = c.debtDates.filter((x) => x.who === who);
+            return (
+              <Card key={who}>
+                <CardHeader title={title} action={<span className="text-sm text-slate-500">Jami: <b className={cn("tabular", tone)}>{fmtNum(rows.reduce((s, x) => s + x.amount, 0))}</b></span>} />
+                <Table maxHeight="50vh">
+                  <thead><tr><Th>Sana</Th><Th>{col}</Th><Th right>Summa, so&apos;m</Th><Th>Holat</Th><Th>Izoh</Th></tr></thead>
+                  <tbody>
+                    {rows.length === 0 && <Empty text="Sana kiritilgan ochiq to'lov yo'q" />}
+                    {rows.map((x) => (
+                      <Tr key={x.id} className={x.late > 0 ? "bg-red-50/60" : undefined}>
+                        <Td className="whitespace-nowrap">{date(x.date)}</Td>
+                        <Td><Link href={x.href} className="hover:underline">{x.name}</Link></Td>
+                        <Td right className={cn("font-semibold", tone)}>{fmtNum(x.amount)}</Td>
+                        <Td className="whitespace-nowrap">{x.late > 0 ? <Badge color="red">{x.late} kun o&apos;tdi</Badge> : x.late === 0 ? <Badge color="blue">bugun</Badge> : <Badge color={-x.late < CAL_DAYS ? "slate" : "violet"}>{-x.late} kun qoldi</Badge>}</Td>
+                        <Td className="text-slate-500">{x.note ?? ""}</Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </Card>
+            );
+          })}
+        </div>
+      </Section>
 
       <Section id="kunma-kun" title={`Kunma-kun (${CAL_DAYS} kun)`} info={<>
         <p>Odatiy tushum — oxirgi {c.histDays} kun o&apos;rtachasi × reja koeffitsiyenti {fmtNum(c.factor, 2)}. Yangi xom-ashyo — kuniga {fmtNum(c.perDayMaterials)}, bugun kelgan mol {c.termDays} kundan keyin to&apos;lanadi.</p>
@@ -173,7 +202,7 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
                     <Td className="whitespace-nowrap">{date(i.date)}</Td>
                     <Td>{i.href ? <Link href={i.href} className="hover:underline">{i.who}</Link> : i.who}</Td>
                     <Td className="text-slate-500">{i.what}</Td>
-                    <Td><Badge color={isOutKind(i.kind) ? (i.kind === "RECURRING" ? "violet" : "amber") : "green"}>{CAL_KIND_LABEL[i.kind]}</Badge></Td>
+                    <Td><Badge color={i.kind === "DEBT_IN" || i.kind === "DEBT_OUT" ? "blue" : isOutKind(i.kind) ? (i.kind === "RECURRING" ? "violet" : "amber") : "green"}>{CAL_KIND_LABEL[i.kind]}</Badge></Td>
                     <Td right className="text-red-600">{isOutKind(i.kind) ? fmtNum(i.amount) : "–"}</Td>
                     <Td right className="text-emerald-700">{isOutKind(i.kind) ? "–" : fmtNum(i.amount)}</Td>
                     <Td className="whitespace-nowrap text-red-600">{i.overdue ? `muddati o'tgan (${dm(i.due)})` : ""}</Td>
