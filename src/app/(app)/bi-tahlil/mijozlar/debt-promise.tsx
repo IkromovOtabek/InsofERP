@@ -39,7 +39,16 @@ export function DebtPromisePanel({ who, id, debt, today, rows, summary, canEdit 
   return (
     <Card>
       <CardHeader icon={CalendarClock} title={sup ? "Qolgan qarzni qachon to'laymiz" : "Qolgan qarzni qachon to'laydi"}
-        description={debt > 0.5 ? <>Qolgan qarz: <b className="tabular text-slate-900">{fmtJami(debt)} so&apos;m</b>{promised > 0.5 && <> · va&apos;da qilingan: <b className="tabular">{fmtJami(promised)}</b></>}</> : "Hozir qarz yo'q"} />
+        description={debt > 0.5 ? undefined : "Hozir qarz yo'q"} />
+
+      {/* Qolgan qarz − ochiq va'dalar = va'dasiz qoldiq (masalan 1 000 000 − 800 000 = 200 000) */}
+      {debt > 0.5 && (
+        <div className="mb-3 grid grid-cols-3 gap-2">
+          <Mini label="Qolgan qarz" value={fmtJami(debt)} />
+          <Mini label={sup ? "To'lashni rejalashtirdik" : "Va'da qilingan"} value={fmtJami(promised)} hint={open.length ? `${open.length} ta ochiq va'da` : "ochiq va'da yo'q"} />
+          <Mini label={promised - debt > 0.5 ? "Va'da qarzdan ortiq" : "Qoldiq (va'dasiz)"} value={fmtJami(Math.abs(debt - promised))} tone={debt - promised > 0.5 ? "red" : "green"} />
+        </div>
+      )}
 
       {summary.total > 0 && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -53,7 +62,7 @@ export function DebtPromisePanel({ who, id, debt, today, rows, summary, canEdit 
       {canEdit && (
         <form ref={form} action={run} className="mt-3 grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <Field label="To'lash sanasi *"><Input name="date" type="date" min={today} required /></Field>
-          <Field label="Summa *"><MoneyInput name="amount" defaultValue={debt > 0.5 ? String(Math.round(debt)) : ""} required ariaLabel="Va'da summasi" /></Field>
+          <Field label="Summa *"><MoneyInput name="amount" defaultValue={debt - promised > 0.5 ? String(Math.round(debt - promised)) : ""} required ariaLabel="Va'da summasi" /></Field>
           <Field label={sup ? "Izoh" : "Izoh (kim va'da berdi, qanday)"} className="col-span-2">
             <Input name="note" maxLength={300} placeholder={sup ? "Masalan: avans tushgach" : "Masalan: direktor telefonda aytdi, perechisleniye"} />
           </Field>
