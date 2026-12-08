@@ -111,10 +111,12 @@ export async function markStaff(_prev: ActionState, fd: FormData): Promise<Actio
 /** Belgilanmagan hamma sex xodimi — "Keldi". */
 export async function markAllStaff(): Promise<ActionState> {
   const s = await requireAction("production", "report");
-  const r = await markAllPresent(s.userId);
+  // Face ID li xodim o'zi belgilanadi (kiosk) — «Hammasi keldi» ularni qo'lda «Keldi» qilmaydi (mobil brigadir bilan bir xil)
+  const r = await markAllPresent(s.userId, undefined, undefined, { skipFaceId: true });
   revalidatePath("/otdel-kadr");
   revalidatePath("/dashboard");
-  return { ok: true, note: r.count ? `${r.count} kishi "Keldi" deb belgilandi` : "Hamma belgilangan" };
+  const face = r.skipped ? ` · Face ID li ${r.skipped} kishi o'zi belgilanadi` : "";
+  return { ok: true, note: (r.count ? `${r.count} kishi "Keldi" deb belgilandi` : "Hamma belgilangan") + face };
 }
 
 /* ───────────────────────── Xodimlarni taqsimlash (direktor yoki «production → staff») ───────────────────────── */

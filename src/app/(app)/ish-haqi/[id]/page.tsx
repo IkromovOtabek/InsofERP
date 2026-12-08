@@ -1,3 +1,4 @@
+import { ExcelOnly } from "@/components/excel-export";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -86,7 +87,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       <div className="flex flex-wrap items-center gap-2">
         <LinkButton href={`/ish-haqi/${run.id}/chop?tur=naqd`} size="sm"><Printer size={14} /> Imzo varag&apos;i — naqd (chop etish)</LinkButton>
         <LinkButton href={sp.view === "c2026" ? `/ish-haqi/${run.id}` : `/ish-haqi/${run.id}?view=c2026`} variant={sp.view === "c2026" ? "primary" : "secondary"} size="sm"><Table2 size={14} /> {sp.view === "c2026" ? "Oddiy ko'rinish" : "C2026 ko'rinish (Excel kabi)"}</LinkButton>
-        <a href={`/ish-haqi/${run.id}/excel`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"><FileSpreadsheet size={14} /> Excel</a>
+        <ExcelOnly><a href={`/ish-haqi/${run.id}/excel`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50"><FileSpreadsheet size={14} /> Excel</a></ExcelOnly>
 
         {run.lines.some((l) => n(l.cardAmount) > 0) && <LinkButton href={`/ish-haqi/${run.id}/chop?tur=plastik`} variant="secondary" size="sm"><CreditCard size={14} /> Plastik ro&apos;yxati</LinkButton>}
       </div>
@@ -121,7 +122,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   <Td className="font-medium">
                     <Link href={`/employees/${l.employee.id}`} className="hover:underline">{l.employee.fullName}</Link>
                     <div className="text-xs font-normal text-slate-500">{l.employee.position}{l.employee.tabelNo ? ` · tabel ${l.employee.tabelNo}` : ""}</div>
-                    {b && (b.warnings.length > 0 || b.rules.length > 0 || b.piece || b.trips || b.advanceFormula) && (
+                    {b && (b.warnings.length > 0 || b.rules.length > 0 || b.manual.length > 0 || b.advances.length > 0 || b.piece || b.trips || b.advanceFormula || final) && (
                       <details className="mt-1 text-xs font-normal text-slate-600">
                         <summary className="cursor-pointer text-slate-500">Tafsilot</summary>
                         <div className="mt-1 space-y-0.5">
@@ -129,10 +130,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                           {b.trips && <div>Reyslar: {b.trips.count} ta, {b.trips.km} km — {money(b.trips.sum)} (dispetcher narxi){b.trips.unpriced ? ` · narxsiz ${b.trips.unpriced} ta kirmadi` : ""}</div>}
                           {b.piece && <div>Sdelka · {b.piece.brigade}: fond {money(b.piece.pool)}, ulushi {b.piece.share}% ({b.piece.units.map((u) => `${u.product} ${u.qty} × ${money(u.rate)}`).join("; ")})</div>}
                           {final && <div>Norma {b.normDays} kun · keldi {b.presentDays} · ta&apos;til {b.paidLeaveDays}{b.unpaidLeaveDays ? ` (+${b.unpaidLeaveDays} o'z hisobidan)` : ""} · kasal {b.sickDays} ({b.sickPct}%) · sababsiz {b.absentDays} · kunlik o&apos;rtacha {money(b.dailyAvg)}</div>}
-                          {b.rules.map((h) => <div key={h.rule} className={h.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>{h.rule}: {h.detail} = {money(h.amount)}</div>)}
+                          {b.rules.map((h, i) => <div key={`${h.rule}-${i}`} className={h.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>{h.rule}: {h.detail} = {money(h.amount)}</div>)}
                           {b.manual.map((m) => <div key={m.id} className={m.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>Qo&apos;lda: {m.reason} = {money(m.amount)}</div>)}
-                          {b.advances.map((a) => <div key={a.docNo}>Avans {a.docNo}: {money(a.amount)}</div>)}
-                          {b.warnings.map((w) => <div key={w} className="text-amber-700">{w}</div>)}
+                          {b.advances.map((a, i) => <div key={`${a.docNo}-${i}`}>Avans {a.docNo}: {money(a.amount)}</div>)}
+                          {b.warnings.map((w, i) => <div key={`${w}-${i}`} className="text-amber-700">{w}</div>)}
                         </div>
                       </details>
                     )}
