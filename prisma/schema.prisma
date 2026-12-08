@@ -364,6 +364,8 @@ model Customer {
   crmNotes     CrmNote[]
   crmTags      CrmClientTag[]
   crmDeals     CrmDeal[]
+  /// Qarzni to'lash va'dalari (akt sverka yonidagi «Qachon to'laydi») — to'lov kalendariga ham tushadi
+  promises     PlannedFlow[]
 
   @@index([agentId])
   @@index([phoneNorm])
@@ -393,6 +395,8 @@ model Supplier {
   supplyRequests SupplyRequest[]
   supplyQuotes   SupplyQuote[]
   shipments      SupplyShipment[]
+  /// Qarzni to'lash rejasi (akt sverka yonidagi «Qachon to'laymiz») — to'lov kalendariga ham tushadi
+  promises       PlannedFlow[]
 }
 
 /// Xomashyo: sement, qum, shag'al (fraksiya bo'yicha), plastifikator, suv
@@ -3003,8 +3007,16 @@ model PlannedFlow {
   updatedAt    DateTime          @updatedAt
   closedAt     DateTime?
   closedById   String?
+  /// Qarz va'dasi: mijoz qolgan qarzini shu sanada to'laydi (INCOME) / ta'minotchiga shu sanada to'laymiz (EXPENSE).
+  /// Akt sverka (Tahlil → debitorka / kreditorka) yonidan kiritiladi; bo'sh — oddiy qo'lda reja.
+  customerId   String?
+  supplierId   String?
+  customer     Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplier     Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 
   @@index([status, date])
+  @@index([customerId])
+  @@index([supplierId])
 }
 
 enum OpeningKind {

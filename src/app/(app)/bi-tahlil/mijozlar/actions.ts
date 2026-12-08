@@ -151,3 +151,57 @@ export async function cancelDebtTransferAction(id: string, reason: string): Prom
   refresh();
   return { ok: true };
 }
+
+/* ── Qarzni to'lash va'dasi (akt sverka yonida) ──────────────────────────────────────────────────────────────────
+ * Mijoz qolgan qarzini qachon to'laydi / ta'minotchiga qachon to'laymiz — `PlannedFlow` (customerId / supplierId bilan),
+ * shuning uchun to'lov kalendari va «To'lov rejasi»ga ham tushadi. Yozuv o'chirilmaydi: bajarildi / bekor, AuditLog'da. */
+
+const promiseRefresh = () => { refresh(); for (const p of ["/moliya/tolov-rejasi", "/moliya/kalendar", "/bi-tahlil/moliya/tolov-rejasi", "/bi-tahlil/moliya/kalendar"]) revalidatePath(p); };
+
+const promiseSchema = z.object({
+  date: zStr("Sana kerak").refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(new Date(v).getTime()), "Sana noto'g'ri"),
+  amount: zDec(1),
+  note: zOpt,
+});
+
+export async function createDebtPromiseAction(who: "customer" | "supplier", id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireDebtWriter(who);
+  const r = parseForm(promiseSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const date = new Date(`${r.data.date}T00:00:00`);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  if (date < today) return { error: "Va'da sanasi bugundan oldin bo'lmasin" };
+  if (date.getTime() > Date.now() + 366 * 86_400_000) return { error: "Sana bir yildan uzoq bo'lmasin" };
+  const party = who === "customer"
+    ? await db.customer.findUnique({ where: { id }, select: { id: true, name: true } })
+    : await db.supplier.findUnique({ where: { id }, select: { id: true, name: true } });
+  if (!party) return { error: who === "customer" ? "Mijoz topilmadi" : "Ta'minotchi topilmadi" };
+  await db.$transaction(async (tx) => {
+    const x = await tx.plannedFlow.create({
+      data: {
+        date, amount: r.data.amount, note: r.data.note, createdById: s.userId, counterparty: party.name,
+        type: who === "customer" ? "INCOME" : "EXPENSE",
+        category: who === "customer" ? "Qarz to'lovi (va'da)" : "Ta'minotchiga to'lov (reja)",
+        ...(who === "customer" ? { customerId: party.id } : { supplierId: party.id }),
+      },
+    });
+    await audit(tx, s.userId, "CREATE", "PlannedFlow", x.id, undefined, x);
+  });
+  promiseRefresh();
+  return { ok: true, note: "Va'da saqlandi — to'lov kalendariga ham tushdi" };
+}
+
+/** Va'dani yopish: `DONE` — pul keldi / to'landi, `CANCELLED` — bekor (sababi bilan). Faqat shu mijoz / ta'minotchining ochiq yozuvi. */
+export async function closeDebtPromiseAction(who: "customer" | "supplier", partyId: string, id: string, status: "DONE" | "CANCELLED", reason: string): Promise<ActionState> {
+  const s = await requireDebtWriter(who);
+  if (status !== "DONE" && status !== "CANCELLED") return { error: "Holat noto'g'ri" };
+  const where = { id, status: "PLANNED" as const, ...(who === "customer" ? { customerId: partyId } : { supplierId: partyId }) };
+  const n = await db.$transaction(async (tx) => {
+    const u = await tx.plannedFlow.updateMany({ where, data: { status, closedAt: new Date(), closedById: s.userId } });
+    if (u.count) await audit(tx, s.userId, "STATUS_CHANGE", "PlannedFlow", id, { status: "PLANNED" }, { status, ...(reason ? { reason } : {}) });
+    return u.count;
+  });
+  if (!n) return { error: "Va'da topilmadi yoki allaqachon yopilgan" };
+  promiseRefresh();
+  return { ok: true };
+}

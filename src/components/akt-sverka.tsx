@@ -35,7 +35,7 @@ export function AktToolbar({ akt, back }: { akt: Akt; back: { href: string; labe
   );
 }
 
-export function AktSverkaDoc({ akt, company }: { akt: Akt; company: Company }) {
+export function AktSverkaDoc({ akt, company, className }: { akt: Akt; company: Company; /** Joylashuv (masalan, chapga surish) */ className?: string }) {
   const us = company.legalName ?? company.name;
   const director = company.directorName?.trim() || null;
   const party = akt.name;
@@ -48,7 +48,7 @@ export function AktSverkaDoc({ akt, company }: { akt: Akt; company: Company }) {
       : `${dateRu(akt.to)} holatiga tomonlar o'rtasida qarzdorlik yo'q.`;
 
   return (
-    <div className="mx-auto max-w-4xl rounded-lg bg-[#fff] p-4 text-[14px] leading-relaxed text-[#000] sm:p-8 print:rounded-none print:p-0">
+    <div className={`mx-auto max-w-4xl rounded-lg bg-[#fff] p-4 text-[14px] leading-relaxed text-[#000] sm:p-8 print:rounded-none print:p-0 ${className ?? ""}`}>
       <style>{`@media print { @page { size: A4; margin: 12mm } aside, nav, header { display: none } body { background: #fff } .akt-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact } }`}</style>
       <div className="akt-doc">
         <h1 className="text-center text-[24px] font-bold tracking-wide" style={{ color: NAVY }}>AKT SVERKA</h1>

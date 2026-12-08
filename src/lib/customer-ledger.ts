@@ -40,6 +40,8 @@ export type LedgerLine = {
   ttn?: string | null; vehicle?: string | null; address?: string | null; pay?: string | null; seller?: string | null;
   /** To'lov tafsiloti */
   account?: string | null; counterparty?: string | null; by?: string | null;
+  /** Tizimga kiritilgan vaqt (soatigacha) — akt sverka yonidagi isbot ro'yxati uchun */
+  at?: Date | null;
   ref?: LedgerRef;
 };
 export type Ledger = {
@@ -80,15 +82,15 @@ export async function customerLedger(id: string, from: Date, to: Date): Promise<
     debtSales({ ids: [id] }).then((l) => l.filter((x) => x.date >= a && x.date < b)),
     db.payment.findMany({
       where: { customerId: id, register: { is: null }, date },
-      select: { id: true, date: true, amount: true, note: true, invoice: { select: { invoiceNo: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { fullName: true } } },
+      select: { id: true, date: true, createdAt: true, amount: true, note: true, invoice: { select: { invoiceNo: true } }, cashAccount: { select: { name: true } }, createdBy: { select: { fullName: true } } },
     }),
     db.cashTransaction.findMany({
       where: { customerId: id, cancelledAt: null, type: { in: ["INCOME", "EXPENSE"] }, date },
-      select: { id: true, date: true, type: true, amount: true, category: true, counterparty: true, note: true, cashAccount: { select: { name: true } }, createdBy: { select: { fullName: true } } },
+      select: { id: true, date: true, createdAt: true, type: true, amount: true, category: true, counterparty: true, note: true, cashAccount: { select: { name: true } }, createdBy: { select: { fullName: true } } },
     }),
     db.customerDebtTransfer.findMany({
       where: { cancelledAt: null, date, OR: [{ debtorId: id }, { payerId: id }] },
-      select: { id: true, docNo: true, date: true, amount: true, note: true, debtorId: true, debtor: { select: { name: true } }, payer: { select: { name: true } }, createdBy: { select: { fullName: true } } },
+      select: { id: true, docNo: true, date: true, createdAt: true, amount: true, note: true, debtorId: true, debtor: { select: { name: true } }, payer: { select: { name: true } }, createdBy: { select: { fullName: true } } },
     }),
   ]);
 
@@ -111,14 +113,14 @@ export async function customerLedger(id: string, from: Date, to: Date): Promise<
     })),
     ...payments.map((p): LedgerLine => ({
       key: `pay:${p.id}`, kind: "PAYMENT", col: "paid", date: p.date, amount: -Number(p.amount), doc: "To'lov", no: p.invoice ? `schyot ${p.invoice.invoiceNo}` : null,
-      note: p.note, account: p.cashAccount.name, by: p.createdBy?.fullName ?? null, ref: { kind: "pay", id: p.id },
+      note: p.note, account: p.cashAccount.name, by: p.createdBy?.fullName ?? null, at: p.createdAt, ref: { kind: "pay", id: p.id },
     })),
     ...cash.map((t): LedgerLine => t.type === "INCOME"
-      ? { key: `tx:${t.id}`, kind: "CASH", col: "paid", date: t.date, amount: -Number(t.amount), doc: `Kassa kirimi · ${t.category}`, note: t.note, account: t.cashAccount.name, counterparty: t.counterparty, by: t.createdBy.fullName, ref: { kind: "tx", id: t.id } }
-      : { key: `tx:${t.id}`, kind: "REFUND", col: "paid", date: t.date, amount: Number(t.amount), doc: `Mijozga qaytarilgan pul · ${t.category}`, note: t.note, account: t.cashAccount.name, counterparty: t.counterparty, by: t.createdBy.fullName, ref: { kind: "tx", id: t.id } }),
+      ? { key: `tx:${t.id}`, kind: "CASH", col: "paid", date: t.date, amount: -Number(t.amount), doc: `Kassa kirimi · ${t.category}`, note: t.note, account: t.cashAccount.name, counterparty: t.counterparty, by: t.createdBy.fullName, at: t.createdAt, ref: { kind: "tx", id: t.id } }
+      : { key: `tx:${t.id}`, kind: "REFUND", col: "paid", date: t.date, amount: Number(t.amount), doc: `Mijozga qaytarilgan pul · ${t.category}`, note: t.note, account: t.cashAccount.name, counterparty: t.counterparty, by: t.createdBy.fullName, at: t.createdAt, ref: { kind: "tx", id: t.id } }),
     ...transfers.map((t): LedgerLine => t.debtorId === id
-      ? { key: `qo:${t.id}`, kind: "TRANSFER", col: "paid", date: t.date, amount: -Number(t.amount), doc: `Qarzini ${t.payer.name} to'ladi`, no: t.docNo, note: t.note, counterparty: t.payer.name, by: t.createdBy.fullName, ref: { kind: "transfer", id: t.id } }
-      : { key: `qo:${t.id}`, kind: "TRANSFER", col: "paid", date: t.date, amount: Number(t.amount), doc: `${t.debtor.name} qarzini to'ladi`, no: t.docNo, note: t.note, counterparty: t.debtor.name, by: t.createdBy.fullName, ref: { kind: "transfer", id: t.id } }),
+      ? { key: `qo:${t.id}`, kind: "TRANSFER", col: "paid", date: t.date, amount: -Number(t.amount), doc: `Qarzini ${t.payer.name} to'ladi`, no: t.docNo, note: t.note, counterparty: t.payer.name, by: t.createdBy.fullName, at: t.createdAt, ref: { kind: "transfer", id: t.id } }
+      : { key: `qo:${t.id}`, kind: "TRANSFER", col: "paid", date: t.date, amount: Number(t.amount), doc: `${t.debtor.name} qarzini to'ladi`, no: t.docNo, note: t.note, counterparty: t.debtor.name, by: t.createdBy.fullName, at: t.createdAt, ref: { kind: "transfer", id: t.id } }),
   ];
   return finishLedger({ who: "customer", id: c.id, name: c.name, from: a, to: dayStart(to), start: before.balance, lines });
 }
