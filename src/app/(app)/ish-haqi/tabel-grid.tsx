@@ -183,7 +183,8 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
     return s + ("error" in p || p.kind !== "hours" ? 0 : p.hours ?? data.hoursPerDay);
   }, 0));
   const rowTotals = data.rows.map(totals);
-  const grand = rowTotals.reduce((s, t) => ({ hours: s.hours + t.hours, days: s.days + t.days, sum: s.sum + (t.sum ?? 0) }), { hours: 0, days: 0, sum: 0 });
+  // Asosiy guruhi boshqa a'zo (komandada ham) — «Hisob» asosiy guruhda, bu yerda jamiga qo'shilmaydi
+  const grand = rowTotals.reduce((s, t, i) => ({ hours: s.hours + t.hours, days: s.days + t.days, sum: s.sum + (data.rows[i]!.alsoOf ? 0 : t.sum ?? 0) }), { hours: 0, days: 0, sum: 0 });
 
   return (
     <div className="space-y-2">
@@ -224,9 +225,10 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                   <td className={cn("sticky left-8 z-10 border-r border-b border-slate-200 bg-white px-2 py-0.5 group-hover:bg-slate-50", editable && /^[tb]:/.test(r.group) && "pr-5")}>
                     <div className="truncate font-medium text-slate-900" title={r.fullName}>{r.fullName}</div>
                     <div className="truncate text-[11px] text-slate-500">{r.position} · {PAY_LABEL[r.payType]}{data.group === "all" && groupLabel.get(r.group) ? ` · ${groupLabel.get(r.group)}` : ""}</div>
+                    {r.alsoOf && <div className="truncate text-[11px] text-amber-700" title={`Asosiy guruhi — ${r.alsoOf}: ish haqi o'sha yerda hisoblanadi`}>asosiy guruhi: {r.alsoOf}</div>}
                     {editable && /^[tb]:/.test(r.group) && (
-                      <RemoveMemberButton month={data.month} employeeId={r.id} fullName={r.fullName} group={r.group} groupLabel={groupLabel.get(r.group) ?? ""}
-                        brigade={r.group.startsWith("b:")} onError={(text) => setMsg({ tone: "error", text })} />
+                      <RemoveMemberButton month={data.month} employeeId={r.id} fullName={r.fullName} group={r.alsoOf ? data.group : r.group} groupLabel={groupLabel.get(r.alsoOf ? data.group : r.group) ?? ""}
+                        brigade={(r.alsoOf ? data.group : r.group).startsWith("b:")} onError={(text) => setMsg({ tone: "error", text })} />
                     )}
                     {editable && r.group === "none" && (
                       <AssignMemberSelect month={data.month} employeeId={r.id} fullName={r.fullName} targets={targets} onError={(text) => setMsg({ tone: "error", text })} />
@@ -263,7 +265,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                   </td>
                   <td className="border-r border-b border-slate-200 px-2 text-right text-slate-500">{r.payType === "SALARY" ? r.normDays : ""}</td>
                   <td className="border-r border-b border-slate-200 px-2 text-right text-slate-600">{r.rate ? fmtNum(r.rate) : ""}</td>
-                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={t.tip || undefined}>{t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
+                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={r.alsoOf ? `Hisob asosiy guruhda — ${r.alsoOf}` : t.tip || undefined}>{r.alsoOf ? <span className="text-[11px] font-normal text-slate-400">{r.alsoOf}da</span> : t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
                 </tr>
               );
             })}

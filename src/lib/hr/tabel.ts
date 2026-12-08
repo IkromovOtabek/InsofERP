@@ -35,6 +35,13 @@ export type TabelRow = {
   id: string; fullName: string; position: string; payType: PayType; rate: number; normDays: number;
   /** Guruh kaliti (`groupOf`): «t:…» komanda, «b:…» brigada, «none» */
   group: string;
+  /**
+   * Komanda tabida — shu komandada ham turgan, lekin asosiy guruhi boshqa (brigadada ham yoki qo'shimcha a'zo) xodim:
+   * asosiy guruh nomi. Qator ko'rinadi (davomat bir xil), «Hisob» esa asosiy guruhda — bu yerda jamiga qo'shilmaydi.
+   */
+  alsoOf?: string;
+  /** Asosiy guruhidan tashqari yana qaysi komanda tablarida ko'rinadi («t:…») — Oylik varaqlarida ham shu komandada */
+  alsoIn?: string[];
   /** Ishga kirgan/bo'shagan kun chegarasi — undan tashqari kunlar yopiq. */
   from: number; to: number;
   cells: Record<number, TabelCell>;
@@ -74,7 +81,7 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
     db.employee.findMany({
       where: { AND: [employeesInWindow(from, to), { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }] },
       orderBy: [{ fullName: "asc" }],
-      select: { id: true, fullName: true, position: true, payType: true, tariffRate: true, subdivision: true, brigadeId: true, teamId: true, brigade: { select: { name: true } }, team: { select: { name: true } }, hiredAt: true, firedAt: true, workSchedule: true },
+      select: { id: true, fullName: true, position: true, payType: true, tariffRate: true, subdivision: true, brigadeId: true, teamId: true, brigade: { select: { name: true } }, team: { select: { name: true } }, extraTeams: { select: { id: true } }, hiredAt: true, firedAt: true, workSchedule: true },
     }),
     tabelLock(month),
   ]);
@@ -86,11 +93,18 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
   ]);
   for (const t of teams) counts.set(`t:${t.id}`, { key: `t:${t.id}`, label: t.name, count: 0 });
   for (const b of brigades) counts.set(`b:${b.id}`, { key: `b:${b.id}`, label: b.name, count: 0 });
+  // Komandadagi, lekin asosiy guruhi boshqa xodim (brigadada ham / qo'shimcha a'zo) — komanda tabida ham ko'rinadi
+  const alsoTeams = (e: (typeof emps)[number]) => {
+    const own = groupOf(e).key;
+    return [...(e.teamId ? [e.teamId] : []), ...e.extraTeams.map((t) => t.id)].map((id) => `t:${id}`).filter((k) => k !== own);
+  };
   for (const e of emps) {
     const g = groupOf(e);
     const cur = counts.get(g.key) ?? { key: g.key, label: g.label, count: 0 };
     cur.count++;
     counts.set(g.key, cur);
+    // Yopilgan komanda (ro'yxatda yo'q) — tab ochilmaydi
+    for (const k of alsoTeams(e)) { const t = counts.get(k); if (t) t.count++; }
   }
   // A'zosi yo'q, lekin shu oyda varag'i bor brigadalar (БРУ, boshqa brigadadan kelganlar bilan ishlagan) ham ro'yxatda
   const sheetBrigades = await db.brigade.findMany({
@@ -111,7 +125,7 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
   groups.push({ key: "all", label: "Barchasi", count: emps.length });
   // Eski havola (?guruh=p:SALARY, s:…) — birinchi guruhga
   const g = groups.some((x) => x.key === group) ? group! : groups[0]?.key ?? "all";
-  const mine = g === "all" ? emps : emps.filter((e) => groupOf(e).key === g);
+  const mine = g === "all" ? emps : emps.filter((e) => groupOf(e).key === g || (g.startsWith("t:") && alsoTeams(e).includes(g)));
 
   const [att, plans] = await Promise.all([
     db.attendance.findMany({ where: { employeeId: { in: mine.map((e) => e.id) }, date: { gte: from, lte: to } }, select: { employeeId: true, date: true, status: true, hours: true, checkIn: true, checkOut: true, source: true, faceVerifiedAt: true } }),
@@ -135,8 +149,11 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
       } else cells[day] = { v: CODE_OF[a.status] ?? "", face };
     }
     const hi = e.hiredAt ? isoDay(e.hiredAt) : first, fi = e.firedAt ? isoDay(e.firedAt) : last;
+    const own = groupOf(e);
     return {
-      id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate: Number(e.tariffRate ?? 0), group: groupOf(e).key,
+      id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate: Number(e.tariffRate ?? 0), group: own.key,
+      ...(g !== "all" && own.key !== g ? { alsoOf: own.label } : {}),
+      ...(alsoTeams(e).length ? { alsoIn: alsoTeams(e) } : {}),
       normDays: normDaysOf(plans.get(e.id)!, month),
       from: hi > first ? Number(hi.slice(8, 10)) : 1, to: fi < last ? Number(fi.slice(8, 10)) : days.length,
       cells,

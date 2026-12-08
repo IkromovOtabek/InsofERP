@@ -266,7 +266,9 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   // `grouped` — «Barcha xodimlar»: har komanda / brigada oldidan bo'sh qator va sarlavha qatori (C2026 kabi), Guruh ustunisiz;
   // sarlavhada guruh jamilari, varaq ustida guruh filtri (`Sheet.filter`)
   const groupLabel = new Map(tabel.groups.map((g) => [g.key, g.label]));
-  const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false) => {
+  // `key` — komanda varag'i: asosiy guruhi boshqa a'zo (brigadada ham / qo'shimcha) ham ko'rinadi, puli asosiy guruhda —
+  // bu yerda pul ustunlarida «asosiy: …» (SUM matnni o'tkazib yuboradi — ikki marta qo'shilmaydi)
+  const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false, key?: string) => {
     const sh = new Sheet();
     sh.line(0, `${label} — ${title} tabeli`, S.title);
     sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
@@ -297,6 +299,10 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       sh.set(rr, cS + 3, r.rate || null, S.num);
       // Stavka qalami (oklad / kunbay / soatbay); sdelkachining puli brigada varag'idan — stavka ishlatilmaydi
       if (r.payType !== "PIECE") sh.rates[addrOf(rr, cS + 3)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate };
+      if (key && r.group !== key) {
+        sh.set(rr, cH, `asosiy: ${groupLabel.get(r.group) ?? "—"}`, S.note);
+        return;
+      }
       // Hisob, brak, soliq, jami — `personOut` (Tabel sahifasi bilan bir manba)
       const po = personOut.get(r.id)!;
       const piece = po.base == null && !po.hisob;
@@ -363,8 +369,8 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   if (allRows.length) push("Barcha xodimlar", tabelSheet("Barcha xodimlar", allRows, true));
   for (const g of tabel.groups) {
     if (g.key === "all" || g.key.startsWith("b:")) continue;
-    const rows = tabel.rows.filter((r) => r.group === g.key);
-    if (rows.length) push(g.label, tabelSheet(g.label, rows));
+    const rows = tabel.rows.filter((r) => r.group === g.key || r.alsoIn?.includes(g.key));
+    if (rows.length) push(g.label, tabelSheet(g.label, rows, false, g.key));
   }
 
   // ── Brigada varaqlari ──
