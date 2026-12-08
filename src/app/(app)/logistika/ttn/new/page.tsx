@@ -20,7 +20,7 @@ export default async function NewTtn() {
       <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title="Yangi yuk xati" info="Sariq kataklarni to'ldiring. «Realizatsiyaga yozish» — saqlaydi va qatorlarni realizatsiyaga o'tkazadi; chop etish TTN kartasida." />
       <TtnForm id={null} options={options} initial={{
         no, date: isoDate(), orderId: "", customerName: "", refName: "", loadPlace: "", destination: "", vehicle: "", driverId: "", driverName: "",
-        payGroup: "BANK", seller: me?.fullName ?? "", note: "", lines: [],
+        payGroup: "BANK", seller: me?.fullName ?? "", delivery: "", note: "", lines: [],
       }} />
       <OpenOrders orders={options.orders} today={isoDate()} />
     </div>

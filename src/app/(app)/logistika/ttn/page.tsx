@@ -39,7 +39,7 @@ export default async function TtnList({ searchParams }: { searchParams: Promise<
           </thead>
           <tbody>
             {rows.map((w) => {
-              const t = waybillTotals(w.payGroup, w.lines.map((l) => ({ qty: Number(l.qty), price: Number(l.price) })));
+              const t = waybillTotals(w.payGroup, w.lines.map((l) => ({ qty: Number(l.qty), price: Number(l.price) })), Number(w.delivery));
               const st = WAYBILL_STATUS[w.status]!;
               return (
                 <Tr key={w.id}>

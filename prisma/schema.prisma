@@ -5717,6 +5717,8 @@ model Waybill {
   driverName    String?
   payGroup      String // BANK | CASH | DEBT — realizatsiya to'lov turi
   seller        String? // Sotuv operatori
+  /// Dostavka summasi (QQSsiz) — realizatsiyaga birinchi qator bilan yoziladi → Hisob varag'i kirimi, logistika kassasi
+  delivery      Decimal       @default(0) @db.Decimal(18, 3)
   note          String?
   clientToken   String?       @unique
   createdById   String

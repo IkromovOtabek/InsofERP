@@ -59,7 +59,7 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
       <TtnForm id={w.id} options={options} readOnly={!can || !draft} initial={{
         no: w.no, date: isoDate(w.date), orderId: w.orderId ?? "", customerName: w.customerName, refName: w.refName ?? "", loadPlace: w.loadPlace ?? "",
         destination: w.destination ?? "", vehicle: w.vehicle ?? "", driverId: w.driverId ?? "", driverName: w.driverName ?? "", payGroup: w.payGroup,
-        seller: w.seller ?? "", note: w.note ?? "",
+        seller: w.seller ?? "", delivery: Number(w.delivery) ? String(Number(w.delivery)) : "", note: w.note ?? "",
         lines: w.lines.map((l) => ({ productName: l.productName, unit: l.unit, qty: String(Number(l.qty)), price: String(Number(l.price)), note: l.note ?? "" })),
       }} />
       <p className="text-xs text-slate-500">Yozgan: {who(w.createdById)}, {dateTime(w.createdAt)}</p>

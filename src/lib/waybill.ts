@@ -17,6 +17,8 @@ import { fmtNum } from "@/lib/format";
  * Holatlar: DRAFT (qoralama, tahrirlanadi) → «Realizatsiyaga yozish» → POSTED. Yozilganda har yuk qatori — realizatsiyaning
  * qo'lda qatori (`RealizationEntry`, TTN raqami bilan): mijoz debitorkasi, dona mahsulot sklad chiqimi va Hisob varag'ida
  * bitta qator (mashina + haydovchi) shu yerdan o'zi tushadi (`lib/realization-log.ts` → `insertEntriesTx`).
+ * Dostavka (`Waybill.delivery`, QQSsiz) birinchi realizatsiya qatoriga yoziladi → Hisob varag'i kirimi va logistika kassasi;
+ * perechisleniyeda dostavkaga ham QQS 12%.
  * Reys (Trip) ochilmaydi — «yuklandi / yo'lga chiqdi» bosqichlari yo'q. Zayavka tanlansa faqat to'ldirish va bog'lash uchun,
  * zayavka holati o'zgarmaydi (zayavkaning o'zi realizatsiyaga ikkinchi marta tushmasin).
  * «Tahrirga qaytarish» va «Bekor qilish» realizatsiya qatorlarini o'chiradi (sklad, Hisob varag'i ham qaytadi).
@@ -57,6 +59,14 @@ export const waybillSchema = z.object({
   driverName: text(120),
   payGroup: z.enum(PAY_KEYS, { message: "To'lov turini tanlang" }),
   seller: text(100),
+  /** Dostavka (QQSsiz), so'm — bo'sh = 0 */
+  delivery: z.union([z.string(), z.number()]).optional().transform((v, ctx) => {
+    const t = String(v ?? "").replace(/\s/g, "").replace(",", ".");
+    if (!t) return 0;
+    const n = Number(t);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000_000) { ctx.addIssue({ code: "custom", message: "Dostavka summasi noto'g'ri", path: ["delivery"] }); return z.NEVER; }
+    return Math.round(n * 1000) / 1000;
+  }),
   note: text(300),
   clientToken: z.string().trim().max(64).optional().transform((v) => v || null),
   lines: z.string().transform((s, ctx) => {
@@ -103,7 +113,7 @@ async function noTaken(tx: Prisma.TransactionClient, no: string, exceptId: strin
 
 const headerData = (d: WaybillInput) => ({
   no: d.no, date: d.date!, orderId: d.orderId, customerName: d.customerName, refName: d.refName, loadPlace: d.loadPlace,
-  destination: d.destination, vehicle: d.vehicle, driverId: d.driverId, driverName: d.driverName, payGroup: d.payGroup, seller: d.seller, note: d.note,
+  destination: d.destination, vehicle: d.vehicle, driverId: d.driverId, driverName: d.driverName, payGroup: d.payGroup, seller: d.seller, delivery: d.delivery, note: d.note,
 });
 const lineData = (d: WaybillInput) => d.lines.map((l, i) => ({ pos: i + 1, productName: l.productName, unit: l.unit, qty: r3(l.qty), price: r3(l.price ?? 0), note: l.note }));
 
@@ -154,9 +164,10 @@ export async function postWaybill(id: string, userId: string): Promise<Result> {
   if (w.status === "POSTED") return { ok: true, id };
   if (w.status !== "DRAFT") return { error: "Bekor qilingan yuk xati" };
   if (!w.lines.length) return { error: "Yuk qatorlari yo'q" };
-  const inputs: EntryInput[] = w.lines.map((l) => ({
+  // Dostavka butun yuk xatiga bitta — birinchi qatorga yoziladi (Hisob varag'ida TTN bo'yicha yig'iladi, ikki marta sanalmaydi)
+  const inputs: EntryInput[] = w.lines.map((l, n) => ({
     date: w.date, payGroup: w.payGroup as EntryInput["payGroup"], seller: w.seller, customerName: w.customerName, productName: l.productName,
-    groupName: null, unit: l.unit, ttn: w.no, vehicle: w.vehicle, qty: Number(l.qty), price: Number(l.price), delivery: 0,
+    groupName: null, unit: l.unit, ttn: w.no, vehicle: w.vehicle, qty: Number(l.qty), price: Number(l.price), delivery: n === 0 ? Number(w.delivery) : 0,
     loadPlace: w.loadPlace, destination: w.destination, note: [l.note, w.note].filter(Boolean).join(" · ") || null, refName: w.refName, clientToken: null,
   }));
   const prep = await prepareEntries(inputs);
@@ -202,14 +213,15 @@ export async function unpostWaybill(id: string, reason: string, userId: string, 
 }
 
 /** Yuk xati summalari (o'ng panel va ro'yxat): QQS realizatsiya qoidasi bilan — faqat perechisleniyeda 12%. */
-export function waybillTotals(payGroup: string, lines: { qty: number; price: number }[]) {
+export function waybillTotals(payGroup: string, lines: { qty: number; price: number }[], delivery = 0) {
   const rows = lines.map((l) => {
     const sum = r3(l.qty * l.price);
     const vat = entryNds(payGroup, l.qty, l.price, 0).goods;
     return { sum, vat, total: r3(sum + vat) };
   });
   const t = rows.reduce((a, r) => ({ sum: a.sum + r.sum, vat: a.vat + r.vat, total: a.total + r.total }), { sum: 0, vat: 0, total: 0 });
-  return { rows, sum: r3(t.sum), vat: r3(t.vat), total: r3(t.total) };
+  const dVat = entryNds(payGroup, 0, 0, delivery).delivery;
+  return { rows, sum: r3(t.sum + delivery), vat: r3(t.vat + dVat), total: r3(t.total + delivery + dVat) };
 }
 
 /**

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export type TtnLine = { productName: string; unit: string; qty: string; price: string; note: string };
 export type TtnValues = {
   no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
-  vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; note: string; lines: TtnLine[];
+  vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; delivery: string; note: string; lines: TtnLine[];
 };
 export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; destination: string; payGroup: string; lines: TtnLine[] };
 export type TtnOptions = {
@@ -79,7 +79,8 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
   const units = [...new Set(filled.map((l) => l.unit))];
   /** Jami har birlik bo'yicha: «12 m³ · 30 dona» */
   const qtyBy = units.map((u) => `${fmtNum(r3(filled.filter((l) => l.unit === u).reduce((s, l) => s + toNum(l.qty), 0)), 3)} ${unitShort(u)}`);
-  const tot = calc.reduce((a, c) => ({ sum: a.sum + c.sum, vat: a.vat + c.vat, total: a.total + c.total }), { sum: 0, vat: 0, total: 0 });
+  const dlv = toNum(v.delivery), dlvVat = r3(dlv * vat);
+  const tot = calc.reduce((a, c) => ({ sum: a.sum + c.sum, vat: a.vat + c.vat, total: a.total + c.total }), { sum: dlv, vat: dlvVat, total: r3(dlv + dlvVat) });
 
   const pickOrder = (orderId: string) => {
     const o = options.orders.find((x) => x.id === orderId);
@@ -219,6 +220,10 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
             Mijoz (spravka nomi)
             <input list="ttn-customers" value={v.refName} onChange={(e) => set("refName", e.target.value)} disabled={dis} className={cell} />
           </label>
+          <label className="block space-y-1 text-xs font-medium text-slate-600">
+            Dostavka summasi (QQSsiz), so&apos;m
+            <input inputMode="decimal" value={v.delivery} onChange={(e) => set("delivery", e.target.value)} disabled={dis} placeholder="0" className={cn(cell, "text-right")} />
+          </label>
 
           <table className="w-full border-collapse text-xs">
             <thead>
@@ -249,6 +254,12 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
                   <td className="border border-sky-200 px-1 text-right tabular-nums">{calc[i]!.total ? fmtTiyin(calc[i]!.total) : ""}</td>
                 </tr>
               ))}
+              <tr>
+                <td className="border border-sky-200 px-1 text-right" colSpan={2}>Dostavka</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{dlv ? fmtTiyin(dlv) : ""}</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{dlvVat ? fmtTiyin(dlvVat) : ""}</td>
+                <td className="border border-sky-200 px-1 text-right tabular-nums">{dlv ? fmtTiyin(r3(dlv + dlvVat)) : ""}</td>
+              </tr>
               <tr className="font-semibold">
                 <td className="border border-sky-200 px-1 text-right" colSpan={2}>Jami:</td>
                 <td className="border border-sky-200 px-1 text-right tabular-nums">{fmtTiyin(r3(tot.sum))}</td>
