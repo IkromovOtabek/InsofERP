@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { canEditMaterials } from "@/lib/catalog";
 import { Card, PageHeader } from "@/components/ui";
@@ -14,6 +14,7 @@ import { JournalImport } from "./journal-import";
  */
 export default async function PrixodJournalPage() {
   const s = await requireRoles(["PROCUREMENT", "WAREHOUSE"], { module: "stock", actions: ["receipt"] });
+  await requireExcelImportPage("stock", "kirim"); // Excel orqali qo'shish — oyna ruxsati
   if (!canDo(s, "stock", "receipt")) redirect("/stock/prixod");
   const [warehouses, materials, suppliers] = await Promise.all([
     db.warehouse.findMany({ where: { isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),

@@ -2,10 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 import { Download, FileSpreadsheet, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { uiText } from "@/components/script-provider";
 import { cn } from "@/lib/utils";
+import { excelWindowForPath } from "@/lib/perm-buttons";
 
 /* ───────────────────────── Excel eksport: bitta sodda ko'rinish, oldindan ko'rish oynasi ─────────────────────────
  *
@@ -191,14 +193,30 @@ function pageTables(): HTMLTableElement[] {
 /* ── Tugmalar ── */
 
 /**
- * Excel yuklab olish ruxsati (`canExportExcel`, `perms.excel`): layout bir marta beradi, ruxsat bo'lmasa hech bir
- * «Excel» tugmasi chiqmaydi. Sukut — yo'q (layout'dan tashqaridagi sahifalarda ham).
+ * Excel yuklab olish ruxsati — har oyna alohida (`lib/perm-buttons.ts` → `xls_<oyna>`). Layout ochiq oynalar ro'yxatini
+ * beradi, tugma joriy yo'l qaysi oynaga tegishligini o'zi aniqlaydi. Sukut — yo'q (layout'dan tashqaridagi sahifalarda ham).
  */
-const ExcelAccess = createContext(false);
-export function ExcelAccessProvider({ allow, children }: { allow: boolean; children: React.ReactNode }) {
-  return <ExcelAccess.Provider value={allow}>{children}</ExcelAccess.Provider>;
+const ExcelAccess = createContext<"all" | string[]>([]);
+const ExcelImportAccess = createContext<"all" | string[]>([]);
+export function ExcelAccessProvider({ allow, imports, children }: { allow: "all" | string[]; imports: "all" | string[]; children: React.ReactNode }) {
+  return <ExcelAccess.Provider value={allow}><ExcelImportAccess.Provider value={imports}>{children}</ExcelImportAccess.Provider></ExcelAccess.Provider>;
 }
-export const useExcelAccess = () => useContext(ExcelAccess);
+/** Excel orqali qo'shish (import) — oyna ruxsati `xlsin_<oyna>` (`lib/perm-buttons.ts`). Server sahifa `canImportExcel` bilan ham tekshiradi. */
+export function useExcelImport(module: string, key: string): boolean {
+  const v = useContext(ExcelImportAccess);
+  return v === "all" || v.includes(`${module}:${key}`);
+}
+/** Import tugmasi/bo'limi — ruxsat bo'lsa ko'rinadi (server komponentlardan ham ishlatiladi). */
+export function ExcelImportOnly({ module, win, children }: { module: string; win: string; children: React.ReactNode }) {
+  return useExcelImport(module, win) ? <>{children}</> : null;
+}
+export function useExcelAccess(): boolean {
+  const allow = useContext(ExcelAccess);
+  const path = usePathname();
+  if (allow === "all") return true;
+  const w = excelWindowForPath(path ?? "");
+  return !!w && allow.includes(`${w.module}:${w.key}`);
+}
 /** Serverdagi .xlsx havolasi (ish haqi, avans, kadr hisoboti) — faqat ruxsat bo'lsa ko'rinadi; yo'lning o'zi ham tekshiradi. */
 export function ExcelOnly({ children }: { children: React.ReactNode }) {
   return useExcelAccess() ? <>{children}</> : null;

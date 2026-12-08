@@ -1,14 +1,19 @@
+import { canImportExcel } from "@/lib/perm-buttons";
 import Link from "next/link";
-import { PencilLine, ArrowLeft } from "lucide-react";
+import { FileSpreadsheet, PencilLine, ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { Card, Field, InfoButton, PageHeader, Select } from "@/components/ui";
+import { ExcelImport } from "@/components/excel-import";
+import { FIELD_SYNONYMS } from "@/lib/excel";
 import { canEditMaterials } from "@/lib/catalog";
 import { avgUnitCosts } from "@/lib/stock";
+import { importMaterials } from "../../actions";
 import { MaterialsForm, type MaterialOpt } from "../materials-form";
 import { cn } from "@/lib/utils";
 
 const MODES = [
+  { key: "excel", label: "Excel orqali", icon: FileSpreadsheet, text: "9 ta ustun: nomi, kodi, birlik, qoldiq, narx, minimal, papka, NDS, summa. Faylingizda boshqa ustun bo'lsa — «+ Ustun qo'shish» bilan nomini yozib qo'shasiz. Bir xil qatorlar birlashtirilib miqdorlari qo'shiladi; NDS va summa faylda bo'lmasa o'zi hisoblanadi." },
   { key: "manual", label: "Qo'lda kiritish", icon: PencilLine, text: "Nomini yozganda mavjud xomashyolar chiqadi (yoki «…» tugmasi orqali tanlaysiz) — kodi, birligi va narxi o'zi to'ladi. Pastdan qator qo'shasiz." },
 ] as const;
 
@@ -26,7 +31,9 @@ export default async function StockMaterialsNew({ searchParams }: { searchParams
   ]);
   const avg = costs;
   const existing: MaterialOpt[] = materials.map((m) => ({ id: m.id, name: m.name, code: m.code, unit: m.unit, price: avg.get(m.id) ?? 0, minStock: Number(m.minStock), groupId: m.groupId }));
-  const current = MODES.find((m) => m.key === mode)?.key ?? "manual";
+  // «Excel orqali» — Sklad oynasining «Excel orqali qo'shish» ruxsati bilan
+  const modes = MODES.filter((m) => m.key !== "excel" || canImportExcel(s, "stock", "sklad"));
+  const current = modes.find((m) => m.key === mode)?.key;
   const whSelect = (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Qoldiq qaysi skladga yoziladi *">
@@ -56,7 +63,7 @@ export default async function StockMaterialsNew({ searchParams }: { searchParams
       </>} />
 
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {MODES.map((m) => (
+        {modes.map((m) => (
           <Link key={m.key} href={`/stock/materials/new?mode=${m.key}`}
             className={cn("flex items-start gap-3 rounded-(--radius-card) border p-4 transition", current === m.key ? "border-slate-900 bg-slate-50 ring-1 ring-slate-900" : "border-slate-200 bg-white hover:border-slate-400")}>
             <span className={cn("rounded-lg p-2", current === m.key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600")}><m.icon size={18} /></span>
@@ -66,6 +73,33 @@ export default async function StockMaterialsNew({ searchParams }: { searchParams
       </div>
 
       {!current && <p className="text-sm text-slate-500"><ArrowLeft size={14} className="inline" /> Yuqoridan usulni tanlang.</p>}
+
+      {current === "excel" && (
+        <Card>
+          <ExcelImport
+            action={importMaterials}
+            submitLabel="Xomashyolarni qo'shish"
+            templateName="xomashyo-namuna"
+            example={{ name: "Sement M400", code: "CEM400", unit: "kg", qty: 20000, price: 1200, minStock: 5000, group: "Sement", nds: 2880000, sum: 24000000 }}
+            amountCols={{ qtyKey: "qty", priceKey: "price", sumKey: "sum", ndsKey: "nds", rate: 0.12, fill: true }}
+            merge={{ sum: ["qty", "nds", "sum"], unitKeys: ["unit"] }}
+            allowExtra
+            fields={[
+              { key: "name", label: "Nomi", required: true, synonyms: FIELD_SYNONYMS.material },
+              { key: "code", label: "Kodi", hint: "bo'sh bo'lsa nomdan yasaladi", synonyms: ["kod", "code", "код", "artikul", "артикул"] },
+              { key: "unit", label: "Birlik", hint: "letr/тн/metir kabi yozuvlar o'zi tarjima qilinadi", synonyms: FIELD_SYNONYMS.unit },
+              { key: "qty", label: "Qoldiq", hint: "boshlang'ich qoldiq (ixtiyoriy)", synonyms: ["qoldiq", "остаток", ...FIELD_SYNONYMS.qty] },
+              { key: "price", label: "Narx (birlik)", synonyms: FIELD_SYNONYMS.price },
+              { key: "minStock", label: "Minimal qoldiq", hint: "kam qolsa signal", synonyms: ["minimal", "min", "минимал", "мин"] },
+              { key: "group", label: "Papka", hint: "bo'sh bo'lsa — ro'yxat ildizida; «Inertlar / Qum» — papka ichida papka", synonyms: ["papka", "guruh", "group", "папка", "группа", "kategoriya", "категор", "razdel", "раздел", "bo'lim"] },
+              { key: "nds", label: "NDS", hint: "faylda bo'lmasa 12% hisoblanadi", synonyms: FIELD_SYNONYMS.nds },
+              { key: "sum", label: "Summa", hint: "faylda bo'lmasa qoldiq × narx", synonyms: FIELD_SYNONYMS.sum },
+            ]}
+          >
+            {whSelect}
+          </ExcelImport>
+        </Card>
+      )}
 
       {current === "manual" && <Card><MaterialsForm existing={existing} groups={groups} canCreate={canEditMaterials(s.role)}>{whSelect}</MaterialsForm></Card>}
     </div>

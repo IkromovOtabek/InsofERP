@@ -1,4 +1,4 @@
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { Card, Checkbox, PageHeader } from "@/components/ui";
 import { ExcelImport } from "@/components/excel-import";
 import { importSuppliersFromExcel } from "../actions";
@@ -7,6 +7,7 @@ import { PARTY_FIELDS } from "@/lib/party-fields";
 /** Yetkazuvchilar → "Excel import": ro'yxat bir martada; INN → telefon → nom bo'yicha takror tekshiriladi. */
 export default async function SuppliersImportPage() {
   await requireRoles(["WAREHOUSE", "PROCUREMENT", "ACCOUNTING"], { module: "stock", actions: ["suppliers"] });
+  await requireExcelImportPage("stock", "yetkazuvchilar"); // Excel orqali qo'shish — oyna ruxsati
   return (
     <div>
       <PageHeader

@@ -1,4 +1,4 @@
-import { requirePage, requireRoles } from "@/lib/page-guard";
+import { requirePage, requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { Card, PageHeader } from "@/components/ui";
 import { ExcelImport } from "@/components/excel-import";
 import type { ImportField } from "@/lib/excel";
@@ -20,6 +20,7 @@ const CALL_FIELDS: ImportField[] = [
 export default async function CallLogImportPage() {
   await requirePage("/otdel-kadr");
   await requireRoles(["HR"], { module: "employees", actions: ["calls"] });
+  await requireExcelImportPage("employees", "kadr"); // Excel orqali qo'shish — oyna ruxsati
   return (
     <div>
       <PageHeader

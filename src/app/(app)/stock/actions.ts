@@ -12,7 +12,7 @@ import { normalizeUnit, UNIT_FALLBACK, toMaterialUnit } from "@/lib/unit";
 import { ensureMaterialGroup } from "@/lib/material-groups";
 import { cashOutflowError } from "@/lib/payments";
 import { requirePage } from "@/lib/page-guard";
-import { canExportExcel } from "@/lib/permissions";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { stockPeriod } from "@/components/stock-period";
 import { categoriesFor, categoryFromSlug } from "@/lib/material-category";
 import { materialTurnover } from "@/lib/stock-turnover";
@@ -143,7 +143,7 @@ export async function importMaterials(_prev: ActionState, fd: FormData): Promise
  */
 export async function stockBalanceExcel(input: { from?: string; to?: string; wh?: string; kat?: string; q?: string }) {
   const s = await requirePage("/stock");
-  if (!canExportExcel(s)) return [];
+  if (!canExportExcel(s, "/stock")) return [];
   const period = stockPeriod({ from: input.from, to: input.to });
   const cats = categoriesFor(s.role);
   const katWant = categoryFromSlug(input.kat);

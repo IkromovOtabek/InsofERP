@@ -1,7 +1,9 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import { db } from "@/lib/db";
 import { qty } from "@/lib/format";
 import { ingredientOf } from "@/lib/recipe";
-import { Callout, PageHeader } from "@/components/ui";
+import { FileSpreadsheet } from "lucide-react";
+import { Callout, LinkButton, PageHeader } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { RecipesTable } from "./recipes-table";
 
@@ -30,6 +32,7 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
       <PageHeader
         title="Retseptlar"
         info="Har bir mahsulot uchun 1 birlikka (m³ yoki dona) xomashyo normasi. Bitta bosish tanlaydi, ikki marta bosish ochadi — 1C dagidek. Yangi versiya yaratiladi, eskisi tarixda qoladi."
+        action={<ExcelImportOnly module="production" win="retseptlar"><LinkButton href="/recipes/import" variant="secondary"><FileSpreadsheet size={16} /> Excel orqali</LinkButton></ExcelImportOnly>}
       />
       {imported && <Callout tone="success" title="Excel import bajarildi">{imported} ta mahsulot uchun yangi retsept versiyasi saqlandi.</Callout>}
       <RecipesTable products={rows} canDelete={canDelete} />

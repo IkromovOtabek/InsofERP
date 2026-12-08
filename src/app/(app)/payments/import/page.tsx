@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { Callout, Card, Field, PageHeader, Select } from "@/components/ui";
 import { ExcelImport } from "@/components/excel-import";
 import { dateRu } from "@/lib/format";
@@ -24,6 +24,7 @@ const aliasesOf = (name: string) => {
  */
 export default async function CashJournalImport() {
   const s = await requireRoles(["CASHIER", "ACCOUNTING", "FINANCE"], { module: "payments", actions: ["import"] });
+  await requireExcelImportPage("payments", "kassa"); // Excel orqali qo'shish — oyna ruxsati
   const [accounts, incomeCats, expenseCats] = await Promise.all([
     db.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } }),
     categoryOptions("INCOME"),

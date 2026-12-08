@@ -1,3 +1,4 @@
+import { canImportExcel } from "@/lib/perm-buttons";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { qty, money, dateTime, dateRu, fmtNum } from "@/lib/format";
@@ -432,7 +433,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <div>
               <h2 className="mb-2 font-semibold">Zayavkalar uchun yetishmaydigan xomashyo / mahsulot
                 <InfoButton title="Zayavkalar uchun yetishmaydigan xomashyo / mahsulot" className="ml-1">
-                  Kerak = qabul qilingan, hali ishlab chiqarilmagan zayavkalar × retsept normasi. Yetishmayotganini <Link href="/receipts/new" className="underline">Kirim</Link> bilan kiriting.
+                  Kerak = qabul qilingan, hali ishlab chiqarilmagan zayavkalar × retsept normasi. Yetishmayotganini {canImportExcel(s, "stock", "kirim") && <><Link href="/receipts/import" className="underline">Kirim → Excel orqali</Link> yoki </>}<Link href="/receipts/new" className="underline">Kirim</Link> bilan kiriting.
                 </InfoButton>
               </h2>
               <Table>

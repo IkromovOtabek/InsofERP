@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -424,6 +425,7 @@ const importSchema = z.object({
 /** Excel'dagi oy varag'ini import: do'konlar, shu oy hisobi va (belgilansa) tushgan pul — `lib/rent-import.ts`. */
 export async function importRentFromExcel(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("arenda", "shops");
+  assertExcelImport(s, "arenda", "dokonlar"); // Excel orqali qo'shish — oyna ruxsati
   const r = parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };
   const d = r.data;

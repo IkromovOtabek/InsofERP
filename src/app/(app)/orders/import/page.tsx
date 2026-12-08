@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { isoDate } from "@/lib/format";
 import { Card, Checkbox, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { ExcelImport } from "@/components/excel-import";
@@ -14,6 +14,7 @@ import { importOrdersFromExcel } from "../actions";
  */
 export default async function OrdersImport() {
   await requireRoles(["SALES"], { module: "orders", actions: ["import"] });
+  await requireExcelImportPage("orders", "zayavkalar"); // Excel orqali qo'shish — oyna ruxsati
   const products = await db.product.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true, unit: true } });
   return (
     <div>

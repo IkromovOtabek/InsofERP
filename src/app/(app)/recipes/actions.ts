@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
@@ -49,6 +50,7 @@ type ImportRow = { product?: unknown; material?: unknown; qty?: unknown; unit?: 
  */
 export async function importRecipesFromExcel(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("production", "recipe");
+  assertExcelImport(s, "production", "retseptlar"); // Excel orqali qo'shish — oyna ruxsati
   const r = parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };
   let rows: ImportRow[];

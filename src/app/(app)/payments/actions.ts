@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAction } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { requirePage } from "@/lib/page-guard";
+import { requirePage, assertExcelImport } from "@/lib/page-guard";
 import { addPayment, linkPaymentToInvoice, reversePayment, updatePaymentEntry } from "@/lib/payments";
 import { cancelTransfer, deleteTransfer, updateTransfer } from "@/lib/cash-transfer";
 import { cancelCashEntry, deleteCashEntry } from "@/lib/cash-entry";
@@ -184,6 +184,7 @@ export async function deleteCashRow(kind: CashRowKind, id: string, reason: strin
  */
 export async function importCashJournalFromExcel(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("payments", "import");
+  assertExcelImport(s, "payments", "kassa"); // Excel orqali qo'shish — oyna ruxsati
   let rows: unknown;
   const maps: ValueMaps = {};
   try {

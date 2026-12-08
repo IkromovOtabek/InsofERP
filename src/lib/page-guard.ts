@@ -4,7 +4,7 @@ import type { Role } from "@/generated/prisma";
 import { headers } from "next/headers";
 import { OWN_PAGE_ONLY, PATH_HEADER, alwaysOpen, moduleForPath, ownPageAllows, pathAllowed, canWrite } from "./nav";
 import { pathOff } from "./platform-modules";
-import { buttonMode } from "./perm-buttons";
+import { buttonMode, canImportExcel } from "./perm-buttons";
 import { canDo } from "./permissions";
 import { AccessDenied, notSignedIn } from "./access-denied";
 
@@ -45,6 +45,21 @@ export async function requireWrite(module: string): Promise<Session> {
   const s = await getSession();
   if (!s) throw notSignedIn();
   if (!canWrite(s, module)) throw new AccessDenied("Bu bo'limda sizda faqat ko'rish huquqi bor — o'zgartirish uchun direktordan ruxsat so'rang");
+  return s;
+}
+
+/**
+ * Excel orqali qo'shish (import) — oyna ruxsati `xlsin_<oyna>` (`lib/perm-buttons.ts`, sukut — yo'q, direktor beradi).
+ * Server action ichida: ruxsat bo'lmasa `AccessDenied`. Sahifada — `requireExcelImportPage`.
+ */
+export function assertExcelImport<S extends Session>(s: S, module: string, win: string): S {
+  if (!canImportExcel(s, module, win)) throw new AccessDenied("Excel orqali qo'shish ruxsati yo'q — direktordan so'rang (Ruxsatlar → oyna → «Excel orqali qo'shish»)");
+  return s;
+}
+export async function requireExcelImportPage(module: string, win: string): Promise<Session> {
+  const s = await getSession();
+  if (!s) redirect("/api/logout");
+  if (!canImportExcel(s, module, win)) redirect("/dashboard?denied=1");
   return s;
 }
 

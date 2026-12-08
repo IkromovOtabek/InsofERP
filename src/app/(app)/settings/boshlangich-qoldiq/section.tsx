@@ -1,3 +1,4 @@
+import { canImportExcel } from "@/lib/perm-buttons";
 import Link from "next/link";
 import { Ban, Landmark, Package, Search, Trash2, Truck, Users } from "lucide-react";
 import { db } from "@/lib/db";
@@ -5,10 +6,12 @@ import { moduleWriteAllowed, type Session } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { money, qty as fq, date, dateTime, isoDate, opAt } from "@/lib/format";
 import { OPENING_WRITERS, supplierOpeningDues, supplierOpeningPayments } from "@/lib/opening-balances";
-import { Badge, Card, CardHeader, Empty, InfoButton, Input, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { Badge, Card, CardHeader, Checkbox, Empty, Field, InfoButton, Input, Select, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { ExcelImport } from "@/components/excel-import";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { OpeningCreateForm, OpeningEditForm, OpeningReduceForm, SupplierPayForm } from "./forms";
-import { cancelOpeningAction, reverseSupplierOpeningPaymentAction } from "./actions";
+import { cancelOpeningAction, importOpeningsAction, reverseSupplierOpeningPaymentAction } from "./actions";
+import type { ImportField } from "@/lib/excel";
 import type { OpeningKind, Prisma } from "@/generated/prisma";
 
 /**
@@ -23,6 +26,46 @@ const HELP: Record<OpeningKind, string> = {
   SUPPLIER: "Yetkazuvchiga shu sanadagi qarzimiz — yetkazuvchi kartasida qarzga qo'shiladi. To'lov shu yerdan yoki yetkazuvchi kartasidan Kirim-Chiqimga chiqim bo'lib yoziladi. Avans (−) — yetkazuvchi kartasida avans sifatida ko'rinadi.",
   CASH: "Kassa / bank hisobidagi qoldiq hisob qoldig'iga qo'shiladi (Kassa / bank, dashbordlar, «kassa minusga tushmasin» tekshiruvi), lekin kirim-chiqim, pul oqimi va foyda hisobotlariga kirmaydi.",
   STOCK: "Tayyor mahsulotning skladdagi qoldig'i tannarxi bilan sklad harakati (Boshlang'ich qoldiq) bo'lib yoziladi — Sklad, ishlab chiqarish imkoni va ombor qiymati shu bilan hisoblaydi.",
+};
+
+const IMPORT_FIELDS: Record<OpeningKind, ImportField[]> = {
+  CUSTOMER: [
+    { key: "name", label: "Mijoz", required: true, synonyms: ["mijoz", "контрагент", "клиент", "покупател", "nomi", "наимен", "name"] },
+    { key: "inn", label: "INN", hint: "bo'lsa shu bo'yicha topiladi", synonyms: ["инн", "inn", "стир", "stir"] },
+    { key: "date", label: "Sana", hint: "bo'lmasa — formadagi sana", synonyms: ["sana", "дата", "date", "kun"] },
+    { key: "amount", label: "Qoldiq", required: true, hint: "shu kun oxiridagi qarz / avans", synonyms: ["qoldiq", "остаток", "сальдо", "qarz", "долг", "summa", "сумма", "debet", "дебет"] },
+    { key: "kirim", label: "Kirim", hint: "izohga yoziladi", synonyms: ["kirim", "приход"] },
+    { key: "chiqim", label: "Chiqim", hint: "izohga yoziladi", synonyms: ["chiqim", "расход"] },
+    { key: "note", label: "Izoh", synonyms: ["izoh", "примеч", "комментар", "note"] },
+  ],
+  SUPPLIER: [
+    { key: "name", label: "Yetkazuvchi", required: true, synonyms: ["yetkazuvchi", "поставщик", "контрагент", "ta'minotchi", "taminotchi", "nomi", "наимен", "name"] },
+    { key: "inn", label: "INN", hint: "bo'lsa shu bo'yicha topiladi", synonyms: ["инн", "inn", "стир", "stir"] },
+    { key: "date", label: "Sana", hint: "bo'lmasa — formadagi sana", synonyms: ["sana", "дата", "date", "kun"] },
+    { key: "amount", label: "Qoldiq", required: true, hint: "shu kun oxiridagi qarz / avans", synonyms: ["qoldiq", "остаток", "сальдо", "qarz", "долг", "summa", "сумма", "kredit", "кредит"] },
+    { key: "kirim", label: "Kirim", hint: "izohga yoziladi", synonyms: ["kirim", "приход"] },
+    { key: "chiqim", label: "Chiqim", hint: "izohga yoziladi", synonyms: ["chiqim", "расход"] },
+    { key: "note", label: "Izoh", synonyms: ["izoh", "примеч", "комментар", "note"] },
+  ],
+  CASH: [
+    { key: "name", label: "Hisob (kassa/bank nomi)", required: true, hint: "Sozlamalardagi nom bilan bir xil", synonyms: ["hisob", "kassa", "касса", "счет", "счёт", "bank", "банк", "nomi", "name"] },
+    { key: "amount", label: "Qoldiq", required: true, hint: "− bank overdrafti", synonyms: ["qoldiq", "остаток", "сальдо", "summa", "сумма"] },
+    { key: "note", label: "Izoh", synonyms: ["izoh", "примеч", "note"] },
+  ],
+  STOCK: [
+    { key: "name", label: "Mahsulot nomi", required: true, synonyms: ["mahsulot", "товар", "продукц", "kod", "код", "marka", "марка", "nomi", "наимен", "name"] },
+    { key: "warehouse", label: "Sklad", hint: "bo'sh — formadagi standart sklad", synonyms: ["sklad", "склад", "ombor", "warehouse"] },
+    { key: "qty", label: "Miqdor", required: true, synonyms: ["miqdor", "кол", "к-во", "qoldiq", "остаток", "soni", "qty"] },
+    { key: "unitCost", label: "Tannarx (birlik)", synonyms: ["tannarx", "себестоим", "narx", "цена", "cost"] },
+    { key: "note", label: "Izoh", synonyms: ["izoh", "примеч", "note"] },
+  ],
+};
+
+const EXAMPLE: Record<OpeningKind, Record<string, string | number>> = {
+  CUSTOMER: { name: "\"QURILISH INVEST\" MCHJ", inn: "305123456", date: "01.11.2026", amount: -45.5, kirim: "", chiqim: 6.888, note: "" },
+  SUPPLIER: { name: "\"BODOMZOR SEMENT\" MCHJ", inn: "301987654", date: "01.11.2026", amount: 120, kirim: 20, chiqim: "", note: "" },
+  CASH: { name: "Asosiy kassa", amount: 15000000, note: "" },
+  STOCK: { name: "M300", warehouse: "Asosiy sklad", qty: 120, unitCost: 650000, note: "" },
 };
 
 /** Ro'yxatdagi qidiruv: kim / qaysi hisob / qaysi mahsulot nomi bo'yicha. */
@@ -109,6 +152,56 @@ export async function OpeningSection({ kind, s, base, keep = {}, showCancelled, 
       </div>
 
       {canEdit && <>
+      {canImportExcel(s, "opening", "qoldiqlar") && <Card className="mt-6">
+        <CardHeader title="Excel orqali yuklash" info={debtKind
+          ? "Kunlik jadval (har sana ostida Kirim · Chiqim · Qoldiq) yoki ro'yxat (Nomi · Sana · Qoldiq). Har sanadagi «Qoldiq» — shu kun oxiridagi qarz: tizim qarzni o'sha kunda Exceldagiga tenglaydi, farqi yozuv bo'lib tushadi. Fayl qayta yuklansa sanalar qayta hisoblanadi — ikki marta yozilmaydi. Bitta qatorda xato bo'lsa ham hech narsa yozilmaydi."
+          : "Namunani yuklab oling, to'ldiring va qaytarib yuklang. Bitta qatorda xato bo'lsa ham hech narsa yozilmaydi; qoldig'i bor obyektlar o'tkazib yuboriladi (ularni ro'yxatdan tahrirlang)."} />
+        <ExcelImport
+          action={importOpeningsAction.bind(null, kind)}
+          submitLabel={debtKind ? "Qarzlarni yozish" : "Qoldiqlarni yozish"}
+          templateName={`boshlangich-qoldiq-${kind.toLowerCase()}`}
+          example={EXAMPLE[kind]}
+          fields={IMPORT_FIELDS[kind]}
+          dayGroups={debtKind}
+        >
+          {debtKind ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field label="Summalar birligi" hint="Exceldagi raqam nimada">
+                  <Select name="unit" defaultValue="1000000">
+                    <option value="1000000">mln so&apos;m (131,06 → 131 060 000)</option>
+                    <option value="1000">ming so&apos;m</option>
+                    <option value="1">so&apos;m</option>
+                  </Select>
+                </Field>
+                <Field label="Exceldagi minus (−)" hint="qaysi tomon kimga qarz">
+                  <Select name="sign" defaultValue={kind === "CUSTOMER" ? "-1" : "1"}>
+                    {kind === "CUSTOMER" ? (
+                      <><option value="-1">mijoz bizga qarz (−131 = qarzi 131)</option><option value="1">mijoz avans bergan (+ — qarz)</option></>
+                    ) : (
+                      <><option value="1">biz avans berganmiz (+ — qarzimiz)</option><option value="-1">biz yetkazuvchiga qarzmiz</option></>
+                    )}
+                  </Select>
+                </Field>
+                <Field label="Sana" hint="faylda «Sana» bo'lmasa — hamma qatorga"><Input name="date" type="date" defaultValue={isoDate(new Date())} /></Field>
+              </div>
+              <Checkbox name="createMissing" defaultChecked label={`Bazada yo'q ${kind === "CUSTOMER" ? "mijozlarni" : "yetkazuvchilarni"} yangi karta qilib ochish (nomi va INN bilan; qarzi 0 bo'lsa ochilmaydi)`} />
+            </>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Qaysi sana holatiga *" hint="tizimga o'tish sanasi — hamma qatorga"><Input name="date" type="date" defaultValue={isoDate(lastDate ?? new Date())} required /></Field>
+              {kind === "STOCK" && (
+                <Field label="Standart sklad" hint="«Sklad» ustuni bo'sh qatorlar uchun">
+                  <Select name="warehouseId" defaultValue={warehouses[0]?.id ?? ""}>
+                    {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </Select>
+                </Field>
+              )}
+            </div>
+          )}
+        </ExcelImport>
+      </Card>}
+
       <Card className="mt-6">
         <CardHeader title="Qo'lda kiritish" info={debtKind ? "Bitta sanaga bitta yozuv: summa — shu kungi qarz (+) yoki avans (−) qo'shimchasi" : "Bitta obyektga bitta boshlang'ich qoldiq — kiritilganlari tanlov ro'yxatida chiqmaydi"} />
         <OpeningCreateForm kind={kind} entities={entities} warehouses={warehouses.map((w) => ({ id: w.id, label: w.name }))} defaultDate={isoDate(lastDate ?? new Date())} />

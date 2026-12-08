@@ -1,5 +1,6 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { FileSpreadsheet, Plus, Search } from "lucide-react";
 import { Card, EmptyState, Input, LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
@@ -32,7 +33,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: P
     <div>
       <PageHeader title={T.clients.title} back={false} subtitle={sp.q ? T.clients.searchAllHint : undefined}
         action={<>
-          
+          {canDo(s, "crm", "import") && <ExcelImportOnly module="crm" win="mijozlar"><LinkButton href="/crm/import" variant="secondary" className="hidden sm:inline-flex"><FileSpreadsheet size={16} /> Import</LinkButton></ExcelImportOnly>}
           {canAdd && <LinkButton href="/crm/mijozlar/new" className="hidden sm:inline-flex"><Plus size={16} /> {T.clients.add}</LinkButton>}
         </>} />
 

@@ -1,3 +1,4 @@
+import { canImportExcel } from "@/lib/perm-buttons";
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { isoDate } from "@/lib/format";
@@ -10,14 +11,15 @@ import { importReceiptFromExcel } from "../actions";
 
 /** Kirim → Excel orqali: zavod va texnikaga kerakli mahsulotlar ro'yxati bitta kirim hujjati sifatida, ko'p qator birdan. */
 export default async function ReceiptImport() {
-  await requireRoles(["PROCUREMENT", "WAREHOUSE"], { module: "stock", actions: ["receipt"] });
+  const s = await requireRoles(["PROCUREMENT", "WAREHOUSE"], { module: "stock", actions: ["receipt"] });
+  const xlsIn = canImportExcel(s, "stock", "kirim"); // ruxsat bo'lmasa — faqat kamera skaneri
   const [suppliers, warehouses] = await Promise.all([
     db.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     db.warehouse.findMany({ where: { isActive: true } }),
   ]);
   return (
     <div>
-      <PageHeader back={{ href: "/receipts", label: "Kirim" }} title="Kamera orqali kirim" info="Nakladnoyni kamera bilan suratga oling — qatorlar jadvalga o'zi tushadi, tekshirib tasdiqlaysiz. Har qator sklad qoldig'iga qo'shiladi. QQS to'lovchisi yetkazuvchida 12% QQS hisoblanadi — to'lanadigan jami QQS bilan." />
+      <PageHeader back={{ href: "/receipts", label: "Kirim" }} title={xlsIn ? "Excel yoki kamera orqali kirim" : "Kamera orqali kirim"} info={`Nakladnoyni kamera bilan suratga oling${xlsIn ? " yoki Excel faylni yuklang" : ""} — qatorlar jadvalga o'zi tushadi, tekshirib tasdiqlaysiz. Har qator sklad qoldig'iga qo'shiladi. QQS to'lovchisi yetkazuvchida 12% QQS hisoblanadi — to'lanadigan jami QQS bilan.`} />
       <Card className="max-w-6xl">
         <ExcelImport
           action={importReceiptFromExcel}
@@ -30,7 +32,7 @@ export default async function ReceiptImport() {
             vat: { supplierName: "supplierId", supplierRates: Object.fromEntries(suppliers.map((s) => [s.id, supplierVatRate(s.vatPayer)])), inclusiveName: "pricesWithVat", grossPriceKey: "priceVat", grossSumKey: "sumVat" },
           }}
           merge={{ sum: ["qty", "nds", "sum", "sumVat"], unitKeys: ["unit"] }}
-          scanOnly
+          scanOnly={!xlsIn}
           scan={{ endpoint: "/api/scan/receipt", enabled: visionEnabled(), label: "Nakladnoyni skaner qilish", meta: { supplier: "supplierId", date: "date", docNo: "note" } }}
           fields={[
             { key: "material", label: "Mahsulot / xomashyo", required: true, hint: "nomi yoki kodi", synonyms: FIELD_SYNONYMS.material },

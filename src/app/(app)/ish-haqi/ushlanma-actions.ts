@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
@@ -81,7 +82,7 @@ export async function createOpeningDebtAction(_prev: ActionState, fd: FormData):
 export type DeductPreviewState = { error?: string; preview?: DeductImportPreview; fileName?: string } | undefined;
 
 export async function previewDeductImportAction(_prev: DeductPreviewState, fd: FormData): Promise<DeductPreviewState> {
-  await requireAction("payroll", "deductions");
+  assertExcelImport(await requireAction("payroll", "deductions"), "payroll", "ishhaqi");
   const month = String(fd.get("month") ?? "");
   const file = fd.get("file");
   if (!MONTH_RE.test(month)) return { error: "Oyni tanlang" };
@@ -100,6 +101,7 @@ type DeductPersonIn = { key: string; employeeId: string; remember?: boolean; val
 
 export async function applyDeductImportAction(month: string, people: DeductPersonIn[]): Promise<{ error?: string; saved?: number; debts?: number; cases?: number; skipped?: string[] }> {
   const s = await requireAction("payroll", "deductions");
+  assertExcelImport(s, "payroll", "ishhaqi"); // Excel orqali qo'shish — oyna ruxsati
   if (!MONTH_RE.test(month) || !Array.isArray(people)) return { error: "So'rov noto'g'ri" };
   const pos = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
   // Bir xodimga bir nechta Excel ismi (kirill/lotin, otasining ismi bilan/siz) — summalar qo'shiladi

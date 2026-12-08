@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -119,6 +120,7 @@ const importSchema = z.object({
 /** Yetkazuvchilar → "Excel import": Nomi, INN, Telefon, Manzil, Mas'ul shaxs. Dedupe — INN → telefon → nom. */
 export async function importSuppliersFromExcel(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("stock", "suppliers");
+  assertExcelImport(s, "stock", "yetkazuvchilar"); // Excel orqali qo'shish — oyna ruxsati
   const r = parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };
   let rows: PartyRow[];

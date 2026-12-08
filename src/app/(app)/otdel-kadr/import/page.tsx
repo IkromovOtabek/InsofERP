@@ -1,4 +1,4 @@
-import { requirePage, requireRoles } from "@/lib/page-guard";
+import { requirePage, requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { importPositionOptions } from "@/lib/positions";
 import { knownSubdivisions } from "@/lib/import-employees";
 import { TEMPLATE_ROLE_OPTIONS } from "@/lib/perm-template";
@@ -17,6 +17,7 @@ export default async function EmployeesImportPage() {
   // Direktor modulni "yo'q" qilib qo'ygan bo'lsa — HR roli bo'lsa ham sahifa yopiq (perms)
   await requirePage("/otdel-kadr");
   const s = await requireRoles(["HR"], { module: "employees", actions: ["create"] });
+  await requireExcelImportPage("employees", "kadr"); // Excel orqali qo'shish — oyna ruxsati
   const [options, subdivisions] = await Promise.all([importPositionOptions(), knownSubdivisions()]);
 
   return (

@@ -15,7 +15,8 @@ import { billingNotice, isControlMode } from "@/lib/tenant";
 import { date } from "@/lib/format";
 import { Callout } from "@/components/ui";
 import { AvtoPartsBanner } from "@/components/avto-parts-banner";
-import { canDo, canExportExcel, writeScripts } from "@/lib/permissions";
+import { canDo, writeScripts } from "@/lib/permissions";
+import { excelExportWindows, excelImportWindows } from "@/lib/perm-buttons";
 import { ExcelAccessProvider } from "@/components/excel-export";
 import { pendingShipments } from "@/lib/shipments";
 import { ShipmentBanner } from "@/components/shipment-banner";
@@ -97,7 +98,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* Mexanik: yangi qo'shilgan / skladga kelgan avto zapchastlar — «Ko'rish» bilan to'liq ro'yxat */}
       {!arenda && s.role === "MECHANIC" && !s.superadmin && <AvtoPartsBanner userId={s.userId} />}
       {/* «Excel» tugmalari — faqat ruxsat berilganlarga (Ruxsatlar → «Excel yuklab olish») */}
-      <ExcelAccessProvider allow={canExportExcel(s)}>{children}</ExcelAccessProvider>
+      <ExcelAccessProvider allow={excelExportWindows(s)} imports={excelImportWindows(s)}>{children}</ExcelAccessProvider>
     </AppShell>
     </>
   );

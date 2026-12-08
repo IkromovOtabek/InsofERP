@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
@@ -22,6 +23,7 @@ const fail = (e: unknown): { ok: false; error: string } => {
 /** Google Sheets fayli: `commit` bo'lmasa — faqat hisobot (quruq ishga tushirish). */
 export async function importSheets(fd: FormData): Promise<ImportResult> {
   const s = await requireAction("crm", "import");
+  assertExcelImport(s, "crm", "mijozlar"); // Excel orqali qo'shish — oyna ruxsati
   const files = fd.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (!files.length) return { ok: false, error: "Fayl tanlanmagan" };
   if (files.some((f) => !/\.(xlsx|xls|csv)$/i.test(f.name))) return { ok: false, error: "Faqat .xlsx yoki .csv fayl" };
@@ -50,6 +52,7 @@ export async function amoDiscover(domain: string, token: string): Promise<{ ok: 
 
 export async function importAmo(domain: string, token: string, map: AmoMapping, commit: boolean): Promise<ImportResult> {
   const s = await requireAction("crm", "import");
+  assertExcelImport(s, "crm", "mijozlar"); // Excel orqali qo'shish — oyna ruxsati
   try {
     const dump = await fetchDump(domain, token, map.deals !== false);
     const plan = await planFromAmo(dump, map);

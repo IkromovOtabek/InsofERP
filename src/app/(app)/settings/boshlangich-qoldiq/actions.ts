@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -100,6 +101,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
 
 export async function importOpeningsAction(kind: OpeningKind, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await writerFor(kind);
+  assertExcelImport(s, "opening", "qoldiqlar"); // Excel orqali qo'shish — oyna ruxsati
   const debt = kind === "CUSTOMER" || kind === "SUPPLIER";
   const r = debt ? parseForm(debtImportSchema, fd) : parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { Sparkles, Zap, ArrowRight } from "lucide-react";
+import { Sparkles, Zap, Download, ArrowRight } from "lucide-react";
+import { ExcelOnly } from "@/components/excel-export";
 import { cn } from "@/lib/utils";
 import { fmtNum } from "@/lib/format";
 import { Badge, type BadgeColor, InfoButton, valueLength } from "@/components/ui";
@@ -147,10 +148,9 @@ export function Pager({ total, page, size, href }: { total: number; page: number
   );
 }
 
-/** Excel (CSV) eksporti o'chirilgan — tugma chiqmaydi. */
-export function ExportLink(_p: { type: string; range: Range; extra?: Record<string, string> }) {
-  void _p;
-  return null;
+/** Excel (CSV) — oyna ruxsati (`xls_<oyna>`) bo'lsa ko'rinadi; yo'lning o'zi ham tekshiradi. */
+export function ExportLink({ type, range, extra }: { type: string; range: Range; extra?: Record<string, string> }) {
+  return <ExcelOnly><a href={`/bi-tahlil/export?${rangeQuery(range, { type, ...extra })}`} className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"><Download size={12} /> Excel (CSV)</a></ExcelOnly>;
 }
 
 export function More({ href, children = "Batafsil" }: { href: string; children?: React.ReactNode }) {

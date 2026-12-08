@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { requirePage } from "@/lib/page-guard";
+import { requirePage, requireExcelImportPage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { currentMonth, monthKey, monthLabel, shiftMonth } from "@/lib/rent";
 import { Card, Callout, PageHeader } from "@/components/ui";
@@ -8,6 +8,7 @@ import { RentImport } from "./rent-import";
 /** Arenda → «Excel'dan import»: sekretarning eski «Аренда …xlsx» daftaridagi oy varaqlari bittadan yuklanadi. */
 export default async function ArendaImportPage() {
   const s = await requirePage("/arenda");
+  await requireExcelImportPage("arenda", "dokonlar"); // Excel orqali qo'shish — oyna ruxsati
   const canShops = canDo(s, "arenda", "shops");
   const now = currentMonth();
   const locs = await db.rentShop.findMany({ distinct: ["location"], select: { location: true }, orderBy: { location: "asc" } });

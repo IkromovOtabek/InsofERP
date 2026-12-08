@@ -1,5 +1,6 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
-import { Plus, ArrowRight, History, X, CheckCircle2, CornerDownRight, Boxes, ScrollText, AlarmClock } from "lucide-react";
+import { Plus, ArrowRight, History, X, FileSpreadsheet, CheckCircle2, CornerDownRight, Boxes, ScrollText, AlarmClock } from "lucide-react";
 import { OPEN_ORDER_DAYS } from "@/lib/order-open";
 import { OrdersBulkBar, ORDERS_BULK_FORM } from "./bulk-bar";
 import { db } from "@/lib/db";
@@ -87,7 +88,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <PageHeader
         title="Zayavkalar"
         info="Zayavka ochilgandan yopilguncha shu yerda. «Ochiq» — hali yetkazilmaganlar: qoralama, tasdiqlangan, ishlab chiqarishdagi. Yetkazilgan va yopilganlar — o'z tabida. Bekor qilingan zayavka tizimdan o'chiriladi."
-        action={<div className="flex flex-wrap gap-2"><LinkButton href="/orders/tarix" variant="ghost"><History size={16} /> Tarix</LinkButton>{pathAllowed("/sales/realizatsiya", s.role, s.perms) && <LinkButton href="/sales/realizatsiya" variant="secondary"><ScrollText size={16} /> Realizatsiya</LinkButton>}{pathAllowed("/sales", s.role, s.perms) && <LinkButton href="/sales" variant="secondary">Sotuv <ArrowRight size={16} /></LinkButton>}{can("create") && <LinkButton href="/orders/new"><Plus size={16} /> Yangi zayavka</LinkButton>}</div>}
+        action={<div className="flex flex-wrap gap-2"><LinkButton href="/orders/tarix" variant="ghost"><History size={16} /> Tarix</LinkButton>{pathAllowed("/sales/realizatsiya", s.role, s.perms) && <LinkButton href="/sales/realizatsiya" variant="secondary"><ScrollText size={16} /> Realizatsiya</LinkButton>}{pathAllowed("/sales", s.role, s.perms) && <LinkButton href="/sales" variant="secondary">Sotuv <ArrowRight size={16} /></LinkButton>}{can("import") && <ExcelImportOnly module="orders" win="zayavkalar"><LinkButton href="/orders/import" variant="secondary"><FileSpreadsheet size={16} /> Excel orqali</LinkButton></ExcelImportOnly>}{can("create") && <LinkButton href="/orders/new"><Plus size={16} /> Yangi zayavka</LinkButton>}</div>}
       />
       {/* Excel importidan keyin: nechta zayavka ochilgani — hammasi qoralama, quyidagi ro'yxatda turadi */}
       {imported && /^\d+$/.test(imported) && (

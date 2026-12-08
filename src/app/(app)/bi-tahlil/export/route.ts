@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { pathAllowed } from "@/lib/nav";
-import { canExportExcel } from "@/lib/permissions";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { db } from "@/lib/db";
 import { parseRange } from "@/lib/bi/core";
 import { salesExport } from "@/lib/bi/sales";
@@ -29,8 +29,10 @@ export async function GET(req: NextRequest) {
   const s = await getSession();
   // Mijozlar telefoni, qarzlar — modul ruxsati (perms) bo'yicha: «BI tahlil» yopilgan xodim yuklab ololmaydi
   if (!s || !pathAllowed("/bi-tahlil/export", s.role, s.perms)) return new NextResponse("Forbidden", { status: 403 });
-  if (!canExportExcel(s)) return new NextResponse("Excel yuklab olish o'chirilgan", { status: 403 });
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
+  // Har hisobot o'z Tahlil oynasining «Excel yuklab olish» ruxsati bilan
+  const page = ({ sales: "/bi-tahlil/sotuvlar", returns: "/bi-tahlil/sotuvlar", customers: "/bi-tahlil/mijozlar", materials: "/bi-tahlil/ombor", payments: "/bi-tahlil/moliya", agents: "/bi-tahlil/agentlar" } as Record<string, string>)[sp.type ?? ""];
+  if (!page || !canExportExcel(s, page)) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
   const r = parseRange(sp);
   let rows: (string | number | null | undefined)[][] = [], name = "export";
 

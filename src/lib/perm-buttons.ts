@@ -1,6 +1,6 @@
 import type { Role } from "@/generated/prisma";
-import type { PermValue } from "./auth";
-import { MODULE_ACTIONS, actionDef } from "./permissions";
+import type { PermValue, Perms } from "./auth";
+import { MODULE_ACTIONS, actionDef, canDo } from "./permissions";
 
 /* ───────────────────────── Ruxsatlar daraxti: bo'lim → tugma → amal ─────────────────────────
  *
@@ -175,6 +175,74 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "qoldiqlar", label: "Boshlang'ich qoldiqlar", paths: ["/settings/boshlangich-qoldiq"], actions: ["write"] },
   ],
 };
+
+/* ───────────── Excel tugmalari (Otabek 2026-12-08): har oyna — alohida ruxsat, sukut — hech kimda yo'q ─────────────
+ *
+ *   `xls_<oyna>`   — shu oynadagi «Excel» (yuklab olish) tugmalari va .xlsx/.csv yo'llari
+ *   `xlsin_<oyna>` — shu oynadagi «Excel orqali qo'shish / import» (faqat importi bor oynalarda)
+ * Ikkalasi `explicit`, rolsiz: «to'liq» (write) ham bermaydi, direktor daraxtda aniq belgilaydi. Direktor — doim.
+ */
+export const XLS = "xls_";
+export const XLS_IN = "xlsin_";
+/** Excel orqali qo'shish bor oynalar (modul → oyna kalitlari). */
+const EXCEL_IMPORT: Record<string, string[]> = {
+  orders: ["zayavkalar"],
+  sales: ["realizatsiya"],
+  customers: ["mijozlar"],
+  crm: ["mijozlar"],
+  production: ["retseptlar"],
+  logistika: ["tabel"],
+  stock: ["sklad", "kirim", "chiqim", "yetkazuvchilar"],
+  payments: ["kassa"],
+  arenda: ["dokonlar"],
+  employees: ["kadr"],
+  payroll: ["ishhaqi"],
+  opening: ["qoldiqlar"],
+};
+for (const [m, bs] of Object.entries(PERM_BUTTONS)) {
+  const defs = (MODULE_ACTIONS[m] ??= []);
+  for (const b of bs) {
+    const add = (key: string, label: string, hint: string) => {
+      if (!b.actions.includes(key)) b.actions.push(key);
+      if (!defs.some((d) => d.key === key)) defs.push({ key, label, hint, roles: [], explicit: true });
+    };
+    if (b.paths?.length) add(XLS + b.key, "Excel yuklab olish", `«${b.label}» oynasidagi «Excel» tugmalari (.xlsx/.csv)`);
+    if (EXCEL_IMPORT[m]?.includes(b.key)) add(XLS_IN + b.key, "Excel orqali qo'shish (import)", `«${b.label}» oynasidagi Excel fayldan yuklash`);
+  }
+}
+
+/** Yo'l qaysi oynaga tegishli (barcha modullar, eng uzun prefiks) — Excel ruxsati uchun. */
+/** Menyuda oynasi yo'q, lekin boshqa oynaga tegishli sahifalar (Avans varaqasi — Ish haqi oynasidan ochiladi). */
+const EXCEL_PATH_ALIAS: [string, string][] = [["/avans", "/ish-haqi"]];
+export function excelWindowForPath(pathname: string): { module: string; key: string } | undefined {
+  let path = pathname.split("?")[0];
+  for (const [from, to] of EXCEL_PATH_ALIAS) if (path === from || path.startsWith(from + "/")) path = to + path.slice(from.length);
+  let best: { module: string; key: string; len: number } | undefined;
+  for (const [m, bs] of Object.entries(PERM_BUTTONS)) for (const b of bs) for (const p of b.paths ?? []) {
+    if ((path === p || path.startsWith(p + "/")) && (!best || p.length > best.len)) best = { module: m, key: b.key, len: p.length };
+  }
+  return best && { module: best.module, key: best.key };
+}
+
+type ExcelWho = { role: Role; perms?: Perms };
+/** Excel yuklab olish: sahifa yo'li bo'yicha. Oynaga tegishli bo'lmagan yo'l (bosh sahifa, avans…) — faqat direktor. */
+export function canExportExcel(who: ExcelWho, pathname: string): boolean {
+  if (who.role === "DIRECTOR") return true;
+  const w = excelWindowForPath(pathname);
+  return !!w && canDo(who, w.module, XLS + w.key);
+}
+/** Excel orqali qo'shish (import) — oyna bo'yicha. */
+export const canImportExcel = (who: ExcelWho, module: string, key: string) => canDo(who, module, XLS_IN + key);
+/** Layout → klient: Excel orqali qo'shish ochiq oynalar (`modul:oyna`); direktor — "all". */
+export function excelImportWindows(who: ExcelWho): "all" | string[] {
+  if (who.role === "DIRECTOR") return "all";
+  return Object.entries(EXCEL_IMPORT).flatMap(([m, ks]) => ks.filter((k) => canImportExcel(who, m, k)).map((k) => `${m}:${k}`));
+}
+/** Layout → klient: Excel yuklab olish ochiq oynalar (`modul:oyna`); direktor — "all". */
+export function excelExportWindows(who: ExcelWho): "all" | string[] {
+  if (who.role === "DIRECTOR") return "all";
+  return Object.entries(PERM_BUTTONS).flatMap(([m, bs]) => bs.filter((b) => b.paths?.length && canDo(who, m, XLS + b.key)).map((b) => `${m}:${b.key}`));
+}
 
 export const BTN = "@";
 export const isBtnKey = (a: string) => a.startsWith(BTN);

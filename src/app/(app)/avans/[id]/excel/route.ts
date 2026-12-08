@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { NextResponse, type NextRequest } from "next/server";
-import { canExportExcel } from "@/lib/permissions";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { requirePage } from "@/lib/page-guard";
 import { dateTime, date } from "@/lib/format";
 import { monthTitle } from "@/lib/davomat";
@@ -15,7 +15,7 @@ export const runtime = "nodejs";
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const s = await requirePage("/avans");
-  if (!canExportExcel(s)) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
+  if (!canExportExcel(s, "/avans")) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
   const { id } = await params;
   const sh = await advanceSheet(id);
   if (!sh) return new NextResponse("Topilmadi", { status: 404 });

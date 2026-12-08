@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
@@ -339,7 +340,7 @@ export async function updateLedgerRowAction(kind: string, id: string, _prev: Act
  * (`lib/ledger-import.ts`). Faqat o'qiydi.
  */
 export async function ledgerImportCheckAction(rows: unknown): Promise<{ links?: Record<string, LinkState>; error?: string }> {
-  await requireAction("logistika", "ledger");
+  assertExcelImport(await requireAction("logistika", "ledger"), "logistika", "tabel");
   const p = z.array(importRowSchema.pick({ key: true, date: true, vehicleId: true, dropoff: true, cargo: true, trips: true, ttn: true, kmDt: true, kmGas: true })).max(IMPORT_MAX_ROWS).safeParse(rows);
   if (!p.success) return { error: "Jadval ma'lumoti noto'g'ri — sahifani yangilang" };
   return { links: await checkLedgerImport(p.data) };
@@ -348,6 +349,7 @@ export async function ledgerImportCheckAction(rows: unknown): Promise<{ links?: 
 /** «Excel orqali qo'shish»: qatorlarni saqlash — bog'langani reys qatoriga, qolgani qo'lda qator. Natija har qator uchun. */
 export async function ledgerImportSaveAction(rows: unknown, token: string): Promise<{ results?: Record<string, RowResult>; error?: string }> {
   const s = await requireAction("logistika", "ledger");
+  assertExcelImport(s, "logistika", "tabel"); // Excel orqali qo'shish — oyna ruxsati
   const p = z.array(importRowSchema).min(1, "Qator yo'q").max(IMPORT_MAX_ROWS, `Bir martada ${IMPORT_MAX_ROWS} qatorgacha`).safeParse(rows);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Jadval ma'lumoti noto'g'ri" };
   if (!/^[\w-]{8,40}$/.test(token)) return { error: "Oyna kaliti noto'g'ri — sahifani yangilang" };

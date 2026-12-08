@@ -1,7 +1,8 @@
 "use client";
+import { useExcelImport } from "@/components/excel-export";
 
 import { useActionState, useEffect } from "react";
-import { FolderPlus, Grid3x3, Plus, Save } from "lucide-react";
+import { FileSpreadsheet, FolderPlus, Grid3x3, Plus, Save } from "lucide-react";
 import { createCatalogProduct, createProductGroup, renameCatalogProduct } from "@/lib/catalog-actions";
 import { createCatalogMaterial, createMaterialGroup } from "@/lib/material-actions";
 import { MATERIAL_CATEGORY_OPTIONS } from "@/lib/material-category";
@@ -28,6 +29,7 @@ export type MaterialPanel = "material" | "group" | null;
 
 /** Mahsulot asboblari: Yangi · Papka · Excel · Matritsa · (dublikat bo'lsa) Dublikat. `addOnly` — faqat Yangi · Papka. */
 export function ProductTools({ toggle, dupes, mixed, addOnly }: { toggle: (p: ProductPanel) => void; dupes: CatalogProduct[][]; mixed?: boolean; /** Faqat «Yangi mahsulot» va «Papka» */ addOnly?: boolean }) {
+  const xlsIn = useExcelImport("stock", "sklad"); // Excel orqali qo'shish — Sklad oynasi ruxsati
   return (
     <>
       <Button type="button" size="sm" variant="secondary" onClick={() => toggle("product")}>
@@ -37,6 +39,10 @@ export function ProductTools({ toggle, dupes, mixed, addOnly }: { toggle: (p: Pr
         <FolderPlus size={15} /> {mixed ? "Mahsulot papkasi" : "Papka"}
       </Button>
       {!addOnly && (<>
+      {/* Ko'p mahsulotni bittalab emas, tayyor Excel ro'yxatdan qo'shish */}
+      {xlsIn && <Button type="button" size="sm" variant="ghost" onClick={() => toggle("excel")} title="Ochiq papkaga Excel fayldan ko'p mahsulotni birdan qo'shish">
+        <FileSpreadsheet size={15} /> Excel orqali qo&apos;shish
+      </Button>}
       {/* Marka × o'lchov kesishmasi: bir necha o'nlab nomni qo'lda yozmaslik uchun */}
       <Button type="button" size="sm" variant="ghost" onClick={() => toggle("matrix")} title="Qator × ustun matritsasi bilan ko'p mahsulotni birdan qo'shish">
         <Grid3x3 size={15} /> Matritsa

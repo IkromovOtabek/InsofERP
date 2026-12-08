@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -134,6 +135,7 @@ type ImportRow = Record<string, unknown>;
  */
 export async function importCallLogs(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("employees", "calls", ["HR"]);
+  assertExcelImport(s, "employees", "kadr"); // Excel orqali qo'shish — oyna ruxsati
   const r = parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };
   let rows: ImportRow[];

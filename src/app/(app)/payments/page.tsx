@@ -1,4 +1,5 @@
-import { CalendarCheck } from "lucide-react";
+import { ExcelImportOnly } from "@/components/excel-export";
+import { CalendarCheck, FileSpreadsheet } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { LinkButton, PageHeader } from "@/components/ui";
@@ -33,7 +34,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         action={canImport || canBalance ? (
           <div className="flex flex-wrap gap-2">
             {canBalance && <LinkButton href="/payments/qoldiq" variant="secondary"><CalendarCheck size={15} /> Oy oxiri qoldiqlari</LinkButton>}
-            
+            {canImport && <ExcelImportOnly module="payments" win="kassa"><LinkButton href="/payments/import" variant="secondary"><FileSpreadsheet size={15} /> Excel orqali qo&apos;shish</LinkButton></ExcelImportOnly>}
           </div>
         ) : undefined}
       />

@@ -1,5 +1,6 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Landmark, Pencil, Store, Undo2, Wallet, Banknote, MessageCircle, Printer, Send, Users, CircleCheck, CircleDashed, AlertTriangle, CalendarClock, ListFilter, BarChart3, Ruler, TrendingDown, FileClock, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Landmark, Pencil, Store, Undo2, Wallet, Banknote, FileSpreadsheet, MessageCircle, Printer, Send, Users, CircleCheck, CircleDashed, AlertTriangle, CalendarClock, ListFilter, BarChart3, Ruler, TrendingDown, FileClock, Zap } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
@@ -16,7 +17,7 @@ import { LEASE_SOON_DAYS, leaseDaysLeft, leaseTerm, rentCollection, rentOccupanc
 import {
   RENT_EXPENSE_CATEGORIES, RENT_METHOD_LABEL, RENT_PAY_STATUS_LABEL, RENT_SHOP_STATUS, currentMonth, rentPerM2, rentShopStates, type RentPayStatus, monthKey, monthLabel, monthRange, monthSheet, parseMonth, rentBalance, rentTxEditData, shiftMonth,
 } from "@/lib/rent";
-import { Badge, type BadgeColor, Callout, Card, CardHeader, EmptyState, InfoButton, PageHeader, Progress, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { Badge, type BadgeColor, Callout, Card, CardHeader, EmptyState, InfoButton, LinkButton, PageHeader, Progress, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { ActionButton } from "@/components/action-button";
 import { ConfirmButton } from "../payments/confirm-button";
 import { ExcelButton } from "../logistika/excel-button";
@@ -63,7 +64,7 @@ export default async function ArendaPage({ searchParams }: { searchParams: Promi
   return (
     <div>
       <PageHeader title="Arenda" info="Do'konlar ijarasi: oylik hisob, ijarachilardan tushgan pul va arenda kassasi kirim-chiqimi."
-        />
+        action={canShops ? <ExcelImportOnly module="arenda" win="dokonlar"><LinkButton href="/arenda/import" variant="secondary"><FileSpreadsheet size={16} /> Excel&apos;dan import</LinkButton></ExcelImportOnly> : undefined} />
       {imported && (
         <Callout tone="success" title={`${monthLabel(month)} varag'i import qilindi`}>
           {imported.shops} ta do&apos;kon hisobi yozildi{imported.newShops ? `, ${imported.newShops} ta yangi do'kon qo'shildi` : ""}

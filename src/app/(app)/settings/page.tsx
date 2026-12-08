@@ -1,3 +1,4 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { Building2, Package, Layers, Warehouse, Landmark, Users, ScrollText, UserX, ShieldCheck, UserRound, Gauge, Wallet, ClipboardList, Truck, MapPin, ShoppingCart, BarChart3, ArrowRight, AlarmClock, CalendarDays } from "lucide-react";
 import { db } from "@/lib/db";
@@ -17,6 +18,7 @@ import { Badge, Button, Card, CardHeader, Empty, InfoButton, Input, LinkButton, 
 import { RowForm } from "@/components/row-form";
 import { refWeight } from "@/lib/trip-plan";
 import { fmtVolume, unitVolume } from "@/lib/volume";
+import { ProductExcelPanel } from "@/components/product-excel-import";
 import { ProductMatrixPanel } from "@/components/product-matrix-add";
 import { DeleteButton } from "@/components/delete-button";
 import { deleteCatalogProduct } from "@/lib/catalog-actions";
@@ -372,7 +374,7 @@ async function PermissionsTab({ f }: { f: PermFilter }) {
         const perms = parsePerms(u.perms) ?? {};
         const chips = Object.entries(perms).map(([m, v]) => ({
           key: m, color: v === "none" ? ("red" as const) : v === "view" ? ("blue" as const) : v === "write" ? ("green" as const) : ("amber" as const),
-          text: (m === EXPORT_PERM ? "Excel yuklab olish" : m === SCRIPT_PERM ? `Yozish tili: ${describeWriteScripts(v)}` : `${MODULES.find((x) => x.key === m)?.label ?? m}: ${describeModuleValue(m, v)}`).slice(0, 90),
+          text: (m === EXPORT_PERM ? "Excel (eski umumiy belgi — endi har oynada alohida)" : m === SCRIPT_PERM ? `Yozish tili: ${describeWriteScripts(v)}` : `${MODULES.find((x) => x.key === m)?.label ?? m}: ${describeModuleValue(m, v)}`).slice(0, 90),
         }));
         return (
           <Card key={u.id}>
@@ -432,8 +434,8 @@ async function ProductsTab() {
               <p>Og&apos;irlik va «bir reysga max» — zayavkadagi reys hisobi uchun (bort mashinaga nechtasi sig&apos;adi); og&apos;irlik bo&apos;sh bo&apos;lsa GOST bo&apos;yicha taxminiy olinadi (maydonda kulrang ko&apos;rinadi).</p>
             </InfoButton>
           </h2>
-          {/* Ko'p mahsulotni bittalab yozmay: qator × ustun matritsasidan */}
-          <div className="flex flex-wrap items-center gap-2"><ProductMatrixPanel /></div>
+          {/* Ko'p mahsulotni bittalab yozmay: tayyor Excel ro'yxatdan yoki qator × ustun matritsasidan */}
+          <div className="flex flex-wrap items-center gap-2"><ExcelImportOnly module="stock" win="sklad"><ProductExcelPanel /></ExcelImportOnly><ProductMatrixPanel /></div>
         </div>
         <RowForm action={saveProduct.bind(null, null)} mode="create" cols={6} fields={fields()} />
       </Card>

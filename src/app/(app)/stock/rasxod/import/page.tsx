@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { issueTargetOptions } from "@/lib/stock-recipients";
 import { Callout, Card, PageHeader } from "@/components/ui";
@@ -12,6 +12,7 @@ import { IssueImport } from "./issue-import";
  */
 export default async function RasxodImportPage() {
   const s = await requireRoles(["WAREHOUSE", "PROCUREMENT"], { module: "stock", actions: ["issue"] });
+  await requireExcelImportPage("stock", "chiqim"); // Excel orqali qo'shish — oyna ruxsati
   if (!canDo(s, "stock", "issue")) redirect("/stock/rasxod");
   const [warehouses, targets, materials, sums] = await Promise.all([
     db.warehouse.findMany({ where: { isActive: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),

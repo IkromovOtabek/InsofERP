@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
@@ -49,7 +50,7 @@ export type PreviewState = { error?: string; preview?: ImportPreview; fileName?:
 
 /** Excel'dan import — 1-qadam: fayldagi tabel varaqlari va ismlarning ERP xodimlariga mosligi (hali hech narsa yozilmaydi). */
 export async function previewTabelImportAction(_prev: PreviewState, fd: FormData): Promise<PreviewState> {
-  await requireAction("payroll", "tabel");
+  assertExcelImport(await requireAction("payroll", "tabel"), "payroll", "ishhaqi");
   const month = String(fd.get("month") ?? "");
   const file = fd.get("file");
   if (!MONTH_RE.test(month)) return { error: "Oyni tanlang" };
@@ -76,6 +77,7 @@ const hoursArr = (a: unknown) => (Array.isArray(a) ? a.slice(0, 31).map((h) => (
  */
 export async function applyTabelImportAction(month: string, people: ImportPersonIn[], brigades: ImportBrigadeIn[] = [], teams: ImportTeamIn[] = []): Promise<{ error?: string; saved?: number; skipped?: string[]; assigned?: number }> {
   const s = await requireAction("payroll", "tabel");
+  assertExcelImport(s, "payroll", "ishhaqi"); // Excel orqali qo'shish — oyna ruxsati
   if (!MONTH_RE.test(month) || !Array.isArray(people) || !Array.isArray(brigades) || !Array.isArray(teams)) return { error: "So'rov noto'g'ri" };
   const clean = people.filter((p) => p && typeof p.employeeId === "string" && p.employeeId && Array.isArray(p.hours))
     .map((p) => ({

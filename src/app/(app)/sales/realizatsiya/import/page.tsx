@@ -1,4 +1,4 @@
-import { requirePage } from "@/lib/page-guard";
+import { requirePage, requireExcelImportPage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { PAY_GROUPS } from "@/lib/order-day-sheet";
 import { Callout, Card, PageHeader } from "@/components/ui";
@@ -7,6 +7,7 @@ import { RealizationImport } from "./realization-import";
 /** Logistika → Realizatsiya → «Excel'dan import»: varaqdagi jo'natmalar qo'lda qator bo'lib tushadi (`lib/realization-log.ts`). */
 export default async function RealizatsiyaImportPage() {
   const s = await requirePage("/sales/realizatsiya");
+  await requireExcelImportPage("sales", "realizatsiya"); // Excel orqali qo'shish — oyna ruxsati
   return (
     <div>
       <PageHeader

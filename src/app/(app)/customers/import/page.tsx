@@ -1,4 +1,4 @@
-import { requireRoles } from "@/lib/page-guard";
+import { requireRoles, requireExcelImportPage } from "@/lib/page-guard";
 import { Card, Checkbox, PageHeader } from "@/components/ui";
 import { ExcelImport } from "@/components/excel-import";
 import { importCustomersFromExcel } from "../actions";
@@ -12,6 +12,7 @@ import { money } from "@/lib/format";
  */
 export default async function CustomersImportPage() {
   const s = await requireRoles(["SALES", "ACCOUNTING", "FINANCE"], { module: "customers", actions: ["edit"] });
+  await requireExcelImportPage("customers", "mijozlar"); // Excel orqali qo'shish — oyna ruxsati
   const canLimit = ["FINANCE", "ACCOUNTING", "DIRECTOR"].includes(s.role);
   // Standart limit — direktor Sozlamalar → Limitlar'da belgilaydi (0 — yangi mijoz naqd/avans bilan ishlaydi)
   const limit = await defaultCreditLimit();

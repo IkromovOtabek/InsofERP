@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { NextResponse, type NextRequest } from "next/server";
-import { canExportExcel } from "@/lib/permissions";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { requirePage } from "@/lib/page-guard";
 import { canSeeRuns } from "@/lib/hr/payroll";
 import { SHEET_COLS, runSheet } from "@/lib/hr/vedomost-sheet";
@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 /** GET /ish-haqi/<id>/excel — vedomost Excel C2026 ko'rinishida: bo'limlar, ushlanma ustunlari, bo'lim va umumiy jami. */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const s = await requirePage("/ish-haqi");
-  if (!canExportExcel(s)) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
+  if (!canExportExcel(s, "/ish-haqi")) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
   if (!canSeeRuns(s)) return new NextResponse("Ruxsat yo'q", { status: 403 });
   const { id } = await params;
   const sh = await runSheet(id);

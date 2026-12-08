@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -12,6 +13,7 @@ import { saveEmployeeRate, saveHisobFix } from "@/lib/hr/deductions";
 
 export async function uploadWorkbookAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("payroll", "sheets");
+  assertExcelImport(s, "payroll", "ishhaqi"); // Excel orqali qo'shish — oyna ruxsati
   const month = String(fd.get("month") ?? "");
   const file = fd.get("file");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oyni tanlang" };

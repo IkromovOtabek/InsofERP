@@ -1,5 +1,6 @@
+import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
-import { PhoneCall, Search } from "lucide-react";
+import { FileSpreadsheet, PhoneCall, Search } from "lucide-react";
 import { db } from "@/lib/db";
 import type { Session } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
@@ -7,7 +8,7 @@ import { dayUtc, isoDay, monthDays, monthOf, monthTitle, shiftMonth, today } fro
 import { CALL_STATUSES, CALL_STATUS_BADGE, CALL_STATUS_LABEL } from "@/lib/hr/labels";
 import { formatPhone } from "@/lib/phone";
 import { isoDate, time } from "@/lib/format";
-import { Badge, Button, Callout, Card, CardHeader, Empty, Input, Select, Table, Th } from "@/components/ui";
+import { Badge, Button, Callout, Card, CardHeader, Empty, Input, LinkButton, Select, Table, Th } from "@/components/ui";
 import type { HrCallStatus, Prisma } from "@/generated/prisma";
 import { CallForm, CallRow, type CallRowData } from "./qongiroq-forms";
 
@@ -95,6 +96,7 @@ export async function QongiroqTab({ s, month, q, suhbat, lavozim, workPositions 
             title="Yangi qo'ng'iroq"
             info="Ishga so'rab telefon qilgan odam bilan gaplashuv. Raqam oldin qo'ng'iroq qilgan bo'lsa — oldingi yozuvlari chiqadi."
             icon={PhoneCall}
+            action={<ExcelImportOnly module="employees" win="kadr"><LinkButton href="/otdel-kadr/qongiroqlar/import" variant="secondary"><FileSpreadsheet size={16} /> Excel orqali qo&apos;shish</LinkButton></ExcelImportOnly>}
           />
           <CallForm positions={positions} today={now} />
         </Card>

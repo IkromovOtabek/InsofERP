@@ -1,3 +1,4 @@
+import { canImportExcel } from "@/lib/perm-buttons";
 import { ExcelOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { Banknote, CalendarDays, ChevronLeft, ChevronRight, FileSpreadsheet, HandCoins, MinusCircle, Printer, Settings2, Sheet as SheetIcon, Wallet } from "lucide-react";
@@ -5,7 +6,7 @@ import { db } from "@/lib/db";
 import { DEDUCTION_KEYS, lineDeductions } from "@/lib/hr/vedomost-sheet";
 import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
-import { monthOf, monthTitle, shiftMonth, today } from "@/lib/davomat";
+import { dayUtc, monthDays, monthOf, monthTitle, shiftMonth, today } from "@/lib/davomat";
 import { canPayroll, canSeeRuns, listRuns, payrollSettings } from "@/lib/hr/payroll";
 import { PAYROLL_KIND_LABEL, PAYROLL_STATUS_BADGE, PAYROLL_STATUS_LABEL } from "@/lib/hr/labels";
 import { Badge, Callout, Card, CardHeader, Empty, EmptyState, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
@@ -18,16 +19,19 @@ import { ConfirmButton } from "../payments/confirm-button";
 import { cancelEmployeeDebt } from "./actions";
 import { cancelWorkbookAction } from "./varaq-actions";
 import { SheetGrid } from "./sheet-grid";
-import { WorkbookPicker } from "./varaq-forms";
+import { WorkbookPicker, WorkbookUploadForm } from "./varaq-forms";
 import { NO_GROUP, groupTargets, tabelMonth } from "@/lib/hr/tabel";
+import { employeesInWindow } from "@/lib/attendance-report";
 import { TabelGrid } from "./tabel-grid";
 import { BrigadeSheetGrid } from "./brigade-sheet-grid";
 import { brigadeSheet } from "@/lib/hr/brigade-sheet";
 import { deductionsMonth, listWithholdings, payoutAmounts } from "@/lib/hr/deductions";
 import { PayoutGrid } from "./payout-grid";
 import { DeductionsGrid } from "./deductions-grid";
+import { DeductImport } from "./deduct-import";
 import { OpeningDebtForm, WithholdingForm } from "./ushlanma-forms";
 import { cancelWithholdingAction } from "./ushlanma-actions";
+import { TabelImport } from "./tabel-import";
 import { erpWorkbook } from "@/lib/hr/erp-workbook";
 import { advanceGroups, canAdvance, canDeleteAdvance, canGiveAdvance, listAdvanceSheets } from "@/lib/hr/advance-sheet";
 import { payAccounts } from "@/lib/mechanic-requests";
@@ -43,6 +47,7 @@ import { pathAllowed } from "@/lib/nav";
  */
 export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ tab?: string; kitob?: string; varaq?: string; oy?: string; guruh?: string }> }) {
   const s = await requirePage("/ish-haqi");
+  const xlsIn = canImportExcel(s, "payroll", "ishhaqi"); // Excel orqali qo'shish (tabel, ushlanma, oylik kitobi)
   const sp = await searchParams;
   // Logistikadagi barcha haydovchi — «Haydovchilar» komandasida (Tabel, Ushlanmalar, Avans, vedomost bo'limlari)
   await syncDriversTeam(s.userId).catch((e) => console.error("syncDriversTeam", e));
@@ -77,10 +82,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           ? <PageHeader title="Xodim qarzlari" info="Kirim-Chiqimda «Hodimlar bilan hisob-kitob» chiqimi «Oylikdan nasiya» bilan yozilsa — qarz shu yerda; har oy yakuni vedomostida ulushi ushlanadi" />
           : <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />}
         {tabItems.length > 1 && <Tabs current={tab} items={tabItems} />}
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} />
-          : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} />
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} />
+          : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} />
           : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} />
-          : tab === "varaqlar" ? <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} />
+          : tab === "varaqlar" ? <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />
           : <><DebtTable debts={debts} canCancel={canDebts} />{canDeduct && <LedgersPanel />}</>}
       </div>
     );
@@ -100,7 +105,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4" data-wide="">
         <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />
         <Tabs current={tab} items={tabItems} />
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} />}
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
       </div>
     );
   }
@@ -226,7 +231,7 @@ async function AvansTab({ canEdit, canDelete, canCash }: { canEdit: boolean; can
 }
 
 /** «Ushlanmalar»: oy tanlash va C2026 G–K kabi jadval. */
-async function DeductionsTab({ oy, canEdit }: { oy?: string; canEdit: boolean }) {
+async function DeductionsTab({ oy, canEdit, xlsIn }: { oy?: string; canEdit: boolean; xlsIn: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= shiftMonth(cur, 1) ? oy : cur;
   const data = await deductionsMonth(month);
@@ -250,8 +255,19 @@ async function DeductionsTab({ oy, canEdit }: { oy?: string; canEdit: boolean })
       <Fold title="Avans va plastik summalari (xodim bo'yicha, har oy)">
         <PayoutGrid rows={await payoutAmounts()} canEdit={canEdit} />
       </Fold>
+      {canEdit && xlsIn && !data.locked && (
+        <Fold title="Excel'dan import (C2026 ushlanmalari, «Карз», «Миб», «Аванс наличка»)">
+          <DeductImport month={month} monthLabel={data.title} employees={await activeEmployees(month)} />
+        </Fold>
+      )}
     </div>
   );
+}
+
+/** Oyda ishlagan xodimlar (import oynasidagi tanlov uchun). */
+async function activeEmployees(month: string) {
+  const days = monthDays(month);
+  return db.employee.findMany({ where: employeesInWindow(dayUtc(days[0]!.iso), dayUtc(days[days.length - 1]!.iso)), orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } });
 }
 
 /** «Xodim qarzlari» ostida: ijro/aliment daftari va qarzning boshlang'ich qoldig'i (Excel «Миб», «Карз»). */
@@ -302,7 +318,7 @@ const TABEL_INFO = (
 );
 
 /** «Tabel»: oy va guruh tanlash, Excel kabi soat jadvali, Excel'dan import. */
-async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean }) {
+async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= cur ? oy : cur;
   const data = await tabelMonth(month, guruh);
@@ -316,8 +332,12 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
   // Brigadadagi oklad / kunbay a'zolar (BRU, PB…) — tabeli brigada varag'i ostida (Oylik varaqlaridagi «<brigada> — tabel»)
   const sheetTabel = sheet ? data.rows.filter((r) => r.payType !== "PIECE") : [];
   const href = (m: string, g: string) => `/ish-haqi?tab=tabel&oy=${m}&guruh=${encodeURIComponent(g)}`;
+  const days = monthDays(month);
   // «Biriktirilmagan» qatorlarida guruh tanlovi (Barchasi ko'rinishida ham)
   const targets = canEdit && !data.locked && data.rows.some((r) => r.group === NO_GROUP.key) ? await groupTargets() : [];
+  const employees = canEdit && xlsIn && !data.locked
+    ? await db.employee.findMany({ where: employeesInWindow(dayUtc(days[0]!.iso), dayUtc(days[days.length - 1]!.iso)), orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } })
+    : [];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -340,6 +360,11 @@ async function TabelTab({ oy, guruh, canEdit, logistika }: { oy?: string; guruh?
         </div>
       )}
       {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null} />}
+      {employees.length > 0 && (
+        <Fold title="Excel'dan import (oylik fayldagi tabel varaqlari)">
+          <TabelImport month={month} monthLabel={data.title} employees={employees} />
+        </Fold>
+      )}
     </div>
   );
 }
@@ -390,9 +415,11 @@ function DriverPayCard({ pay, title, href }: { pay: Awaited<ReturnType<typeof dr
  * «Oylik varaqlari»: kitob tanlash — «ERP ma'lumotidan» (Excel yuklanmasa ham, oy bo'yicha avtomatik: tabel, brigada
  * varaqlari, ushlanmalar, C2026, avans, qarzlar — faqat ko'rish) yoki yuklangan Excel kitobi (tahrirlanadi).
  */
-async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: string; varaq?: string; oy?: string; canEdit: boolean; canRate: boolean }) {
+async function SheetsTab({ kitob, varaq, oy, canEdit, canRate, xlsIn }: { kitob?: string; varaq?: string; oy?: string; canEdit: boolean; canRate: boolean; xlsIn: boolean }) {
   const list = await listWorkbooks();
   const thisMonth = monthOf(today());
+  const months = Array.from({ length: 15 }, (_, i) => shiftMonth(thisMonth, 1 - i)).map((m) => ({ key: m, label: monthTitle(m) }));
+  const upload = canEdit && xlsIn && <WorkbookUploadForm months={months} defMonth={shiftMonth(thisMonth, -1)} />;
   // Kitob tanlanmagan: yuklangan kitob bo'lsa — eng so'nggisi, bo'lmasa — ERP ma'lumotidan joriy oy
   const uploaded = kitob && kitob !== "erp" ? list.find((w) => w.id === kitob) : !kitob ? list.find((w) => !w.cancelledAt) : undefined;
   const erpMonth = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= thisMonth ? oy : thisMonth;
@@ -417,6 +444,7 @@ async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: strin
           {canRate && <> Xodim stavkasi — «Stavka», oy hisobiga qo&apos;lda tuzatish — «Hisob» katagidagi qalam bilan shu yerda.</>}
         </Callout>
         <SheetGrid key={`erp:${erpMonth}`} canEdit={false} canRate={canRate} initial={varaq} sheets={sheets} />
+        {upload && <Fold title="Oylik Excel faylini yuklash (o'tish davrida solishtirish uchun)">{upload}</Fold>}
       </div>
     );
   }
@@ -443,6 +471,7 @@ async function SheetsTab({ kitob, varaq, oy, canEdit, canRate }: { kitob?: strin
       {wb.cancelledAt && <Callout tone="warning" title="Kitob bekor qilingan">{wb.cancelReason ?? "Sabab ko'rsatilmagan"} — faqat ko&apos;rish mumkin.</Callout>}
       <SheetGrid key={wb.id} canEdit={editable} initial={varaq}
         sheets={wb.sheets.map((x) => ({ id: x.id, name: x.name, hidden: x.hidden, data: x.data as unknown as SheetData }))} />
+      {upload && <Fold title="Yangi Excel yuklash (boshqa oy yoki yangilangan fayl)">{upload}</Fold>}
     </div>
   );
 }

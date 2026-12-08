@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { canExportExcel } from "@/lib/permissions";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { requirePage } from "@/lib/page-guard";
 import { canPayroll } from "@/lib/hr/payroll";
 import { loadWorkbook, workbookXlsx } from "@/lib/payroll-sheets";
@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 /** GET /ish-haqi/varaq-excel?id=… — oylik kitobning joriy holati (tahrirlar bilan, formulalar qayta hisoblangan) .xlsx bo'lib. */
 export async function GET(req: NextRequest) {
   const s = await requirePage("/ish-haqi");
-  if (!canExportExcel(s)) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
+  if (!canExportExcel(s, "/ish-haqi")) return new NextResponse("Excel yuklab olish ruxsati yo'q", { status: 403 });
   if (!canPayroll(s, "sheets")) return new NextResponse("Ruxsat yo'q", { status: 403 });
   // ?erp=YYYY-MM — Excel yuklanmagan oy: ERP ma'lumotidan tuzilgan kitob
   const erp = req.nextUrl.searchParams.get("erp");

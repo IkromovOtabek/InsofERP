@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "./page-guard";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -317,6 +318,7 @@ const productKind = (v: unknown) => { const k = flatName(str(v)); return k ? (PR
  */
 export async function importCatalogProducts(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireModuleWrite("production", CATALOG_ROLES);
+  assertExcelImport(s, "stock", "sklad"); // Excel orqali qo'shish — oyna ruxsati
   const r = parseForm(importSchema, fd);
   if ("error" in r) return { error: r.error };
   let rows: ImportRow[];

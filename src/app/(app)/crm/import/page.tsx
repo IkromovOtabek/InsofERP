@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader, Tabs } from "@/components/ui";
 import { db } from "@/lib/db";
-import { requirePage } from "@/lib/page-guard";
+import { requirePage, requireExcelImportPage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { crmOptions } from "@/lib/crm/clients";
 import { AmoImport, SheetsImport } from "./import-ui";
@@ -9,6 +9,7 @@ import { AmoImport, SheetsImport } from "./import-ui";
 /** CRM importi (CRM_SPEC 6): Google Sheets fayli yoki amoCRM. Avval quruq ishga tushirish, keyin tasdiq. */
 export default async function CrmImportPage({ searchParams }: { searchParams: Promise<{ manba?: string }> }) {
   const s = await requirePage("/crm/import");
+  await requireExcelImportPage("crm", "mijozlar"); // Excel orqali qo'shish — oyna ruxsati
   if (!canDo(s, "crm", "import")) notFound();
   const { manba } = await searchParams;
   const tab = manba === "amo" ? "amo" : "sheets";

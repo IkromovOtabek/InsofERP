@@ -254,8 +254,11 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
 };
 
 export function actionDef(module: string, action: string): ActionDef | undefined {
-  return MODULE_ACTIONS[module]?.find((a) => a.key === action);
+  // Excel tugmalari (`xls_<oyna>`, `xlsin_<oyna>`, `lib/perm-buttons.ts`): katalog yuklanmagan joyda ham sukut — yopiq
+  return MODULE_ACTIONS[module]?.find((a) => a.key === action) ?? (EXCEL_ACTION.test(action) ? { key: action, label: "Excel", roles: [], explicit: true } : undefined);
 }
+/** Excel tugmasi amali: sukut — hech kimda yo'q, «to'liq» (write) ham bermaydi, faqat aniq belgilanadi. */
+export const EXCEL_ACTION = /^xls(in)?_/;
 
 /** Topshiriladigan amallar (formada ko'rsatiladi). */
 export function delegableActions(module: string): ActionDef[] {
@@ -305,18 +308,8 @@ export const writeScriptsFromForm = (vals: unknown[]): string[] => [...new Set(v
 export const describeWriteScripts = (v: unknown) =>
   ["lotin", ...(Array.isArray(v) ? v : []).flatMap((k) => WRITE_SCRIPTS.find((s) => s.key === k)?.label.split(" (")[0].toLowerCase() ?? [])].join(" + ");
 
-/**
- * Excel yuklab olish (eksport): butun loyihadagi «Excel» tugmalari va .xlsx yuklash yo'llari. Sukut — hech kimda yo'q
- * (Otabek 2026-12-08), direktor Ruxsatlar → «Excel yuklab olish» da beradi. `perms.excel = ["yuklash"]` — modul emas.
- * Direktor (va SUPERADMIN) — doim. Excel orqali qo'shish (import) bunga kirmaydi.
- */
+/** Eski umumiy «Excel yuklab olish» kaliti (`perms.excel`, 2026-12-08 gacha). Endi har oynada alohida — `lib/perm-buttons.ts`. */
 export const EXPORT_PERM = "excel";
-export const EXPORT_ON = "yuklash";
-/** Excel yuklab olish hamma uchun o'chirilgan (2026-12-08): tugmalar ko'rinmaydi, yuklash yo'llari 403. */
-export function canExportExcel(who: Who): boolean {
-  void who;
-  return false;
-}
 
 /** Rol bo'yicha (perms yo'q) bajariladigan amallar — formada "Tanlangan amallar" ga o'tganda boshlang'ich belgilar. */
 export function roleDefaultActions(role: Role, module: string): string[] {

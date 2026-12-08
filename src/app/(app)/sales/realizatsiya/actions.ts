@@ -1,4 +1,5 @@
 "use server";
+import { assertExcelImport } from "@/lib/page-guard";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -47,6 +48,7 @@ export async function updateRealizationAction(id: string, _prev: ActionState, fd
 /** Excel'dagi jo'natmalar → qo'lda qatorlar; tugagach reestr import qilingan davr va «Qo'lda» tabi bilan ochiladi. */
 export async function importRealizationAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("logistika", "real_manual");
+  assertExcelImport(s, "sales", "realizatsiya"); // Excel orqali qo'shish — oyna ruxsati
   let rows: unknown;
   let pay: Record<string, string> = {};
   try {

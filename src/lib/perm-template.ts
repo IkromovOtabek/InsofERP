@@ -2,7 +2,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { parsePerms, revokeSessions, type Perms } from "./auth";
 import { MODULES } from "./nav";
-import { delegableActions, describeWriteScripts, EXPORT_ON, EXPORT_PERM, SCRIPT_PERM, writeScriptsFromForm } from "./permissions";
+import { delegableActions, describeWriteScripts, SCRIPT_PERM, writeScriptsFromForm } from "./permissions";
 import { btnKey, buttonsOf, describeModuleValue, hasWindow } from "./perm-buttons";
 import { notifyAfter, notifyUsers } from "./notify";
 import { LOGIN_ROLE_OPTIONS, POSITIONS, roleForPosition } from "./positions";
@@ -50,8 +50,6 @@ export function permsFromForm(fd: FormData): Perms {
   // «Yozish tili» (daraxt ostidagi band): belgilanmagan — faqat lotin, kalit yozilmaydi
   const til = writeScriptsFromForm(fd.getAll(SCRIPT_PERM));
   if (til.length) perms[SCRIPT_PERM] = til;
-  // «Excel yuklab olish» (daraxt ostidagi band): belgilanmagan — Excel tugmasi yo'q
-  if (fd.get(EXPORT_PERM) === EXPORT_ON) perms[EXPORT_PERM] = [EXPORT_ON];
   return perms;
 }
 
