@@ -138,6 +138,7 @@ export async function rotatePbxHook(): Promise<ActionState> {
 const callAiSchema = z.object({
   crmAiEnabled: on,
   crmAiTelegram: on,
+  crmLiveAi: on,
   crmAiMinTalkSec: zInt(5, 600, "Minimal gaplashuv 5–600 soniya"),
 });
 
@@ -145,7 +146,7 @@ export async function saveCallAi(_p: ActionState, fd: FormData): Promise<ActionS
   const s = await requireAction("crm", "manage");
   const r = parseForm(callAiSchema, fd);
   if ("error" in r) return { error: r.error };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true } });
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true } });
   // Yoqilgan paytdan keyingi qo'ng'iroqlar tahlil qilinadi — eski tarix (xarajat) navbatga tushmaydi
   const data = { ...r.data, ...(r.data.crmAiEnabled && !before?.crmAiEnabled ? { crmAiFrom: new Date() } : {}) };
   await db.companySettings.upsert({ where: { id: "main" }, update: data, create: { id: "main", ...data } });

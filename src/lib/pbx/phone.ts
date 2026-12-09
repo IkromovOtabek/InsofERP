@@ -21,13 +21,14 @@ export type PhoneCall = {
   error: string | null;
 };
 type Creds = { url: string; login: string; password: string; ext: string; domain: string; name: string };
-type Snapshot = { status: PhoneStatus; error: string | null; ext: string | null; calls: PhoneCall[] };
+/** `liveAi` — korxonada jonli AI yordamchi yoqilgan (`lib/crm/live-ai.ts`) */
+type Snapshot = { status: PhoneStatus; error: string | null; ext: string | null; calls: PhoneCall[]; liveAi: boolean };
 
 const ICE: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 const uuid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 class Phone {
-  private snap: Snapshot = { status: "init", error: null, ext: null, calls: [] };
+  private snap: Snapshot = { status: "init", error: null, ext: null, calls: [], liveAi: false };
   private subs = new Set<() => void>();
   private ws: WebSocket | null = null;
   private creds: Creds | null = null;
@@ -69,10 +70,10 @@ class Phone {
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
     try {
       const r = await fetch("/api/pbx/phone", { cache: "no-store" });
-      const j = (await r.json()) as { creds: Creds | null };
+      const j = (await r.json()) as { creds: Creds | null; liveAi?: boolean };
       if (!j.creds) { this.set({ status: "off", error: null, ext: null }); return; }
       this.creds = j.creds;
-      this.set({ ext: j.creds.ext });
+      this.set({ ext: j.creds.ext, liveAi: !!j.liveAi });
       this.connect();
     } catch {
       this.set({ status: "error", error: "Ulanish ma'lumoti olinmadi" });
@@ -336,6 +337,15 @@ class Phone {
     } catch { return null; }
   }
 
+  /** Jonli yordamchi uchun ikki tomon ovozi alohida: operator mikrofoni va suhbatdosh (`components/live-assist.tsx`) */
+  streams(id: string): { op: MediaStream | null; cl: MediaStream | null } {
+    const r = this.rtc.get(id);
+    if (!r) return { op: null, cl: null };
+    const remote = r.pc.getReceivers().map((x) => x.track).filter((t) => t && t.kind === "audio" && t.readyState === "live");
+    const local = (r.stream?.getAudioTracks() ?? []).filter((t) => t.readyState === "live");
+    return { op: local.length ? new MediaStream(local) : null, cl: remote.length ? new MediaStream(remote) : null };
+  }
+
   dtmf(id: string, digit: string) {
     void this.rpc("verto.info", { dtmf: digit, dialogParams: this.dialog(id), sessid: this.sessid }).catch(() => {});
   }
@@ -376,7 +386,7 @@ export function dialNumber(raw: string): string {
 const g = globalThis as unknown as { __insofPhone?: Phone };
 export const phone: Phone = typeof window === "undefined" ? new Phone() : (g.__insofPhone ??= new Phone());
 
-const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [] };
+const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [], liveAi: false };
 export function usePhone(): Snapshot {
   return useSyncExternalStore(phone.subscribe, phone.getSnapshot, () => SERVER);
 }

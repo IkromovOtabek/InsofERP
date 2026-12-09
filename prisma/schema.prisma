@@ -164,6 +164,8 @@ model CompanySettings {
   crmAiMinTalkSec        Int       @default(20)
   /// Har tahlildan keyin operator va direktorga Telegram xabar
   crmAiTelegram          Boolean   @default(true)
+  /// Jonli yordamchi (`lib/crm/live-ai.ts`): brauzer telefonida suhbat paytida matn, narx hisobi va maslahat operator ekranida
+  crmLiveAi              Boolean   @default(false)
   /// onlinePBX qo'ng'iroqlar tarixi shu paytgacha sinxronlangan (`lib/pbx/sync.ts`)
   pbxSyncedAt            DateTime?
   /// onlinePBX webhook manzilidagi maxfiy kalit (`/api/crm/pbx?k=`) — Telefoniya sozlamasida yaratiladi

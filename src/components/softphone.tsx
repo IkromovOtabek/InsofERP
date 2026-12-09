@@ -14,6 +14,7 @@ import type { CrmClientStatus, CrmResultGroup } from "@/generated/prisma";
 import { callWrapData, dialSearchAction, lastCallRecord, saveCallResultAction, type DialHit, type WrapData } from "@/app/(app)/crm/callcenter/actions";
 import { bulkTaskAction } from "@/app/(app)/crm/bulk-actions";
 import { useRinger } from "./live-call";
+import { LiveAssist } from "./live-assist";
 
 /**
  * Brauzer telefoni (amoCRM'dagi onlinePBX vidjeti kabi): pastki o'ng burchakda telefon tugmasi → klaviatura bilan raqam terish;
@@ -286,6 +287,7 @@ function Wave({ id, active }: { id: string; active: boolean }) {
 /** Gaplashuv oynasi (1-shablon): ixcham karta — kim, vaqt, yozilmoqda belgisi, ovoz diagrammasi, tugmalar; sarlavhasidan suriladi */
 function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.PointerEvent) => void }) {
   const data = useWrap(call.number);
+  const { liveAi } = usePhone();
   const [now, setNow] = useState(() => Date.now());
   const [pad, setPad] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -350,6 +352,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
             </button>
           </div>
           {pad && <div className="mt-3"><Keypad onKey={(k) => phone.dtmf(call.id, k)} /></div>}
+          {liveAi && <LiveAssist call={call} />}
         </>
       )}
       {err && <p className="mt-2 text-xs text-red-600">{err}</p>}

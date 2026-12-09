@@ -76,12 +76,13 @@ export function ActivityForm({ active, cold }: { active: number; cold: number })
 }
 
 /** AI qo'ng'iroq tahlili sozlamasi */
-export function CallAiForm({ enabled, telegram, minTalk, ready }: { enabled: boolean; telegram: boolean; minTalk: number; ready: boolean }) {
+export function CallAiForm({ enabled, telegram, live, minTalk, ready }: { enabled: boolean; telegram: boolean; live: boolean; minTalk: number; ready: boolean }) {
   const { state, pending, onSubmit } = useForm(saveCallAi);
   return (
     <form onSubmit={onSubmit} className="grid max-w-md gap-3">
       <Checkbox name="crmAiEnabled" label="Qo'ng'iroqlarni AI tahlil qilsin" defaultChecked={enabled} disabled={!ready && !enabled} />
       <Checkbox name="crmAiTelegram" label="Har tahlildan keyin operator va direktorga Telegram xabar" defaultChecked={telegram} />
+      <Checkbox name="crmLiveAi" label="Jonli yordamchi: suhbat paytida matn, narx va maslahat (brauzer telefonida)" defaultChecked={live} disabled={!ready && !live} />
       <Field label="Minimal gaplashuv, soniya" hint="Bundan qisqa suhbat tahlil qilinmaydi"><Input name="crmAiMinTalkSec" type="number" defaultValue={minTalk} required /></Field>
       <div className="flex items-center gap-3"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
     </form>

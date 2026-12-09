@@ -8,5 +8,7 @@ export async function GET() {
   const s = await getSession();
   if (!s) return NextResponse.json({ creds: null }, { status: 401 });
   if (!canDo(s, "crm", "calls")) return NextResponse.json({ creds: null }, { status: 403 });
-  return NextResponse.json({ creds: await phoneCreds(s.userId) }, { headers: { "Cache-Control": "private, no-store" } });
+  const { liveAiReady } = await import("@/lib/crm/live-ai");
+  const [creds, liveAi] = await Promise.all([phoneCreds(s.userId), liveAiReady()]);
+  return NextResponse.json({ creds, liveAi }, { headers: { "Cache-Control": "private, no-store" } });
 }
