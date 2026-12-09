@@ -45,6 +45,14 @@ export function Delta({ value, suffix = "%", invert = false, frac = 1, label }: 
 const kpiTone = {
   default: "bg-slate-100 text-slate-600", brand: "bg-brand-100 text-brand-700", success: "bg-emerald-50 text-emerald-700", warning: "bg-amber-50 text-amber-700", danger: "bg-red-50 text-red-700", info: "bg-blue-50 text-blue-700", violet: "bg-violet-50 text-violet-700",
 };
+/**
+ * Bo'lim rangi: BiPage `--bi-accent` beradi (Sotuvlar — ko'k, Moliya — yashil …). Bosh sahifa kabi bo'limdan tashqarida — brend rangi.
+ * Tailwind sinflari to'liq satr bo'lib turishi shart (skaner shundan topadi).
+ */
+export const BI_ACCENT_BG = "bg-[var(--bi-accent,var(--color-brand-500))]";
+const BI_ACCENT_LINE = "bg-[linear-gradient(90deg,var(--bi-accent,var(--color-brand-500)),color-mix(in_srgb,var(--bi-accent,var(--color-brand-500))_10%,transparent))]";
+const BI_ACCENT_WASH = "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--bi-accent,var(--color-brand-500))_9%,transparent),transparent_75%)]";
+
 /** Uzun qiymat kichikroq shriftda — kesilmasdan to'liq ko'rinsin. */
 const kpiValueSize = (n: number | null) => (n == null || n <= 8 ? "text-[21px]" : n <= 12 ? "text-[19px]" : n <= 16 ? "text-[17px]" : "text-[15px]");
 
@@ -52,12 +60,14 @@ export function Kpi({ label, value, delta, deltaLabel, invert, hint, icon: Icon,
   label: string; value: React.ReactNode; delta?: number | null; deltaLabel?: string; invert?: boolean; hint?: React.ReactNode; icon?: LucideIcon; tone?: keyof typeof kpiTone; spark?: number[]; href?: string; badge?: React.ReactNode; valueClass?: string;
 }) {
   const body = (
-    <div className={cn("flex h-full flex-col rounded-(--radius-card) border border-slate-200/80 bg-white p-4 shadow-(--shadow-card) transition", href && "hover:border-slate-300 hover:shadow-md")}>
+    <div className={cn("relative flex h-full flex-col overflow-hidden rounded-(--radius-card) border border-slate-200/80 bg-white p-4 pt-5 shadow-(--shadow-card) transition", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop)")}>
+      {/* Bo'lim rangi (`--bi-accent`, BiPage beradi) — kartaning tepa chizig'i; bo'limdan tashqarida brend rangi */}
+      <span aria-hidden className={cn("absolute inset-x-0 top-0 h-1", BI_ACCENT_LINE)} />
       <div className="flex items-start justify-between gap-2">
         <div className="text-[12.5px] font-medium text-slate-500">{label}</div>
-        {Icon && <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", kpiTone[tone])}><Icon size={16} /></div>}
+        {Icon && <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl", kpiTone[tone])}><Icon size={16} /></div>}
       </div>
-      <div className={cn("mt-1 break-words font-semibold leading-tight tracking-tight tabular text-slate-900", kpiValueSize(valueLength(value)), valueClass)}>{value}</div>
+      <div className={cn("mt-1 break-words font-display font-semibold leading-tight tracking-[-0.03em] tabular text-slate-900", kpiValueSize(valueLength(value)), valueClass)}>{value}</div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {delta !== undefined && <Delta value={delta} invert={invert} label={deltaLabel} />}
         {badge}
@@ -75,10 +85,10 @@ export function Kpi({ label, value, delta, deltaLabel, invert, hint, icon: Icon,
 export function Panel({ id, title, info, action, children, className, padded = true, eyebrow }: { id?: string; title: React.ReactNode; info?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string; padded?: boolean; eyebrow?: string }) {
   return (
     <section id={id} className={cn("min-w-0 scroll-mt-20 rounded-(--radius-card) border border-slate-200/80 bg-white shadow-(--shadow-card)", className)}>
-      <div className={cn("flex flex-wrap items-start justify-between gap-2 rounded-t-(--radius-card) border-b-2 border-brand-200 bg-brand-50 px-4 py-3 sm:px-5", !padded && "")}>
+      <div className={cn("flex flex-wrap items-start justify-between gap-2 rounded-t-(--radius-card) border-b border-slate-100 px-4 py-3 sm:px-5", BI_ACCENT_WASH)}>
         <div className="min-w-0">
           {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">{eyebrow}</div>}
-          <h2 className="flex items-center gap-1.5 text-[16px] font-bold text-slate-900">{title}{info && <InfoButton title={typeof title === "string" ? title : "Ma'lumot"}>{info}</InfoButton>}</h2>
+          <h2 className="flex items-center gap-2 text-[16px] font-bold text-slate-900"><span aria-hidden className={cn("h-4 w-1 shrink-0 rounded-full", BI_ACCENT_BG)} />{title}{info && <InfoButton title={typeof title === "string" ? title : "Ma'lumot"}>{info}</InfoButton>}</h2>
         </div>
         {action && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">{action}</div>}
       </div>
