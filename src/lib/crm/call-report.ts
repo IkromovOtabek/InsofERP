@@ -160,7 +160,11 @@ export function operatorText(r: CallReport, userId: string, tasksTomorrow: strin
   return lines.join("\n");
 }
 
-export type ReportResult = { sent: number; planned: number; calls: number; skipped?: "DISABLED" | "ALREADY_SENT" | "EMPTY" | "NOT_YET"; noBot?: boolean };
+export type ReportResult = {
+  sent: number; planned: number; calls: number; skipped?: "DISABLED" | "ALREADY_SENT" | "EMPTY" | "NOT_YET"; noBot?: boolean;
+  /** Kimga ketgani / nega ketmagani: botga ulangan direktorlar, bugun qo'ng'iroq qilgan operatorlar va ulardan botga ulanmaganlari */
+  diag?: { directors: number; operators: number; operatorsLinked: number; unlinked: string[] };
+};
 
 /** Hisobotni yuborish. `manual` — sozlamadagi tugma: soat va «bugun yuborildi» belgisiga qaramaydi, belgini o'zgartirmaydi */
 export async function sendCallReport(opts: { manual?: boolean; now?: Date } = {}): Promise<ReportResult> {
@@ -205,7 +209,7 @@ export async function sendCallReport(opts: { manual?: boolean; now?: Date } = {}
   for (const a of accounts) {
     if (!a.userId || !a.user || seen.has(a.userId)) continue; // xodimning eng oxirgi ulangan chati
     seen.add(a.userId);
-    if (a.user.role === "DIRECTOR") plan.push({ chatId: a.chatId, text: director });
+    if (a.user.role === "DIRECTOR" || a.user.role === "SUPERADMIN") plan.push({ chatId: a.chatId, text: director });
     else {
       const t = operatorText(r, a.userId, tasksOf(a.userId));
       if (t) plan.push({ chatId: a.chatId, text: t });
@@ -213,12 +217,19 @@ export async function sendCallReport(opts: { manual?: boolean; now?: Date } = {}
   }
 
   const { botEnabled, sendMessage } = await import("@/lib/telegram/api");
-  if (!botEnabled()) return { sent: 0, planned: plan.length, calls, noBot: true };
+  const linked = new Set(accounts.filter((a) => a.userId && a.user).map((a) => a.userId as string));
+  const diag = {
+    directors: accounts.filter((a, i, all) => a.user && (a.user.role === "DIRECTOR" || a.user.role === "SUPERADMIN") && all.findIndex((b) => b.userId === a.userId) === i).length,
+    operators: r.operators.length,
+    operatorsLinked: r.operators.filter((o) => linked.has(o.userId)).length,
+    unlinked: r.operators.filter((o) => !linked.has(o.userId)).map((o) => o.name),
+  };
+  if (!botEnabled()) return { sent: 0, planned: plan.length, calls, noBot: true, diag };
   let sent = 0;
   for (const p of plan) {
     try { await sendMessage(p.chatId, p.text); sent++; } catch (e) { console.error("[call-report] yuborilmadi", p.chatId, e instanceof Error ? e.message : e); }
   }
-  return { sent, planned: plan.length, calls };
+  return { sent, planned: plan.length, calls, diag };
 }
 
 /** PBX kuzatuvchisidan (har daqiqa): onlinePBX ulangan korxonada, belgilangan soatdan keyin kuniga bir marta */
