@@ -228,3 +228,13 @@ export async function dialSearchAction(q: string, limit = 6): Promise<DialHit[]>
   }
   return hits.slice(0, max);
 }
+
+/** AI tahlilini qayta ishga tushirish (xato bo'lsa yoki yozuv kech chiqqan bo'lsa) — CRM menejeri; vazifa takror ochilmaydi */
+export async function reanalyzeCallAction(id: string): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const { callAiReady, processCall } = await import("@/lib/crm/call-ai");
+  if (!callAiReady()) return { error: "AI tahlil sozlanmagan (CRM → Sozlamalar → Telefoniya)" };
+  const r = await processCall(id, { force: true, byUserId: s.userId });
+  revalidatePath(`/crm/callcenter/${id}`);
+  return r.ok ? { ok: true, note: "Tahlil yangilandi" } : { error: r.error ?? "Tahlil bo'lmadi" };
+}

@@ -33,7 +33,7 @@ export const PBX_LOGIN = "onlinepbx";
  */
 const PBX_NAME = "Avtomatik (onlinePBX)";
 
-async function systemUserId(): Promise<string> {
+export async function systemUserId(): Promise<string> {
   const u = await db.user.findUnique({ where: { login: PBX_LOGIN }, select: { id: true, fullName: true } });
   if (u) {
     if (u.fullName !== PBX_NAME) await db.user.update({ where: { id: u.id }, data: { fullName: PBX_NAME } }).catch(() => {});

@@ -134,6 +134,26 @@ export async function rotatePbxHook(): Promise<ActionState> {
   return { ok: true, note: "Yangi manzil tayyor — onlinePBX kabinetiga qo'ying" };
 }
 
+/** AI qo'ng'iroq tahlili (`lib/crm/call-ai.ts`): yoqish/o'chirish, minimal gaplashuv, Telegram xabari */
+const callAiSchema = z.object({
+  crmAiEnabled: on,
+  crmAiTelegram: on,
+  crmAiMinTalkSec: zInt(5, 600, "Minimal gaplashuv 5–600 soniya"),
+});
+
+export async function saveCallAi(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const r = parseForm(callAiSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true } });
+  // Yoqilgan paytdan keyingi qo'ng'iroqlar tahlil qilinadi — eski tarix (xarajat) navbatga tushmaydi
+  const data = { ...r.data, ...(r.data.crmAiEnabled && !before?.crmAiEnabled ? { crmAiFrom: new Date() } : {}) };
+  await db.companySettings.upsert({ where: { id: "main" }, update: data, create: { id: "main", ...data } });
+  await audit(db, s.userId, "UPDATE", "CompanySettings", "main", before, data);
+  revalidatePath("/crm/sozlamalar");
+  return { ok: true, note: r.data.crmAiEnabled ? "Saqlandi — bundan keyingi qo'ng'iroqlar tahlil qilinadi" : "Saqlandi" };
+}
+
 /** Qo'ng'iroqlar tarixini hozir olish (oxirgi 7 kun) */
 export async function syncPbxNow(): Promise<ActionState> {
   const s = await requireAction("crm", "manage");

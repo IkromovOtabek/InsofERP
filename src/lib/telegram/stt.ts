@@ -50,12 +50,12 @@ function fileName(path: string, mime?: string) {
 }
 
 /** Ovoz baytlari → matn. Xato bo'lsa SttError (foydalanuvchiga ko'rsatiladigan matn bilan). */
-export async function transcribe(bytes: Uint8Array, opts: { path: string; mime?: string }): Promise<{ text: string; provider: SttProvider }> {
+export async function transcribe(bytes: Uint8Array, opts: { path: string; mime?: string; mixed?: boolean }): Promise<{ text: string; provider: SttProvider }> {
   const provider = sttProvider();
   if (!provider) throw new SttError("Ovozni matnga o'giruvchi xizmat sozlanmagan (MOHIR_API_KEY, GROQ_API_KEY yoki OPENAI_API_KEY).");
   const blob = new Blob([bytes as BlobPart], { type: opts.mime || "audio/ogg" });
   const name = fileName(opts.path, opts.mime);
-  const text = provider === "mohir" ? await viaMohir(blob, name) : await viaWhisper(provider, blob, name);
+  const text = provider === "mohir" ? await viaMohir(blob, name, opts.mixed) : await viaWhisper(provider, blob, name, opts.mixed);
   const clean = text.trim();
   if (!clean) throw new SttError("Ovozdan matn ajratilmadi — biroz sekinroq va tinchroq joyda qayta aytib ko'ring.");
   return { text: clean, provider };
@@ -66,12 +66,58 @@ export async function transcribe(bytes: Uint8Array, opts: { path: string; mime?:
    Javob: { id, result: { text }, state } · Authorization — kalitning o'zi (Bearer'siz)
    blocking=true faqat 1 daqiqagacha audio uchun — bot ham ovozni 60 soniya bilan cheklaydi. */
 
-async function viaMohir(blob: Blob, name: string): Promise<string> {
+/**
+ * Uzun yozuv (qo'ng'iroq, MP3) → matn. UzbekVoiceAI bir so'rovda ≤ 1 daqiqa qabul qiladi, Whisper ≤ 25 MB — shuning uchun
+ * MP3 kadr chegarasidan ~50 soniyalik bo'laklarga bo'linadi (ffmpeg'siz: MP3 kadrlari mustaqil). Aralash o'zbek-rus nutq.
+ */
+export async function transcribeLong(bytes: Uint8Array, durationSec: number): Promise<{ text: string; provider: SttProvider }> {
+  const provider = sttProvider();
+  if (!provider) throw new SttError("Ovozni matnga o'giruvchi xizmat sozlanmagan (MOHIR_API_KEY, GROQ_API_KEY yoki OPENAI_API_KEY).");
+  const chunkSec = provider === "mohir" ? 50 : 600;
+  const parts = splitMp3(bytes, durationSec, chunkSec);
+  const out: string[] = [];
+  for (const part of parts) {
+    const r = await transcribe(part, { path: "call.mp3", mime: "audio/mpeg", mixed: true }).catch((e) => {
+      if (e instanceof SttError && /matn ajratilmadi/.test(e.message)) return { text: "" }; // jim bo'lak
+      throw e;
+    });
+    if (r.text) out.push(r.text);
+  }
+  const text = out.join(" ").trim();
+  if (!text) throw new SttError("Yozuvdan matn ajratilmadi");
+  return { text, provider };
+}
+
+/** MPEG audio kadri boshi (sinxron so'z + to'g'ri bitreyt/chastota bitlari) */
+function isFrame(b: Uint8Array, i: number): boolean {
+  if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) return false;
+  const ver = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3, rate = b[i + 2] >> 4, freq = (b[i + 2] >> 2) & 3;
+  return ver !== 1 && layer !== 0 && rate !== 0 && rate !== 15 && freq !== 3;
+}
+
+/** MP3 baytlarini taxminan `chunkSec` soniyalik bo'laklarga bo'lish (kesish — eng yaqin kadr boshidan) */
+export function splitMp3(bytes: Uint8Array, durationSec: number, chunkSec: number): Uint8Array[] {
+  if (durationSec <= chunkSec + 5 || bytes.length < 64_000) return [bytes];
+  const step = Math.floor((bytes.length / durationSec) * chunkSec);
+  const out: Uint8Array[] = [];
+  let start = 0;
+  while (bytes.length - start > step * 1.15) {
+    let cut = start + step;
+    while (cut < bytes.length - 4 && !isFrame(bytes, cut)) cut++;
+    if (cut >= bytes.length - 4) break;
+    out.push(bytes.subarray(start, cut));
+    start = cut;
+  }
+  out.push(bytes.subarray(start));
+  return out;
+}
+
+async function viaMohir(blob: Blob, name: string, mixed = false): Promise<string> {
   const fd = new FormData();
   fd.append("file", blob, name);
   fd.append("return_offsets", "false");
   fd.append("run_diarization", "false");
-  fd.append("language", process.env.MOHIR_STT_LANGUAGE ?? "uz"); // uz | ru | uz-ru
+  fd.append("language", mixed ? process.env.MOHIR_CALL_LANGUAGE ?? "uz-ru" : process.env.MOHIR_STT_LANGUAGE ?? "uz"); // uz | ru | uz-ru
   fd.append("model", process.env.MOHIR_STT_MODEL ?? "general");   // general | enhanced-stt
   fd.append("blocking", "true");
 
@@ -125,12 +171,12 @@ const WHISPER: Record<"groq" | "openai", { url: string; keyEnv: string; model: s
   },
 };
 
-async function viaWhisper(provider: "groq" | "openai", blob: Blob, name: string): Promise<string> {
+async function viaWhisper(provider: "groq" | "openai", blob: Blob, name: string, mixed = false): Promise<string> {
   const c = WHISPER[provider];
   const fd = new FormData();
   fd.append("file", blob, name);
   fd.append("model", process.env[c.modelEnv] ?? c.model);
-  fd.append("language", "uz");
+  if (!mixed) fd.append("language", "uz"); // qo'ng'iroqda o'zbek-rus aralash — til avtomatik aniqlanadi
   fd.append("response_format", "json");
 
   const res = await fetch(c.url, {

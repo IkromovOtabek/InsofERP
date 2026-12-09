@@ -7,7 +7,7 @@ import { Button, FormError, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/action";
 import { phone as softphone, phoneFallback, phoneNotReady } from "@/lib/pbx/phone";
-import { dialAction, handleCallAction, lookupPhoneAction, takeCallAction } from "./actions";
+import { dialAction, handleCallAction, lookupPhoneAction, reanalyzeCallAction, takeCallAction } from "./actions";
 
 /** Navbat qatoridagi «Men olaman» / «Hal qilindi» */
 export function QueueButtons({ ids, takenByMe, takenByOther }: { ids: string[]; takenByMe: boolean; takenByOther: string | null }) {
@@ -106,5 +106,21 @@ export function DialPad({ pbx }: { pbx: boolean }) {
       <FormError error={localErr ?? state?.error} />
       {!pbx && <p className="text-xs text-slate-500">Sizga ichki raqam berilmagan — kompyuterdan qo&apos;ng&apos;iroq uchun CRM → Sozlamalar → Telefoniya&apos;da ichki raqam va parol yozilsin.</p>}
     </form>
+  );
+}
+
+/** Qo'ng'iroq kartasidagi «AI tahlilni qayta boshlash» (CRM menejeri) */
+export function ReanalyzeButton({ id, label }: { id: string; label: string }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<ActionState>(undefined);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" variant="secondary" size="sm" disabled={pending}
+        onClick={() => start(async () => setMsg(await reanalyzeCallAction(id)))}>
+        {pending ? "Tahlil qilinmoqda… (1–2 daqiqa)" : label}
+      </Button>
+      <FormError error={msg?.error} />
+      {msg?.ok && <span className="text-sm text-emerald-700">{msg.note}</span>}
+    </div>
   );
 }

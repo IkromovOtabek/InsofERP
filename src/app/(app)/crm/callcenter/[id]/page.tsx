@@ -13,7 +13,9 @@ import { telLink } from "@/lib/crm/clients";
 import { dbToIso, fullIso, tzDateTime, tzTime } from "@/lib/crm/dates";
 import { canPbxCall, mmss } from "@/lib/pbx/me";
 import { CallButton } from "../../call-button";
-import { CallNumber, QueueButtons } from "../ui";
+import { CallNumber, QueueButtons, ReanalyzeButton } from "../ui";
+import { INTEREST_LABEL, NEXT_LABEL, SENTIMENT_LABEL, type CallAi } from "@/lib/crm/call-ai";
+import { money } from "@/lib/format";
 
 /** onlinePBX tugash sabablari (FreeSWITCH kodlari) — tushunarli nom */
 const HANGUP: Record<string, string> = {
@@ -134,6 +136,11 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
 
+      {!live && call.talkSec > 0 && (call.aiStatus || canDo(s, "crm", "manage")) && (
+        <AiCard callId={call.id} status={call.aiStatus} error={call.aiError} at={call.aiAt} ai={call.aiResult as CallAi | null}
+          transcript={records ? call.transcript : null} hasTask={!!call.aiTaskId} manage={canDo(s, "crm", "manage")} />
+      )}
+
       <Card className="mt-4" padded={false}>
         <div className="px-4 pt-4"><CardHeader title={`Shu raqamning boshqa qo'ng'iroqlari · ${others.length}`} /></div>
         {others.length === 0 ? <div className="px-4 pb-4"><EmptyState title="Boshqa qo'ng'iroq yo'q" /></div> : (
@@ -156,5 +163,80 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         )}
       </Card>
     </div>
+  );
+}
+
+const INTEREST_COLOR = { HOT: "green", WARM: "amber", COLD: "slate", NONE: "red" } as const;
+const isoDot = (iso: string) => iso.split("-").reverse().join(".");
+
+/** AI tahlili: xulosa, ehtiyoj, mahsulot va taxminiy summa, e'tirozlar, keyingi qadam, operator bahosi, suhbat matni */
+function AiCard({ callId, status, error, at, ai, transcript, hasTask, manage }: {
+  callId: string; status: string | null; error: string | null; at: Date | null; ai: CallAi | null; transcript: string | null; hasTask: boolean; manage: boolean;
+}) {
+  const done = status === "DONE" && ai;
+  return (
+    <Card className="mt-4">
+      <CardHeader title="AI tahlil" description={done && at ? `${tzDateTime(at)} · ${ai.model ?? ""}` : undefined}
+        info="Suhbat yozuvi matnga o'girilib, AI tahlil qiladi. Narx — katalogdagi bazaviy narx × miqdor (dostavka va QQS'siz, taxminiy). Keyingi qadam kelishilgan bo'lsa operatorga vazifa ochiladi. AI xato qilishi mumkin — muhim qarorni yozuvni tinglab tekshiring." />
+      {!done ? (
+        <div className="grid gap-3 text-sm">
+          <p className={status === "FAILED" ? "text-red-600" : "text-slate-500"}>
+            {status === "PROCESSING" ? "Tahlil qilinmoqda…" : status === "FAILED" ? `Tahlil bo'lmadi: ${error ?? "noma'lum xato"}` : status === "SKIPPED" ? `Tahlil qilinmadi${error ? `: ${error}` : ""}` : error ? `Kutilmoqda (oxirgi urinish: ${error})` : "Navbatda yoki AI tahlil o'chiq"}
+          </p>
+          {manage && status !== "PROCESSING" && <ReanalyzeButton id={callId} label="AI tahlil qilish" />}
+        </div>
+      ) : (
+        <div className="grid gap-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge color={INTEREST_COLOR[ai.interest] ?? "slate"}>{INTEREST_LABEL[ai.interest] ?? ai.interest}</Badge>
+            <Badge color={ai.sentiment === "POSITIVE" ? "green" : ai.sentiment === "NEGATIVE" ? "red" : "slate"}>{SENTIMENT_LABEL[ai.sentiment] ?? ai.sentiment}</Badge>
+            <Badge color={ai.operatorScore >= 8 ? "green" : ai.operatorScore >= 5 ? "amber" : "red"}>Operator: {ai.operatorScore}/10</Badge>
+            {ai.priceAsked && <Badge color="violet">Narx so&apos;radi</Badge>}
+          </div>
+          <p className="text-slate-800">{ai.summary}</p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DL items={[
+              { k: "Ehtiyoj", v: ai.need ?? "—" },
+              { k: "Manzil", v: ai.address ?? "—" },
+              { k: "Qachon kerak", v: ai.deliveryWhen ?? "—" },
+              { k: "Aytilgan narx", v: ai.priceQuoted ?? (ai.priceAsked ? "Aytilmagan" : "—") },
+              { k: "E'tirozlar", v: ai.objections.length ? ai.objections.join("; ") : "—" },
+              { k: "Keyingi qadam", v: ai.next ? `${NEXT_LABEL[ai.next.kind] ?? ai.next.kind} ${isoDot(ai.next.date)}${ai.next.time ? ` ${ai.next.time}` : ""} — ${ai.next.text}${hasTask ? " (vazifa ochildi)" : ""}` : "—" },
+            ]} />
+            <div className="grid content-start gap-3">
+              {ai.products.length > 0 && (
+                <div className="rounded-lg border border-slate-200">
+                  <div className="border-b border-slate-100 px-3 py-2 text-[13px] font-medium text-slate-700">Mahsulotlar</div>
+                  <ul className="divide-y divide-slate-100">
+                    {ai.products.map((p, i) => (
+                      <li key={i} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2">
+                        <span className="text-slate-900">{p.name}</span>
+                        {p.qty != null && <span className="tabular text-slate-600">{p.qty} {p.unit ?? ""}</span>}
+                        {p.total != null ? <span className="ml-auto tabular font-medium text-slate-900">≈ {money(p.total)}</span>
+                          : p.price != null ? <span className="ml-auto tabular text-slate-500">{money(p.price)} / {p.unit ?? "birlik"}</span>
+                          : <span className="ml-auto text-xs text-slate-400">katalogda topilmadi</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {ai.operatorTips.length > 0 && (
+                <div className="rounded-lg bg-amber-50 p-3">
+                  <div className="text-[13px] font-medium text-amber-800">Operatorga maslahat</div>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-amber-900">{ai.operatorTips.map((t, i) => <li key={i}>{t}</li>)}</ul>
+                </div>
+              )}
+            </div>
+          </div>
+          {transcript && (
+            <details className="rounded-lg border border-slate-200">
+              <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium text-slate-700">Suhbat matni</summary>
+              <p className="whitespace-pre-wrap border-t border-slate-100 px-3 py-2 text-slate-700">{transcript}</p>
+            </details>
+          )}
+          {manage && <ReanalyzeButton id={callId} label="Qayta tahlil qilish" />}
+        </div>
+      )}
+    </Card>
   );
 }

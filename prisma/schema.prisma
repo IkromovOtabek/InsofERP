@@ -156,6 +156,14 @@ model CompanySettings {
   /// CRM faolligi (CRM_SPEC 4.4): oxirgi zayavkadan shuncha kungacha «Faol», `crmColdDays` gacha «Sovib qoldi», undan keyin «Eski»
   crmActiveDays          Int       @default(30)
   crmColdDays            Int       @default(90)
+  /// AI qo'ng'iroq tahlili (`lib/crm/call-ai.ts`): yoqilgan bo'lsa, tugagan suhbat yozuvi matnga o'giriladi va Claude tahlil qiladi
+  crmAiEnabled           Boolean   @default(false)
+  /// Shu paytdan keyingi qo'ng'iroqlar tahlil qilinadi (yoqilganda qo'yiladi — eski tarix tahlilga tushmaydi)
+  crmAiFrom              DateTime?
+  /// Bundan qisqa gaplashuv tahlil qilinmaydi (soniya)
+  crmAiMinTalkSec        Int       @default(20)
+  /// Har tahlildan keyin operator va direktorga Telegram xabar
+  crmAiTelegram          Boolean   @default(true)
   /// onlinePBX qo'ng'iroqlar tarixi shu paytgacha sinxronlangan (`lib/pbx/sync.ts`)
   pbxSyncedAt            DateTime?
   /// onlinePBX webhook manzilidagi maxfiy kalit (`/api/crm/pbx?k=`) — Telefoniya sozlamasida yaratiladi
@@ -5570,6 +5578,18 @@ model CrmCall {
   takenAt     DateTime?
   handledAt   DateTime?
   handledById String?
+  /// AI tahlili (`lib/crm/call-ai.ts`): PROCESSING — ishlanmoqda, DONE — tayyor, FAILED — urinishlar tugadi, SKIPPED — tahlil qilinmaydi
+  aiStatus    String?
+  /// Urinishlar soni (yozuv onlinePBX'da kechikib chiqishi mumkin — bir necha marta qayta uriniladi)
+  aiTries     Int       @default(0)
+  aiError     String?
+  aiAt        DateTime?
+  /// Suhbat matni (STT)
+  transcript  String?
+  /// Tahlil natijasi: xulosa, ehtiyoj, mahsulotlar, narx, e'tirozlar, keyingi qadam, operator bahosi (`CallAi` turi)
+  aiResult    Json?
+  /// AI ochgan vazifa (keyingi qo'ng'iroq / uchrashuv)
+  aiTaskId    String?
   createdAt   DateTime  @default(now())
 
   user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -5583,6 +5603,7 @@ model CrmCall {
   @@index([startedAt])
   @@index([direction, handledAt])
   @@index([state])
+  @@index([aiStatus])
 }
 
 /// Sotuv CRM vazifasi (amoCRM «Задача»): mijozga bog'liq — qo'ng'iroq, uchrashuv, eslatma. Bajarilganda natija yoziladi;

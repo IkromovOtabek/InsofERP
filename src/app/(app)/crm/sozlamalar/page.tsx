@@ -3,7 +3,7 @@ import { Card, CardHeader, PageHeader, Tabs } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
-import { ActivityForm, ExtForm, HookForm, OptionForm, PipelineForm, ResultForm, StageForm, SyncButton } from "./forms";
+import { ActivityForm, CallAiForm, ExtForm, HookForm, OptionForm, PipelineForm, ResultForm, StageForm, SyncButton } from "./forms";
 import { SITE_URL } from "@/lib/site";
 import { crmUsers } from "@/lib/crm/clients";
 import { extensions, pbxConfig } from "@/lib/pbx/onlinepbx";
@@ -120,7 +120,7 @@ async function PbxCard() {
   const cfg = pbxConfig();
   const [users, st, calls] = await Promise.all([
     crmUsers(),
-    db.companySettings.findUnique({ where: { id: "main" }, select: { pbxSyncedAt: true, pbxWebhookKey: true, pbxWebhookAt: true } }),
+    db.companySettings.findUnique({ where: { id: "main" }, select: { pbxSyncedAt: true, pbxWebhookKey: true, pbxWebhookAt: true, crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true } }),
     db.crmCall.count(),
   ]);
   const withExt = await db.user.findMany({ where: { id: { in: users.map((u) => u.id) } }, select: { id: true, pbxExt: true, pbxSecret: true } });
@@ -157,6 +157,7 @@ async function PbxCard() {
           <HookForm url={st?.pbxWebhookKey ? `${SITE_URL.replace(/\/+$/, "")}/api/crm/pbx?k=${st.pbxWebhookKey}` : null} />
         </Card>
       )}
+      {cfg && <CallAiCard enabled={!!st?.crmAiEnabled} telegram={st?.crmAiTelegram !== false} minTalk={st?.crmAiMinTalkSec ?? 20} from={st?.crmAiFrom ?? null} />}
       <Card>
         <CardHeader title="Xodimlar va ichki raqamlar" description="Qo'ng'iroq qiladigan xodimga onlinePBX'dagi ichki raqamini yozing — brauzer telefoni (ERP'ning o'zidan qo'ng'iroq) avtomatik ulanadi"
           info="Brauzer telefoni uchun parol onlinePBX API'dan avtomatik olinadi (WebRTC paroli) va faqat shu xodimning brauzeriga beriladi. Parol maydoni — faqat API ishlamagan holat uchun zaxira; odatda bo'sh qoldiring. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi. Bitta ichki raqamni bir nechta xodimga berish mumkin: qo'ng'iroq ERP'dan kim qilgan yoki brauzer telefonida kim javob bergan bo'lsa, o'shaniki; aniqlanmasa — mijozning mas'uli. Brauzer telefoni bir vaqtda faqat bitta joyda ulanadi. Xodimlar bir-birining mijozini ko'rmasligi uchun Ruxsatlarda «Boshqa xodimlarning mijozlari» belgisini oling." />
@@ -165,5 +166,30 @@ async function PbxCard() {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** AI qo'ng'iroq tahlili: holat, kalitlar, so'nggi natijalar soni */
+async function CallAiCard({ enabled, telegram, minTalk, from }: { enabled: boolean; telegram: boolean; minTalk: number; from: Date | null }) {
+  const { callAiReady } = await import("@/lib/crm/call-ai");
+  const { sttProvider } = await import("@/lib/telegram/stt");
+  const ready = callAiReady();
+  const stt = sttProvider();
+  const counts = enabled ? await db.crmCall.groupBy({ by: ["aiStatus"], where: { aiStatus: { not: null } }, _count: { _all: true } }) : [];
+  const n = (k: string) => counts.find((c) => c.aiStatus === k)?._count._all ?? 0;
+  return (
+    <Card>
+      <CardHeader title="AI qo'ng'iroq tahlili" description={enabled ? `Yoqilgan${from ? ` · ${dateTime(from)} dan` : ""}` : "O'chiq"}
+        info="Suhbat tugagach onlinePBX yozuvi matnga o'giriladi (STT) va AI tahlil qiladi: qisqa xulosa, mijoz ehtiyoji, mahsulot va miqdor (katalog narxi bo'yicha taxminiy summa), e'tirozlar, xarid ehtimoli, operator bahosi va maslahat. Suhbatda keyingi qadam kelishilgan bo'lsa («3 kundan keyin qo'ng'iroq qiling») — operatorga shu sanaga vazifa ochiladi. Natija qo'ng'iroq kartasida, mijoz kartasida izoh sifatida va Telegramda. Mijozni suhbat yozib olinayotgani haqida ogohlantiring (onlinePBX'da ovozli xabar)." />
+      <div className="grid gap-3 text-sm">
+        <p className="text-slate-600">
+          Ovozni matnga o&apos;girish: <b>{stt === "mohir" ? "UzbekVoiceAI" : stt === "groq" ? "Groq Whisper" : stt === "openai" ? "OpenAI" : "sozlanmagan"}</b>
+          {" · "}Tahlil: <b>{process.env.ANTHROPIC_API_KEY ? "Claude" : "sozlanmagan"}</b>
+        </p>
+        {!ready && <p className="text-amber-700">Yoqish uchun korxona sozlamasida <code>ANTHROPIC_API_KEY</code> va STT kaliti (<code>MOHIR_API_KEY</code> — o&apos;zbek tili uchun eng aniq, yoki <code>GROQ_API_KEY</code> / <code>OPENAI_API_KEY</code>) bo&apos;lishi kerak.</p>}
+        {enabled && <p className="text-slate-600">Tayyor: <b>{n("DONE")}</b> · navbatda/ishlanmoqda: <b>{n("PROCESSING")}</b> · xato: <b>{n("FAILED")}</b> · o&apos;tkazildi: <b>{n("SKIPPED")}</b></p>}
+        <CallAiForm enabled={enabled} telegram={telegram} minTalk={minTalk} ready={ready} />
+      </div>
+    </Card>
   );
 }

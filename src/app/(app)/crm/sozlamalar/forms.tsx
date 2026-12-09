@@ -5,7 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { Button, Checkbox, Field, FormError, Input, Select } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import { GROUP_LABEL } from "@/lib/crm/labels";
-import { rotatePbxHook, saveActivity, saveExt, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
+import { rotatePbxHook, saveActivity, saveCallAi, saveExt, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
 
 type Act = (p: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -71,6 +71,19 @@ export function ActivityForm({ active, cold }: { active: number; cold: number })
       <Field label="«Faol» — oxirgi zayafkadan, kun" hint={`0–${active} kun`}><Input name="crmActiveDays" type="number" defaultValue={active} required /></Field>
       <Field label="«Sovib qoldi» — gacha, kun" hint={`${active + 1}–${cold}; undan keyin «Eski: qayta aloqa kerak»`}><Input name="crmColdDays" type="number" defaultValue={cold} required /></Field>
       <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
+    </form>
+  );
+}
+
+/** AI qo'ng'iroq tahlili sozlamasi */
+export function CallAiForm({ enabled, telegram, minTalk, ready }: { enabled: boolean; telegram: boolean; minTalk: number; ready: boolean }) {
+  const { state, pending, onSubmit } = useForm(saveCallAi);
+  return (
+    <form onSubmit={onSubmit} className="grid max-w-md gap-3">
+      <Checkbox name="crmAiEnabled" label="Qo'ng'iroqlarni AI tahlil qilsin" defaultChecked={enabled} disabled={!ready && !enabled} />
+      <Checkbox name="crmAiTelegram" label="Har tahlildan keyin operator va direktorga Telegram xabar" defaultChecked={telegram} />
+      <Field label="Minimal gaplashuv, soniya" hint="Bundan qisqa suhbat tahlil qilinmaydi"><Input name="crmAiMinTalkSec" type="number" defaultValue={minTalk} required /></Field>
+      <div className="flex items-center gap-3"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
     </form>
   );
 }
