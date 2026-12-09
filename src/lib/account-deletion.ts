@@ -119,7 +119,7 @@ export async function approveRequest(id: string, actorId: string): Promise<Delet
       await tx.mobileDevice.deleteMany({ where: { userId: u.id } });
       await tx.notification.deleteMany({ where: { userId: u.id } });
       await tx.passwordResetCode.deleteMany({ where: { userId: u.id } });
-      await tx.telegramAccount.updateMany({ where: { userId: u.id }, data: { userId: null, linkedAt: null } });
+      await tx.telegramAccount.updateMany({ where: { userId: u.id }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } });
       await audit(tx, actorId, "UPDATE", "User", u.id, { login: u.login, isActive: u.isActive }, { login, isActive: false, deleted: true });
     });
     done.push("ERP logini yopildi");

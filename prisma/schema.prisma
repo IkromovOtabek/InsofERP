@@ -166,6 +166,8 @@ model CompanySettings {
   crmAiTelegram          Boolean   @default(true)
   /// Jonli yordamchi (`lib/crm/live-ai.ts`): brauzer telefonida suhbat paytida matn, narx hisobi va maslahat operator ekranida
   crmLiveAi              Boolean   @default(false)
+  /// Telegram bot admini (birinchi /start bosgan direktor) — xodimlarga botdan foydalanish ruxsatini beradi
+  tgBotAdminId           String?
   /// Kunlik qo'ng'iroqlar hisoboti (`lib/crm/call-report.ts`) Telegramga: direktorga to'liq, operatorga o'ziniki
   crmAiReport            Boolean   @default(true)
   /// Hisobot soati (Toshkent)
@@ -3349,6 +3351,11 @@ model TelegramAccount {
   firstName String?
   isBlocked Boolean   @default(false) // direktor uzib qo'ysa
   linkedAt  DateTime?
+  /// Bot admini ruxsat bergan vaqt — bo'sh bo'lsa xodim botdan foydalana olmaydi (faqat kirish/parol kodlari keladi)
+  allowedAt   DateTime?
+  allowedById String?
+  /// Adminga ruxsat so'rovi yuborilgan vaqt (takror yubormaslik uchun)
+  requestedAt DateTime?
   lastSeen  DateTime  @default(now())
   createdAt DateTime  @default(now())
 

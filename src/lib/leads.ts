@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { BOT_ALLOWED } from "@/lib/telegram/access";
 import { parseInn } from "./inn";
 import { audit } from "./audit";
 import { formatPhone, normalizePhone } from "./phone";
@@ -92,7 +93,7 @@ async function notifySales(lead: {
   if (!botEnabled()) return;
   try {
     const chats = await db.telegramAccount.findMany({
-      where: { isBlocked: false, userId: { not: null }, user: { isActive: true, role: "SALES" } },
+      where: { ...BOT_ALLOWED, userId: { not: null }, user: { isActive: true, role: "SALES" } },
       select: { chatId: true },
     });
     if (chats.length === 0) return;

@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma";
+import { BOT_ALLOWED } from "@/lib/telegram/access";
 import { db } from "@/lib/db";
 import { loadRevenue, isRealizationRow } from "@/lib/bi/core";
 import { pnlReport, pnlSum } from "@/lib/fin-report/pnl";
@@ -237,7 +238,7 @@ export async function saveDataHealthRun(opts: { manual: boolean; now?: Date; not
   let notified = 0;
   if (opts.notify && problems > 0 && botEnabled()) {
     const [accounts, origin] = await Promise.all([
-      db.telegramAccount.findMany({ where: { isBlocked: false, user: { isActive: true, role: "DIRECTOR" } }, select: { chatId: true, userId: true }, orderBy: { linkedAt: "desc" } }),
+      db.telegramAccount.findMany({ where: { ...BOT_ALLOWED, user: { isActive: true, role: "DIRECTOR" } }, select: { chatId: true, userId: true }, orderBy: { linkedAt: "desc" } }),
       publicOrigin().catch(() => ({ origin: "" })),
     ]);
     const text = healthText(checks, now, `${origin.origin}/bi-tahlil/sogliq`);

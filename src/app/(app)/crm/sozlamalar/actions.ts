@@ -168,9 +168,9 @@ export async function sendCallReportNow(): Promise<ActionState> {
   const d = r.diag;
   // Nega kimga ketmagani — aniq sabab
   const why: string[] = [];
-  if (d && !d.directors) why.push("botga ulangan direktor yo'q");
+  if (d && !d.directors) why.push("botga ulangan va ruxsatli direktor yo'q");
   if (d && !d.operators) why.push("bugun ichki raqamli operator qo'ng'iroq qilmagan (qo'ng'iroqlar xodimga bog'lanmagan)");
-  if (d?.unlinked.length) why.push(`botga ulanmagan operator(lar): ${d.unlinked.slice(0, 5).join(", ")}${d.unlinked.length > 5 ? ` va yana ${d.unlinked.length - 5}` : ""}`);
+  if (d?.unlinked.length) why.push(`botga ulanmagan yoki bot admini ruxsat bermagan operator(lar): ${d.unlinked.slice(0, 5).join(", ")}${d.unlinked.length > 5 ? ` va yana ${d.unlinked.length - 5}` : ""}`);
   const hint = "Ulash: botda /start → «Telefon raqamimni yuborish» yoki Tahlil → Insof AI → Telegram bot → «Ulash kodi olish».";
   if (!r.planned) return { error: `Hisobot hech kimga ketmadi: ${why.join("; ") || "qabul qiluvchi topilmadi"}. ${hint}` };
   if (r.sent < r.planned) return { error: `Yuborildi: ${r.sent}/${r.planned} ta chatga — qolganlari botni bloklagan yoki /start bosmagan bo'lishi mumkin${why.length ? `. Yana: ${why.join("; ")}` : ""}` };

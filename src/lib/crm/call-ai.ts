@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { BOT_ALLOWED } from "@/lib/telegram/access";
 import { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -243,7 +244,7 @@ async function sendTelegram(call: CallForTg, ai: CallAi, taskId: string | null) 
   if (!botEnabled()) return;
   const directors = await db.user.findMany({ where: { role: "DIRECTOR", isActive: true }, select: { id: true } });
   const ids = [...new Set([call.userId, ...directors.map((d) => d.id)].filter((x): x is string => !!x))];
-  const accounts = await db.telegramAccount.findMany({ where: { userId: { in: ids }, isBlocked: false }, select: { chatId: true } });
+  const accounts = await db.telegramAccount.findMany({ where: { userId: { in: ids }, ...BOT_ALLOWED }, select: { chatId: true } });
   if (!accounts.length) return;
 
   const who = call.customer?.name ?? (call.phone ? formatPhone(call.phone) : "Noma'lum raqam");

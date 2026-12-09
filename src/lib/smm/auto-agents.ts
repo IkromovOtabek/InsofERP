@@ -14,7 +14,7 @@ import { audit } from "@/lib/audit";
 import { date, dateTime, fmtNum } from "@/lib/format";
 import { notifyUsers } from "@/lib/notify";
 import { botEnabled, sendMessage } from "@/lib/telegram/api";
-import { linkedChatId } from "@/lib/telegram/notify";
+import { allowedChatId } from "@/lib/telegram/notify";
 import { marketingSettings } from "./boosts";
 
 export const WEEKLY_AT = { weekday: 1, hour: 9, minute: 0 }; // dushanba
@@ -80,7 +80,7 @@ async function deliver(text: string, n: { type: string; title: string; body: str
   let telegram = 0;
   if (botEnabled()) {
     for (const u of users) {
-      const chat = await linkedChatId(u.id);
+      const chat = await allowedChatId(u.id);
       if (!chat) continue;
       try { await sendMessage(chat, text); telegram++; } catch (e) { console.error("[smm-auto] telegram", u.id, e instanceof Error ? e.message : e); }
     }

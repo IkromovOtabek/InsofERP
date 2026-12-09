@@ -72,6 +72,7 @@ export async function handleReportsCallback(cb: TgCallback, render: (a: Answer) 
   const account = await db.telegramAccount.findUnique({ where: { chatId: String(chatId) }, include: { user: true } });
   const u = account?.user;
   if (!account || account.isBlocked || !u || !u.isActive) { await answerCallback(cb.id, "Hisob ulanmagan yoki bloklangan — /start"); return; }
+  if (!account.allowedAt) { await answerCallback(cb.id, "Botdan foydalanish uchun bot admini ruxsati kerak — /start"); return; }
   if (!hit(`tg-report:${u.id}`, 20, 60_000)) { await answerCallback(cb.id, "So'rovlar juda ko'p — birozdan keyin urinib ko'ring"); return; }
 
   if (data === "m" || data === "M") {

@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { BOT_ALLOWED } from "@/lib/telegram/access";
 import { db } from "@/lib/db";
 import { isTestMode } from "@/lib/test-mode";
 import { money } from "@/lib/format";
@@ -199,7 +200,7 @@ export async function sendCallReport(opts: { manual?: boolean; now?: Date } = {}
   const tasksOf = (uid: string) => tasks.filter((t) => t.assigneeId === uid).map((t) => `${t.customer.name}: ${t.text.replace(/^AI:\s*/, "")}`);
 
   const accounts = await db.telegramAccount.findMany({
-    where: { isBlocked: false, userId: { not: null }, user: { isActive: true } },
+    where: { ...BOT_ALLOWED, userId: { not: null }, user: { isActive: true } },
     select: { chatId: true, userId: true, user: { select: { role: true } } },
     orderBy: { linkedAt: "desc" },
   });

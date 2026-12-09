@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { BOT_ALLOWED } from "@/lib/telegram/access";
 import { botEnabled, sendMessage } from "@/lib/telegram/api";
 import { publicOrigin } from "@/lib/public-url";
 import type { Role } from "@/generated/prisma";
@@ -56,7 +57,7 @@ export type Outgoing = { userId: string; chatId: string; text: string; director:
 export async function planReport(checks: Check[], day: Date, entries: EntryStatus[] = []): Promise<Outgoing[]> {
   const [settings, accounts, origin] = await Promise.all([
     db.companySettings.findUnique({ where: { id: "main" }, select: { controlNotifyOwners: true } }),
-    db.telegramAccount.findMany({ where: { isBlocked: false, userId: { not: null }, user: { isActive: true } }, select: { chatId: true, userId: true, user: { select: { role: true } } }, orderBy: { linkedAt: "desc" } }),
+    db.telegramAccount.findMany({ where: { ...BOT_ALLOWED, userId: { not: null }, user: { isActive: true } }, select: { chatId: true, userId: true, user: { select: { role: true } } }, orderBy: { linkedAt: "desc" } }),
     publicOrigin().catch(() => ({ origin: "" })),
   ]);
   const link = `${origin.origin}/dashboard?view=nazorat`;

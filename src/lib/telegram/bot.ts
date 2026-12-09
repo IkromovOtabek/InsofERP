@@ -13,6 +13,7 @@ import { effectiveRole } from "@/lib/tenant";
 import type { Role } from "@/generated/prisma";
 import { rentBotMessage } from "@/lib/rent-tenant";
 import { handleReportsCallback, sendReportsMenu } from "./reports-menu";
+import { ensureBotAccess, handleAccessCallback, sendStaffList } from "./access";
 
 /** Tahlil ma'lumotlari — veb (/api/ai) va mobil bilan bir xil ruxsat: rol + direktor bergan "bi-tahlil → ai" amali. */
 const aiAccess = (u: { role: Role; perms: unknown }) => canDo({ role: effectiveRole(u.role), perms: parsePerms(u.perms) }, "bi-tahlil", "ai");
@@ -33,12 +34,13 @@ const HELP = [
   "",
   "*Hisobotlar* — /hisobot: tugmalar bilan sotuv, kassa, ombor, CRM qo'ng'iroqlar va boshqa hisobotlarni tanlab oling.",
   "",
-  "Buyruqlar: /hisobot — hisobotlar menyusi, /savollar — tayyor savollar, /uzish — hisobni uzish, /yordam — shu matn.",
+  "Buyruqlar: /hisobot — hisobotlar menyusi, /xodimlar — botdan foydalanuvchilar (admin), /savollar — tayyor savollar, /uzish — hisobni uzish, /yordam — shu matn.",
 ].join("\n");
 
 export const BOT_COMMANDS = [
   { command: "start", description: "Boshlash / hisobni ulash" },
   { command: "hisobot", description: "Hisobotlar menyusi" },
+  { command: "xodimlar", description: "Botdan foydalanuvchilar (admin)" },
   { command: "savollar", description: "Tayyor savollar ro'yxati" },
   { command: "yordam", description: "Bot nima qila oladi" },
   { command: "uzish", description: "Hisobni botdan uzish" },
@@ -102,7 +104,12 @@ const voiceOf = (m: TgMessage): (TgVoice & { file_name?: string }) | null => m.v
 
 export async function handleUpdate(u: TgUpdate): Promise<void> {
   // «Hisobotlar» menyusidagi tugma
-  if (u.callback_query) { if (!u.callback_query.from?.is_bot) await handleReportsCallback(u.callback_query, (a) => render(a)); return; }
+  // Bot admini tugmalari (ruxsat berish/rad etish) va «Hisobotlar» menyusi
+  if (u.callback_query) {
+    const cb = u.callback_query;
+    if (!cb.from?.is_bot && !(await handleAccessCallback(cb))) await handleReportsCallback(cb, (a) => render(a));
+    return;
+  }
   const msg = u.message;
   if (!msg || msg.from?.is_bot || typeof msg.chat?.id !== "number") return; // buzuq update (chat yo'q) — e'tiborsiz
   const chatId = msg.chat.id;
@@ -141,14 +148,19 @@ export async function handleUpdate(u: TgUpdate): Promise<void> {
   const cmd = text.startsWith("/") ? text.slice(1).split(/[\s@]/)[0].toLowerCase() : null;
 
   if (cmd === "start") {
-    if (account.userId) { await sendMessage(chatId, `Assalomu alaykum, ${account.user?.fullName ?? ""}! Hisobingiz ulangan.\n\n${HELP}`, { keyboard: "remove" }); return; }
+    if (account.userId && account.user) {
+      if (account.isBlocked) { await sendMessage(chatId, BLOCKED_TEXT, { keyboard: "remove" }); return; }
+      await sendMessage(chatId, `Assalomu alaykum, ${account.user.fullName}! Hisobingiz ulangan.`, { keyboard: "remove" });
+      if (account.user.isActive && await ensureBotAccess(account, account.user, chatId)) await sendMessage(chatId, HELP);
+      return;
+    }
     await sendMessage(chatId, startText(), { keyboard: "contact" });
     return;
   }
   if (cmd === "yordam" || cmd === "help") { await sendMessage(chatId, HELP); return; }
   if (cmd === "uzish") {
     if (!account.userId) { await sendMessage(chatId, "Hisob ulanmagan."); return; }
-    await db.telegramAccount.update({ where: { id: account.id }, data: { userId: null, linkedAt: null } });
+    await db.telegramAccount.update({ where: { id: account.id }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } });
     await sendMessage(chatId, "Hisob uzildi. Endi parolni tiklash kodi ham bu yerga kelmaydi.\n\nQayta ulash: /start bosib telefon raqamingizni yuboring yoki *Tahlil → Insof AI → Telegram bot* bo'limidan kod oling.", { keyboard: "contact" });
     return;
   }
@@ -175,6 +187,9 @@ export async function handleUpdate(u: TgUpdate): Promise<void> {
   if (account.isBlocked) { await sendMessage(chatId, BLOCKED_TEXT); return; }
   const user = account.user!;
   if (!user.isActive) { await sendMessage(chatId, "Sizning ERP hisobingiz bloklangan — botdan foydalana olmaysiz."); return; }
+  // Bot admini (direktor) ruxsat bermagan xodim — faqat kodlar keladi, so'rov adminga ketadi
+  if (!(await ensureBotAccess(account, user, chatId))) return;
+  if (cmd === "xodimlar") { await sendStaffList(chatId, user.id); return; }
   // Hisobotlar menyusi o'z ruxsatini tekshiradi (CRM operatori tahlilsiz ham o'z qo'ng'iroqlarini ko'radi)
   if (cmd === "hisobot" || cmd === "hisobotlar") { await sendReportsMenu(chatId, user); return; }
   if (!aiAccess(user)) {
@@ -307,15 +322,22 @@ async function linkByPhone(accountId: string, chatId: number, contact: TgContact
 
   await db.$transaction([
     // Shu xodimning eski chati uziladi: kod faqat oxirgi ulangan telefonga borsin
-    db.telegramAccount.updateMany({ where: { userId: found.user.id, id: { not: accountId } }, data: { userId: null, linkedAt: null } }),
-    db.telegramAccount.update({ where: { id: accountId }, data: { userId: found.user.id, linkedAt: new Date() } }),
+    db.telegramAccount.updateMany({ where: { userId: found.user.id, id: { not: accountId } }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } }),
+    db.telegramAccount.update({ where: { id: accountId }, data: { userId: found.user.id, linkedAt: new Date(), allowedAt: null, allowedById: null, requestedAt: null } }),
   ]);
 
   const perm = await db.user.findUnique({ where: { id: found.user.id }, select: { role: true, perms: true } });
   const tail = perm && aiAccess(perm)
     ? HELP
     : `Parolni tiklash kodi endi shu yerga keladi (ERP → «Parolni tiklash»).\nTahlil savollari sizning rolingizda (${ROLE_LABELS[found.user.role]}) yopiq.`;
-  await sendMessage(chatId, `*Ulandi:* ${found.fullName} (${ROLE_LABELS[found.user.role]})\n\n${tail}`, { keyboard: "remove" });
+  await sendMessage(chatId, `*Ulandi:* ${found.fullName} (${ROLE_LABELS[found.user.role]})`, { keyboard: "remove" });
+  await afterLink(accountId, chatId, tail);
+}
+
+/** Ulangandan keyin: ruxsat bo'lsa yordam matni, bo'lmasa adminga so'rov (`access.ts`) */
+async function afterLink(accountId: string, chatId: number, tail: string) {
+  const acc = await db.telegramAccount.findUnique({ where: { id: accountId }, include: { user: true } });
+  if (acc?.user?.isActive && await ensureBotAccess(acc, acc.user, chatId)) await sendMessage(chatId, tail);
 }
 
 /**
@@ -380,10 +402,11 @@ async function link(accountId: string, chatId: number, code: string) {
   const old = await db.telegramAccount.findMany({ where: { userId: row.userId, id: { not: accountId } }, select: { chatId: true } });
   await db.$transaction([
     db.telegramLinkCode.update({ where: { code }, data: { usedAt: new Date() } }),
-    db.telegramAccount.updateMany({ where: { userId: row.userId, id: { not: accountId } }, data: { userId: null, linkedAt: null } }),
-    db.telegramAccount.update({ where: { id: accountId }, data: { userId: row.userId, linkedAt: new Date() } }),
+    db.telegramAccount.updateMany({ where: { userId: row.userId, id: { not: accountId } }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } }),
+    db.telegramAccount.update({ where: { id: accountId }, data: { userId: row.userId, linkedAt: new Date(), allowedAt: null, allowedById: null, requestedAt: null } }),
   ]);
-  await sendMessage(chatId, `*Ulandi:* ${row.user.fullName} (${ROLE_LABELS[row.user.role]})\n\n${HELP}`);
+  await sendMessage(chatId, `*Ulandi:* ${row.user.fullName} (${ROLE_LABELS[row.user.role]})`);
+  await afterLink(accountId, chatId, HELP);
   // Eski chat egasi xabardor bo'lsin: agar bu u bo'lmasa — darhol payqaydi
   for (const o of old) {
     await sendMessage(Number(o.chatId), "Hisobingiz boshqa Telegram chatga ulandi, bu chat uzildi. Agar bu siz bo'lmasangiz — darhol parolni almashtiring va direktorga xabar bering.").catch(() => {});

@@ -21,12 +21,25 @@ export async function linkedChatId(userId: string): Promise<string | null> {
   return acc?.chatId ?? null;
 }
 
+/**
+ * Bot admini ruxsat bergan chat — hisobot, eslatma va bildirishnomalar faqat shunga ketadi (`access.ts`).
+ * Kirish/parol kodlari esa `linkedChatId` bilan ruxsatsiz ham boradi.
+ */
+export async function allowedChatId(userId: string): Promise<string | null> {
+  const acc = await db.telegramAccount.findFirst({
+    where: { userId, isBlocked: false, allowedAt: { not: null } },
+    orderBy: { linkedAt: "desc" },
+    select: { chatId: true },
+  });
+  return acc?.chatId ?? null;
+}
+
 /** Xodimning boti ulanganmi — sahifada "kod botga keladi" deb yozish uchun. */
 export const hasLinkedChat = async (userId: string) => Boolean(botEnabled() && (await linkedChatId(userId)));
 
-async function send(userId: string, text: string): Promise<BotDelivery> {
+async function send(userId: string, text: string, onlyAllowed = false): Promise<BotDelivery> {
   if (!botEnabled()) return { ok: false, reason: "NO_BOT" };
-  const chatId = await linkedChatId(userId);
+  const chatId = await (onlyAllowed ? allowedChatId : linkedChatId)(userId);
   if (!chatId) return { ok: false, reason: "NOT_LINKED" };
   try {
     await sendMessage(chatId, text);
@@ -67,10 +80,10 @@ export const escapeMd = (v: string) => v.replace(/([_*`\[])/g, "\\$1");
 
 /**
  * Eslatma matni — bir nechta xodimning o'z chatiga (`lib/reminders.ts`: ertalabki ishlab chiqarish, ochiq zayavkalar).
- * Bot yoki chat ulanmagan xodim o'tkazib yuboriladi (ilova bildirishnomasi baribir boradi). Qaytaradi: yetkazilganlar soni.
+ * Bot yoki chat ulanmagan (yoki bot admini ruxsat bermagan) xodim o'tkazib yuboriladi (ilova bildirishnomasi baribir boradi). Qaytaradi: yetkazilganlar soni.
  */
 export async function sendTextToUsers(userIds: string[], text: string): Promise<number> {
   let n = 0;
-  for (const id of [...new Set(userIds)]) if ((await send(id, text)).ok) n++;
+  for (const id of [...new Set(userIds)]) if ((await send(id, text, true)).ok) n++;
   return n;
 }

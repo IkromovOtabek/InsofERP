@@ -25,7 +25,7 @@ export async function unlinkAccount(id: string) {
   const acc = await db.telegramAccount.findUnique({ where: { id } });
   if (!acc) return;
   if (acc.userId !== s.userId && s.role !== "DIRECTOR") throw new Error("FORBIDDEN");
-  await db.telegramAccount.update({ where: { id }, data: { userId: null, linkedAt: null } });
+  await db.telegramAccount.update({ where: { id }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } });
   revalidatePath(PATH);
 }
 
