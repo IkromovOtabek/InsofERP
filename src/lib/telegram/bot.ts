@@ -161,7 +161,7 @@ export async function handleUpdate(u: TgUpdate): Promise<void> {
   if (cmd === "uzish") {
     if (!account.userId) { await sendMessage(chatId, "Hisob ulanmagan."); return; }
     await db.telegramAccount.update({ where: { id: account.id }, data: { userId: null, linkedAt: null, allowedAt: null, allowedById: null, requestedAt: null } });
-    await sendMessage(chatId, "Hisob uzildi. Endi parolni tiklash kodi ham bu yerga kelmaydi.\n\nQayta ulash: /start bosib telefon raqamingizni yuboring yoki *Tahlil → Insof AI → Telegram bot* bo'limidan kod oling.", { keyboard: "contact" });
+    await sendMessage(chatId, "Hisob uzildi. Endi parolni tiklash kodi ham bu yerga kelmaydi.\n\nQayta ulash: /start bosib telefon raqamingizni yuboring yoki *Sozlamalar → Telegram bot* bo'limidan kod oling.", { keyboard: "contact" });
     return;
   }
   if (cmd === "savollar") {
@@ -294,7 +294,7 @@ function startText() {
     "",
     "*Eng osoni:* pastdagi «Telefon raqamimni yuborish» tugmasini bosing. Raqam Otdel kadrdagi kartangizdagi raqam bilan bir xil bo'lsa, hisob darhol ulanadi.",
     "",
-    "Yoki ERP'ga kira olsangiz: *Tahlil → Insof AI → Telegram bot* → «Ulash kodi olish» → 8 xonali kodni shu yerga yuboring (kod 15 daqiqa amal qiladi).",
+    "Yoki ERP'ga kira olsangiz: *Sozlamalar → Telegram bot* → «Ulash kodi olish» → 8 xonali kodni shu yerga yuboring (kod 15 daqiqa amal qiladi).",
   ].join("\n");
 }
 
@@ -393,7 +393,7 @@ async function link(accountId: string, chatId: number, code: string) {
   const row = await db.telegramLinkCode.findUnique({ where: { code }, include: { user: true } });
   if (!row || row.usedAt || row.expiresAt < new Date()) {
     linkFailed(chatId);
-    await sendMessage(chatId, "Kod noto'g'ri yoki muddati o'tgan. *Tahlil → Insof AI → Telegram bot* bo'limidan yangi kod oling.");
+    await sendMessage(chatId, "Kod noto'g'ri yoki muddati o'tgan. *Sozlamalar → Telegram bot* bo'limidan yangi kod oling.");
     return;
   }
   if (!row.user.isActive) { await sendMessage(chatId, "Bu foydalanuvchi bloklangan."); return; }

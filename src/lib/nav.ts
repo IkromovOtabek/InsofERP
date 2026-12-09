@@ -222,13 +222,16 @@ export const NAV: NavItem[] = [
   { href: "/bi-tahlil/sogliq",           label: "Ma'lumot sog'ligi", roles: ["DIRECTOR"], group: "Tahlil" },
   { href: "/bi-tahlil/ml",               label: "ML tahlil",        roles: BI_ROLES, group: "Tahlil", hidden: true, children: [{ href: "/bi-tahlil/ml/anomaliyalar", label: "Anomaliyalar" }, { href: "/bi-tahlil/ml/churn", label: "Churn tahlili" }, { href: "/bi-tahlil/ml/klasterlar", label: "Klasterlar" }] },
   // Direktor menyusida yo'q (tepadagi «Insof AI» tugmasi va havolalar qoladi); moliya va buxgalteriyada — menyuda
-  { href: "/bi-tahlil/ai",               label: "Insof AI",         roles: BI_ROLES, group: "Tahlil", menuHide: ["DIRECTOR"], children: [{ href: "/bi-tahlil/ai/chat", label: "AI Chat" }, { href: "/bi-tahlil/ai/telegram", label: "Telegram bot" }] },
+  { href: "/bi-tahlil/ai",               label: "Insof AI",         roles: BI_ROLES, group: "Tahlil", menuHide: ["DIRECTOR"], children: [{ href: "/bi-tahlil/ai/chat", label: "AI Chat" }] },
   // Ish boshqaruvchi: «Moliya» guruhida to'g'ridan-to'g'ri shu sahifalar (menyusi faqat unga, ichida yana «Moliya» bandi yo'q) — `SUPERVISOR_FIN`.
   // Har band o'z sahifasiga ruxsat ham beradi (eng uzun yo'l). Direktor menyusida yo'q — Ruxsatlar daraxti tartibiga ta'sir qilmaydi
   ...SUPERVISOR_FIN.map((c): NavItem => ({ href: c.href, label: c.label, roles: SUPERVISOR_FIN_ROLES, group: "Moliya", menuFor: ["SUPERVISOR"] })),
   // Insof ECO ilovasida ro'yxatdan o'tgan hamma (tadbirkor, quruvchi, haydovchi) — faqat direktor
   { href: "/ilova-foydalanuvchilari", label: "Ilova foydalanuvchilari", roles: ["DIRECTOR"], group: "Boshqaruv" },
   { href: "/settings",    label: "Sozlamalar",         roles: ["DIRECTOR"], group: "Boshqaruv" },
+  // Telegram bot (ulash kodi, ulangan chatlar, savollar jurnali) — Sozlamalarda tab; direktor menyusida alohida band yo'q.
+  // Ruxsat «Tahlil → Insof AI» tugmasidan (perm-buttons `ai`), shuning uchun modul — bi-tahlil
+  { href: "/settings/telegram-bot", label: "Telegram bot", roles: BI_ROLES, group: "Boshqaruv", menuHide: ["DIRECTOR"] },
 ];
 
 /**
@@ -386,7 +389,7 @@ export const MODULES: { key: string; label: string; prefixes: string[] }[] = [
   { key: "employees", label: "Xodimlar / kadr",       prefixes: ["/employees", "/otdel-kadr", "/settings/davomat", "/settings/ish-tartibi"] },
   { key: "payroll",   label: "Ish haqi",              prefixes: ["/ish-haqi"] },
   { key: "vazifalar", label: "Vazifalar",             prefixes: ["/vazifalar"] },
-  { key: "bi-tahlil", label: "BI tahlil",             prefixes: ["/bi-tahlil"] },
+  { key: "bi-tahlil", label: "BI tahlil",             prefixes: ["/bi-tahlil", "/settings/telegram-bot"] },
   // Sozlamalar ostidagi yagona modul: boshlang'ich qoldiqlar pulga ta'sir qiladi — direktor yopa/ocha olsin
   { key: "opening",   label: "Boshlang'ich qoldiqlar", prefixes: ["/settings/boshlangich-qoldiq"] },
 ];

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireSession, requireAction } from "@/lib/auth";
 import { createTelegramLinkCode } from "@/lib/telegram/link-code";
 
-const PATH = "/bi-tahlil/ai/telegram";
+const PATH = "/settings/telegram-bot";
 
 export type CodeState = { error?: string; code?: string; expiresAt?: string } | undefined;
 

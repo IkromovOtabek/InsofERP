@@ -7,7 +7,7 @@ export const LINK_CODE_TTL_MIN = 15;
 /**
  * Telegram botga hisobni ulash kodi — bir martalik 8 xonali (kriptografik tasodifiy), 15 daqiqa.
  * Foydalanuvchi uni botga yuboradi. Eski ishlatilmagan kodlar bekor qilinadi — bir vaqtda bitta amaldagi kod.
- * Veb (BI → Insof AI → Telegram) va mobil ilova shu funksiyani chaqiradi; ruxsat (`bi-tahlil` → `ai`) chaqiruvchida.
+ * Veb (Sozlamalar → Telegram bot) va mobil ilova shu funksiyani chaqiradi; ruxsat (`bi-tahlil` → `ai`) chaqiruvchida.
  */
 export async function createTelegramLinkCode(userId: string): Promise<{ code: string; expiresAt: Date } | { error: string }> {
   const expiresAt = new Date(Date.now() + LINK_CODE_TTL_MIN * 60_000);

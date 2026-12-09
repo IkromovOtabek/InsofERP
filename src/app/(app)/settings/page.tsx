@@ -1,6 +1,6 @@
 import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
-import { Building2, Package, Layers, Warehouse, Landmark, Users, ScrollText, UserX, ShieldCheck, UserRound, Gauge, Wallet, ClipboardList, Truck, MapPin, ShoppingCart, BarChart3, ArrowRight, AlarmClock, CalendarDays } from "lucide-react";
+import { Warehouse, Users, ShieldCheck, Gauge, Wallet, ClipboardList, Truck, MapPin, ShoppingCart, BarChart3, ArrowRight, AlarmClock, CalendarDays } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { getCompany } from "@/lib/company";
@@ -24,6 +24,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { deleteCatalogProduct } from "@/lib/catalog-actions";
 import { deleteCatalogMaterial } from "@/lib/material-actions";
 import { PlantLocation } from "./plant-location";
+import { SETTINGS_TABS, settingsTabHref } from "./tabs";
 import { UserForm, ResetPasswordForm, UserEditForm, ToggleUserButton, SupplyLimitForm, PayablesSinceForm, VatPayerForm, ProductionChannelForm, UserPermsPanel, BulkPermsBar, type PermTemplateOpt } from "./user-forms";
 import { AttendanceRadiusForm, CustomerLimitsTable, DailyLimitsForm, DefaultCreditLimitForm, SaleStockForm, type CustomerLimitRow } from "./limits-forms";
 import { ThresholdForm } from "../dashboard/byudjet/budget-form";
@@ -41,19 +42,7 @@ import { saveCompany, saveProduct, saveMaterial, saveWarehouse, saveCashAccount 
 import { txSign } from "@/lib/cash-tx";
 import { botEnabled } from "@/lib/telegram/api";
 
-const TABS = [
-  ["account", "Mening hisobim", UserRound],
-  ["company", "Zavod rekvizitlari", Building2],
-  ["limits", "Limitlar", Gauge],
-  ["products", "Beton markalari", Package],
-  ["materials", "Xomashyo", Layers],
-  ["warehouses", "Skladlar", Warehouse],
-  ["accounts", "Kassa / hisoblar", Landmark],
-  ["users", "Foydalanuvchilar", Users],
-  ["permissions", "Ruxsatlar", ShieldCheck],
-  ["deletions", "Hisob so'rovlari", UserX],
-  ["audit", "Audit jurnali", ScrollText],
-] as const;
+const TABS = SETTINGS_TABS;
 
 const ACTION_LABEL: Record<string, string> = { CREATE: "Yaratdi", UPDATE: "O'zgartirdi", DELETE: "O'chirdi", STATUS_CHANGE: "Holatni o'zgartirdi" };
 /** Audit jurnalidagi barcha obyekt turlari (kodda `audit(..., "<Entity>", ...)` chaqiriladigan hammasi). */
@@ -84,7 +73,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Sozlamalar" info="Faqat direktor uchun. Har bir o'zgarish audit jurnaliga tushadi." />
-      <Tabs current={tab} className="mb-6" items={TABS.map(([k, label, Icon]) => ({ key: k, label, href: `/settings?tab=${k}`, icon: Icon, count: k === "deletions" && pendingDeletions ? pendingDeletions : undefined }))} />
+      <Tabs current={tab} className="mb-6" items={TABS.map(([k, label, Icon]) => ({ key: k, label, href: settingsTabHref(k), icon: Icon, count: k === "deletions" && pendingDeletions ? pendingDeletions : undefined }))} />
 
       {tab === "account" && <SelfAccountPanel s={s} />}
       {tab === "company" && <CompanyTab />}
