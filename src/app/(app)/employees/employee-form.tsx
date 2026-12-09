@@ -9,7 +9,7 @@ import { PAY_RATE_HINT, PAY_TYPE_LABEL } from "@/lib/hr/labels";
 import type { PayType } from "@/generated/prisma";
 import { EDUCATION, LICENSE_CATEGORIES, MARITAL, VEHICLE_TYPES } from "@/lib/kadr";
 import { MoneyInput } from "@/components/money-input";
-import { parseSchedule } from "@/lib/attendance-time";
+import { WEEK_PATTERNS, parseSchedule } from "@/lib/attendance-time";
 import { DEFAULT_SHIFT } from "@/lib/davomat";
 
 export type Pos = { label: string; role: string | null };
@@ -331,7 +331,10 @@ export function EmployeeCardForm({ employee, departments, work, drivers, vehicle
         <Field label="Ish tugashi" hint={shift.end ? "Erta ketish shundan hisoblanadi" : `Bo'sh — zavod standarti ${DEFAULT_SHIFT.checkOut}`}>
           <Input name="workEnd" type="time" defaultValue={shift.end ?? ""} />
         </Field>
-        <Field label="Ish grafigi" hint="Ixtiyoriy: 5/2, 2/2, tungi smena"><Input name="workNote" defaultValue={shift.note} placeholder="5/2" autoComplete="off" /></Field>
+        <Field label="Ish grafigi" hint="6/1, 5/2, 4/3 — tabel va oylikda dam kunlari shundan">
+          <Input name="workNote" defaultValue={shift.note} list="emp-week-patterns" placeholder="6/1" autoComplete="off" />
+          <datalist id="emp-week-patterns">{WEEK_PATTERNS.map((p) => <option key={p} value={p} />)}</datalist>
+        </Field>
         <Field label="Ishdan bo'shagan sana" hint="To'ldirilsa xodim nofaol bo'ladi"><Input name="firedAt" type="date" defaultValue={employee.firedAt ?? ""} /></Field>
         <Field label="Ma'lumoti">
           <Select name="education" defaultValue={employee.education ?? ""}><option value="">—</option>{EDUCATION.map((e) => <option key={e} value={e}>{e}</option>)}</Select>

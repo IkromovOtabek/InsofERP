@@ -22,12 +22,18 @@ export function shiftOf(workSchedule: string | null | undefined): Shift {
 
 /**
  * Kartadagi haftalik grafik → dam olish kunlari (`getUTCDay`: 0 — yakshanba, 6 — shanba).
- * "5/2" — shanba va yakshanba, "6/1" va boshqasi — yakshanba. Siljuvchi grafik (2/2, 1/3) hafta kuniga
- * bog'lanmaydi — uni otdel kadr «Grafik» naqshi bilan kataklarga yozadi.
+ * Haftalik grafik (ish + dam = 7): "6/1" — yakshanba, "5/2" — shanba-yakshanba, "4/3" — juma-shanba-yakshanba.
+ * Grafik yozilmagan yoki siljuvchi (2/2, 1/3) — yakshanba; siljuvchini otdel kadr «Grafik» naqshi bilan kataklarga yozadi.
  */
+const WEEK_REST_ORDER = [0, 6, 5, 4, 3, 2, 1];
 export function weeklyOffDays(workSchedule: string | null | undefined): number[] {
-  return /(^|\D)5\s*\/\s*2(\D|$)/.test(workSchedule ?? "") ? [0, 6] : [0];
+  const m = /(?:^|[^\d:.])([1-7])\s*\/\s*([0-6])(?!\d)/.exec(workSchedule ?? "");
+  if (m && Number(m[1]) + Number(m[2]) === 7) return WEEK_REST_ORDER.slice(0, Number(m[2]));
+  return [0];
 }
+
+/** Haftalik grafik tanlovi (xodim kartasi, ish vaqti): tabel va oylik varaqlarida dam kunlari shundan. */
+export const WEEK_PATTERNS = ["6/1", "5/2", "4/3"] as const;
 
 const HHMM_ONE = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/;
 /** "8:00" / "08.00" → "08:00"; vaqt bo'lmasa null. */

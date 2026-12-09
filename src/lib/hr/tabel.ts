@@ -45,6 +45,8 @@ export type TabelRow = {
   alsoIn?: string[];
   /** Ishga kirgan/bo'shagan kun chegarasi — undan tashqari kunlar yopiq. */
   from: number; to: number;
+  /** Xodim grafigi bo'yicha dam olish kunlari (6/1, 5/2, 4/3 yoki «Grafik» kataklari) — bo'sh katakda «D» ko'rinadi */
+  off: number[];
   cells: Record<number, TabelCell>;
 };
 export type TabelMonth = {
@@ -156,6 +158,7 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
       ...(g !== "all" && own.key !== g ? { alsoOf: own.label } : {}),
       ...(alsoTeams(e).length ? { alsoIn: alsoTeams(e) } : {}),
       normDays: normDaysOf(plans.get(e.id)!, month),
+      off: days.filter((d) => plans.get(e.id)?.get(d.iso)?.off).map((d) => d.day),
       from: hi > first ? Number(hi.slice(8, 10)) : 1, to: fi < last ? Number(fi.slice(8, 10)) : days.length,
       cells,
     };

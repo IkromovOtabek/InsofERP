@@ -55,6 +55,8 @@ const S = {
   /** 0 ham ko'rinadi (Avans: berilmagan — 0) */
   num0: { bd: 15, z: "#,##0;-#,##0" } as SheetStyle,
   code: { bd: 15, ha: "center", b: 1, fc: "DC2626" } as SheetStyle,
+  /** Grafik bo'yicha dam olish kuni (6/1, 5/2, 4/3) — bo'sh katakda «D» */
+  off: { bd: 15, ha: "center", b: 1, bg: "EFF6FF", fc: "60A5FA" } as SheetStyle,
   tot: { bd: 15, b: 1, bg: "F1F5F9", z: "#,##0;-#,##0;" } as SheetStyle,
   totDec: { bd: 15, b: 1, bg: "F1F5F9", z: "0.##;-0.##;", ha: "center" } as SheetStyle,
   group: { b: 1, bg: "FEF3C7", bd: 15 } as SheetStyle,
@@ -271,7 +273,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false, key?: string) => {
     const sh = new Sheet();
     sh.line(0, `${label} — ${title} tabeli`, S.title);
-    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish. Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
+    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish (och-ko'k D — xodim grafigi 6/1, 5/2, 4/3 bo'yicha). Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
     const H = 3, c0 = 3, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Brak · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cH = cS + 4, cB = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
@@ -285,7 +287,11 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       for (let d = 1; d <= nDays; d++) {
         const c = r.cells[d];
         const p = c ? parseTabelValue(c.v) : null;
-        if (!c || !p || "error" in p || p.kind === "clear") { sh.set(rr, c0 + d - 1, null, S.hrs); continue; }
+        if (!c || !p || "error" in p || p.kind === "clear") {
+          const off = r.off.includes(d) && d >= r.from && d <= r.to;
+          sh.set(rr, c0 + d - 1, off ? "D" : null, off ? S.off : S.hrs);
+          continue;
+        }
         if (p.kind === "status") { sh.set(rr, c0 + d - 1, c.v, S.code); continue; }
         const h = p.hours ?? tabel.hoursPerDay;
         const inJob = d >= r.from && d <= r.to;

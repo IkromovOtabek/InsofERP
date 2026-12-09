@@ -17,7 +17,7 @@ const COLOR: Record<string, string> = {
   slate: "bg-slate-50 text-slate-700", sky: "bg-sky-50 text-sky-800", emerald: "bg-emerald-50 text-emerald-800",
   amber: "bg-amber-50 text-amber-800", violet: "bg-violet-50 text-violet-800", rose: "bg-rose-50 text-rose-800",
 };
-const PATTERNS = ["5/2", "6/1", "2/2", "1/2", "1/3", "4/4"];
+const PATTERNS = ["5/2", "6/1", "4/3", "2/2", "1/2", "1/3", "4/4"];
 
 /**
  * Haftalik smena grafigi — har katakda smena shabloni yoki "Dam". Bo'sh katak — xodim kartasidagi ish grafigi

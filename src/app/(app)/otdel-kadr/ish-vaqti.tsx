@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, Clock } from "lucide-react";
 import { setEmployeeSchedule, setScheduleBulk } from "./actions";
+import { WEEK_PATTERNS } from "@/lib/attendance-time";
 import { Badge, Button, Card, CardHeader, Checkbox, Empty, Field, FormError, FormSuccess, InfoButton, Input, Select, Table, Td, Th, Tr } from "@/components/ui";
 
 export type IshVaqtiRow = { id: string; fullName: string; position: string; start: string | null; end: string | null; note: string };
@@ -47,6 +48,7 @@ export function IshVaqti({ rows, std }: { rows: IshVaqtiRow[]; std: { start: str
             {positions.map(([p, n]) => <option key={p} value={p}>{p} ({n})</option>)}
           </Select>
         </div>
+        <datalist id="week-patterns">{WEEK_PATTERNS.map((p) => <option key={p} value={p} />)}</datalist>
         <Table>
           <thead><tr><Th>Xodim</Th><Th>Boshlanishi</Th><Th>Tugashi</Th><Th>Grafik</Th><Th></Th></tr></thead>
           <tbody>
@@ -72,7 +74,7 @@ function BulkForm({ positions, std }: { positions: [string, number][]; std: { st
         </Field>
         <Field label="Ish boshlanishi *"><Input name="start" type="time" defaultValue={std.start} required /></Field>
         <Field label="Ish tugashi *" hint="Kechasi tugasa — tungi smena"><Input name="end" type="time" defaultValue={std.end} required /></Field>
-        <Field label="Grafik" hint="Bo'sh — xodimdagi izoh saqlanadi"><Input name="note" placeholder="5/2, 2/2" autoComplete="off" /></Field>
+        <Field label="Grafik" hint="6/1, 5/2, 4/3 — tabelda dam kunlari shundan; bo'sh — xodimdagi izoh saqlanadi"><Input name="note" list="week-patterns" placeholder="6/1, 5/2, 4/3" autoComplete="off" /></Field>
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <Button disabled={pending}><Check size={16} /> Belgilash</Button>
@@ -96,7 +98,7 @@ function Row({ r, std }: { r: IshVaqtiRow; std: { start: string; end: string } }
       </Td>
       <Td><Input form={fid} name="start" type="time" defaultValue={r.start ?? ""} aria-label="Ish boshlanishi" className="w-28" /></Td>
       <Td><Input form={fid} name="end" type="time" defaultValue={r.end ?? ""} aria-label="Ish tugashi" className="w-28" /></Td>
-      <Td><Input form={fid} name="note" defaultValue={r.note} placeholder="5/2" aria-label="Grafik" className="w-28" autoComplete="off" /></Td>
+      <Td><Input form={fid} name="note" defaultValue={r.note} list="week-patterns" placeholder="6/1" aria-label="Grafik" className="w-28" autoComplete="off" /></Td>
       <Td>
         <form id={fid} action={action} className="flex flex-wrap items-center justify-end gap-2">
           {!r.start && <Badge>standart {std.start}–{std.end}</Badge>}

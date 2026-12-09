@@ -386,7 +386,7 @@ export async function kadrDetail(user: MobileUser, key: string, id: string): Pro
             id: "shift.fill", label: "Naqsh bilan to'ldirish", tone: "brand",
             form: [
               { name: "templateId", label: "Smena", type: "select", required: true, value: tpls[0]!.id, options: tpls.map((t) => ({ value: t.id, label: t.name, hint: `${t.start}–${t.end}` })) },
-              { name: "pattern", label: "Naqsh (ish/dam kunlari)", type: "select", required: true, value: "5/2", options: ["5/2", "6/1", "2/2", "1/2", "1/3", "4/4"].map((x) => ({ value: x, label: x })) },
+              { name: "pattern", label: "Naqsh (ish/dam kunlari)", type: "select", required: true, value: "5/2", options: ["5/2", "6/1", "4/3", "2/2", "1/2", "1/3", "4/4"].map((x) => ({ value: x, label: x })) },
               { name: "from", label: "Boshlanishi", type: "date", required: true, value: today() },
               { name: "weeks", label: "Necha hafta", type: "number", required: true, value: "4", hint: "Boshlanish kunidan boshlab, 1–8 hafta" },
               { name: "emps", label: "Yana xodimlar (ixtiyoriy)", type: "items", columns: [{ name: "employeeId", label: "Xodim", type: "select", options: others }] },
