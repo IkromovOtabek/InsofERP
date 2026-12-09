@@ -1,16 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Inter, Unbounded } from "next/font/google";
+import { Inter, Inter_Tight } from "next/font/google";
 import "./globals.css";
 import { ScriptProvider } from "@/components/script-provider";
 import { ModalScrollGuard } from "@/components/modal-scroll-guard";
 import { YOZUV_SCRIPT, YOZUV_STYLE } from "@/lib/translit";
 
-// Asosiy shrift — geometrik, keng, sarlavhalarda kuchli
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-jakarta", display: "swap" });
-// Kirill matnlar uchun zaxira (Jakarta kirillni qo'llab-quvvatlamaydi); cyrillic-ext — ў қ ғ ҳ uchun
-const inter = Inter({ subsets: ["cyrillic", "cyrillic-ext", "latin"], variable: "--font-inter", display: "swap" });
-// Sahifa sarlavhasi va katta raqamlar (PageHeader, StatCard — `font-display`): saytdagi bilan bir xil shrift, kirill bor
-const unbounded = Unbounded({ subsets: ["latin", "latin-ext", "cyrillic"], variable: "--font-unbounded", display: "swap" });
+// ERP matni va jadvallar — Inter: neytral, zich, raqamlari bir xil kenglikda (tabular); kirill bilan (cyrillic-ext — ў қ ғ ҳ)
+const inter = Inter({ subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"], variable: "--font-inter", display: "swap" });
+// Sahifa sarlavhasi va katta raqamlar (PageHeader, StatCard — `font-display`) — Inter Tight: ixcham, qat'iy (2026-12-08, Unbounded o'rniga)
+const interTight = Inter_Tight({ subsets: ["latin", "latin-ext", "cyrillic", "cyrillic-ext"], variable: "--font-erp-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Insof ERP", template: "%s · Insof ERP" },
@@ -33,7 +31,7 @@ const THEME_SCRIPT = `(function(){try{var d=document.documentElement;var t=local
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="uz" className={`${jakarta.variable} ${inter.variable} ${unbounded.variable}`} suppressHydrationWarning>
+    <html lang="uz" className={`${inter.variable} ${interTight.variable}`} suppressHydrationWarning>
       <head>
         {/* Rejimni birinchi bo'yoqdan oldin qo'llash — oq "flash" bo'lmasligi uchun */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

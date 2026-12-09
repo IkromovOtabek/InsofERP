@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isValidElement } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Inbox, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -89,8 +90,18 @@ export type Tone = keyof typeof tones;
 
 /** Karta qiymati uzunligi (matn/son bo'lsa) — uzun qiymat kichikroq shriftda, kesilmasdan bir qatorga sig'sin. */
 export const valueLength = (v: React.ReactNode) => (typeof v === "string" || typeof v === "number" ? String(v).length : null);
-const statValueSize = (n: number | null) =>
-  n == null || n <= 7 ? "text-[22px] sm:text-[28px]" : n <= 10 ? "text-[20px] sm:text-[24px]" : n <= 14 ? "text-[18px] sm:text-[20px]" : "text-[15px] sm:text-[17px]";
+/** Qiymatning ko'rinadigan matni (JSX ichidagi sonlar ham) — shrift o'lchamini hisoblash uchun. */
+function nodeText(v: React.ReactNode): string {
+  if (typeof v === "string" || typeof v === "number") return String(v);
+  if (Array.isArray(v)) return v.map(nodeText).join("");
+  if (isValidElement<{ children?: React.ReactNode }>(v)) return nodeText(v.props.children);
+  return "";
+}
+/**
+ * StatCard soni karta eniga moslashadi (container query): qisqa son — katta, uzun summa — karta eniga sig'adigan eng katta o'lcham.
+ * Inter Tight belgisi o'rtacha ~0.6em (zaxira bilan); 18–40px oralig'ida. Ilgari belgi soniga qarab qat'iy kichraytirilardi — keng kartada son mayda qolardi.
+ */
+const statValueStyle = (value: React.ReactNode) => ({ "--n": Math.max(nodeText(value).length, 5) }) as React.CSSProperties;
 
 /** `tag` — o'ng burchakdagi qisqa yorliq: summa nimaning summasi (masalan «xarajatsiz», «tushum − chiqim»). */
 /** `compact` — ixcham karta (kam ichki bo'shliq, kichik ikonka); son shrifti o'zgarmaydi. */
@@ -100,19 +111,19 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default", hre
   const t = tones[tone];
   // h-full — bir qatordagi kartalar bir xil balandlikda (grid qatori bo'yicha cho'ziladi)
   const body = (
-    <div className={cn("flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white shadow-(--shadow-card) transition", compact ? "px-3.5 py-2.5" : "p-[18px]", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
+    <div style={statValueStyle(value)} className={cn("@container flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white shadow-(--shadow-card) transition", compact ? "px-3.5 py-2.5" : "px-4 py-3.5", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
       {/* Ikonka yorliq qatorida — qiymat kartaning to'liq enini oladi va bo'linmaydi */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-[13px] font-medium leading-snug text-slate-500">{label}</div>
         {(tag || Icon) && (
           <div className="flex shrink-0 items-center gap-1.5">
             {tag && <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-600">{tag}</span>}
-            {Icon && <div className={cn("flex shrink-0 items-center justify-center", compact ? "h-7 w-7 rounded-lg" : "h-10 w-10 rounded-2xl", t.icon)}><Icon size={compact ? 14 : 18} /></div>}
+            {Icon && <div className={cn("flex shrink-0 items-center justify-center", compact ? "h-7 w-7 rounded-lg" : "h-8 w-8 rounded-xl", t.icon)}><Icon size={compact ? 14 : 16} /></div>}
           </div>
         )}
       </div>
-      <div className={cn("mt-2 break-words font-display leading-tight font-semibold tracking-[-0.03em]", statValueSize(valueLength(value)), t.value)}>{value}</div>
-      {hint && <div className={cn("text-xs text-slate-500", compact ? "mt-0.5" : "mt-1")}>{hint}</div>}
+      <div className={cn("mt-1 break-words font-display leading-[1.1] font-semibold tracking-[-0.03em] [font-size:clamp(18px,calc(100cqw/(var(--n)*0.62)),40px)]", t.value)}>{value}</div>
+      {hint && <div className={cn("text-xs leading-snug text-slate-500", compact ? "mt-0.5" : "mt-1.5")}>{hint}</div>}
     </div>
   );
   // drill-link — son bosilib ochilgan sahifada (menyu sahifasi bo'lsa ham) «Ortga» chiqadi

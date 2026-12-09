@@ -5,7 +5,7 @@
 
 /* ───────── Dizayn tokenlari ───────── */
 @theme {
-  --font-sans: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   /* Brend: beton/sanoat — po'lat-kulrang neytral + xavfsizlik belgisidagi amber.
      500 — "signal" rangi: faqat to'ldirish (tugma, faol chiziq, fokus halqasi),
@@ -173,14 +173,15 @@
   --color-signal-600: #f06f00;
   --color-signal-dim: #c75f00;  /* ochiq fonda matn uchun — kontrast yetarli bo'lsin */
 
-  /* Sayt shriftlari:
+  /* ERP: sarlavha va katta raqam — Inter Tight (`--font-erp-display`, root layout). Sayt (.site) o'zinikini pastda qayta belgilaydi.
+     Sayt shriftlari:
        · Unbounded — sarlavha. Keng, geometrik grotesk: logotipdagi kvadratsimon
          "INSOF" harflariga eng yaqin shakl, kirilli bor;
        · Onest — matn. Zamonaviy neytral sans, kirill bilan;
        · JetBrains Mono — marka, raqam, teg (nakladnoy va pult yozuvi).
      var() ichidagi zaxira qiymat majburiy: shriftlar faqat sayt qobig'ida
      ulanadi, ERP sahifalarida bu o'zgaruvchilar yo'q. */
-  --font-display: var(--font-unbounded, ui-sans-serif), system-ui, sans-serif;
+  --font-display: var(--font-erp-display, ui-sans-serif), system-ui, sans-serif;
   --font-mono: var(--font-jet-mono, ui-monospace), SFMono-Regular, Menlo, monospace;
 }
 
@@ -384,7 +385,7 @@ html[data-palette="safir"] .bg-brand-500.text-slate-950 { color: #fff; }
   --font-display: var(--font-unbounded), system-ui, sans-serif;
   --font-mono: var(--font-jet-mono), SFMono-Regular, Menlo, monospace;
 
-  /* Sayt matni ERP'dagi Jakarta emas — Onest (sayt qobig'ida ulanadi). */
+  /* Sayt matni ERP'dagi Inter emas — Onest (sayt qobig'ida ulanadi). */
   font-family: var(--font-onest), var(--font-inter), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
