@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireAction } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import {
-  changeEmployeeRoleCore, changeLoginCore, createEmployeeCore, dismissEmployeeCore, grantLoginCore, resetEmployeePasswordCore,
+  attachLoginCore, changeEmployeeRoleCore, changeLoginCore, createEmployeeCore, dismissEmployeeCore, grantLoginCore, resetEmployeePasswordCore,
   purgeEmployeeCore, restoreEmployeeCore, toggleEmployeeCore, toggleEmployeeLoginCore, updateEmployeeCore, type KadrResult,
 } from "@/lib/kadr-employee";
 
@@ -108,6 +108,15 @@ export async function changeLogin(employeeId: string, _prev: ActionState, fd: Fo
   if ("error" in r) return { error: r.error };
   if (r.same) return { ok: true };
   revalidatePath(`/employees/${employeeId}`); revalidatePath("/employees"); revalidatePath("/settings");
+}
+
+/** Kartasi yo'q mavjud loginni shu xodim kartasiga biriktirish */
+export async function attachLogin(employeeId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("employees", "login");
+  const r = await attachLoginCore(s, employeeId, String(fd.get("userId") ?? ""));
+  if ("error" in r) return { error: r.error };
+  revalidatePath(`/employees/${employeeId}`); revalidatePath("/employees"); revalidatePath("/otdel-kadr"); revalidatePath("/settings");
+  return state(r);
 }
 
 /** Login bo'limini (rolini) almashtirish — xodimning ochiq sessiyalari tugaydi. */

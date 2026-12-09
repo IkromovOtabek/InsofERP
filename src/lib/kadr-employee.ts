@@ -738,6 +738,57 @@ async function loginTarget(employeeId: string, session: KadrActor): Promise<{ er
   return { employee: e, user: e.user };
 }
 
+/**
+ * Kartasi yo'q mavjud loginni xodim kartasiga biriktirish (masalan IT paneldan yoki seed bilan ochilgan direktor logini —
+ * u xodimlar ro'yxatida ko'rinmaydi, chunki ro'yxat kartalardan tuziladi). Login, parol va rol o'zgarmaydi;
+ * login ismi login nomining o'zi bo'lsa («aziz») — kartadagi F.I.Sh. ga almashadi.
+ * Direktor loginini faqat direktor biriktiradi. Poyga: `userId: null` shartli yangilash + Employee.userId unique.
+ */
+export async function attachLoginCore(s: KadrActor, employeeId: string, userId: string): Promise<KadrResult> {
+  if (!userId) return { error: "Loginni tanlang" };
+  const [e, u] = await Promise.all([
+    db.employee.findUnique({ where: { id: employeeId }, select: { id: true, fullName: true, userId: true, isActive: true, external: true } }),
+    db.user.findUnique({ where: { id: userId }, select: { id: true, login: true, fullName: true, role: true, employee: { select: { id: true } } } }),
+  ]);
+  if (!e) return { error: "Xodim topilmadi" };
+  if (e.userId) return { error: "Bu xodimda login bor" };
+  if (!e.isActive || e.external) return { error: `${e.fullName} nofaol — avval ro'yxatga qaytaring` };
+  if (!u) return { error: "Login topilmadi" };
+  if (u.employee) return { error: `«${u.login}» boshqa xodim kartasiga biriktirilgan` };
+  if (u.role === "SUPERADMIN") return { error: "IT panel loginini kartaga biriktirib bo'lmaydi" };
+  if (u.role === "DIRECTOR" && !isTop(s.role)) return { error: "Direktor loginini faqat direktor biriktira oladi" };
+  const rename = !u.fullName.trim() || u.fullName.trim().toLowerCase() === u.login.toLowerCase();
+  try {
+    const done = await db.$transaction(async (tx) => {
+      const r = await tx.employee.updateMany({ where: { id: employeeId, userId: null }, data: { userId: u.id } });
+      if (!r.count) return false;
+      if (rename) await tx.user.update({ where: { id: u.id }, data: { fullName: e.fullName } });
+      await audit(tx, s.userId, "UPDATE", "Employee", employeeId, { userId: null }, {
+        userId: u.id, login: u.login, role: u.role, xodim: e.fullName, ...(rename ? { userFullName: e.fullName } : {}),
+        ...(isSensitive(u.role) ? { sensitiveLogin: true, by: s.role } : {}),
+      });
+      return true;
+    });
+    if (!done) return { error: "Bu xodimga login allaqachon biriktirilgan" };
+  } catch (err) {
+    if ((err as { code?: string }).code === "P2002") return { error: `«${u.login}» boshqa xodim kartasiga biriktirilgan` };
+    throw err;
+  }
+  return { ok: true, note: `«${u.login}» logini ${e.fullName} kartasiga biriktirildi` };
+}
+
+/**
+ * Kartasi yo'q faol loginlar (biriktirish ro'yxati uchun). IT panel (SUPERADMIN) va bloklangan tizim loginlari
+ * (onlinePBX, realizator boti — `systemUserId`) kirmaydi
+ */
+export function loginsWithoutCard() {
+  return db.user.findMany({
+    where: { employee: null, isActive: true, role: { not: "SUPERADMIN" } },
+    orderBy: { login: "asc" },
+    select: { id: true, login: true, fullName: true, role: true, isActive: true },
+  });
+}
+
 /** Login nomini almashtirish. `same` — login o'zgarmadi. */
 export async function changeLoginCore(s: KadrActor, employeeId: string, fd: FormData): Promise<KadrResult> {
   const t = await loginTarget(employeeId, s);

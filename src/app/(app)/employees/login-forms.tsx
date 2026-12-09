@@ -2,9 +2,29 @@
 
 import { useActionState } from "react";
 import { MIN_PASSWORD, PASSWORD_HINT } from "@/lib/password-policy";
-import { KeyRound, Lock, LockOpen, Repeat, UserPen } from "lucide-react";
-import { changeEmployeeRole, changeLogin, resetEmployeePassword, toggleEmployeeLogin } from "./actions";
+import { KeyRound, Link2, Lock, LockOpen, Repeat, UserPen } from "lucide-react";
+import { attachLogin, changeEmployeeRole, changeLogin, resetEmployeePassword, toggleEmployeeLogin } from "./actions";
 import { Button, Field, FormError, Input, PasswordInput, Select } from "@/components/ui";
+
+/** Kartasi yo'q mavjud loginni shu kartaga biriktirish */
+export function AttachLoginForm({ employeeId, logins }: { employeeId: string; logins: { id: string; label: string }[] }) {
+  const [state, action, pending] = useActionState(attachLogin.bind(null, employeeId), undefined);
+  return (
+    <form action={action} className="space-y-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Kartasi yo'q login" className="min-w-56 flex-1">
+          <Select name="userId" defaultValue="" required>
+            <option value="">Tanlang…</option>
+            {logins.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </Select>
+        </Field>
+        <Button variant="secondary" disabled={pending}><Link2 size={15} /> Biriktirish</Button>
+      </div>
+      <FormError error={state?.error} />
+      {state?.note && <p className="text-xs text-emerald-700">{state.note}</p>}
+    </form>
+  );
+}
 
 /** Login nomini almashtirish. */
 export function ChangeLoginForm({ employeeId, currentLogin }: { employeeId: string; currentLogin: string }) {

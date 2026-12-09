@@ -14,7 +14,8 @@ import { HR_DOCS, ORDER_KINDS, dismissBasis, nextOrderNo } from "@/lib/hr-docs";
 import { eco, ecoEnabled } from "@/lib/eco/client";
 import { Badge, Card, CardHeader, DL, Empty, LinkButton, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
 import { EmployeeCardForm } from "../employee-form";
-import { ChangeLoginForm, ChangeRoleForm, ResetPasswordForm, ToggleLoginButton } from "../login-forms";
+import { AttachLoginForm, ChangeLoginForm, ChangeRoleForm, ResetPasswordForm, ToggleLoginButton } from "../login-forms";
+import { loginsWithoutCard } from "@/lib/kadr-employee";
 import { DismissButton, PurgeButton, RestoreButton } from "../dismiss-form";
 import { DeleteDocument, DocumentForms } from "./document-forms";
 import { HrDocsPanel, type HrDocRow } from "./hr-doc-forms";
@@ -48,6 +49,11 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
     }),
   ]);
   if (!e) notFound();
+  // Kartasi yo'q loginlar — faqat login boshqaruvi ruxsati bo'lsa va xodimda login bo'lmasa
+  const canLogin = canDo(s, "employees", "login");
+  const freeLogins = !e.userId && e.isActive && !e.external && canLogin
+    ? (await loginsWithoutCard()).filter((u) => u.role !== "DIRECTOR" || s.role === "DIRECTOR" || s.role === "SUPERADMIN")
+    : [];
 
   // Har bir hujjat turi bo'yicha eng oxirgi yozuv — qatorlar shundan tuziladi
   const lastDoc = new Map<string, (typeof e.hrDocs)[number]>();
@@ -202,6 +208,17 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
                 <ResetPasswordForm employeeId={e.id} />
               </div>
             )}
+          </Card>
+        )}
+
+        {freeLogins.length > 0 && (
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title="Mavjud loginni biriktirish"
+              info="Login kartasiz ochilgan bo'lsa (masalan IT paneldan), xodim ro'yxatda ko'rinmaydi. Shu yerda uni kartaga bog'lang — login, parol va bo'lim o'zgarmaydi. Yangi login kerak bo'lsa — Xodimlar ro'yxatidagi «Login berish»."
+              icon={KeyRound}
+            />
+            <AttachLoginForm employeeId={e.id} logins={freeLogins.map((u) => ({ id: u.id, label: `${u.login} · ${ROLE_LABELS[u.role]}${u.fullName && u.fullName !== u.login ? ` · ${u.fullName}` : ""}${u.isActive ? "" : " · bloklangan"}` }))} />
           </Card>
         )}
 
