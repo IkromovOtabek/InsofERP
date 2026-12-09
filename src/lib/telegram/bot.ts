@@ -12,6 +12,7 @@ import { parsePerms } from "@/lib/auth";
 import { effectiveRole } from "@/lib/tenant";
 import type { Role } from "@/generated/prisma";
 import { rentBotMessage } from "@/lib/rent-tenant";
+import { handleReportsCallback, sendReportsMenu } from "./reports-menu";
 
 /** Tahlil ma'lumotlari — veb (/api/ai) va mobil bilan bir xil ruxsat: rol + direktor bergan "bi-tahlil → ai" amali. */
 const aiAccess = (u: { role: Role; perms: unknown }) => canDo({ role: effectiveRole(u.role), perms: parsePerms(u.perms) }, "bi-tahlil", "ai");
@@ -30,11 +31,14 @@ const HELP = [
   "",
   "Parolni unutsangiz — ERP «Parolni tiklash» bo'limidan kod so'rang — kod shu yerga keladi.",
   "",
-  "Buyruqlar: /savollar — tayyor savollar, /uzish — hisobni uzish, /yordam — shu matn.",
+  "*Hisobotlar* — /hisobot: tugmalar bilan sotuv, kassa, ombor, CRM qo'ng'iroqlar va boshqa hisobotlarni tanlab oling.",
+  "",
+  "Buyruqlar: /hisobot — hisobotlar menyusi, /savollar — tayyor savollar, /uzish — hisobni uzish, /yordam — shu matn.",
 ].join("\n");
 
 export const BOT_COMMANDS = [
   { command: "start", description: "Boshlash / hisobni ulash" },
+  { command: "hisobot", description: "Hisobotlar menyusi" },
   { command: "savollar", description: "Tayyor savollar ro'yxati" },
   { command: "yordam", description: "Bot nima qila oladi" },
   { command: "uzish", description: "Hisobni botdan uzish" },
@@ -97,6 +101,8 @@ const voiceOf = (m: TgMessage): (TgVoice & { file_name?: string }) | null => m.v
 /* ───────────── Asosiy ishlov ───────────── */
 
 export async function handleUpdate(u: TgUpdate): Promise<void> {
+  // «Hisobotlar» menyusidagi tugma
+  if (u.callback_query) { if (!u.callback_query.from?.is_bot) await handleReportsCallback(u.callback_query, (a) => render(a)); return; }
   const msg = u.message;
   if (!msg || msg.from?.is_bot || typeof msg.chat?.id !== "number") return; // buzuq update (chat yo'q) — e'tiborsiz
   const chatId = msg.chat.id;
@@ -169,6 +175,8 @@ export async function handleUpdate(u: TgUpdate): Promise<void> {
   if (account.isBlocked) { await sendMessage(chatId, BLOCKED_TEXT); return; }
   const user = account.user!;
   if (!user.isActive) { await sendMessage(chatId, "Sizning ERP hisobingiz bloklangan — botdan foydalana olmaysiz."); return; }
+  // Hisobotlar menyusi o'z ruxsatini tekshiradi (CRM operatori tahlilsiz ham o'z qo'ng'iroqlarini ko'radi)
+  if (cmd === "hisobot" || cmd === "hisobotlar") { await sendReportsMenu(chatId, user); return; }
   if (!aiAccess(user)) {
     await sendMessage(chatId, `Sizning rolingizda (${ROLE_LABELS[user.role]}) tahlil ma'lumotlari yopiq. Ruxsat kerak bo'lsa direktordan «Tahlil → Insof AI» ruxsatini so'rang.`);
     return;

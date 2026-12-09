@@ -65,7 +65,11 @@ export type TgMessage = {
   video_note?: TgVoice;
   contact?: TgContact;
 };
-export type TgUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage };
+/** Xabar ostidagi tugma bosilganda (`InlineButton.data`) */
+export type TgCallback = { id: string; from: TgUser; message?: TgMessage; data?: string };
+export type TgUpdate = { update_id: number; message?: TgMessage; edited_message?: TgMessage; callback_query?: TgCallback };
+/** Xabar ostidagi tugmalar: qatorlar × tugmalar; `data` — 64 baytgacha */
+export type InlineButton = { text: string; data: string };
 
 /* ───────────── Amallar ───────────── */
 
@@ -95,12 +99,12 @@ const replyMarkup = (k: "contact" | "remove" | undefined) =>
       ? { remove_keyboard: true }
       : undefined;
 
-export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove" }) {
+export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove"; inline?: InlineButton[][] }) {
   let last: TgMessage | undefined;
   const parts = chunks(text);
   for (const [i, part] of parts.entries()) {
     // Tugmalar faqat oxirgi bo'lakka — bo'lingan xabarda klaviatura takrorlanmasin
-    const markup = i === parts.length - 1 ? replyMarkup(opts?.keyboard) : undefined;
+    const markup = i === parts.length - 1 ? (opts?.inline ? inlineMarkup(opts.inline) : replyMarkup(opts?.keyboard)) : undefined;
     last = await call<TgMessage>("sendMessage", {
       chat_id: chatId,
       text: part,
@@ -117,6 +121,23 @@ export async function sendMessage(chatId: number | string, text: string, opts?: 
     });
   }
   return last;
+}
+
+const inlineMarkup = (rows: InlineButton[][]) => ({ inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data }))) });
+
+/** Mavjud xabar matni va tugmalarini almashtirish (menyuda bo'limdan bo'limga o'tish) */
+export async function editMessage(chatId: number | string, messageId: number, text: string, inline?: InlineButton[][]) {
+  const body = { chat_id: chatId, message_id: messageId, text, parse_mode: "Markdown", link_preview_options: { is_disabled: true }, reply_markup: inline ? inlineMarkup(inline) : undefined };
+  await call("editMessageText", body).catch((e) => {
+    // «message is not modified» — o'sha tugma qayta bosilgan, xato emas
+    if (e instanceof TelegramError && /not modified/i.test(e.message)) return;
+    throw e;
+  });
+}
+
+/** Tugma bosilganini tasdiqlash (aks holda Telegram'da soat belgisi aylanib turadi) */
+export async function answerCallback(id: string, text?: string) {
+  try { await call("answerCallbackQuery", { callback_query_id: id, text }); } catch { /* muhim emas */ }
 }
 
 /** "yozmoqda…" holati — uzoq javoblarda foydalanuvchi kutayotganini bilishi uchun. */
@@ -159,7 +180,7 @@ export const setWebhook = (url: string, secret?: string) =>
   call<boolean>("setWebhook", {
     url,
     secret_token: secret || undefined,
-    allowed_updates: ["message"],
+    allowed_updates: ["message", "callback_query"],
     drop_pending_updates: true,
   });
 
@@ -170,7 +191,7 @@ export const getWebhookInfo = () =>
 
 /** Long polling (lokal ishlab chiqish uchun — webhook o'rniga). */
 export const getUpdates = (offset: number, timeout = 30) =>
-  call<TgUpdate[]>("getUpdates", { offset, timeout, allowed_updates: ["message"] });
+  call<TgUpdate[]>("getUpdates", { offset, timeout, allowed_updates: ["message", "callback_query"] });
 
 /** Bot buyruqlari menyusi (Telegram'dagi "/" tugmasi). */
 export const setMyCommands = (commands: { command: string; description: string }[]) =>
