@@ -41,15 +41,15 @@ function PanelKpis({ p, d, allow }: { p: Panel; d: TodayData | null; allow?: (hr
   const k = p.kpi;
   const to = (...hrefs: string[]) => (allow ? hrefs.find(allow) : hrefs[0]);
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <StatCard label={p.isToday ? "Jami pul (hozir)" : "Jami pul (kun oxiri)"} value={moneyShort(k.cash)} hint={fmtNum(k.cash)} icon={Wallet} href={to("/bi-tahlil/moliya/dds")} />
-      <StatCard label={p.isToday ? "Bugun kirim" : "Kun kirimi"} value={moneyShort(k.inToday)} hint={fmtNum(k.inToday)} icon={ArrowDownLeft} tone="success" href={to("/cashflow", "/payments")} />
-      <StatCard label={p.isToday ? "Bugun chiqim" : "Kun chiqimi"} value={moneyShort(k.outToday)} hint={fmtNum(k.outToday)} icon={ArrowUpRight} tone="danger" href={to("/cashflow", "/payments")} />
-      <StatCard label={p.isToday ? "Bugun sotuv" : "Kun sotuvi"} value={moneyShort(k.salesToday)} hint={fmtNum(k.salesToday)} icon={ShoppingCart} href={to("/bi-tahlil/sotuvlar", "/sales/realizatsiya")} />
-      <StatCard label="Oy sotuvi" value={moneyShort(k.salesMonth)} hint={d?.sales.plan ? `reja ${moneyShort(d.sales.plan)} · ${pct(d.sales.pct ?? 0, 0)}` : fmtNum(k.salesMonth)} icon={TrendingUp} tone={d?.sales.pct != null && d.sales.pct < 50 ? "warning" : "success"} href={to("/bi-tahlil/sotuvlar", "/sales/realizatsiya")} />
-      <StatCard label="Oy zavod sof foydasi" value={moneyShort(k.netMonth)} hint={p.isToday ? "hisoblangan PNL" : "butun oy, hisoblangan PNL"} icon={Scale} tone={k.netMonth < 0 ? "danger" : "brand"} href={to("/bi-tahlil/moliya/pnl")} />
-      <StatCard label="Bizga qarzlar (haqdorlik)" value={moneyShort(k.receivable)} hint={d?.receivable.over60 ? `60+ kun: ${moneyShort(d.receivable.over60)}` : fmtNum(k.receivable)} icon={HandCoins} tone={d?.receivable.over60 ? "warning" : "default"} href={to("/bi-tahlil/mijozlar", "/bi-tahlil/mijozlar/xaridorlar")} />
-      <StatCard label="Bizning qarzimiz" value={moneyShort(k.payable)} hint={`shundan bank kreditlari ${moneyShort(p.debts.bankLoans)}`} icon={Landmark} tone={k.payable > k.cash ? "danger" : "default"} href={to("/moliya/kreditlar", "/bi-tahlil/mijozlar/taminotchilar")} />
+    <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+      <StatCard compact label={p.isToday ? "Jami pul (hozir)" : "Jami pul (kun oxiri)"} value={moneyShort(k.cash)} hint={fmtNum(k.cash)} icon={Wallet} href={to("/bi-tahlil/moliya/dds")} />
+      <StatCard compact label={p.isToday ? "Bugun kirim" : "Kun kirimi"} value={moneyShort(k.inToday)} hint={fmtNum(k.inToday)} icon={ArrowDownLeft} tone="success" href={to("/cashflow", "/payments")} />
+      <StatCard compact label={p.isToday ? "Bugun chiqim" : "Kun chiqimi"} value={moneyShort(k.outToday)} hint={fmtNum(k.outToday)} icon={ArrowUpRight} tone="danger" href={to("/cashflow", "/payments")} />
+      <StatCard compact label={p.isToday ? "Bugun sotuv" : "Kun sotuvi"} value={moneyShort(k.salesToday)} hint={fmtNum(k.salesToday)} icon={ShoppingCart} href={to("/bi-tahlil/sotuvlar", "/sales/realizatsiya")} />
+      <StatCard compact label="Oy sotuvi" value={moneyShort(k.salesMonth)} hint={d?.sales.plan ? `reja ${moneyShort(d.sales.plan)} · ${pct(d.sales.pct ?? 0, 0)}` : fmtNum(k.salesMonth)} icon={TrendingUp} tone={d?.sales.pct != null && d.sales.pct < 50 ? "warning" : "success"} href={to("/bi-tahlil/sotuvlar", "/sales/realizatsiya")} />
+      <StatCard compact label="Oy zavod sof foydasi" value={moneyShort(k.netMonth)} hint={p.isToday ? "hisoblangan PNL" : "butun oy, hisoblangan PNL"} icon={Scale} tone={k.netMonth < 0 ? "danger" : "brand"} href={to("/bi-tahlil/moliya/pnl")} />
+      <StatCard compact label="Bizga qarzlar (haqdorlik)" value={moneyShort(k.receivable)} hint={d?.receivable.over60 ? `60+ kun: ${moneyShort(d.receivable.over60)}` : fmtNum(k.receivable)} icon={HandCoins} tone={d?.receivable.over60 ? "warning" : "default"} href={to("/bi-tahlil/mijozlar", "/bi-tahlil/mijozlar/xaridorlar")} />
+      <StatCard compact label="Bizning qarzimiz" value={moneyShort(k.payable)} hint={`shundan bank kreditlari ${moneyShort(p.debts.bankLoans)}`} icon={Landmark} tone={k.payable > k.cash ? "danger" : "default"} href={to("/moliya/kreditlar", "/bi-tahlil/mijozlar/taminotchilar")} />
     </div>
   );
 }
@@ -70,49 +70,50 @@ export async function TodayHome({ date: dayParam }: { date?: string }) {
       <PanelHeader p={p} company={company.legalName ?? company.name} />
       <PanelKpis p={p} d={d} />
 
-      {/* Kassa prognozi o'rniga — kunlik sotuv va tushum diagrammasi (prognoz: Moliya → To'lov kalendari) */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className={d ? "min-w-0 xl:col-span-2" : "min-w-0 xl:col-span-3"}><KunlikChart p={p} /></div>
-        {d && (
-          <Card>
-            <CardHeader title="Bugun e'tibor bering" icon={CircleAlert} action={<Link href="/dashboard?view=nazorat" className="text-[13px] font-semibold text-slate-600 hover:text-slate-900">Nazorat</Link>} />
-            <ul className="space-y-2">
-              {d.attention.map((a) => (
-                <li key={a.key}>
-                  <Link href={a.href} className={cn("flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition hover:shadow-sm", levelCls[a.level])}>
-                    {a.level === "ok" ? <CircleCheck size={17} className="mt-0.5 shrink-0 text-emerald-600" /> : <CircleAlert size={17} className={cn("mt-0.5 shrink-0", a.level === "crit" ? "text-red-600" : "text-amber-600")} />}
-                    <span className="min-w-0">
-                      <span className="block text-[14px] font-semibold text-slate-900">{a.title}</span>
-                      <span className="block text-[13px] text-slate-600">{a.text}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
-
+      {/* Chapda diagramma va uning ostida pul qoldiqlari (bo'sh joy qolmasin), o'ngda «E'tibor bering» va yaqin to'lovlar.
+          Pul qoldiqlari 9 ustunli — ikki ustunli joylashuv faqat keng ekranda (2xl), torroqda bloklar ketma-ket. */}
       <div className="grid grid-cols-1 gap-6 2xl:grid-cols-3">
-        <div className={d ? "2xl:col-span-2" : "2xl:col-span-3"}><PulQoldiqlari p={p} /></div>
+        <div className={d ? "min-w-0 space-y-6 2xl:col-span-2" : "min-w-0 space-y-6 2xl:col-span-3"}>
+          {/* Kassa prognozi o'rniga — kunlik sotuv va tushum diagrammasi (prognoz: Moliya → To'lov kalendari) */}
+          <KunlikChart p={p} wide={!d} />
+          <PulQoldiqlari p={p} />
+        </div>
         {d && (
-          <Card>
-            <CardHeader title="Yaqin to'lovlar, 7 kun" icon={Receipt} action={<Link href="/moliya/tolov-rejasi" className="text-[13px] font-semibold text-slate-600 hover:text-slate-900">Reja</Link>} />
-            {d.week.length === 0 ? <p className="text-sm text-slate-500">7 kun ichida aniq sanali to&apos;lov yo&apos;q.</p> : (
-              <ul className="divide-y divide-slate-100 text-sm">
-                {d.week.slice(0, 6).map((i, n) => (
-                  <li key={n} className="flex items-start justify-between gap-3 py-2">
-                    <span className="min-w-0">
-                      <span className="block truncate text-slate-800">{i.who}</span>
-                      <span className="block text-[12px] text-slate-500">{date(i.date)} · {CAL_KIND_LABEL[i.kind]}{i.overdue && <> · <Badge color="red">o&apos;tgan</Badge></>}</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular text-red-600">−{fmtNum(i.amount)}</span>
+          <div className="grid min-w-0 grid-cols-1 content-start gap-6 lg:grid-cols-2 2xl:grid-cols-1">
+            <Card>
+              <CardHeader title="Bugun e'tibor bering" icon={CircleAlert} action={<Link href="/dashboard?view=nazorat" className="text-[13px] font-semibold text-slate-600 hover:text-slate-900">Nazorat</Link>} />
+              <ul className="space-y-2">
+                {d.attention.map((a) => (
+                  <li key={a.key}>
+                    <Link href={a.href} className={cn("flex items-start gap-2.5 rounded-lg border px-3 py-2.5 transition hover:shadow-sm", levelCls[a.level])}>
+                      {a.level === "ok" ? <CircleCheck size={17} className="mt-0.5 shrink-0 text-emerald-600" /> : <CircleAlert size={17} className={cn("mt-0.5 shrink-0", a.level === "crit" ? "text-red-600" : "text-amber-600")} />}
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-slate-900">{a.title}</span>
+                        <span className="block text-[13px] text-slate-600">{a.text}</span>
+                      </span>
+                    </Link>
                   </li>
                 ))}
-                {d.week.length > 6 && <li className="py-2 text-[13px] text-slate-500">yana {d.week.length - 6} ta — <Link href="/moliya/kalendar" className="underline">kalendarda</Link></li>}
               </ul>
-            )}
-          </Card>
+            </Card>
+            <Card>
+              <CardHeader title="Yaqin to'lovlar, 7 kun" icon={Receipt} action={<Link href="/moliya/tolov-rejasi" className="text-[13px] font-semibold text-slate-600 hover:text-slate-900">Reja</Link>} />
+              {d.week.length === 0 ? <p className="text-sm text-slate-500">7 kun ichida aniq sanali to&apos;lov yo&apos;q.</p> : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {d.week.slice(0, 6).map((i, n) => (
+                    <li key={n} className="flex items-start justify-between gap-3 py-2">
+                      <span className="min-w-0">
+                        <span className="block truncate text-slate-800">{i.who}</span>
+                        <span className="block text-[12px] text-slate-500">{date(i.date)} · {CAL_KIND_LABEL[i.kind]}{i.overdue && <> · <Badge color="red">o&apos;tgan</Badge></>}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular text-red-600">−{fmtNum(i.amount)}</span>
+                    </li>
+                  ))}
+                  {d.week.length > 6 && <li className="py-2 text-[13px] text-slate-500">yana {d.week.length - 6} ta — <Link href="/moliya/kalendar" className="underline">kalendarda</Link></li>}
+                </ul>
+              )}
+            </Card>
+          </div>
         )}
       </div>
 

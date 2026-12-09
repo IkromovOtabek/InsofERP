@@ -28,7 +28,7 @@ export async function PeriodBar({ range, tab, keep, className }: { range: Range;
   // shu kunlari, yil — o'tgan yilning shu kunlari (`comparisonWindow`); tizim ishga tushishidan oldin — «ma'lumot yo'q»
   const prev = hasPrevData(range, await goLiveDate()) ? range.prevLabel : `${range.prevLabel} (ma'lumot yo'q)`;
   return <DateRangeBar base={routeOf(tab)} from={range.from} to={addDays(range.to, -1)} names={{ from: "from", to: "to" }} keep={keep} yearStart
-    label={`${range.label} · taqqoslash: ${prev}`} className={cn("mb-5", className)} />;
+    label={`${range.label} · taqqoslash: ${prev}`} size="lg" className={cn("mb-5", className)} />;
 }
 
 export const tabHref = (range: Range, tab: string, extra?: Record<string, string>) => `${routeOf(tab)}?${rangeQuery(range, extra)}`;

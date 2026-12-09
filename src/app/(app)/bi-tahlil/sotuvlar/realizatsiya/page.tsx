@@ -49,8 +49,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3 rounded-(--radius-card) border border-slate-200/80 bg-white px-4 py-3 shadow-(--shadow-card)">
           <div className="min-w-0">
-            <div className="text-[15px] font-extrabold uppercase tracking-[0.06em] text-slate-900">Kunlik realizatsiya hisoboti</div>
-            <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-500">
+            <div className="text-[17px] font-extrabold uppercase tracking-[0.06em] text-slate-900">Kunlik realizatsiya hisoboti</div>
+            <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-[15px] text-slate-500">
               <span>Hisobot sanasi: <b className="text-slate-800">{date(r.day)}</b></span>
               <span>Bugungi ish kuni: <b className="text-slate-800">{r.wdPassed}</b></span>
               <span>Oydagi ish kuni: <b className="text-slate-800">{r.wdTotal}</b>{r.wdManual && <span className="ml-1 text-amber-700" title={`Qo'lda kiritilgan; kalendar bo'yicha ${r.wdAuto}`}>(qo&apos;lda)</span>}</span>
@@ -58,9 +58,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </div>
           </div>
           <form method="get" className="flex items-center gap-2">
-            <Input type="date" name="sana" defaultValue={isoDate(r.day)} max={isoDate()} className="h-9 w-44" aria-label="Sana" />
-            <button className="h-9 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800">Ko&apos;rsatish</button>
-            {!r.isToday && <Link href={base} className="h-9 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Bugun</Link>}
+            <span className="text-[15px] font-medium text-slate-600">Sana</span>
+            <Input type="date" name="sana" defaultValue={isoDate(r.day)} max={isoDate()} className="h-10 w-48 text-[16px]" aria-label="Sana" />
+            <button className="h-10 rounded-lg bg-slate-900 px-4 text-[15px] font-medium text-white hover:bg-slate-800">Ko&apos;rsatish</button>
+            {!r.isToday && <Link href={base} className="inline-flex h-10 items-center rounded-lg border border-slate-200 px-4 text-[15px] font-medium text-slate-600 hover:bg-slate-50">Bugun</Link>}
           </form>
         </div>
 

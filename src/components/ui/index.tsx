@@ -93,25 +93,26 @@ const statValueSize = (n: number | null) =>
   n == null || n <= 7 ? "text-[22px] sm:text-[28px]" : n <= 10 ? "text-[20px] sm:text-[24px]" : n <= 14 ? "text-[18px] sm:text-[20px]" : "text-[15px] sm:text-[17px]";
 
 /** `tag` — o'ng burchakdagi qisqa yorliq: summa nimaning summasi (masalan «xarajatsiz», «tushum − chiqim»). */
-export function StatCard({ label, value, hint, icon: Icon, tone = "default", href, tag }: {
-  label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: LucideIcon; tone?: Tone; href?: string; tag?: string;
+/** `compact` — ixcham karta (kam ichki bo'shliq, kichik ikonka); son shrifti o'zgarmaydi. */
+export function StatCard({ label, value, hint, icon: Icon, tone = "default", href, tag, compact }: {
+  label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: LucideIcon; tone?: Tone; href?: string; tag?: string; compact?: boolean;
 }) {
   const t = tones[tone];
   // h-full — bir qatordagi kartalar bir xil balandlikda (grid qatori bo'yicha cho'ziladi)
   const body = (
-    <div className={cn("flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white p-[18px] shadow-(--shadow-card) transition", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
+    <div className={cn("flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white shadow-(--shadow-card) transition", compact ? "px-3.5 py-2.5" : "p-[18px]", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
       {/* Ikonka yorliq qatorida — qiymat kartaning to'liq enini oladi va bo'linmaydi */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-[13px] font-medium leading-snug text-slate-500">{label}</div>
         {(tag || Icon) && (
           <div className="flex shrink-0 items-center gap-1.5">
             {tag && <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-600">{tag}</span>}
-            {Icon && <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl", t.icon)}><Icon size={18} /></div>}
+            {Icon && <div className={cn("flex shrink-0 items-center justify-center", compact ? "h-7 w-7 rounded-lg" : "h-10 w-10 rounded-2xl", t.icon)}><Icon size={compact ? 14 : 18} /></div>}
           </div>
         )}
       </div>
       <div className={cn("mt-2 break-words font-display leading-tight font-semibold tracking-[-0.03em]", statValueSize(valueLength(value)), t.value)}>{value}</div>
-      {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
+      {hint && <div className={cn("text-xs text-slate-500", compact ? "mt-0.5" : "mt-1")}>{hint}</div>}
     </div>
   );
   // drill-link — son bosilib ochilgan sahifada (menyu sahifasi bo'lsa ham) «Ortga» chiqadi

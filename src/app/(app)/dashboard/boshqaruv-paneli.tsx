@@ -1,6 +1,7 @@
 import type { Panel } from "@/lib/fin-report/panel";
 import { fmtNum, moneyShort, pct } from "@/lib/format";
 import { Table, Td, Th, Tr } from "@/components/ui";
+import { niceStep } from "@/components/ui/charts";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,8 +15,9 @@ const neg = (v: number) => (v < 0 ? "text-red-600" : undefined);
 function Block({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
     // Ustun sarlavhalari jadvaldagidek ikki qatorga o'tadi — 8 ustunli bloklar sahifa eniga sig'adi
-    <section className={cn("min-w-0 [&_th]:whitespace-normal [&_th]:align-bottom", className)}>
-      <h3 className="mb-2 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white">{title}</h3>
+    // Ustun sarlavhalari — sariq fonda, kattaroq (direktor iltimosi, 2026-12-09)
+    <section className={cn("min-w-0 [&_th]:whitespace-normal [&_th]:align-bottom [&_th]:border-amber-200 [&_th]:bg-amber-100 [&_th]:text-[14px] [&_th]:text-slate-800", className)}>
+      <h3 className="mb-2 rounded-lg bg-slate-900 px-3.5 py-2 text-[15px] font-bold uppercase tracking-[0.06em] text-white">{title}</h3>
       {children}
     </section>
   );
@@ -30,7 +32,7 @@ const TotalTr = ({ children }: { children: React.ReactNode }) => <tr className="
 export function PulQoldiqlari({ p }: { p: Panel }) {
   const t = p.accounts.reduce((s, a) => ({ open: s.open + a.open, inToday: s.inToday + a.inToday, outToday: s.outToday + a.outToday, inMonth: s.inMonth + a.inMonth, outMonth: s.outMonth + a.outMonth, trInMonth: s.trInMonth + a.trInMonth, trOutMonth: s.trOutMonth + a.trOutMonth, balance: s.balance + a.balance }), { open: 0, inToday: 0, outToday: 0, inMonth: 0, outMonth: 0, trInMonth: 0, trOutMonth: 0, balance: 0 });
   return (
-    <Block title="Pul qoldiqlari (kassa va bank hisoblari)">
+    <Block title="Pul qoldiqlari (kassa va bank hisoblari)" className="[&_td:first-child]:whitespace-nowrap">
       <Table>
         <thead><tr><Th>Hisob</Th><Th right>Oy boshi</Th><Th right>Bugun kirim</Th><Th right>Bugun chiqim</Th><Th right>Oy kirim</Th><Th right>Oy chiqim</Th><Th right>O&apos;tkazma kirdi (oy)</Th><Th right>O&apos;tkazma chiqdi (oy)</Th><Th right>Hozirgi qoldiq</Th></tr></thead>
         <tbody>
@@ -170,35 +172,61 @@ export function KunlikBlock({ p, fill }: { p: Panel; fill?: boolean }) {
   );
 }
 
-export function KunlikChart({ p }: { p: Panel }) {
-  const W = 760, H = 220, L = 64, R = 10, T = 12, B = 34;
-  const max = Math.max(1, ...p.daily.flatMap((d) => [d.sales, d.cashIn]));
-  const step = (W - L - R) / Math.max(1, p.daily.length);
-  const bw = Math.max(2, step / 2 - 2);
-  const y = (v: number) => T + (H - T - B) * (1 - v / max);
-  const ticks = [0, max / 2, max];
+/**
+ * Kunlik sotuv (QQS bilan) va kassaga savdo tushumi — oy boshidan tanlangan kungacha.
+ * Har kunda ikki ustun yonma-yon; tepada oy jami va kunlik o'rtacha, shtrixli chiziq — sotuvning kunlik o'rtachasi.
+ * Ustun ustiga kursor olib borilsa — aniq summa.
+ */
+export function KunlikChart({ p, wide }: { p: Panel; wide?: boolean }) {
+  // `wide` — sahifaning to'liq enida: viewBox kengroq, yozuvlar kattalashib ketmasin
+  const W = wide ? 1080 : 720, H = 260, L = 58, R = 8, T = 14, B = 30;
+  const days = p.daily;
+  const totalSales = days.reduce((s, d) => s + d.sales, 0), totalCash = days.reduce((s, d) => s + d.cashIn, 0);
+  const active = days.filter((d) => d.sales > 0).length;
+  const avg = active ? totalSales / days.length : 0;
+  const step = niceStep(Math.max(1, ...days.flatMap((d) => [d.sales, d.cashIn])));
+  const top = step * 4;
+  const slot = (W - L - R) / Math.max(1, days.length);
+  const bw = Math.min(16, Math.max(3, slot * 0.36));
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const every = days.length > 20 ? 2 : 1;
   const dd = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const Sum = ({ label, value, color }: { label: string; value: string; color: string }) => (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 text-[13px] text-slate-500"><span className={cn("h-2.5 w-2.5 shrink-0 rounded-sm", color)} />{label}</div>
+      <div className="font-display text-[20px] font-semibold tracking-tight tabular text-slate-900">{value}</div>
+    </div>
+  );
   return (
-    <section className="min-w-0 rounded-(--radius-card) border border-slate-200/80 bg-white p-4 shadow-(--shadow-card)">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[15px] font-semibold text-slate-800">Kunlik sotuv va kassaga savdo tushumi</h3>
-        <div className="flex gap-3 text-[12px] text-slate-600"><span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />Sotuv (QQS bilan)</span><span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />Kassaga savdo tushumi</span></div>
+    <section className="min-w-0 rounded-(--radius-card) border border-slate-200/80 bg-white p-4 shadow-(--shadow-card) sm:p-5">
+      <h3 className="text-[16px] font-semibold text-slate-900">Kunlik sotuv va kassaga savdo tushumi <span className="font-normal text-slate-500">· oy boshidan</span></h3>
+      <div className="mt-3 grid grid-cols-3 gap-4 border-b border-slate-100 pb-3">
+        <Sum label="Sotuv (QQS bilan), oy" value={moneyShort(totalSales)} color="bg-blue-500" />
+        <Sum label="Kassaga savdo tushumi, oy" value={moneyShort(totalCash)} color="bg-emerald-500" />
+        <Sum label="Kunlik o'rtacha sotuv" value={moneyShort(avg)} color="bg-slate-400" />
       </div>
-      <div className="overflow-x-auto"><svg viewBox={`0 0 ${W} ${H}`} width="100%" className="min-w-[560px]" role="img" aria-label="Kunlik sotuv va kassaga savdo tushumi">
-        {ticks.map((t) => (
-          <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="stroke-slate-200" /><text x={L - 6} y={y(t) + 4} textAnchor="end" className="fill-slate-400 text-[10px]">{moneyShort(t)}</text></g>
+      {totalSales + totalCash === 0 ? <p className="py-10 text-center text-[14px] text-slate-500">Oy boshidan sotuv va kassaga savdo tushumi yo&apos;q.</p> : <>
+      <div className="mt-2 overflow-x-auto"><svg viewBox={`0 0 ${W} ${H}`} width="100%" className="min-w-[600px]" role="img" aria-label="Kunlik sotuv va kassaga savdo tushumi">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i}><line x1={L} x2={W - R} y1={y(step * i)} y2={y(step * i)} className={i === 0 ? "stroke-slate-300" : "stroke-slate-100"} /><text x={L - 8} y={y(step * i) + 4} textAnchor="end" className="fill-slate-500 text-[11px]">{i === 0 ? "0" : moneyShort(step * i)}</text></g>
         ))}
-        {p.daily.map((d, i) => {
-          const x = L + i * step + 1;
+        {days.map((d, i) => {
+          const cx = L + i * slot + slot / 2;
+          const wk = d.date.getDay() === 0;
           return (
             <g key={i}>
-              {d.sales > 0 && <rect x={x} y={y(d.sales)} width={bw} height={H - B - y(d.sales)} rx={1.5} className="fill-blue-500"><title>{`${dd(d.date)}: sotuv ${fmtNum(d.sales)}`}</title></rect>}
-              {d.cashIn > 0 && <rect x={x + bw + 1} y={y(d.cashIn)} width={bw} height={H - B - y(d.cashIn)} rx={1.5} className="fill-emerald-500"><title>{`${dd(d.date)}: kassaga ${fmtNum(d.cashIn)}`}</title></rect>}
-              {(i % 3 === 0 || i === p.daily.length - 1) && <text x={x + bw} y={H - B + 14} textAnchor="middle" className="fill-slate-400 text-[10px]">{dd(d.date)}</text>}
+              {wk && <rect x={L + i * slot} y={T} width={slot} height={H - T - B} className="fill-slate-50" />}
+              <rect x={L + i * slot} y={T} width={slot} height={H - T - B} fill="transparent"><title>{`${dd(d.date)}\nSotuv: ${fmtNum(d.sales)}\nKassaga: ${fmtNum(d.cashIn)}`}</title></rect>
+              {d.sales > 0 && <rect x={cx - bw - 1} y={y(d.sales)} width={bw} height={H - B - y(d.sales)} rx={2} className="pointer-events-none fill-blue-500" />}
+              {d.cashIn > 0 && <rect x={cx + 1} y={y(d.cashIn)} width={bw} height={H - B - y(d.cashIn)} rx={2} className="pointer-events-none fill-emerald-500" />}
+              {i % every === 0 && <text x={cx} y={H - B + 17} textAnchor="middle" className={cn("text-[11px]", wk ? "fill-slate-400" : "fill-slate-600")}>{d.date.getDate()}</text>}
             </g>
           );
         })}
+        {avg > 0 && <g className="pointer-events-none"><line x1={L} x2={W - R} y1={y(avg)} y2={y(avg)} className="stroke-slate-500" strokeDasharray="5 4" /><text x={W - R - 2} y={y(avg) - 5} textAnchor="end" className="fill-slate-600 text-[11px] font-medium">o&apos;rtacha {moneyShort(avg)}</text></g>}
       </svg></div>
+      <p className="mt-1 text-[12px] text-slate-500">Pastda — oy kunlari ({days.length ? dd(days[0]!.date) : ""} dan), och fon — yakshanba. Ustun ustiga kursor olib boring — aniq summa.</p>
+      </>}
     </section>
   );
 }

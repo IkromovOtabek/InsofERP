@@ -4,7 +4,7 @@ import { salesTab } from "@/lib/bi/sales";
 import { type Range, type Gran, autoGran, addDays, isRealizationRow } from "@/lib/bi/core";
 import { money, moneyShort, fmtNum, qty, dateTime, isoDate } from "@/lib/format";
 import { Table, Th, Td, Tr, Empty, Select } from "@/components/ui";
-import { BarChart, DonutChart, HBarList, LineChart } from "@/components/ui/charts";
+import { BarChart, ColumnChart, DonutChart, HBarList, ParetoChart } from "@/components/ui/charts";
 import { Kpi, Panel, Why, Insight, Action, Note, Pager, ExportLink, Chip, Tag, tabHref } from "../ui";
 import { ROUTES } from "../ui";
 import { DRILL_LINK } from "@/components/drill-panel";
@@ -28,11 +28,11 @@ export async function SalesTab({ range, sp }: { range: Range; sp: SP }) {
     <div className="space-y-6">
       {/* Reja pulsi */}
       <div className="grid grid-cols-2 gap-3 rounded-(--radius-card) border border-slate-200/80 bg-white p-4 shadow-(--shadow-card) md:grid-cols-5">
-        <div className="col-span-2 md:col-span-1"><div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">Reja pulsi</div><div className="text-xs text-slate-500">bugun · oy boshidan · oy oxirigacha temp</div></div>
-        <div><div className="text-xs text-slate-500">Bugun</div><div className="text-lg font-semibold tabular">{moneyShort(d.pulse.today)}</div></div>
-        <div><div className="text-xs text-slate-500">Oy boshidan ({d.pulse.daysPassed} kun)</div><div className="text-lg font-semibold tabular">{moneyShort(d.pulse.monthRevenue)}</div></div>
-        <div><div className="text-xs text-slate-500">Kunlik o'rtacha</div><div className="text-lg font-semibold tabular">{moneyShort(d.pulse.perDay)}</div></div>
-        <div><div className="text-xs text-slate-500">Oy oxiri prognoz</div><div className="text-lg font-semibold tabular text-blue-600">{moneyShort(d.pulse.forecast)}</div><div className="text-[11px] text-slate-400">{d.pulse.daysLeft} kun qoldi</div></div>
+        <div className="col-span-2 md:col-span-1"><div className="text-[14px] font-bold uppercase tracking-[0.1em] text-slate-700">Reja pulsi</div><div className="text-[14px] text-slate-500">bugun · oy boshidan · oy oxirigacha temp</div></div>
+        <div><div className="text-[14px] text-slate-500">Bugun</div><div className="text-[24px] font-semibold tabular">{moneyShort(d.pulse.today)}</div></div>
+        <div><div className="text-[14px] text-slate-500">Oy boshidan ({d.pulse.daysPassed} kun)</div><div className="text-[24px] font-semibold tabular">{moneyShort(d.pulse.monthRevenue)}</div></div>
+        <div><div className="text-[14px] text-slate-500">Kunlik o'rtacha</div><div className="text-[24px] font-semibold tabular">{moneyShort(d.pulse.perDay)}</div></div>
+        <div><div className="text-[14px] text-slate-500">Oy oxiri prognoz</div><div className="text-[24px] font-semibold tabular text-blue-600">{moneyShort(d.pulse.forecast)}</div><div className="text-[13px] text-slate-500">{d.pulse.daysLeft} kun qoldi</div></div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
@@ -46,13 +46,13 @@ export async function SalesTab({ range, sp }: { range: Range; sp: SP }) {
       </div>
 
       <Panel id="dinamika" title="Sotuv dinamikasi" info="Ustunlar — joriy davr, och kulrang — oldingi davr (bir xil uzunlikdagi). Ustun ustiga kursor olib boring." action={<div className="flex gap-1">{(["day", "week", "month"] as const).map((g) => <Chip key={g} active={gran === g} href={href({ gran: g })}>{{ day: "Kunlik", week: "Haftalik", month: "Oylik" }[g]}</Chip>)}</div>}>
-        {d.dyn.some((x) => x.value > 0) ? <BarChart data={d.dyn.map((x) => ({ label: x.label, value: x.value }))} compare={d.dynPrev.map((x) => x.value)} formatValue={(v) => `${moneyShort(v)} so'm`} labelEvery={labelEvery} height={200} /> : <Note>Bu davrda sotuv yo'q.</Note>}
-        <div className="mt-4 border-t border-slate-100 pt-3"><div className="mb-1 text-xs font-medium text-slate-500">Hajm, m³</div><BarChart data={d.dynVol.map((x) => ({ label: x.label, value: x.value }))} tone="info" formatValue={(v) => `${qty(v)} m³`} labelEvery={labelEvery} height={90} /></div>
+        {d.dyn.some((x) => x.value > 0) ? <ColumnChart data={d.dyn.map((x) => ({ label: x.label, value: x.value }))} compare={d.dynPrev.map((x) => x.value)} names={["Sotuv, joriy davr (so'm)", `Oldingi davr — ${range.prevLabel}`]} formatValue={(v) => `${money(v)}`} axis={moneyShort} labelEvery={labelEvery} height={280} /> : <Note>Bu davrda sotuv yo'q.</Note>}
+        {d.dynVol.some((x) => x.value > 0) && <div className="mt-4 border-t border-slate-100 pt-3"><ColumnChart data={d.dynVol.map((x) => ({ label: x.label, value: x.value }))} tone="info" names={["Beton hajmi, m³"]} formatValue={(v) => `${qty(v)} m³`} axis={(v) => fmtNum(v, 0)} labelEvery={labelEvery} height={170} /></div>}
       </Panel>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel id="markalar" title="Marka bo'yicha sotuv" info="Tushum ulushi — beton markasi (mahsulot) kesimida.">
-          {d.productRows.length ? <DonutChart data={d.productRows.slice(0, 8).map((p) => ({ label: p.name, value: p.revenue }))} formatValue={(v) => moneyShort(v)} center={{ value: String(d.productRows.length), label: "marka" }} /> : <Note>Ma'lumot yo'q.</Note>}
+          {d.productRows.length ? <DonutChart large size={190} data={d.productRows.slice(0, 8).map((p) => ({ label: p.name, value: p.revenue }))} formatValue={(v) => moneyShort(v)} center={{ value: String(d.productRows.length), label: "marka" }} /> : <Note>Ma'lumot yo'q.</Note>}
         </Panel>
         <Panel id="top-mijozlar" title="Top mijozlar" info="Davr ichidagi tushum bo'yicha." action={<Link href={tabHref(range, "customers")} className="font-medium text-blue-600 hover:underline">Barchasini ko'rish →</Link>}>
           {d.byCustomer.length ? <HBarList data={d.byCustomer.slice(0, 8).map((c) => ({ label: c.name, value: c.revenue, hint: `${c.orders} zayavka`, sub: c.qty ? `${qty(c.qty)} m³ beton` : undefined, href: tx({ customer: c.id }) }))} formatValue={(v) => moneyShort(v)} /> : <Note>Ma'lumot yo'q.</Note>}
@@ -81,7 +81,8 @@ export async function SalesTab({ range, sp }: { range: Range; sp: SP }) {
 
       <Panel title="Pareto tahlili (80/20)" info="Kumulyativ tushum ulushi — nechta marka 80% tushumni beradi.">
         {d.pareto.length ? <>
-          <LineChart labels={d.pareto.map((p) => p.label)} series={[{ name: "Kumulyativ ulush, %", values: d.pareto.map((p) => p.value), color: "#ffa800" }]} formatValue={(v) => `${fmtNum(v, 0)}%`} height={160} />
+          <ParetoChart data={d.pareto.map((p) => ({ label: p.label, share: p.share, cum: p.value }))} formatValue={(v) => `${fmtNum(v, 1)}%`} />
+          <div className="mt-3" />
           <Insight>{d.paretoCount} ta marka ({fmtNum((d.paretoCount / d.pareto.length) * 100, 0)}% assortiment) tushumning 80%ini beradi. {d.pareto.length - d.paretoCount} ta marka qolgan 20% uchun — ularni assortimentda saqlash tannarxini tekshiring.</Insight>
         </> : <Note>Ma'lumot yo'q.</Note>}
       </Panel>
@@ -129,13 +130,13 @@ export async function SalesTab({ range, sp }: { range: Range; sp: SP }) {
 
       {/* Batafsil tranzaksiyalar */}
       <Panel id="tranzaksiyalar" title="Batafsil tranzaksiyalar" info="Zayavka pozitsiyalari — davr bo'yicha. Filtrlash va eksport." padded={false} action={<ExportLink type="sales" range={range} />}>
-        <form method="get" action={ROUTES.sales} className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 text-[13px]">
+        <form method="get" action={ROUTES.sales} className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 text-[15px]">
           {range.period === "custom" ? <><input type="hidden" name="from" value={isoDate(range.from)} /><input type="hidden" name="to" value={isoDate(addDays(range.to, -1))} /></> : <input type="hidden" name="period" value={range.period} />}{sp.gran && <input type="hidden" name="gran" value={sp.gran} />}
-          <Select name="customer" aria-label="Mijoz" defaultValue={sp.customer ?? ""} className="h-8 w-56"><option value="">Barcha mijozlar</option>{d.customerOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-          <Select name="product" aria-label="Marka" defaultValue={sp.product ?? ""} className="h-8 w-40"><option value="">Barcha markalar</option>{d.productOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-          <Select name="size" aria-label="Sahifadagi qatorlar" defaultValue={String(size)} className="h-8 w-20"><option value="25">25</option><option value="50">50</option><option value="100">100</option></Select>
-          <button className="h-8 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white">Qo'llash</button>
-          {(sp.customer || sp.product) && <Link href={tabHref(range, "sales")} className="text-xs text-slate-500 hover:underline">Tozalash</Link>}
+          <Select name="customer" aria-label="Mijoz" defaultValue={sp.customer ?? ""} className="h-10 w-64 text-[15px]"><option value="">Barcha mijozlar</option>{d.customerOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          <Select name="product" aria-label="Marka" defaultValue={sp.product ?? ""} className="h-10 w-48 text-[15px]"><option value="">Barcha markalar</option>{d.productOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          <Select name="size" aria-label="Sahifadagi qatorlar" defaultValue={String(size)} className="h-10 w-24 text-[15px]"><option value="25">25</option><option value="50">50</option><option value="100">100</option></Select>
+          <button className="h-10 rounded-lg bg-slate-900 px-4 text-[15px] font-medium text-white">Qo'llash</button>
+          {(sp.customer || sp.product) && <Link href={tabHref(range, "sales")} className="text-[15px] text-slate-500 hover:underline">Tozalash</Link>}
         </form>
         <Table className="rounded-none border-0 shadow-none">
           <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Marka</Th><Th right>Miqdor</Th><Th right>Narx</Th><Th right>Summa</Th><Th right>Foyda</Th><Th>Holat</Th></tr></thead>

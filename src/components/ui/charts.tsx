@@ -33,6 +33,125 @@ export function BarChart({ data, tone = "brand", height = 160, formatValue = Str
   );
 }
 
+/** Shkala uchun «yumaloq» qadam: 1, 2, 2.5, 5 × 10ⁿ — o'q yozuvlari 0 · 50 mln · 100 mln kabi o'qilsin. */
+export function niceStep(max: number, n = 4) {
+  const raw = (max || 1) / n, p = 10 ** Math.floor(Math.log10(raw));
+  return ([1, 2, 2.5, 5, 10].find((m) => m * p >= raw) ?? 10) * p;
+}
+
+/**
+ * Tushunarli ustunli grafik (SVG): chapda qiymat o'qi va to'r chiziqlar, pastda yorliqlar, tepada izoh (legend).
+ * `compare` — oldingi davr (kulrang ustun yonma-yon). Ustunlar kam bo'lsa (≤ 14) — har ustun ustida qiymati.
+ * `axis` — o'qdagi qisqa yozuv (masalan moneyShort), `formatValue` — kursor olib borilganda aniq qiymat.
+ */
+export function ColumnChart({ data, compare, tone = "brand", height = 240, formatValue = String, axis, labelEvery = 1, names }: {
+  data: { label: string; value: number }[];
+  compare?: number[];
+  tone?: ChartTone;
+  height?: number;
+  formatValue?: (v: number) => string;
+  axis?: (v: number) => string;
+  labelEvery?: number;
+  /** Izoh: [joriy, oldingi] nomlari */
+  names?: [string, string?];
+}) {
+  // viewBox ~ grafikning odatdagi kengligi: SVG eniga cho'zilganda yozuvlar haddan tashqari kattalashmasin
+  const W = 1040, H = height, L = 64, R = 8, T = 22, B = 28;
+  const n = Math.max(1, data.length);
+  const step = niceStep(Math.max(1, ...data.map((d) => d.value), ...(compare ?? [])));
+  const top = step * 4;
+  const y = (v: number) => T + (H - T - B) * (1 - Math.max(0, v) / top);
+  const slot = (W - L - R) / n;
+  const bw = Math.min(compare ? 22 : 40, slot * (compare ? 0.36 : 0.62));
+  const showVals = n <= 14;
+  const fmtAxis = axis ?? formatValue;
+  const color = hexTone[tone];
+  return (
+    <div className="min-w-0">
+      {names && (
+        <div className="mb-1.5 flex flex-wrap gap-4 text-[13px] text-slate-600">
+          <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: color }} />{names[0]}</span>
+          {compare && names[1] && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-slate-300" />{names[1]}</span>}
+        </div>
+      )}
+      <div className="overflow-x-auto"><svg viewBox={`0 0 ${W} ${H}`} width="100%" className="min-w-[560px]" role="img">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i}><line x1={L} x2={W - R} y1={y(step * i)} y2={y(step * i)} className={i === 0 ? "stroke-slate-300" : "stroke-slate-100"} /><text x={L - 8} y={y(step * i) + 4} textAnchor="end" className="fill-slate-500 text-[12px]">{i === 0 ? "0" : fmtAxis(step * i)}</text></g>
+        ))}
+        {data.map((d, i) => {
+          const cx = L + i * slot + slot / 2, prev = compare?.[i] ?? 0;
+          const xCur = compare ? cx + 1 : cx - bw / 2;
+          return (
+            <g key={i}>
+              <rect x={L + i * slot} y={T} width={slot} height={H - T - B} fill="transparent"><title>{`${d.label}: ${formatValue(d.value)}${compare ? `\noldingi davr: ${formatValue(prev)}` : ""}`}</title></rect>
+              {compare && prev > 0 && <rect x={cx - bw - 1} y={y(prev)} width={bw} height={H - B - y(prev)} rx={2} className="pointer-events-none fill-slate-300" />}
+              {d.value > 0 && <rect x={xCur} y={y(d.value)} width={bw} height={Math.max(2, H - B - y(d.value))} rx={2} fill={color} className="pointer-events-none" />}
+              {showVals && d.value > 0 && <text x={xCur + bw / 2} y={y(d.value) - 5} textAnchor="middle" className="pointer-events-none fill-slate-700 text-[11px] font-semibold">{fmtAxis(d.value)}</text>}
+              {i % labelEvery === 0 && <text x={cx} y={H - B + 18} textAnchor="middle" className="fill-slate-600 text-[12px]">{d.label}</text>}
+            </g>
+          );
+        })}
+      </svg></div>
+    </div>
+  );
+}
+
+/**
+ * Pareto (80/20): har marka ulushi — ustun (chap o'q, %), kumulyativ ulush — chiziq (o'ng o'q, 0–100%),
+ * shtrixli chiziq — 80% chegarasi. 80% ichidagi markalar rangli, qolganlari kulrang. Ko'pi bilan `limit` ta marka.
+ */
+export function ParetoChart({ data, limit = 20, formatValue = (v: number) => `${v.toFixed(1)}%` }: {
+  data: { label: string; share: number; cum: number }[];
+  limit?: number;
+  formatValue?: (v: number) => string;
+}) {
+  const rows = data.slice(0, limit);
+  const W = 1040, L = 48, R = 48, T = 16;
+  const n = Math.max(1, rows.length);
+  const slot = (W - L - R) / n, bw = Math.min(36, slot * 0.6);
+  const tilt = slot < 130, maxLen = tilt ? 16 : Math.floor(slot / 7.5);
+  const B = tilt ? 86 : 36, H = 250 + B;
+  const sStep = niceStep(Math.max(1, ...rows.map((r) => r.share)));
+  const sTop = sStep * 4;
+  const ys = (v: number) => T + (H - T - B) * (1 - v / sTop);
+  const yc = (v: number) => T + (H - T - B) * (1 - v / 100);
+  const cut = rows.findIndex((r) => r.cum >= 80);
+  const pts = rows.map((r, i) => `${(L + i * slot + slot / 2).toFixed(1)},${yc(r.cum).toFixed(1)}`).join(" ");
+  return (
+    <div className="min-w-0">
+      <div className="mb-1.5 flex flex-wrap gap-4 text-[13px] text-slate-600">
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: hexTone.brand }} />Marka ulushi (80% ichida)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-slate-300" />Qolgan markalar</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: hexTone.info }} />Kumulyativ ulush (o&apos;ng o&apos;q)</span>
+      </div>
+      <div className="overflow-x-auto"><svg viewBox={`0 0 ${W} ${H}`} width="100%" className="min-w-[560px]" role="img" aria-label="Pareto tahlili">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i}>
+            <line x1={L} x2={W - R} y1={ys(sStep * i)} y2={ys(sStep * i)} className={i === 0 ? "stroke-slate-300" : "stroke-slate-100"} />
+            <text x={L - 6} y={ys(sStep * i) + 4} textAnchor="end" className="fill-slate-500 text-[12px]">{`${+(sStep * i).toFixed(1)}%`}</text>
+            <text x={W - R + 6} y={yc(25 * i) + 4} className="fill-blue-600 text-[12px]">{25 * i}%</text>
+          </g>
+        ))}
+        <line x1={L} x2={W - R} y1={yc(80)} y2={yc(80)} stroke={hexTone.danger} strokeDasharray="6 4" />
+        <text x={L + 4} y={yc(80) - 5} className="text-[12px] font-semibold" fill={hexTone.danger}>80% chegarasi</text>
+        {rows.map((r, i) => {
+          const cx = L + i * slot + slot / 2, inCore = cut < 0 || i <= cut;
+          return (
+            <g key={i}>
+              <rect x={cx - bw / 2} y={ys(r.share)} width={bw} height={Math.max(1, H - B - ys(r.share))} rx={2} fill={inCore ? hexTone.brand : "var(--color-slate-300)"}><title>{`${r.label}: ulushi ${formatValue(r.share)}, kumulyativ ${formatValue(r.cum)}`}</title></rect>
+              {/* Marka kam bo'lsa — nomi to'liq va to'g'ri; ko'p bo'lsa — qiya va qisqartirilgan */}
+              <text transform={tilt ? `translate(${cx + 4},${H - B + 12}) rotate(-40)` : `translate(${cx},${H - B + 18})`} textAnchor={tilt ? "end" : "middle"} className={cn("text-[13px]", inCore ? "fill-slate-800 font-medium" : "fill-slate-500")}>{r.label.length > maxLen ? `${r.label.slice(0, maxLen - 1)}…` : r.label}</text>
+            </g>
+          );
+        })}
+        <polyline points={pts} fill="none" stroke={hexTone.info} strokeWidth={2.5} strokeLinejoin="round" />
+        {rows.map((r, i) => <circle key={i} cx={L + i * slot + slot / 2} cy={yc(r.cum)} r={3.5} fill="#fff" stroke={hexTone.info} strokeWidth={2} className="pointer-events-none" />)}
+      </svg></div>
+      {data.length > limit && <p className="mt-1 text-[12px] text-slate-500">Grafikda birinchi {limit} ta marka; jami {data.length} ta.</p>}
+    </div>
+  );
+}
+
 /** Gorizontal bar ro'yxat — reyting / taqsimot. */
 /** `href` — qator bosilsa ochiladigan manba (masalan shu mijozning tranzaksiyalari). */
 export function HBarList({ data, tone = "brand", formatValue = String, max: maxIn }: {
@@ -119,11 +238,13 @@ export function LineChart({ series, labels, height = 180, formatValue = String, 
 }
 
 /** Donut — ulushlar. */
-export function DonutChart({ data, formatValue = String, size = 150, center }: {
+export function DonutChart({ data, formatValue = String, size = 150, center, large }: {
   data: { label: string; value: number; color?: string }[];
   formatValue?: (v: number) => string;
   size?: number;
   center?: { value: string; label?: string };
+  /** Kattaroq yozuvlar va har qatorda ulush chizig'i — ro'yxat bo'sh joyni to'ldiradi */
+  large?: boolean;
 }) {
   const total = data.reduce((s, d) => s + d.value, 0) || 1;
   const R = 50, r = 34, C = 60;
@@ -145,11 +266,14 @@ export function DonutChart({ data, formatValue = String, size = 150, center }: {
           {center.label && <text x={60} y={72} textAnchor="middle" className="fill-slate-500" style={{ fontSize: 8 }}>{center.label}</text>}
         </>}
       </svg>
-      <ul className="min-w-0 flex-1 space-y-1.5 text-[13px]">
+      <ul className={cn("min-w-0 flex-1", large ? "space-y-2.5 text-[15px]" : "space-y-1.5 text-[13px]")}>
         {arcs.map((a, i) => (
-          <li key={i} className="flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: a.color }} /><span className="truncate text-slate-700">{a.label}</span></span>
-            <span className="shrink-0 tabular text-slate-600">{formatValue(a.value)} <span className="text-xs text-slate-400">{a.share.toFixed(0)}%</span></span>
+          <li key={i}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex min-w-0 items-center gap-2"><span className={cn("shrink-0 rounded-sm", large ? "h-3 w-3" : "h-2.5 w-2.5")} style={{ background: a.color }} /><span className={cn("truncate", large ? "font-medium text-slate-800" : "text-slate-700")}>{a.label}</span></span>
+              <span className={cn("shrink-0 tabular", large ? "font-semibold text-slate-800" : "text-slate-600")}>{formatValue(a.value)} <span className={cn(large ? "ml-1 text-[13px] font-medium text-slate-500" : "text-xs text-slate-400")}>{a.share.toFixed(0)}%</span></span>
+            </div>
+            {large && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${Math.max(1, a.share)}%`, background: a.color }} /></div>}
           </li>
         ))}
       </ul>

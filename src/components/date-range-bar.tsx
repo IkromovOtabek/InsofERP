@@ -18,7 +18,7 @@ const dmy = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFu
 export const rangeText = (from: Date, toIncl: Date) => (iso(from) === iso(toIncl) ? dmy(from) : `${dmy(from)} — ${dmy(toIncl)}`);
 
 export function DateRangeBar({
-  base, from, to, names = { from: "dan", to: "gacha" }, keep = {}, extra = {}, allFrom, yearStart, label, children, className,
+  base, from, to, names = { from: "dan", to: "gacha" }, keep = {}, extra = {}, allFrom, yearStart, label, children, className, size,
 }: {
   /** Sahifa yo'li (masalan "/cashflow") */
   base: string;
@@ -40,6 +40,8 @@ export function DateRangeBar({
   /** O'ng tomondagi qo'shimcha (Excel, filtrlar) */
   children?: React.ReactNode;
   className?: string;
+  /** `lg` — kattaroq yozuvlar (Tahlil sahifalari) */
+  size?: "lg";
 }) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = (y: number, m: number, d: number) => new Date(y, m, d);
@@ -59,32 +61,34 @@ export function DateRangeBar({
   const href = (a: Date, b: Date) => `${base}?${new URLSearchParams([...kept, ...Object.entries(extra), [names.from, iso(a)], [names.to, iso(b)]])}`;
   const f = iso(from), t = iso(to);
   const text = label ?? rangeText(from, to);
+  const lg = size === "lg";
+  const inputCls = cn("rounded-lg border border-slate-200 bg-white px-2 text-slate-900", lg ? "h-10 w-44 text-[15px]" : "h-9 w-40 text-sm");
 
   return (
-    <div data-excel-period={rangeText(from, to)} className={cn("mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-card) border border-slate-200/80 bg-white px-3 py-2.5 text-sm shadow-(--shadow-card)", className)}>
+    <div data-excel-period={rangeText(from, to)} className={cn("mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-card) border border-slate-200/80 bg-white px-3 py-2.5 shadow-(--shadow-card)", lg ? "text-[15px]" : "text-sm", className)}>
       {/* key — tezkor tugma bosilganda maydonlar yangi sanani ko'rsatsin (defaultValue faqat birinchi chizishda o'qiladi) */}
       <form key={`${f}_${t}`} action={base} method="get" className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900"><CalendarDays size={16} className="text-slate-500" /> Davr</span>
+        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900"><CalendarDays size={lg ? 18 : 16} className="text-slate-500" /> Davr</span>
         {kept.map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         {Object.entries(extra).map(([k, v]) => <input key={`x-${k}`} type="hidden" name={k} value={v} />)}
-        <label className="flex items-center gap-1.5 text-xs text-slate-500">Sanadan
-          <input type="date" name={names.from} defaultValue={f} max={iso(today)} aria-label="Sanadan" className="h-9 w-40 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-900" />
+        <label className={cn("flex items-center gap-1.5 text-slate-500", lg ? "text-[14px]" : "text-xs")}>Sanadan
+          <input type="date" name={names.from} defaultValue={f} max={iso(today)} aria-label="Sanadan" className={inputCls} />
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-slate-500">Sanagacha
-          <input type="date" name={names.to} defaultValue={t} aria-label="Sanagacha" className="h-9 w-40 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-900" />
+        <label className={cn("flex items-center gap-1.5 text-slate-500", lg ? "text-[14px]" : "text-xs")}>Sanagacha
+          <input type="date" name={names.to} defaultValue={t} aria-label="Sanagacha" className={inputCls} />
         </label>
-        <button className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Ko&apos;rsatish</button>
+        <button className={cn("inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50", lg ? "h-10 text-[15px]" : "h-9 text-sm")}>Ko&apos;rsatish</button>
       </form>
       <div className="flex flex-wrap gap-1.5">
         {presets.map(([l, a, b]) => {
           const on = iso(a) === f && iso(b) === t;
           return (
             <Link key={l} href={href(a, b)} prefetch={false} aria-current={on ? "page" : undefined}
-              className={cn("rounded-full border px-3 py-1 text-xs font-medium transition", on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-100")}>{l}</Link>
+              className={cn("rounded-full border font-medium transition", lg ? "px-3.5 py-1.5 text-[14px]" : "px-3 py-1 text-xs", on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-100")}>{l}</Link>
           );
         })}
       </div>
-      <span className="text-[13px] font-medium text-slate-700">{text}</span>
+      <span className={cn("font-medium text-slate-700", lg ? "text-[15px]" : "text-[13px]")}>{text}</span>
       {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
