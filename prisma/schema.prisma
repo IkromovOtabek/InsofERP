@@ -166,6 +166,12 @@ model CompanySettings {
   crmAiTelegram          Boolean   @default(true)
   /// Jonli yordamchi (`lib/crm/live-ai.ts`): brauzer telefonida suhbat paytida matn, narx hisobi va maslahat operator ekranida
   crmLiveAi              Boolean   @default(false)
+  /// Kunlik qo'ng'iroqlar hisoboti (`lib/crm/call-report.ts`) Telegramga: direktorga to'liq, operatorga o'ziniki
+  crmAiReport            Boolean   @default(true)
+  /// Hisobot soati (Toshkent)
+  crmAiReportHour        Int       @default(19)
+  /// Oxirgi avtomatik yuborilgan kun (YYYY-MM-DD) — shartli yangilash bilan: kuniga bir marta, bir nechta jarayonda ham
+  crmAiReportDay         String?
   /// onlinePBX qo'ng'iroqlar tarixi shu paytgacha sinxronlangan (`lib/pbx/sync.ts`)
   pbxSyncedAt            DateTime?
   /// onlinePBX webhook manzilidagi maxfiy kalit (`/api/crm/pbx?k=`) — Telefoniya sozlamasida yaratiladi

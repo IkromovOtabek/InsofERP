@@ -139,6 +139,8 @@ const callAiSchema = z.object({
   crmAiEnabled: on,
   crmAiTelegram: on,
   crmLiveAi: on,
+  crmAiReport: on,
+  crmAiReportHour: zInt(0, 23, "Hisobot soati 0–23"),
   crmAiMinTalkSec: zInt(5, 600, "Minimal gaplashuv 5–600 soniya"),
 });
 
@@ -146,13 +148,25 @@ export async function saveCallAi(_p: ActionState, fd: FormData): Promise<ActionS
   const s = await requireAction("crm", "manage");
   const r = parseForm(callAiSchema, fd);
   if ("error" in r) return { error: r.error };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true } });
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true, crmAiReport: true, crmAiReportHour: true } });
   // Yoqilgan paytdan keyingi qo'ng'iroqlar tahlil qilinadi — eski tarix (xarajat) navbatga tushmaydi
   const data = { ...r.data, ...(r.data.crmAiEnabled && !before?.crmAiEnabled ? { crmAiFrom: new Date() } : {}) };
   await db.companySettings.upsert({ where: { id: "main" }, update: data, create: { id: "main", ...data } });
   await audit(db, s.userId, "UPDATE", "CompanySettings", "main", before, data);
   revalidatePath("/crm/sozlamalar");
   return { ok: true, note: r.data.crmAiEnabled ? "Saqlandi — bundan keyingi qo'ng'iroqlar tahlil qilinadi" : "Saqlandi" };
+}
+
+/** Kunlik qo'ng'iroqlar hisobotini hozir yuborish (bugungi kun; avtomatik kechki hisobotga ta'sir qilmaydi) */
+export async function sendCallReportNow(): Promise<ActionState> {
+  const s = await requireAction("crm", "manage");
+  const { sendCallReport } = await import("@/lib/crm/call-report");
+  const r = await sendCallReport({ manual: true });
+  await audit(db, s.userId, "CREATE", "CrmCallReport", "main", undefined, { sent: r.sent, planned: r.planned, calls: r.calls });
+  if (r.skipped === "EMPTY") return { error: "Bugun qo'ng'iroq yo'q — hisobot yuborilmadi" };
+  if (r.noBot) return { error: "Telegram bot ulanmagan (TELEGRAM_BOT_TOKEN)" };
+  if (!r.planned) return { error: "Telegram'ga ulangan direktor yoki operator yo'q" };
+  return { ok: true, note: `Yuborildi: ${r.sent}/${r.planned} ta chatga` };
 }
 
 /** Qo'ng'iroqlar tarixini hozir olish (oxirgi 7 kun) */

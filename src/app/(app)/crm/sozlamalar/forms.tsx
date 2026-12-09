@@ -5,7 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { Button, Checkbox, Field, FormError, Input, Select } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import { GROUP_LABEL } from "@/lib/crm/labels";
-import { rotatePbxHook, saveActivity, saveCallAi, saveExt, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
+import { rotatePbxHook, saveActivity, saveCallAi, saveExt, sendCallReportNow, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
 
 type Act = (p: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -76,15 +76,32 @@ export function ActivityForm({ active, cold }: { active: number; cold: number })
 }
 
 /** AI qo'ng'iroq tahlili sozlamasi */
-export function CallAiForm({ enabled, telegram, live, minTalk, ready }: { enabled: boolean; telegram: boolean; live: boolean; minTalk: number; ready: boolean }) {
+export function CallAiForm({ enabled, telegram, live, report, reportHour, minTalk, ready }: {
+  enabled: boolean; telegram: boolean; live: boolean; report: boolean; reportHour: number; minTalk: number; ready: boolean;
+}) {
   const { state, pending, onSubmit } = useForm(saveCallAi);
   return (
     <form onSubmit={onSubmit} className="grid max-w-md gap-3">
       <Checkbox name="crmAiEnabled" label="Qo'ng'iroqlarni AI tahlil qilsin" defaultChecked={enabled} disabled={!ready && !enabled} />
       <Checkbox name="crmAiTelegram" label="Har tahlildan keyin operator va direktorga Telegram xabar" defaultChecked={telegram} />
       <Checkbox name="crmLiveAi" label="Jonli yordamchi: suhbat paytida matn, narx va maslahat (brauzer telefonida)" defaultChecked={live} disabled={!ready && !live} />
-      <Field label="Minimal gaplashuv, soniya" hint="Bundan qisqa suhbat tahlil qilinmaydi"><Input name="crmAiMinTalkSec" type="number" defaultValue={minTalk} required /></Field>
+      <Checkbox name="crmAiReport" label="Kunlik qo'ng'iroqlar hisoboti Telegramga (direktorga to'liq, operatorga o'ziniki)" defaultChecked={report} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Hisobot soati (Toshkent)" hint="0–23"><Input name="crmAiReportHour" type="number" defaultValue={reportHour} required /></Field>
+        <Field label="Minimal gaplashuv, soniya" hint="Bundan qisqa suhbat tahlil qilinmaydi"><Input name="crmAiMinTalkSec" type="number" defaultValue={minTalk} required /></Field>
+      </div>
       <div className="flex items-center gap-3"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
+    </form>
+  );
+}
+
+/** Kunlik qo'ng'iroqlar hisobotini hozir yuborish */
+export function CallReportButton() {
+  const [state, action, pending] = useActionState<ActionState, FormData>(async () => sendCallReportNow(), undefined);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); startTransition(() => action(new FormData())); }} className="flex flex-wrap items-center gap-3">
+      <Button type="submit" variant="secondary" disabled={pending}>{pending ? "Yuborilmoqda…" : "Bugungi hisobotni hozir yuborish"}</Button>
+      <Status state={state} />
     </form>
   );
 }
