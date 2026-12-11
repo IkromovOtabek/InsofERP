@@ -90,7 +90,7 @@ const SCHEMA = {
       required: ["kind", "date", "time", "text"],
       additionalProperties: false,
     },
-    operatorScore: { type: "integer", minimum: 1, maximum: 10, description: "Operator suhbatni qanday olib bordi (salom, ehtiyojni aniqlash, narx, keyingi qadam)" },
+    operatorScore: { type: "integer", description: "1–10 ball: operator suhbatni qanday olib bordi (salom, ehtiyojni aniqlash, narx, keyingi qadam)" },
     operatorTips: { type: "array", items: { type: "string" }, description: "Operatorga 0–3 ta aniq maslahat" },
   },
   required: ["summary", "need", "products", "priceAsked", "priceQuoted", "objections", "address", "deliveryWhen", "interest", "sentiment", "next", "operatorScore", "operatorTips"],
@@ -101,7 +101,7 @@ const SYSTEM = `Sen beton zavodi (tayyor beton m³, ustun, FBS blok va boshqa be
 Senga operator va mijoz o'rtasidagi telefon suhbatining avtomatik matni beriladi. Matnda xatolar, o'zbek-rus aralash so'zlar, kirill bo'lishi mumkin,
 kim gapirgani ajratilmagan — mazmunidan tushun (savol beruvchi/narx so'rovchi — odatda mijoz, narx aytuvchi — operator).
 Faqat suhbatda bor narsani yoz; aytilmaganini o'ylab topma (null yoki bo'sh ro'yxat). Barcha matnlar o'zbek tilida, lotin yozuvida, qisqa.
-Natijani save_call_analysis asbobi orqali qaytar.`;
+Natijani berilgan JSON sxemasi bo'yicha qaytar.`;
 
 async function analyze(input: { transcript: string; today: string; customer: string | null; operator: string | null; direction: string; catalog: string[] }): Promise<{ ai: CallAi; model: string }> {
   const client = new Anthropic();
@@ -115,15 +115,17 @@ async function analyze(input: { transcript: string; today: string; customer: str
   ].filter(Boolean).join("\n");
   const res = await client.messages.create({
     model,
-    max_tokens: 2048,
+    max_tokens: 16000,
     system: [{ type: "text", text: SYSTEM }],
-    tools: [{ name: "save_call_analysis", description: "Suhbat tahlilini saqlash", input_schema: SCHEMA as unknown as Anthropic.Tool.InputSchema }],
-    tool_choice: { type: "tool", name: "save_call_analysis" },
+    // Yangi modellar majburiy tool_choice ni qabul qilmaydi (400) — natija structured output (JSON sxema) bilan olinadi
+    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: "user", content: `${ctx}\n\nSUHBAT MATNI:\n${input.transcript.slice(0, 60_000)}` }],
   });
-  const use = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-  if (!use) throw new Error(res.stop_reason === "refusal" ? "Model tahlil qilishdan bosh tortdi" : "Model natija qaytarmadi");
-  return { ai: use.input as CallAi, model: res.model };
+  if (res.stop_reason === "refusal") throw new Error("Model tahlil qilishdan bosh tortdi");
+  if (res.stop_reason === "max_tokens") throw new Error("Model javobi uzilib qoldi");
+  const text = res.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text;
+  if (!text) throw new Error("Model natija qaytarmadi");
+  return { ai: JSON.parse(text) as CallAi, model: res.model };
 }
 
 /* ───────────── Qayta ishlash ───────────── */

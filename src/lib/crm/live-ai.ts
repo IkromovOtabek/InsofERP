@@ -71,7 +71,7 @@ const SCHEMA = {
 
 const SYSTEM = `Sen beton zavodi sotuv operatorining jonli yordamchisisan. Suhbat hozir davom etmoqda; matn avtomatik (xatolar, o'zbek-rus aralash bo'lishi mumkin).
 OPERATOR: — zavod xodimi, MIJOZ: — qo'ng'iroqdagi xaridor. Faqat suhbatda aytilganga tayan, o'ylab topma.
-Matnlar o'zbek tilida, lotin yozuvida, juda qisqa — operator gaplashayotib bir qarashda o'qiydi. Natijani live_hint asbobi bilan qaytar.`;
+Matnlar o'zbek tilida, lotin yozuvida, juda qisqa — operator gaplashayotib bir qarashda o'qiydi. Natijani berilgan JSON sxemasi bo'yicha qaytar.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
 
@@ -87,18 +87,18 @@ export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | nu
   const client = new Anthropic();
   const res = await client.messages.create({
     model: process.env.CRM_LIVE_MODEL || MODEL,
-    max_tokens: 1024,
+    max_tokens: 4096,
     system: [{ type: "text", text: SYSTEM }, { type: "text", text: `KATALOG:\n${catalog.map((p) => p.name).join("\n")}`, cache_control: { type: "ephemeral" } }],
-    tools: [{ name: "live_hint", description: "Operatorga jonli maslahat", input_schema: SCHEMA as unknown as Anthropic.Tool.InputSchema }],
-    tool_choice: { type: "tool", name: "live_hint" },
+    // Majburiy tool_choice yangi modellarda 400 beradi — structured output (JSON sxema); jonli bo'lgani uchun past effort
+    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> } },
     messages: [{
       role: "user",
       content: `${customer ? `Mijoz (CRM): ${customer.name}\n` : ""}SUHBAT:\n${lines.map((l) => `${l.who === "op" ? "OPERATOR" : "MIJOZ"}: ${l.text}`).join("\n")}`,
     }],
   });
-  const use = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-  if (!use) throw new Error("AI javob bermadi");
-  const ai = use.input as Omit<LiveAnalysis, "rows" | "sum" | "sumNds"> & { products?: { name: string; qty: number | null; unit: string | null }[] };
+  const text = res.stop_reason === "end_turn" ? res.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text : undefined;
+  if (!text) throw new Error("AI javob bermadi");
+  const ai = JSON.parse(text) as Omit<LiveAnalysis, "rows" | "sum" | "sumNds"> & { products?: { name: string; qty: number | null; unit: string | null }[] };
 
   // Narx — kod hisoblaydi: katalog bazaviy narxi; perechisleniyeda QQS bilan; mijozning shu mahsulotdagi oxirgi narxi
   const byName = new Map(catalog.map((p) => [norm(p.name), p]));
