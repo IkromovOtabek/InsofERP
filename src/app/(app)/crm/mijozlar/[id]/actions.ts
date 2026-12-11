@@ -7,6 +7,8 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
 import { canSeeClient } from "@/lib/crm/scope";
+import { normalizePhone } from "@/lib/phone";
+import { slotOf } from "@/lib/crm/dates";
 
 /**
  * Mijoz kartasi (amoCRM kabi): izoh, vazifa (qo'yish / bajarish / bekor qilish), belgilar, blok.
@@ -43,6 +45,24 @@ export async function addNoteAction(customerId: string, text: string, dealIdIn?:
 }
 
 /** `due` — Toshkent vaqti `yyyy-mm-ddThh:mm` (datetime-local). Boshqa xodimga — faqat menejer */
+/** Xodimning shu kundagi band slotlari («HH:MM»): ochiq (bajarilmagan, bekor qilinmagan) vazifalar muddati. */
+async function busyTaskSlots(assigneeId: string, date: string): Promise<string[]> {
+  const from = new Date(`${date}T00:00:00+05:00`);
+  const rows = await db.crmTask.findMany({
+    where: { assigneeId, doneAt: null, cancelledAt: null, dueAt: { gte: from, lt: new Date(from.getTime() + 864e5) } },
+    select: { dueAt: true },
+  });
+  return [...new Set(rows.map((r) => slotOf(r.dueAt)))];
+}
+
+/** Vazifa formasi uchun: tanlangan xodim va kunda band vaqtlar (ro'yxatda ko'rsatilmaydi). Boshqa xodimniki — menejerga. */
+export async function taskBusySlotsAction(assigneeId: string | null, date: string): Promise<string[]> {
+  const s = await requireAction("crm", "task");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const who = assigneeId && assigneeId !== s.userId && canDo(s, "crm", "manage") ? assigneeId : s.userId;
+  return busyTaskSlots(who, date);
+}
+
 export async function addTaskAction(customerId: string, input: { kind: string; text: string; due: string; assigneeId?: string | null; dealId?: string | null }): Promise<ActionState> {
   const s = await requireAction("crm", "task");
   const kind = (TASK_KINDS as readonly string[]).includes(input.kind) ? input.kind : "CALL";
@@ -62,6 +82,9 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
   if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
   const dealId = await dealOf(customerId, input.dealId);
   if (dealId === false) return { error: "Sdelka topilmadi" };
+  // Faqat bo'sh vaqtga: shu xodimning shu 30 daqiqalik slotida ochiq vazifa bo'lmasin
+  if ((await busyTaskSlots(assigneeId, input.due.slice(0, 10))).includes(slotOf(dueAt)))
+    return { error: `${input.due.slice(11)} band — shu vaqtda boshqa vazifa bor, bo'sh vaqtni tanlang`, field: "due" };
   const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId, dealId } });
   await audit(db, s.userId, "CREATE", "CrmTask", t.id, undefined, t);
   if (assigneeId !== s.userId) {
@@ -250,4 +273,33 @@ export async function updateClientFieldAction(customerId: string, field: InlineF
   revalidatePath(`/crm/mijozlar/${customerId}`);
   revalidatePath("/crm/mijozlar");
   return { ok: true, note: "Saqlandi" };
+}
+
+/**
+ * Qo'shimcha kontaktlar (zavodning boshqa xodimlari): nomi + raqami. Ro'yxat butunligicha almashtiriladi (tartib — kiritilgan
+ * tartibda); oldingi va yangi holat auditga yoziladi.
+ */
+export async function saveExtraPhonesAction(customerId: string, rows: { name: string; phone: string }[]): Promise<ActionState> {
+  const s = await requireAction("crm", "client");
+  if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
+  const list = rows.map((r) => ({ name: r.name.trim(), phone: r.phone.trim() })).filter((r) => r.name || r.phone);
+  if (list.length > 30) return { error: "Ko'pi bilan 30 ta qo'shimcha raqam" };
+  const data: { name: string; phone: string; phoneNorm: string; sort: number }[] = [];
+  for (const [i, r] of list.entries()) {
+    if (!r.phone) return { error: `${i + 1}-qator: raqamni yozing` };
+    if (!r.name) return { error: `${i + 1}-qator: kimning raqami — nomini yozing (masalan «Ta'minotchi Alisher»)` };
+    if (r.name.length > 120) return { error: `${i + 1}-qator: nom juda uzun` };
+    const norm = normalizePhone(r.phone);
+    if (!norm) return { error: `${i + 1}-qator: raqam noto'g'ri — +998 90 123 45 67 ko'rinishida yozing` };
+    if (data.some((x) => x.phoneNorm === norm)) return { error: `${i + 1}-qator: bu raqam ro'yxatda bor` };
+    data.push({ name: r.name, phone: norm, phoneNorm: norm, sort: i });
+  }
+  await db.$transaction(async (tx) => {
+    const before = await tx.customerPhone.findMany({ where: { customerId }, orderBy: { sort: "asc" }, select: { name: true, phone: true } });
+    await tx.customerPhone.deleteMany({ where: { customerId } });
+    if (data.length) await tx.customerPhone.createMany({ data: data.map((d) => ({ ...d, customerId })) });
+    await audit(tx, s.userId, "UPDATE", "CustomerPhone", customerId, { raqamlar: before }, { raqamlar: data.map((d) => ({ name: d.name, phone: d.phone })) });
+  });
+  refresh(customerId);
+  return { ok: true, note: data.length ? `${data.length} ta qo'shimcha raqam saqlandi` : "Qo'shimcha raqamlar tozalandi" };
 }

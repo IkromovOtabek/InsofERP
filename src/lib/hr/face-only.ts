@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 /**
  * «Faqat Face ID» davomati (Otabek 2026-12-08): komandada `faceOnlySince` belgilangan bo'lsa (AUP), shu sanadan boshlab
  * uning a'zolari (asosiy komanda yoki qo'shimcha komanda) davomati faqat yuz bilan yoziladi — kiosk (`face-id.ts`) yoki
- * xodimning o'zi telefonda yuz bilan (`self-attendance.ts`, «istalgan joydan» ruxsatisiz).
+ * xodimning o'zi telefonda yuz bilan (`self-attendance.ts`; «hududdan tashqarida» ruxsati berilgan bo'lsa — joy rasmi bilan tashqarida ham).
  * Qo'lda yo'llar yopiq: otdel kadr kunlik belgilash, Ish haqi → Tabel katagi va Excel importi, sex / brigadir belgilashi
  * (yuz kadrisiz), «Hammasi keldi». Ta'til / kasallik / dam olish — tasdiqlangan ariza orqali (`requests.ts`) qoladi.
  * Sanadan oldingi kunlar odatdagidek tuzatiladi.

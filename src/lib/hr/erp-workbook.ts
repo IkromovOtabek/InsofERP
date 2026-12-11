@@ -5,6 +5,7 @@ import { date, fmtNum, money } from "@/lib/format";
 import { addrOf, type Cell, type SheetData, type SheetStyle } from "@/lib/sheet-calc";
 import { calcBrigadeSheet, equalDays } from "./brigade-calc";
 import { tabelBase, tabelExtras } from "./tabel-earnings";
+import { HOLIDAY_FACTOR } from "./tabel-value";
 import { driverPayMonth, payEarned } from "@/lib/driver-pay";
 import { brigadeSheet } from "./brigade-sheet";
 import { DEDUCTION_CATS } from "./deduction-cats";
@@ -57,6 +58,9 @@ const S = {
   code: { bd: 15, ha: "center", b: 1, fc: "DC2626" } as SheetStyle,
   /** Grafik bo'yicha dam olish kuni (6/1, 5/2, 4/3) — bo'sh katakda «D» */
   off: { bd: 15, ha: "center", b: 1, bg: "EFF6FF", fc: "60A5FA" } as SheetStyle,
+  /** Bayram (dam) — bo'sh katakda «B»; sarlavhada ham */
+  hol: { bd: 15, ha: "center", b: 1, bg: "FFF1F2", fc: "FB7185" } as SheetStyle,
+  headHol: { b: 1, bg: "FFE4E6", fc: "BE123C", ha: "center", va: "center", bd: 15 } as SheetStyle,
   tot: { bd: 15, b: 1, bg: "F1F5F9", z: "#,##0;-#,##0;" } as SheetStyle,
   totDec: { bd: 15, b: 1, bg: "F1F5F9", z: "0.##;-0.##;", ha: "center" } as SheetStyle,
   group: { b: 1, bg: "FEF3C7", bd: 15 } as SheetStyle,
@@ -253,7 +257,9 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       const p = c ? parseTabelValue(c.v) : null;
       if (!c || !p || "error" in p || p.kind !== "hours") continue;
       const h = p.hours ?? tabel.hoursPerDay;
-      hours += h; days += c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay;
+      // Bayram kuni ishlagan — HOLIDAY_FACTOR baravar (2 kunlik), Tabel sahifasi kabi
+      const f = tabel.days[d - 1]?.holiday ? HOLIDAY_FACTOR : 1;
+      hours += h * f; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * f;
     }
     const base = tabelBase(r, days, hours);
     const x = extras[r.id];
@@ -273,13 +279,13 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false, key?: string) => {
     const sh = new Sheet();
     sh.line(0, `${label} — ${title} tabeli`, S.title);
-    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish (och-ko'k D — xodim grafigi 6/1, 5/2, 4/3 bo'yicha). Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
+    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish (och-ko'k D — xodim grafigi 6/1, 5/2, 4/3 bo'yicha), B — bayram (dam; ishlasa 2 kunlik hisoblanadi, Kun ustunida ham). Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
     const H = 3, c0 = 3, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Brak · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cH = cS + 4, cB = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
     const sumCols = [cS, cS + 1, cH, cB, cT, cU, cA, cJ];
     ["№", "F.I.O.", "Lavozim"].forEach((t, i) => sh.set(H, i, t, S.head));
-    tabel.days.forEach((d, i) => sh.set(H, c0 + i, d.day, d.weekend ? S.headWe : S.head));
+    tabel.days.forEach((d, i) => sh.set(H, c0 + i, d.day, d.holiday ? S.headHol : d.weekend ? S.headWe : S.head));
     ["Soat", "Kun", "Norma", "Stavka", "Hisob", "Brak", taxCol, "Ushlanmalar", "Avans", "Jami"].forEach((t, i) => sh.set(H, cS + i, t, S.head));
     const rowAt = (rr: number, r: (typeof rows)[number], no: number) => {
       sh.set(rr, 0, no, S.hrs); sh.set(rr, 1, r.fullName, S.txt); sh.set(rr, 2, r.position, S.txt);
@@ -289,13 +295,15 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
         const p = c ? parseTabelValue(c.v) : null;
         if (!c || !p || "error" in p || p.kind === "clear") {
           const off = r.off.includes(d) && d >= r.from && d <= r.to;
-          sh.set(rr, c0 + d - 1, off ? "D" : null, off ? S.off : S.hrs);
+          const hol = off && !!tabel.days[d - 1]?.holiday;
+          sh.set(rr, c0 + d - 1, hol ? "B" : off ? "D" : null, hol ? S.hol : off ? S.off : S.hrs);
           continue;
         }
         if (p.kind === "status") { sh.set(rr, c0 + d - 1, c.v, S.code); continue; }
         const h = p.hours ?? tabel.hoursPerDay;
         const inJob = d >= r.from && d <= r.to;
-        if (inJob) { hours += h; days += c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay; }
+        // Kun — bayramda ishlagan kun 2 kunlik (pul shundan); Soat — kataklar yig'indisi (formula)
+        if (inJob) { hours += h; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * (tabel.days[d - 1]?.holiday ? HOLIDAY_FACTOR : 1); }
         sh.set(rr, c0 + d - 1, h, !inJob ? S.note : c.live ? S.live : c.auto ? S.auto : S.hrs);
       }
       const whole = r.from === 1 && r.to === nDays;

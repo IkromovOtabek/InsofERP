@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { fmtNum } from "@/lib/format";
 import { parseTabelValue } from "@/lib/hr/tabel-value";
 import type { TabelMonth, TabelRow } from "@/lib/hr/tabel";
-import { tabelBase, type TabelExtra } from "@/lib/hr/tabel-value";
+import { HOLIDAY_FACTOR, tabelBase, type TabelExtra } from "@/lib/hr/tabel-value";
 import { saveTabelAction } from "./tabel-actions";
 import { RemoveMemberButton } from "./remove-member";
 import { AssignMemberSelect } from "./assign-member";
@@ -148,7 +148,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
 
   // Qator jami: soat; kun — qo'lda soat ÷ kunlik soat, vaqtdan/«+» — 1 kun (ish haqi hisobi kabi)
   const totals = (r: TabelRow) => {
-    let hours = 0, days = 0;
+    let hours = 0, days = 0, holDays = 0, holHours = 0;
     const codes: Record<string, number> = {};
     // Ishga kirishdan oldingi / bo'shagandan keyingi kun hisobga kirmaydi (vedomost kabi)
     for (let d = r.from; d <= Math.min(r.to, data.days.length); d++) {
@@ -160,22 +160,26 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
       const auto = autoOf.get(k(r.id, d));
       const isAuto = auto?.auto && auto.orig === v;
       const h = p.hours ?? data.hoursPerDay;
+      const u = isAuto || p.hours == null ? 1 : h / data.hoursPerDay;
       hours += h;
-      days += isAuto || p.hours == null ? 1 : h / data.hoursPerDay;
+      days += u;
+      // Bayram kuni ishlagan — yana (HOLIDAY_FACTOR − 1) marta: jami 2 kunlik
+      if (data.days[d - 1]?.holiday) { holDays += u * (HOLIDAY_FACTOR - 1); holHours += h * (HOLIDAY_FACTOR - 1); }
     }
     // Hisob = oklad/kunbay/soatbay + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i) — Oylik varaqlaridagidek
-    const base = tabelBase(r, days, hours);
+    const base = tabelBase(r, days + holDays, hours + holHours);
     const x = extras[r.id];
     const add = (x?.sheet ?? 0) + (x?.trip ?? 0) + (x?.fix ?? 0);
     const sum = base == null && !add ? null : Math.round(base ?? 0) + add;
     const tip = [
       base != null ? `Tabel: ${fmtNum(Math.round(base))}` : null,
+      base != null && holDays ? `Bayram kuni ishlagan: +${fmtNum(holDays, 2)} kun (bayram kuni 2 kunlik)` : null,
       x?.sheet ? `Brigada varag'i (${x.brigades.join(", ")}): ${fmtNum(x.sheet)}` : null,
       x?.brak ? `Brak ulushi: −${fmtNum(x.brak)} (Oylik varaqlarida alohida ayiriladi)` : null,
       x?.trip ? `Haydovchi haqi (Hisob varag'i): ${fmtNum(x.trip)} — logistika hisobidan to'lanadi` : null,
       x?.fix ? `Qo'lda tuzatish (Oylik varaqlari): ${x.fix > 0 ? "+" : "−"}${fmtNum(Math.abs(x.fix))}` : null,
     ].filter(Boolean).join("\n");
-    return { hours, days, codes, sum, tip };
+    return { hours, days: days + holDays, codes, sum, tip };
   };
 
   const dayTotals = data.days.map((dd) => data.rows.reduce((s, r) => {
@@ -189,7 +193,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; bo&apos;sh — tozalash. <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
+        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; bo&apos;sh — tozalash. <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
         <span className="ml-auto flex items-center gap-1">
           {busy ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}
         </span>
@@ -207,7 +211,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
               <th className="sticky left-0 z-30 w-8 border-r border-b border-slate-300 bg-slate-100 px-1 py-1.5 text-center font-semibold">№</th>
               <th className="sticky left-8 z-30 min-w-56 border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-left font-semibold">F.I.O.</th>
               {data.days.map((d) => (
-                <th key={d.day} className={cn("w-9 min-w-9 border-r border-b border-slate-300 px-0 py-1.5 text-center font-semibold", d.weekend ? "bg-sky-100 text-sky-800" : "bg-slate-100", d.future && "text-slate-400")}>{d.day}</th>
+                <th key={d.day} title={d.holiday ? `${d.holiday} — bayram: dam olish, ishlasa 2 kunlik` : undefined} className={cn("w-9 min-w-9 border-r border-b border-slate-300 px-0 py-1.5 text-center font-semibold", d.holiday ? "bg-rose-100 text-rose-700" : d.weekend ? "bg-sky-100 text-sky-800" : "bg-slate-100", d.future && "text-slate-400")}>{d.day}</th>
               ))}
               <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right font-semibold" title="Jami soat">Soat</th>
               <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}`}>Kun</th>
@@ -242,19 +246,20 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                     const a = autoOf.get(key);
                     const isAuto = !!a?.auto && a.orig === v;
                     const off = offSet.has(d.day) && d.day >= r.from && d.day <= r.to;
+                    const hol = off && !!d.holiday;
                     const code = /^[HKTDНКТД]$/i.test(v) ? v.toUpperCase().replace("Н", "H").replace("К", "K").replace("Т", "T").replace("Д", "D") : null;
                     return (
-                      <td key={d.day} className={cn("h-8 border-r border-b border-slate-200 p-0", off && "bg-sky-50/70", !ok && "bg-slate-50")}>
+                      <td key={d.day} className={cn("h-8 border-r border-b border-slate-200 p-0", hol ? "bg-rose-50/80" : off && "bg-sky-50/70", !ok && "bg-slate-50")}>
                         <input
-                          data-r={ri} data-d={d.day} value={v} disabled={!ok} placeholder={off ? "D" : undefined} inputMode="decimal" spellCheck={false} autoComplete="off"
+                          data-r={ri} data-d={d.day} value={v} disabled={!ok} placeholder={hol ? "B" : off ? "D" : undefined} inputMode="decimal" spellCheck={false} autoComplete="off"
                           aria-label={`${r.fullName}, ${d.day}-kun`}
-                          title={bad[key] ?? (off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
+                          title={bad[key] ?? (hol ? (v ? `${d.holiday} — bayramda ishladi: 2 kunlik hisoblanadi` : `${d.holiday} — bayram, dam olish (normaga kirmaydi, oylik kamaymaydi)`) : off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
                           onChange={(e) => setVal(key, e.target.value)}
                           onFocus={(e) => e.currentTarget.select()}
                           onBlur={() => { if (dirty.current.size) void flush(); }}
                           onKeyDown={(e) => onKey(e, ri, d.day)}
                           onPaste={(e) => onPaste(e, ri, d.day)}
-                          className={cn("h-8 w-full min-w-9 bg-transparent px-0.5 text-center outline-none placeholder:font-semibold placeholder:text-sky-400 focus:bg-brand-50 focus:ring-2 focus:ring-brand-500 focus:ring-inset disabled:cursor-not-allowed",
+                          className={cn("h-8 w-full min-w-9 bg-transparent px-0.5 text-center outline-none placeholder:font-semibold", hol ? "placeholder:text-rose-400" : "placeholder:text-sky-400", "focus:bg-brand-50 focus:ring-2 focus:ring-brand-500 focus:ring-inset disabled:cursor-not-allowed",
                             isAuto && (a?.live ? "font-medium text-emerald-600 italic" : "text-slate-400 italic"), code && cn("font-semibold", CODE_CLS[code]), bad[key] && "bg-red-50 text-red-700 ring-1 ring-red-400 ring-inset")}
                         />
                       </td>

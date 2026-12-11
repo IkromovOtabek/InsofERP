@@ -130,6 +130,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                           {b.trips && <div>Reyslar: {b.trips.count} ta, {b.trips.km} km — {money(b.trips.sum)} (dispetcher narxi){b.trips.unpriced ? ` · narxsiz ${b.trips.unpriced} ta kirmadi` : ""}</div>}
                           {b.piece && <div>Sdelka · {b.piece.brigade}: fond {money(b.piece.pool)}, ulushi {b.piece.share}% ({b.piece.units.map((u) => `${u.product} ${u.qty} × ${money(u.rate)}`).join("; ")})</div>}
                           {final && <div>Norma {b.normDays} kun · keldi {b.presentDays} · ta&apos;til {b.paidLeaveDays}{b.unpaidLeaveDays ? ` (+${b.unpaidLeaveDays} o'z hisobidan)` : ""} · kasal {b.sickDays} ({b.sickPct}%) · sababsiz {b.absentDays} · kunlik o&apos;rtacha {money(b.dailyAvg)}</div>}
+                          {b.holidayDays ? <div className="text-emerald-700">Bayram kuni ishladi: {b.holidayDays} kun — 2 kunlik hisoblandi (+{b.holidayExtra} kun)</div> : null}
                           {b.rules.map((h, i) => <div key={`${h.rule}-${i}`} className={h.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>{h.rule}: {h.detail} = {money(h.amount)}</div>)}
                           {b.manual.map((m) => <div key={m.id} className={m.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>Qo&apos;lda: {m.reason} = {money(m.amount)}</div>)}
                           {b.advances.map((a, i) => <div key={`${a.docNo}-${i}`}>Avans {a.docNo}: {money(a.amount)}</div>)}

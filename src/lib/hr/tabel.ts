@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { dayUtc, isoDay, monthDays, monthTitle, today } from "@/lib/davomat";
 import { employeesInWindow } from "@/lib/attendance-report";
-import { normDaysOf, plansInRange } from "./shifts";
+import { holidaysInRange, normDaysOf, plansInRange } from "./shifts";
 import { payrollSettings } from "./payroll";
 import { toLatin } from "@/lib/translit";
 import { parseWorkbook } from "@/lib/payroll-sheets";
@@ -51,7 +51,8 @@ export type TabelRow = {
 };
 export type TabelMonth = {
   month: string; title: string; hoursPerDay: number;
-  days: { day: number; iso: string; weekend: boolean; future: boolean }[];
+  /** `holiday` — bayram nomi: hamma uchun dam (normaga kirmaydi), ishlagan kun 2 kunlik hisoblanadi */
+  days: { day: number; iso: string; weekend: boolean; future: boolean; holiday?: string }[];
   groups: TabelGroup[]; group: string; rows: TabelRow[];
   locked: string | null;
 };
@@ -130,9 +131,10 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
   const g = groups.some((x) => x.key === group) ? group! : groups[0]?.key ?? "all";
   const mine = g === "all" ? emps : emps.filter((e) => groupOf(e).key === g || (g.startsWith("t:") && alsoTeams(e).includes(g)));
 
-  const [att, plans] = await Promise.all([
+  const [att, plans, hol] = await Promise.all([
     db.attendance.findMany({ where: { employeeId: { in: mine.map((e) => e.id) }, date: { gte: from, lte: to } }, select: { employeeId: true, date: true, status: true, hours: true, checkIn: true, checkOut: true, source: true, faceVerifiedAt: true } }),
     plansInRange(mine, days[0]!.iso, days[days.length - 1]!.iso),
+    holidaysInRange(days[0]!.iso, days[days.length - 1]!.iso),
   ]);
   const byEmp = new Map<string, typeof att>();
   for (const a of att) byEmp.set(a.employeeId, [...(byEmp.get(a.employeeId) ?? []), a]);
@@ -165,7 +167,7 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
   });
   return {
     month, title: monthTitle(month), hoursPerDay: Number(st.hoursPerDay) || 8,
-    days: days.map((d) => ({ day: d.day, iso: d.iso, weekend: d.weekend, future: d.iso > now })),
+    days: days.map((d) => ({ day: d.day, iso: d.iso, weekend: d.weekend, future: d.iso > now, ...(hol.has(d.iso) ? { holiday: hol.get(d.iso) } : {}) })),
     groups, group: g, rows, locked,
   };
 }

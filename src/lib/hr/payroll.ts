@@ -12,6 +12,7 @@ import { cancelCashTxIn } from "@/lib/cash-entry";
 import { notifyAfter, notifyEmployees, notifyRoles } from "@/lib/notify";
 import { normDaysOf, plansInRange, type DayPlan } from "./shifts";
 import { excusedDays } from "./excused";
+import { HOLIDAY_FACTOR } from "./tabel-value";
 import { kpiMonth } from "./kpi";
 import { tripPayByDriver } from "@/lib/driver-trip-pay";
 import { PAYROLL_KIND_LABEL } from "./labels";
@@ -83,6 +84,8 @@ export type LineBreakdown = {
   minutes: number; dailyAvg: number; sickPct: number;
   /** Tabel soati yozilgan kunlar bo'lsa — ishlagan kun = Σ(soat ÷ kunlik soat), yozilmaganlari 1 kun (Excel tabeli kabi). */
   dayUnits?: number; tabelDays?: number;
+  /** Bayram kuni ishlagan kun (×2 hisoblangan): kun soni va qo'shimcha kun birligi */
+  holidayDays?: number; holidayExtra?: number;
   /** Brigada varag'i bo'yicha sdelka (Excel usuli: kunlik fond kun soatiga, 10 000 ga yaxlitlab) — har brigada alohida. */
   sheets?: SheetPayItem[];
   piece?: { brigade: string; pool: number; share: number; units: Pick<PieceUnit, "product" | "qty" | "rate" | "sum">[] };
@@ -220,6 +223,8 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     const rows = (attBy.get(e.id) ?? []).filter((a) => inJob(isoDay(a.date)));
 
     let present = 0, minutes = 0, paidLeave = 0, unpaidLeave = 0, sick = 0, absent = 0, dayoff = 0, dayUnits = 0, tabelDays = 0;
+    // Bayram kuni ishlagan: shu kun birligi/daqiqasi yana (HOLIDAY_FACTOR − 1) marta — jami 2 kunlik (Tabel sahifasi kabi)
+    let holDays = 0, holUnits = 0, holMinutes = 0;
     const lateDays: { iso: string; min: number }[] = [];
     const earlyDays: { iso: string; min: number }[] = [];
     for (const a of rows) {
@@ -229,7 +234,9 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
         present++;
         dayUnits += dayUnit(a);
         if (a.hours != null) tabelDays++;
-        minutes += minutesFor(a, p, nowIso);
+        const mn = minutesFor(a, p, nowIso);
+        minutes += mn;
+        if (p?.holiday) { holDays++; holUnits += dayUnit(a) * (HOLIDAY_FACTOR - 1); holMinutes += mn * (HOLIDAY_FACTOR - 1); }
         const late = a.lateMinutes != null ? a.lateMinutes : lateBy(a.checkIn, p?.start ?? "08:00") ?? 0;
         if (late > 0 && !ex?.late.has(iso)) lateDays.push({ iso, min: late });
         const early = a.checkOut && p ? earlyBy(a.checkOut, p.end) : null;
@@ -245,9 +252,9 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     // Asosiy
     let base = 0, units = 0;
     let pieceInfo: LineBreakdown["piece"];
-    if (e.payType === "SALARY") base = normMonth > 0 ? (rate * dayUnits) / normMonth : 0;
-    else if (e.payType === "DAILY") base = rate * dayUnits;
-    else if (e.payType === "HOURLY") base = (rate * minutes) / 60;
+    if (e.payType === "SALARY") base = normMonth > 0 ? (rate * (dayUnits + holUnits)) / normMonth : 0;
+    else if (e.payType === "DAILY") base = rate * (dayUnits + holUnits);
+    else if (e.payType === "HOURLY") base = (rate * (minutes + holMinutes)) / 60;
     else if (e.brigadeId && sheet.brigades.has(e.brigadeId)) {
       // Brigada varag'idan (pastda qo'shiladi)
       if (!sheet.byEmp.get(e.id)?.length) warnings.push("Sdelka: brigada varag'ida shu davrda soati yo'q");
@@ -415,6 +422,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
         period: { from: lo, to: hi }, normDays: normMonth, presentDays: present, paidLeaveDays: paidLeave, unpaidLeaveDays: unpaidLeave,
         sickDays: sick, absentDays: absent, dayoffDays: dayoff, minutes, dailyAvg: r0(dailyAvg), sickPct,
         ...(tabelDays ? { dayUnits: Math.round(dayUnits * 100) / 100, tabelDays } : {}),
+        ...(holDays && e.payType !== "PIECE" ? { holidayDays: holDays, holidayExtra: Math.round(holUnits * 100) / 100 } : {}),
         ...(sheetItems.length ? { sheets: sheetItems } : {}),
         // Oy yakunida taqsimot har doim yoziladi (bo'sh bo'lsa ham) — daftar «ushlangan»ni shundan oladi, eski vedomostlarni ajratadi
         ...(kind === "FINAL" ? { debts: debtsAlloc, withholds: withholdsAlloc } : {}),

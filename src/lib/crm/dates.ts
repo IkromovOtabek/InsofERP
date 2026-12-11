@@ -71,3 +71,21 @@ const tz = (d: Date) => new Date(d.getTime() + 5 * 3_600_000);
 export const tzDateTime = (d: Date) => { const t = tz(d); return `${p2(t.getUTCDate())}.${p2(t.getUTCMonth() + 1)} ${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}`; };
 export const tzTime = (d: Date) => { const t = tz(d); return `${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}`; };
 export const tzHour = (d: Date) => tz(d).getUTCHours();
+
+/**
+ * Vazifa vaqti slotlari (30 daqiqa, 08:00–20:00, Toshkent): xodimga vazifa faqat bo'sh slotga qo'yiladi —
+ * shu slotda ochiq vazifasi bo'lsa, u band (`busyTaskSlots`, `addTaskAction`).
+ */
+export const TASK_SLOT_MIN = 30;
+export const TASK_SLOTS: string[] = Array.from({ length: (20 - 8) * 2 + 1 }, (_, i) => {
+  const m = 8 * 60 + i * TASK_SLOT_MIN;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+});
+/** Date → Toshkent vaqti bo'yicha slot boshi «HH:MM» (30 daqiqaga pastga yaxlitlab) */
+export function slotOf(d: Date): string {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(d).split(":").map(Number);
+  const mm = Math.floor((m ?? 0) / TASK_SLOT_MIN) * TASK_SLOT_MIN;
+  return `${String(h === 24 ? 0 : h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+/** Hozirgi Toshkent vaqti «HH:MM» */
+export const nowHm = (now = new Date()) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);

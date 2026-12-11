@@ -21,6 +21,13 @@ export function parseTabelValue(raw: string): TabelParsed | { error: string } {
   return { kind: "hours", hours: Math.round(n * 100) / 100 };
 }
 
+/**
+ * Bayram kuni (Otdel kadr → «Ish tartibi va bayramlar») ishlagan kun/soat necha baravar hisoblanadi: 2 — jami 2 kunlik.
+ * Oklad: oylik ÷ norma kun = kunlik; norma bayramsiz, shuning uchun kelmasa oylik kamaymaydi, kelsa + 2 kunlik.
+ * Tabel, Oylik varaqlari va vedomost shu qoidadan.
+ */
+export const HOLIDAY_FACTOR = 2;
+
 /** Tabel «Hisob» iga tabeldan tashqari qo'shiladigan qism (`lib/hr/tabel-earnings.ts` → `tabelExtras`). */
 /** `fix` — Oylik varaqlarida «Hisob» qalami bilan qo'lda tuzatish (±, `PayAdjustment.category = "HISOB"`). */
 export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number; fix: number };

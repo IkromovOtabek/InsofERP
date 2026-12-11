@@ -17,12 +17,12 @@ import { CancelContact } from "./cancel-contact";
 import { CallButton } from "../../call-button";
 import { canPbxCall, mmss } from "@/lib/pbx/me";
 import { db } from "@/lib/db";
-import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
+import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
 import { orderPayments, PAY_COLOR, PAY_LABEL } from "@/lib/crm/order-pay";
 import { clientTimeline, openTasks, type FeedItem } from "@/lib/crm/timeline";
 import { crmOptions, crmUsers } from "@/lib/crm/clients";
 import { InfoEdit } from "./info-edit";
-import { BlockControl, Composer, TagPicker, TaskActions } from "./card-ui";
+import { BlockControl, Composer, ExtraPhones, TagPicker, TaskActions } from "./card-ui";
 import { customerDeals, stageColor } from "@/lib/crm/deals";
 import { Handshake, Plus } from "lucide-react";
 
@@ -184,6 +184,11 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
               {canDo(s, "customers", "edit") ? <Link href={`/customers/${id}`} className="inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-slate-900">{T.card.erpCard} <ExternalLink size={12} /></Link> : <span />}
               {!c.crmBlockedAt && canDo(s, "crm", "block") && <BlockControl customerId={id} blocked={false} />}
             </div>
+          </Card>
+
+          <Card>
+            <CardHeader title={`Qo'shimcha kontaktlar${c.extraPhones.length ? ` · ${c.extraPhones.length}` : ""}`} icon={Phone} description="Zavodning boshqa xodimlari raqami" />
+            <ExtraPhones customerId={id} phones={c.extraPhones} canEdit={canEdit} />
           </Card>
 
           <Card>

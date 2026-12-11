@@ -377,6 +377,8 @@ model Customer {
   debtPaidBy   CustomerDebtTransfer[] @relation("DebtTransferDebtor")
   debtPaidFor  CustomerDebtTransfer[] @relation("DebtTransferPayer")
   owner        User?                  @relation("CustomerCrmOwner", fields: [ownerId], references: [id])
+  /// Sotuv CRM: qo'shimcha kontaktlar (zavodning boshqa xodimlari — nomi va raqami)
+  extraPhones  CustomerPhone[]
   clientType   CrmOption?             @relation("CustomerClientType", fields: [clientTypeId], references: [id])
   source       CrmOption?             @relation("CustomerSource", fields: [sourceId], references: [id])
   crmContacts  CrmContact[]
@@ -5551,6 +5553,24 @@ model CrmContact {
   @@index([date])
   @@index([userId, date])
   @@index([resultId])
+}
+
+/// Mijozning qo'shimcha kontakti (Sotuv CRM kartasi): «Ta'minotchi Alisher» + raqam. Asosiy raqam — `Customer.phone`.
+model CustomerPhone {
+  id         String   @id @default(cuid())
+  customerId String
+  /// Kim — ismi va lavozimi («Bosh muhandis Sardor»)
+  name       String
+  phone      String
+  /// +998XXXXXXXXX — dublikat tekshiruvi va qidiruv
+  phoneNorm  String?
+  sort       Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([phoneNorm])
 }
 
 /// Umumiy ichki raqamdagi qo'ng'iroq kimniki: xodim ERP'dan qo'ng'iroq qilganda yoki brauzer telefonida javob berganda yoziladi,

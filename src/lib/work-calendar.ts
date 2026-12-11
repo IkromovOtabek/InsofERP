@@ -6,7 +6,7 @@ import { isoDate } from "@/lib/format";
  * Zavod ish kalendari — hisobot va prognozlardagi «ish kuni» (realizatsiya, reja nazorati, Egasi paneli, logistika).
  * Haftalik tartib `CompanySettings.restDays` (6/1 — yakshanba dam), istisnolar `WorkCalendarDay`:
  * bayram (HOLIDAY) — ish kuni emas, ko'chirilgan ish kuni (WORKDAY) — dam olish kuni bo'lsa ham ishlanadi.
- * Davomat va ish haqi bunga bog'lanmagan — ular xodim grafigi bo'yicha (`lib/hr/shifts.ts`).
+ * Davomat va ish haqi xodim grafigi bo'yicha (`lib/hr/shifts.ts`); bayramlar u yerda ham dam (ishlasa 2 kunlik).
  * Sozlash: Otdel kadr → «Ish tartibi va bayramlar» (`/settings/ish-tartibi`).
  */
 export type WorkCalendar = {

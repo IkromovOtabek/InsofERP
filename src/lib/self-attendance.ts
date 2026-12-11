@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { haversineMeters } from "@/lib/geo";
@@ -256,9 +255,9 @@ export async function markSelfAttendance(user: MobileUser, raw: unknown): Promis
   const distance = haversineMeters(b.lat, b.lng, place.lat, place.lng);
   if (!Number.isFinite(distance)) fail("BAD_REQUEST", "Joylashuv noto'g'ri");
   // Hududdan tashqarida — faqat ruxsat berilgan xodim va joy rasmi bilan (`lib/attendance-zone.ts`)
-  // AUP («faqat Face ID» komandasi) — «istalgan joydan» ruxsati ishlamaydi: faqat ish hududida
-  const anywhere = emp.attendanceAnywhere && !faceOnlyOn(await faceOnlySince([emp.id]), emp.id, new Date().toLocaleDateString("sv-SE"));
-  const zone = zoneDecision(distance, place.radiusM, anywhere, !!b.placePhoto);
+  // «Faqat Face ID» komandasi (AUP) ham: otdel kadr / direktor aniq ruxsat bergan bo'lsa — tashqarida ham (yuz + joy rasmi
+  // bilan, ya'ni baribir Face ID). Avval bu ruxsat AUP'da jim bekor qilinardi, ilova esa «ruxsat bor» deb ko'rsatardi (2026-12-11).
+  const zone = zoneDecision(distance, place.radiusM, emp.attendanceAnywhere, !!b.placePhoto);
   if (!zone.ok) fail(zone.code, zone.message, zone.status);
   const outside = zone.ok && zone.outside;
   const placeFile = outside ? dataUrlFile(b.placePhoto, "joy") : null;

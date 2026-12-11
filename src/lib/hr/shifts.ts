@@ -12,13 +12,28 @@ import type { Prisma } from "@/generated/prisma";
  * shu fayldagi `dayPlan` / `plansFor` dan o'qiydi.
  */
 
-export type DayPlan = Shift & { off: boolean; templateId: string | null; label: string | null; fromGrid: boolean };
+/** `holiday` — bayram nomi (Otdel kadr → «Ish tartibi va bayramlar»): bu kun hamma uchun dam, ishlasa ish haqi ×2. */
+export type DayPlan = Shift & { off: boolean; templateId: string | null; label: string | null; fromGrid: boolean; holiday: string | null };
 
 export const SHIFT_COLORS = ["slate", "sky", "emerald", "amber", "violet", "rose"] as const;
 
 /** Grafik katagi yo'q kun: kartadagi smena, dam — kartadagi haftalik grafik bo'yicha (5/2 — shanba-yakshanba, aks holda yakshanba). */
 function fallback(workSchedule: string | null | undefined, iso: string): DayPlan {
-  return { ...shiftOf(workSchedule), off: weeklyOffDays(workSchedule).includes(dayUtc(iso).getUTCDay()), templateId: null, label: null, fromGrid: false };
+  return { ...shiftOf(workSchedule), off: weeklyOffDays(workSchedule).includes(dayUtc(iso).getUTCDay()), templateId: null, label: null, fromGrid: false, holiday: null };
+}
+
+/**
+ * Bayram kuni (`WorkCalendarDay` HOLIDAY) — grafik katagi bo'lsa ham dam: normaga kirmaydi (kelmasa oylik kamaymaydi),
+ * kelsa tabel va vedomostda shu kun 2 kun bo'lib hisoblanadi (`HOLIDAY_FACTOR`).
+ */
+function withHoliday(p: DayPlan, name: string | undefined): DayPlan {
+  return name ? { ...p, off: true, holiday: name, label: name } : p;
+}
+
+/** [from, to] oralig'idagi bayramlar: "YYYY-MM-DD" → nomi. */
+export async function holidaysInRange(fromIso: string, toIso: string, tx: Prisma.TransactionClient = db): Promise<Map<string, string>> {
+  const rows = await tx.workCalendarDay.findMany({ where: { kind: "HOLIDAY", date: { gte: dayUtc(fromIso), lte: dayUtc(toIso) } }, select: { date: true, name: true } });
+  return new Map(rows.map((r) => [isoDay(r.date), r.name ?? "Bayram"]));
 }
 
 type Cell = { employeeId: string; date: Date; off: boolean; start: string | null; end: string | null; templateId: string | null; template: { name: string; start: string; end: string } | null };
@@ -26,7 +41,7 @@ function fromCell(c: Cell, workSchedule: string | null | undefined): DayPlan {
   const base = shiftOf(workSchedule);
   const start = c.start ?? c.template?.start ?? base.start;
   const end = c.end ?? c.template?.end ?? base.end;
-  return { start, end, off: c.off, templateId: c.templateId, label: c.off ? "Dam" : c.template?.name ?? `${start}–${end}`, fromGrid: true };
+  return { start, end, off: c.off, templateId: c.templateId, label: c.off ? "Dam" : c.template?.name ?? `${start}–${end}`, fromGrid: true, holiday: null };
 }
 
 const CELL_SELECT = { employeeId: true, date: true, off: true, start: true, end: true, templateId: true, template: { select: { name: true, start: true, end: true } } } as const;
@@ -35,15 +50,16 @@ const CELL_SELECT = { employeeId: true, date: true, off: true, start: true, end:
 export async function plansFor(employeeIds: string[], iso: string, tx: Prisma.TransactionClient = db): Promise<Map<string, DayPlan>> {
   const ids = [...new Set(employeeIds)];
   if (!ids.length) return new Map();
-  const [emps, cells] = await Promise.all([
+  const [emps, cells, hol] = await Promise.all([
     tx.employee.findMany({ where: { id: { in: ids } }, select: { id: true, workSchedule: true } }),
     tx.shiftAssignment.findMany({ where: { employeeId: { in: ids }, date: dayUtc(iso) }, select: CELL_SELECT }),
+    holidaysInRange(iso, iso, tx),
   ]);
   const ws = new Map(emps.map((e) => [e.id, e.workSchedule]));
   const byEmp = new Map(cells.map((c) => [c.employeeId, c]));
   return new Map(ids.map((id) => {
     const c = byEmp.get(id);
-    return [id, c ? fromCell(c, ws.get(id)) : fallback(ws.get(id), iso)];
+    return [id, withHoliday(c ? fromCell(c, ws.get(id)) : fallback(ws.get(id), iso), hol.get(iso))];
   }));
 }
 
@@ -54,9 +70,12 @@ export async function dayPlan(employeeId: string, iso: string, tx: Prisma.Transa
 
 /** Davr bo'yicha reja: xodim → (kun → reja). Grafik sahifasi va ish haqi uchun. */
 export async function plansInRange(employees: { id: string; workSchedule: string | null }[], fromIso: string, toIso: string): Promise<Map<string, Map<string, DayPlan>>> {
-  const cells = employees.length
-    ? await db.shiftAssignment.findMany({ where: { employeeId: { in: employees.map((e) => e.id) }, date: { gte: dayUtc(fromIso), lte: dayUtc(toIso) } }, select: CELL_SELECT })
-    : [];
+  const [cells, hol] = await Promise.all([
+    employees.length
+      ? db.shiftAssignment.findMany({ where: { employeeId: { in: employees.map((e) => e.id) }, date: { gte: dayUtc(fromIso), lte: dayUtc(toIso) } }, select: CELL_SELECT })
+      : [],
+    holidaysInRange(fromIso, toIso),
+  ]);
   const byKey = new Map(cells.map((c) => [`${c.employeeId}|${isoDay(c.date)}`, c]));
   const days: string[] = [];
   for (let d = fromIso; d <= toIso; d = shiftDay(d, 1)) days.push(d);
@@ -64,7 +83,7 @@ export async function plansInRange(employees: { id: string; workSchedule: string
   for (const e of employees) {
     out.set(e.id, new Map(days.map((iso) => {
       const c = byKey.get(`${e.id}|${iso}`);
-      return [iso, c ? fromCell(c, e.workSchedule) : fallback(e.workSchedule, iso)];
+      return [iso, withHoliday(c ? fromCell(c, e.workSchedule) : fallback(e.workSchedule, iso), hol.get(iso))];
     })));
   }
   return out;

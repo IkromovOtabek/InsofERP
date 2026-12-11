@@ -55,7 +55,8 @@ export async function findDuplicates(input: { inn?: string | null; phone?: strin
     FROM "Customer"
     WHERE "isInternal" = false AND id <> ${input.excludeId ?? ""}
       AND ((${inn} <> '' AND inn = ${inn})
-        OR (${local} <> '' AND right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = ${local}))
+        OR (${local} <> '' AND right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = ${local})
+        OR (${local} <> '' AND EXISTS (SELECT 1 FROM "CustomerPhone" p WHERE p."customerId" = "Customer".id AND right(p."phoneNorm", 9) = ${local})))
     ORDER BY "crmAt" IS NULL, name
     LIMIT 5`;
   return rows.map((r) => ({ id: r.id, name: r.name, inCrm: !!r.crmAt, by: r.byInn ? "inn" : "phone" }));
@@ -194,6 +195,7 @@ export async function clientCard(id: string) {
     where: { id, isInternal: false },
     include: {
       source: true, clientType: true, owner: { select: { id: true, fullName: true } },
+      extraPhones: { orderBy: [{ sort: "asc" }, { createdAt: "asc" }], select: { id: true, name: true, phone: true } },
       crmContacts: {
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         include: {
