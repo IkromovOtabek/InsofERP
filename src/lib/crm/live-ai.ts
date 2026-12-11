@@ -49,7 +49,7 @@ const SCHEMA = {
     suggestion: { type: ["string", "null"], description: "Operator hozir nima deyishi kerak — 1–2 jumla, mijozga aytiladigan ko'rinishda. Narx kerak bo'lsa «narx panelda» de, raqam o'ylab topma" },
     questions: { type: "array", items: { type: "string" }, description: "Operator hali aniqlamagan 0–3 muhim savol (hajm, marka, manzil, sana, to'lov turi, nasos kerakmi…)" },
     priceAsked: { type: "boolean" },
-    payment: { type: ["string", "null"], enum: ["CASH", "TRANSFER", null], description: "To'lov turi aytilgan bo'lsa: naqd — CASH, perechisleniye/bank — TRANSFER" },
+    payment: { anyOf: [{ type: "string", enum: ["CASH", "TRANSFER"] }, { type: "null" }], description: "To'lov turi aytilgan bo'lsa: naqd — CASH, perechisleniye/bank — TRANSFER" },
     delivery: { type: ["string", "null"], description: "Yetkazish manzili/masofasi aytilgan bo'lsa" },
     products: {
       type: "array",
