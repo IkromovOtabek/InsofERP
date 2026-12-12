@@ -3,7 +3,12 @@ import { productCatalog } from "@/lib/product-catalog";
 import { canEditProducts } from "@/lib/catalog";
 import { canDo } from "@/lib/permissions";
 import { requireRoles } from "@/lib/page-guard";
-import { PageHeader } from "@/components/ui";
+import { LinkButton, PageHeader } from "@/components/ui";
+import { FileSpreadsheet, ListPlus } from "lucide-react";
+import { canSeePrixod } from "@/lib/stock-journal-access";
+import { finishedUnitCosts } from "@/lib/bi/core";
+import { yardMonth } from "@/lib/yard-month";
+import { YardExcel } from "./yard-excel";
 import { isoDate } from "@/lib/format";
 import { ISSUE_BACK_DAYS } from "@/lib/stock-issue";
 import { brigadeLabel } from "@/lib/issue-target";
@@ -16,7 +21,13 @@ import { AddForm } from "./add-form";
  * Beton (m³) hovlida saqlanmaydi, shuning uchun ro'yxatga tushmaydi.
  * Bir formada bir nechta qator va sana: kirim tanlangan kunga yoziladi (bugun yoki o'tgan 31 kun).
  */
-export default async function AddStockPage() {
+const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+/** `?korinish=excel` — «Mahsulot 12» varag'i kabi oy matritsasi (`yard-excel.tsx`), `&oy=YYYY-MM&ombor=<id>` */
+export default async function AddStockPage({ searchParams }: { searchParams: Promise<{ korinish?: string; oy?: string; ombor?: string }> }) {
+  const sp = await searchParams;
+  const excel = sp.korinish === "excel";
   const s = await requireRoles(["WAREHOUSE", "PRODUCTION"], { module: "stock", actions: ["products"] });
   const [catalog, warehouses, brigades] = await Promise.all([
     productCatalog({ pieceOnly: true }), // hamma joyda bir xil ro'yxat; beton (m³) hovlida saqlanmaydi
@@ -26,9 +37,36 @@ export default async function AddStockPage() {
   // Sana chegaralari server vaqti bilan (brauzer soati boshqa bo'lsa ham bir xil)
   const today = new Date();
   const min = new Date(today); min.setDate(min.getDate() - ISSUE_BACK_DAYS);
+  const toggle = excel
+    ? <LinkButton href="/stock/products/new" variant="secondary"><ListPlus size={16} /> Oddiy forma</LinkButton>
+    : <LinkButton href="/stock/products/new?korinish=excel" variant="secondary"><FileSpreadsheet size={16} /> Excel ko&apos;rinish</LinkButton>;
+  if (excel) {
+    const curYm = ymOf(today);
+    const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.oy ?? "") && sp.oy! <= curYm ? sp.oy! : curYm;
+    const wh = warehouses.find((w) => w.id === sp.ombor) ?? warehouses[0];
+    const showPrices = canSeePrixod(s);
+    const [y, m] = ym.split("-").map(Number);
+    const href = (o: { oy?: string; ombor?: string }) => `/stock/products/new?korinish=excel&oy=${o.oy ?? ym}${(o.ombor ?? wh?.id) ? `&ombor=${o.ombor ?? wh?.id}` : ""}`;
+    const prev = ymOf(new Date(y, m - 2, 1)), next = ymOf(new Date(y, m, 1));
+    const data = wh ? await yardMonth(ym, wh.id, showPrices ? await finishedUnitCosts() : undefined) : { days: 0, blocks: [] };
+    return (
+      <div>
+        <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" action={toggle}
+          info="Excel ko'rinish — «Mahsulot» varag'i kabi: brigada bloklari, har kunda Ishlab ch. / Chiqim / Qoldiq, oxirida oy jami. Bugun va o'tgan 31 kundagi «Ishlab ch.» katagiga son yozib «Saqlash» bosing: oshgan farq brigada omboriga kirim bo'ladi (xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Chiqim — reys, brak, ko'chirish va boshqa harakatlar. Kamaytirish — Sklad → Spisaniye orqali." />
+        {wh ? (
+          <YardExcel ym={ym} monthLabel={`${MONTHS[m - 1]} ${y}`} prevHref={href({ oy: prev })} nextHref={next <= curYm ? href({ oy: next }) : null}
+            days={data.days} blocks={data.blocks} today={isoDate(today)} minDate={isoDate(min)}
+            warehouses={warehouses.map((w) => ({ id: w.id, name: w.name, href: href({ ombor: w.id }) }))} warehouseId={wh.id}
+            products={catalog.products} groups={catalog.groups}
+            canCreateProduct={canEditProducts(s.role) ? true : canDo(s, "stock", "products") ? "add" : false}
+            showPrices={showPrices} />
+        ) : <p className="text-sm text-slate-500">Faol sklad yo&apos;q</p>}
+      </div>
+    );
+  }
   return (
     <div>
-      <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi, xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan avtomatik beriladi) va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
+      <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" action={toggle} info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi, xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan avtomatik beriladi) va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
       <AddForm
         clientToken={crypto.randomUUID()}
         products={catalog.products}

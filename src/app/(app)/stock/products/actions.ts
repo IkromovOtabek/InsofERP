@@ -44,6 +44,48 @@ export async function addStock(_prev: ActionState, fd: FormData): Promise<Action
   redirect(`/stock?tab=capacity&qoshildi=${new Set(d.productId).size}&jami=${total}${res.dup ? "&takror=1" : ""}${sarf}`);
 }
 
+const gridSchema = z.object({
+  warehouseId: zStr("Sklad tanlanmagan"),
+  clientToken: z.string().regex(/^[A-Za-z0-9-]{16,40}$/).nullable(),
+  lines: z.array(z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana noto'g'ri"),
+    productId: z.string().min(1),
+    brigadeId: z.string().min(1, "Brigada tanlanmagan"),
+    qty: z.number().int("Miqdor butun son bo'lsin").positive().max(MAX_AMOUNT, "Qiymat juda katta"),
+  })).min(1, "O'zgartirilgan katak yo'q").max(500, "Bir yo'la 500 katakdan ko'p bo'lmasin"),
+});
+
+/**
+ * «Excel ko'rinish» (oy matritsasi): o'zgartirilgan «Ishlab ch.» kataklari — har katak farqi (yangi − eski) brigada omboriga kirim.
+ * Kunlar bo'yicha guruhlanadi: har kun alohida `addProductStockLines` (bitta sana, bitta tranzaksiya). Bir kun xato bo'lsa — to'xtaydi,
+ * avvalgi kunlar yozilgan bo'ladi (xabarda aytiladi). Bir martalik kalit har kunga `<kalit>-<n>` — takror bosish ikkinchi kirim yozmaydi.
+ */
+export async function addStockGrid(input: z.input<typeof gridSchema>): Promise<ActionState> {
+  const s = await requireAction("stock", "products");
+  const r = gridSchema.safeParse(input);
+  if (!r.success) return { error: r.error.issues[0]?.message ?? "Ma'lumot noto'g'ri" };
+  const { warehouseId, clientToken, lines } = r.data;
+  const byDay = new Map<string, { productId: string; brigadeId: string; qty: number }[]>();
+  for (const l of lines) byDay.set(l.date, [...(byDay.get(l.date) ?? []), { productId: l.productId, brigadeId: l.brigadeId, qty: l.qty }]);
+  const days = [...byDay.keys()].sort();
+  const done: string[] = [];
+  let deficit = 0;
+  for (const [i, date] of days.entries()) {
+    const res = await addProductStockLines({ lines: byDay.get(date)!, warehouseId, date, clientToken: clientToken ? `${clientToken}-${i}` : null }, { userId: s.userId, role: s.role });
+    const dd = `${date.slice(8, 10)}.${date.slice(5, 7)}`;
+    if ("error" in res) {
+      if (done.length) revalidatePath("/stock");
+      return { error: `${dd}: ${res.error}${done.length ? ` (${done.join(", ")} kunlari saqlandi)` : ""}` };
+    }
+    deficit += res.deficit.length;
+    done.push(dd);
+  }
+  revalidatePath("/stock");
+  for (const id of new Set(lines.map((l) => l.productId))) revalidatePath(`/stock/products/${id}`);
+  const total = lines.reduce((a, l) => a + l.qty, 0);
+  return { ok: true, note: `Saqlandi: ${lines.length} katak, jami ${total} dona${deficit ? ` · ${deficit} ta xomashyo skladda ham yetmadi` : ""}` };
+}
+
 const transferSchema = z.object({
   productId: zStr("Mahsulot tanlanmagan"),
   warehouseId: zStr("Sklad tanlanmagan"),
