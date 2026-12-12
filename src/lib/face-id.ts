@@ -610,12 +610,12 @@ export type FaceLogRow = {
 };
 
 /**
- * Bugun yuz bilan yozilgan kelish/ketishlar (yangisi tepada): ERP skaneri, ECO kioski va xodimning o'zi
+ * Tanlangan kunda (sukut — bugun) yuz bilan yozilgan kelish/ketishlar (yangisi tepada): ERP skaneri, ECO kioski va xodimning o'zi
  * ilovadan «Keldim»/«Ketdim» (SELF_FACE) — hammasi. Sex boshlig'iga — faqat sex xodimlari.
  */
-export async function todayFaceLog(scope: FaceScope): Promise<FaceLogRow[]> {
+export async function todayFaceLog(scope: FaceScope, day: string = today()): Promise<FaceLogRow[]> {
   const rows = await db.attendance.findMany({
-    where: { date: dayUtc(today()), OR: [{ source: FACE_SOURCE }, { facePhoto: { not: null } }, { checkOutPhoto: { not: null } }] },
+    where: { date: dayUtc(day), OR: [{ source: FACE_SOURCE }, { facePhoto: { not: null } }, { checkOutPhoto: { not: null } }] },
     select: { id: true, source: true, checkIn: true, checkOut: true, facePhoto: true, checkOutPhoto: true, employee: { select: { id: true, fullName: true, position: true } } },
   });
   const sex = scope === "sex" ? new Set((await productionStaff()).members.map((m) => m.id)) : null;

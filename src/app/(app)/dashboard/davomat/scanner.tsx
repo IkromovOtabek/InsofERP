@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, CheckCircle2, Info, Loader2, LogIn, LogOut, Maximize2, Minimize2, RefreshCw, ScanFace, Volume2, VolumeX, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, LogIn, LogOut, Maximize2, Minimize2, RefreshCw, ScanFace, Volume2, VolumeX, XCircle } from "lucide-react";
 import { scanFaceAction } from "./actions";
 import { PhotoThumb } from "./photo-viewer";
 import {
@@ -13,6 +14,8 @@ import { AUTO_OUT_AFTER_MIN, FACE_MODES, SCAN_PROBES, type FaceMode, type FaceSc
 import type { FaceLogRow } from "@/lib/face-id";
 import { Badge, Card, Checkbox, InfoButton, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { dateRu } from "@/lib/format";
+import { shiftDay, today } from "@/lib/davomat";
 
 type Tone = "idle" | "work" | "busy" | "ok" | "fail";
 const TONE_COLOR: Record<Tone, string> = { idle: "#94a3b8", work: "#f59e0b", busy: "#0ea5e9", ok: "#10b981", fail: "#ef4444" };
@@ -51,7 +54,14 @@ function savePrefs(p: Prefs) {
  *   1) bitta yuz, yetarlicha yaqin; 2) ko'z yumib ochadi (jonlilik); 3) ketma-ket 3 kadrdan yuz vektori;
  *   4) server kimligini topadi va "Keldi" / "Ketdi" yozadi; 5) natija 3,5 s ko'rinadi, keyingi xodim.
  */
-export function FaceScanner({ initialLog, enrolled, total, canEnroll }: { initialLog: FaceLogRow[]; enrolled: number; total: number; canEnroll: boolean }) {
+const toItems = (rows: FaceLogRow[]): LogItem[] => rows.map((r) => ({
+  key: r.key, kind: r.kind, time: r.time, name: r.employee.fullName, position: r.employee.position,
+  text: r.kind === "in" ? `Keldi ${r.time}` : `Ketdi ${r.time}`,
+  img: r.photo ? `/dashboard/davomat/kadr?a=${r.attendanceId}&k=${r.kind}` : null,
+}));
+
+export function FaceScanner({ day, isToday, initialLog, enrolled, total, canEnroll }: { day: string; isToday: boolean; initialLog: FaceLogRow[]; enrolled: number; total: number; canEnroll: boolean }) {
+  const router = useRouter();
   const wrapRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -63,11 +73,13 @@ export function FaceScanner({ initialLog, enrolled, total, canEnroll }: { initia
   const prefsRef = useRef(prefs);
   const [msg, setMsg] = useState<{ tone: Tone; text: string }>({ tone: "idle", text: "Kamera tayyorlanmoqda…" });
   const [result, setResult] = useState<{ r: FaceScanResult; img: string } | null>(null);
-  const [log, setLog] = useState<LogItem[]>(() => initialLog.map((r) => ({
-    key: r.key, kind: r.kind, time: r.time, name: r.employee.fullName, position: r.employee.position,
-    text: r.kind === "in" ? `Keldi ${r.time}` : `Ketdi ${r.time}`,
-    img: r.photo ? `/dashboard/davomat/kadr?a=${r.attendanceId}&k=${r.kind}` : null,
-  })));
+  const [log, setLog] = useState<LogItem[]>(() => toItems(initialLog));
+  // Kun almashsa — jurnal serverdan kelgan o'sha kunniki bilan almashadi (kamera yopilmaydi)
+  const [shownDay, setShownDay] = useState(day);
+  if (shownDay !== day) { setShownDay(day); setLog(toItems(initialLog)); }
+  const isTodayRef = useRef(isToday);
+  useEffect(() => { isTodayRef.current = isToday; }, [isToday]);
+  const goDay = (d: string) => router.replace(`/dashboard/davomat${d && d !== today() ? `?kun=${d}` : ""}`, { scroll: false });
   const [full, setFull] = useState(false);
   useWakeLock(cam.live);
 
@@ -163,7 +175,8 @@ export function FaceScanner({ initialLog, enrolled, total, canEnroll }: { initia
       const item: LogItem | null = r.ok
         ? r.kind === "already" ? null : { key: `${Date.now()}`, kind: r.kind, time: r.time ?? hhmm(), name: r.employee.fullName, position: r.employee.position, text: r.text, img: photo }
         : r.employee ? { key: `${Date.now()}`, kind: "fail", time: hhmm(), name: r.employee.fullName, position: r.employee.position, text: r.error, img: photo } : null;
-      if (item) setLog((l) => (l[0]?.kind === item.kind && l[0].name === item.name && l[0].text === item.text ? l : [item, ...l].slice(0, 200)));
+      // O'tgan kun ko'rilayotgan bo'lsa yangi skaner bugunga yoziladi — ekrandagi jurnalga qo'shilmaydi
+      if (item && isTodayRef.current) setLog((l) => (l[0]?.kind === item.kind && l[0].name === item.name && l[0].text === item.text ? l : [item, ...l].slice(0, 200)));
       st.until = performance.now() + RESULT_MS;
       // Xodim tanilgan bo'lsa (natija qanday bo'lmasin) — u kadrdan chiqmaguncha qayta so'ralmaydi: javob o'zgarmaydi
       if (r.ok || r.employee) { st.leave = true; st.leaveAt = st.until; }
@@ -267,8 +280,14 @@ export function FaceScanner({ initialLog, enrolled, total, canEnroll }: { initia
       <aside className="space-y-3">
         <Card>
           <div className="flex items-center justify-between text-sm">
-            <span className="font-medium">Bugun skaner orqali</span>
+            <span className="font-medium">{isToday ? "Bugun" : dateRu(new Date(`${day}T00:00:00`))} skaner orqali</span>
             <span className="flex gap-1.5"><Badge color="green">Keldi {ins}</Badge><Badge color="blue">Ketdi {outs}</Badge></span>
+          </div>
+          <div className="mt-2 flex items-center gap-1">
+            <button type="button" onClick={() => goDay(shiftDay(day, -1))} aria-label="Oldingi kun" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><ChevronLeft size={15} /></button>
+            <input type="date" value={day} max={today()} aria-label="Kun" onChange={(e) => e.target.value && goDay(e.target.value)} className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 px-2 text-sm" />
+            <button type="button" onClick={() => goDay(shiftDay(day, 1))} disabled={isToday} aria-label="Keyingi kun" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ChevronRight size={15} /></button>
+            {!isToday && <button type="button" onClick={() => goDay("")} className="h-8 shrink-0 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50">Bugun</button>}
           </div>
           <div className="mt-2 text-xs text-slate-500">Yuzi ro&apos;yxatda: <b className="tabular text-slate-700">{enrolled}</b> / {total} xodim
             {canEnroll && <> · <Link href="/dashboard/davomat?tab=yuzlar" className="font-medium text-slate-700 hover:underline">ro&apos;yxatga olish</Link></>}
@@ -282,7 +301,7 @@ export function FaceScanner({ initialLog, enrolled, total, canEnroll }: { initia
         <Card padded={false}>
           <div className="border-b border-slate-100 px-4 py-2.5 text-sm font-medium">Jurnal</div>
           <ul className={cn("divide-y divide-slate-100 overflow-auto", full ? "max-h-[70vh]" : "max-h-[32rem]")}>
-            {log.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-400">Bugun hali hech kim skanerdan o&apos;tmadi</li>}
+            {log.length === 0 && <li className="px-4 py-6 text-center text-sm text-slate-400">{isToday ? "Bugun hali hech kim skanerdan o'tmadi" : "Bu kunda skaner orqali o'tgan xodim yo'q"}</li>}
             {log.map((l) => (
               <li key={l.key} className="flex items-center gap-3 px-4 py-2">
                 {l.img ? (

@@ -3,6 +3,7 @@ import { ScanFace, UserPlus } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { canEnrollFaces, faceLogScope, faceRoster, faceScope, todayFaceLog } from "@/lib/face-id";
 import { productionStaff } from "@/lib/production-staff";
+import { today } from "@/lib/davomat";
 import { PageHeader, Tabs } from "@/components/ui";
 import { FaceScanner } from "./scanner";
 import { FaceRosterPanel } from "./enroll";
@@ -12,18 +13,22 @@ import { FaceRosterPanel } from "./enroll";
  * Otdel kadr, direktor va Ish boshqaruvchi — hamma xodim; sex boshliqlari — faqat sex xodimlari (`lib/face-id.ts` → faceScope).
  * Bugungi jurnal — `faceLogScope`: hammaniki faqat otdel kadr va direktorga, Ish boshqaruvchiga — o'z sexi.
  */
-export default async function FaceAttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function FaceAttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string; kun?: string }> }) {
   const s = await getSession();
   if (!s) redirect("/api/logout");
   const scope = faceScope(s);
   if (!scope) redirect("/dashboard?denied=1");
   const canEnroll = canEnrollFaces(s);
-  const tab = canEnroll && (await searchParams).tab === "yuzlar" ? "yuzlar" : "skaner";
+  const sp = await searchParams;
+  const tab = canEnroll && sp.tab === "yuzlar" ? "yuzlar" : "skaner";
+  // Jurnal kuni: ?kun=YYYY-MM-DD (kelajak va noto'g'ri qiymat — bugun)
+  const now = today();
+  const day = sp.kun && /^\d{4}-\d{2}-\d{2}$/.test(sp.kun) && sp.kun < now ? sp.kun : now;
   const logScope = faceLogScope(s);
 
   const [roster, log, sex] = await Promise.all([
     faceRoster(),
-    tab === "skaner" && logScope ? todayFaceLog(logScope) : [],
+    tab === "skaner" && logScope ? todayFaceLog(logScope, day) : [],
     scope === "sex" ? productionStaff() : null,
   ]);
   // Sex boshlig'iga — faqat o'z sexi bo'yicha sanoq
@@ -47,7 +52,7 @@ export default async function FaceAttendancePage({ searchParams }: { searchParam
         ]} />
       )}
       {tab === "skaner"
-        ? <FaceScanner initialLog={log} enrolled={enrolled} total={inScope.length} canEnroll={canEnroll} />
+        ? <FaceScanner day={day} isToday={day === now} initialLog={log} enrolled={enrolled} total={inScope.length} canEnroll={canEnroll} />
         : <FaceRosterPanel rows={roster} />}
     </div>
   );
