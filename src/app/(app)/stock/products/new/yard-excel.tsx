@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Plus, Save, Undo2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Plus } from "lucide-react";
 import { addStockGrid } from "../actions";
 import { ProductPicker, type CatalogGroup, type CatalogProduct } from "@/components/product-picker";
-import { Button, SheetTd, SheetTh } from "@/components/ui";
+import { SheetTd, SheetTh } from "@/components/ui";
 import type { ProductCreate } from "@/lib/catalog";
 import type { YardCell, YardMonthBlock, YardMonthRow } from "@/lib/yard-month";
 import { fmtNum } from "@/lib/format";
@@ -41,12 +41,17 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   showPrices: boolean;
 }) {
   const router = useRouter();
+  /** Yozilayotgan (hali saqlanmagan yoki serverdan yangi qiymat qaytmagan) kataklar matni */
   const [edits, setEdits] = useState<Record<string, string>>({});
+  /** Saqlab yuborilgan qiymat — sahifa yangilanguncha asos shu (bir katakni ketma-ket o'zgartirsa farq to'g'ri hisoblansin) */
+  const [saved, setSaved] = useState<Record<string, number>>({});
+  const savedNow = useRef<Record<string, number>>({});
+  const [cellSt, setCellSt] = useState<Record<string, "saving" | "err">>({});
+  const [busy, setBusy] = useState(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const [picker, setPicker] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [token, setToken] = useState(() => crypto.randomUUID());
-  const [pending, start] = useTransition();
   const box = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -62,14 +67,41 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     if (el && th) el.scrollLeft = Math.max(0, th.offsetLeft - 264 - el.clientWidth / 3);
   }, [ym]);
 
+  /** Serverdagi (sahifa bilan kelgan) «Ishlab ch.» qiymati */
+  const propIn = (k: string) => {
+    const [bid, pid, d] = k.split("|");
+    return blocks.find((b) => (b.brigadeId ?? "") === bid)?.rows.find((r) => r.productId === pid)?.days[Number(d) - 1]?.in ?? 0;
+  };
+  const baseOf = (k: string, fromProp: number) => saved[k] ?? fromProp;
+
+  // Yangilangan ma'lumot kelganda — server qiymati saqlangani bilan teng bo'lgan kataklar odatiy holatga qaytadi
+  useEffect(() => {
+    const done = Object.entries(savedNow.current).filter(([k, v]) => propIn(k) === v).map(([k]) => k);
+    if (!done.length) return;
+    for (const k of done) delete savedNow.current[k];
+    setSaved({ ...savedNow.current });
+    setEdits((s) => { const n = { ...s }; for (const k of done) if (n[k] === undefined || Number(n[k]) === propIn(k)) delete n[k]; return n; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocks]);
+
+  // Saqlanayotgan katak bor paytda sahifadan chiqilsa — ogohlantirish
+  useEffect(() => {
+    if (!busy) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [busy]);
+
   /** Tahrir hisobga olingan qator: Ishlab ch. kiritilgan son bo'yicha, qoldiq qayta yig'iladi */
   const shown = (bid: string, row: YardMonthRow): Shown => {
     let bal = row.open;
     const month: YardCell = { in: 0, out: 0, close: 0 };
     const out = row.days.map((c, i) => {
-      const raw = edits[key(bid, row.productId, i + 1)];
-      const v = raw === undefined || raw.trim() === "" ? c.in : Number(raw.replace(/\s/g, "").replace(",", "."));
-      const inn = Number.isFinite(v) ? v : c.in;
+      const k = key(bid, row.productId, i + 1);
+      const base = baseOf(k, c.in);
+      const raw = edits[k];
+      const v = raw === undefined || raw.trim() === "" ? base : Number(raw);
+      const inn = Number.isFinite(v) ? v : base;
       bal = Math.round((bal + inn - c.out) * 1000) / 1000;
       month.in += inn; month.out += c.out;
       return { in: inn, out: c.out, close: bal };
@@ -94,32 +126,48 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     sale: rows.reduce((a, r) => a + r.month.close * r.row.price, 0),
   });
 
-  const changed = Object.entries(edits).filter(([k, v]) => {
-    const [bid, pid, d] = k.split("|");
-    const row = blocks.find((b) => (b.brigadeId ?? "") === bid)?.rows.find((r) => r.productId === pid);
-    const old = row?.days[Number(d) - 1]?.in ?? 0;
-    return v.trim() !== "" && Number(v.replace(/\s/g, "").replace(",", ".")) !== old;
-  });
+  const dropEdit = (k: string) => setEdits((s) => { const n = { ...s }; delete n[k]; return n; });
+  const markCell = (k: string, st: "saving" | "err" | null) => setCellSt((s) => { const n = { ...s }; if (st) n[k] = st; else delete n[k]; return n; });
 
-  const save = () => {
-    const lines: { date: string; productId: string; brigadeId: string; qty: number }[] = [];
-    for (const [k, v] of changed) {
-      const [bid, pid, d] = k.split("|") as [string, string, string];
-      const name = byId.get(pid)?.name ?? "Mahsulot";
-      const old = blocks.find((b) => (b.brigadeId ?? "") === bid)?.rows.find((r) => r.productId === pid)?.days[Number(d) - 1]?.in ?? 0;
-      const num = Number(v.replace(/\s/g, "").replace(",", "."));
-      const at = `${pad(Number(d))}.${ym.slice(5)} · ${name}`;
-      if (!Number.isInteger(num) || num < 0) return setMsg({ ok: false, text: `${at}: butun son yozing` });
-      if (num < old) return setMsg({ ok: false, text: `${at}: ${n3(old)} dan kamaytirib bo'lmaydi — kamaytirish Sklad → Spisaniye orqali` });
-      lines.push({ date: iso(Number(d)), productId: pid, brigadeId: bid, qty: num - old });
-    }
-    if (!lines.length) return setMsg({ ok: false, text: "O'zgartirilgan katak yo'q" });
+  /**
+   * Avtomatik saqlash (Excel'dagidek): katakdan chiqilganda (Enter, ↑↓, boshqa joy bosilsa) son o'zgargan bo'lsa — darhol yoziladi.
+   * Farq (yangi − joriy) brigada omboriga kirim. So'rovlar navbat bilan ketadi: ketma-ket kataklar bir-birini kutadi, asos to'g'ri qoladi.
+   */
+  const commit = (k: string) => {
+    const raw = edits[k];
+    if (raw === undefined) return;
+    const [bid, pid, d] = k.split("|") as [string, string, string];
+    const base = savedNow.current[k] ?? propIn(k);
+    const at = `${pad(Number(d))}.${ym.slice(5)} · ${byId.get(pid)?.name ?? "Mahsulot"}`;
+    if (raw.trim() === "") { if (base === 0) dropEdit(k); else { dropEdit(k); setMsg({ ok: false, text: `${at}: katakni bo'shatib bo'lmaydi — kamaytirish Sklad → Spisaniye orqali` }); } return; }
+    const num = Number(raw);
+    if (num === base) { if (!(k in savedNow.current)) dropEdit(k); return; }
+    if (!Number.isInteger(num) || num < 0) { dropEdit(k); setMsg({ ok: false, text: `${at}: butun son yozing` }); return; }
+    if (num < base) { dropEdit(k); markCell(k, "err"); setMsg({ ok: false, text: `${at}: ${n3(base)} dan kamaytirib bo'lmaydi — kamaytirish Sklad → Spisaniye orqali` }); return; }
+    const prev = savedNow.current[k];
+    savedNow.current[k] = num;
+    setSaved({ ...savedNow.current });
+    markCell(k, "saving");
+    setBusy((n) => n + 1);
     setMsg(null);
-    start(async () => {
-      const r = await addStockGrid({ warehouseId, clientToken: token, lines });
-      if (r?.error) { setMsg({ ok: false, text: r.error }); router.refresh(); return; }
-      setEdits({}); setExtra({}); setToken(crypto.randomUUID());
-      setMsg({ ok: true, text: r?.note ?? "Saqlandi" });
+    const line = { date: iso(Number(d)), productId: pid, brigadeId: bid, qty: num - base };
+    queue.current = queue.current.then(async () => {
+      let err: string | null = null;
+      try {
+        const r = await addStockGrid({ warehouseId, clientToken: crypto.randomUUID(), lines: [line] });
+        if (r?.error) err = r.error;
+      } catch { err = "Aloqa uzildi — qayta yozing"; }
+      if (err) {
+        if (prev === undefined) delete savedNow.current[k]; else savedNow.current[k] = prev;
+        setSaved({ ...savedNow.current });
+        dropEdit(k);
+        markCell(k, "err");
+        setMsg({ ok: false, text: `${at}: ${err}` });
+      } else {
+        markCell(k, null);
+        setMsg({ ok: true, text: `Saqlandi: ${at} — +${line.qty} dona` });
+      }
+      setBusy((n) => n - 1);
       router.refresh();
     });
   };
@@ -129,6 +177,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     const dir = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
+    // Pastda katak bo'lmasa ham Enter saqlaydi (keyin blur ham chaqiradi — `savedNow` tufayli ikkinchi marta yozilmaydi)
+    const k = e.currentTarget.dataset.k;
+    if (k) commit(k);
     const list = [...(box.current?.querySelectorAll<HTMLInputElement>(`input[data-day="${e.currentTarget.dataset.day}"]`) ?? [])];
     list[list.indexOf(e.currentTarget) + dir]?.focus();
   };
@@ -144,11 +195,13 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     return (
       <Fragment key={d}>
         {edit && editable(d) ? (
-          <td className={cn("ui-std p-0", d === todayDay && "bg-amber-50", edits[k] !== undefined && edits[k] !== String(edit.base[i]!.in || "") && "bg-sky-100")}>
-            <input inputMode="numeric" data-day={d} aria-label={`${pad(d)}.${ym.slice(5)} ishlab chiqarildi`}
-              className="h-7 w-14 bg-transparent px-1.5 text-right outline-none focus:bg-white focus:ring-2 focus:ring-brand-400"
-              value={edits[k] ?? (edit.base[i]!.in ? String(edit.base[i]!.in) : "")}
+          <td className={cn("ui-std p-0", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
+            <input inputMode="numeric" data-day={d} data-k={k} aria-label={`${pad(d)}.${ym.slice(5)} ishlab chiqarildi`}
+              className="h-7 w-14 bg-transparent px-1.5 text-right text-emerald-700 outline-none focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
+              value={edits[k] ?? (baseOf(k, edit.base[i]!.in) ? String(baseOf(k, edit.base[i]!.in)) : "")}
+              onFocus={(e) => { e.currentTarget.select(); if (cellSt[k] === "err") markCell(k, null); }}
               onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setEdits((s) => ({ ...s, [k]: v })); }}
+              onBlur={() => commit(k)}
               onKeyDown={move} />
           </td>
         ) : (
@@ -187,12 +240,10 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
             {warehouses.map((w) => <Link key={w.id} href={w.href} className={cn("rounded-full border px-3 py-1.5 text-sm", w.id === warehouseId ? "border-brand-400 bg-brand-50 font-semibold text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{w.name}</Link>)}
           </div>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          {changed.length > 0 && <Button type="button" variant="ghost" onClick={() => { setEdits({}); setMsg(null); }} disabled={pending}><Undo2 size={16} /> Bekor qilish</Button>}
-          <Button type="button" variant="success" onClick={save} disabled={pending}><Save size={16} /> {pending ? "Saqlanmoqda…" : `Saqlash${changed.length ? ` (${changed.length})` : ""}`}</Button>
+        <div role="status" className={cn("ml-auto flex items-center gap-1.5 text-sm", busy ? "text-sky-700" : msg?.ok === false ? "text-red-600" : "text-emerald-700")}>
+          {busy ? <><Loader2 size={15} className="animate-spin" /> Saqlanmoqda…</> : msg ? <>{msg.ok && <Check size={15} />} {msg.text}</> : <span className="text-slate-500">Katakka son yozing — o&apos;zi saqlanadi</span>}
         </div>
       </div>
-      {msg && <div role="status" className={cn("rounded-xl px-3 py-2 text-sm", msg.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700")}>{msg.text}</div>}
 
       <div ref={box} lang="ru" className="relative max-w-full overflow-auto overscroll-contain rounded-(--radius-card) border border-slate-200/70 bg-white" style={{ maxHeight: "74vh" }}>
         <table className="border-separate border-spacing-0 font-(family-name:--font-inter) text-[12.5px] tabular text-slate-800">
