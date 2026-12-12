@@ -19,9 +19,10 @@ const blank = (v: number) => (Math.abs(v) < 0.0005 ? "" : n3(v));
 const key = (b: string, p: string, d: number) => `${b}|${p}|${d}`;
 /** Yopishqoq chap ustunlar: № va mahsulot nomi */
 const STICKY_NO = "sticky left-0 z-[5] w-10 min-w-10 bg-white";
-const STICKY_NAME = "sticky left-10 z-[5] w-56 min-w-56 max-w-56 bg-white text-left";
+// Tor ekranda kun ustunlariga joy qolsin: nom 11rem, oy jami ustunlari 4rem dan (2026-12-12: bugungi kun «Dekabr» ostida qolib ketardi)
+const STICKY_NAME = "sticky left-10 z-[5] w-44 min-w-44 max-w-44 bg-white text-left";
 /** O'ngga yopishqoq oy jami (Ishlab ch. / Chiqim / Qoldiq): har ustun 4.5rem, chap chegarasi qalin */
-const MONTH_COL = ["sticky right-36 z-[5] w-18 min-w-18 max-w-18 border-l-2 border-l-slate-300", "sticky right-18 z-[5] w-18 min-w-18 max-w-18", "sticky right-0 z-[5] w-18 min-w-18 max-w-18"];
+const MONTH_COL = ["sticky right-32 z-[5] w-16 min-w-16 max-w-16 border-l-2 border-l-slate-300", "sticky right-16 z-[5] w-16 min-w-16 max-w-16", "sticky right-0 z-[5] w-16 min-w-16 max-w-16"];
 
 type Shown = { row: YardMonthRow; days: YardCell[]; month: YardCell };
 
@@ -64,7 +65,14 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   useEffect(() => {
     const el = box.current;
     const th = el?.querySelector<HTMLElement>("[data-today]");
-    if (el && th) el.scrollLeft = Math.max(0, th.offsetLeft - 264 - el.clientWidth / 3);
+    if (!el || !th) return;
+    // Bugungi ustun qotirilgan chap (nom) va o'ng (oy jami) ustunlar orasidagi ochiq joyning o'ng chetiga — oldingi kunlar ham ko'rinadi
+    const name = el.querySelector<HTMLElement>("thead tr th:nth-child(2)");
+    const month = el.querySelector<HTMLElement>("thead tr:first-child th:last-child");
+    const left = name ? name.offsetLeft + name.offsetWidth : 0;
+    const right = month?.offsetWidth ?? 0;
+    const free = el.clientWidth - left - right;
+    el.scrollLeft = Math.max(0, th.offsetLeft - left - Math.max(0, free - th.offsetWidth - 8));
   }, [ym]);
 
   /** Serverdagi (sahifa bilan kelgan) «Ishlab ch.» qiymati */
@@ -197,7 +205,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
         {edit && editable(d) ? (
           <td className={cn("ui-std p-0", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
             <input inputMode="numeric" data-day={d} data-k={k} aria-label={`${pad(d)}.${ym.slice(5)} ishlab chiqarildi`}
-              className="h-7 w-14 bg-transparent px-1.5 text-right text-emerald-700 outline-none focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
+              className="h-7 w-16 cursor-text bg-emerald-50/60 px-1.5 text-right text-emerald-700 outline-none ring-1 ring-inset ring-emerald-200 hover:ring-emerald-400 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
               value={edits[k] ?? (baseOf(k, edit.base[i]!.in) ? String(baseOf(k, edit.base[i]!.in)) : "")}
               onFocus={(e) => { e.currentTarget.select(); if (cellSt[k] === "err") markCell(k, null); }}
               onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setEdits((s) => ({ ...s, [k]: v })); }}
@@ -205,7 +213,10 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
               onKeyDown={move} />
           </td>
         ) : (
-          <SheetTd right tone={tone} strong={strong} className="text-emerald-700">{blank(x.in)}</SheetTd>
+          edit ? (
+            // Brigada qatori, lekin bu kun yopiq: sabab sichqoncha ustida
+            <td className="ui-std text-right whitespace-nowrap text-emerald-700" {...(tone ? { "data-t": tone } : null)} title={iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"}>{blank(x.in)}</td>
+          ) : <SheetTd right tone={tone} strong={strong} className="text-emerald-700">{blank(x.in)}</SheetTd>
         )}
         <SheetTd right tone={tone} strong={strong} className="text-red-600">{blank(x.out)}</SheetTd>
         <SheetTd right tone={tone} strong>{n3(x.close)}</SheetTd>
@@ -251,9 +262,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
             <tr>
               <SheetTh rowSpan={2} className={cn(STICKY_NO, "z-20 bg-slate-50")}>№</SheetTh>
               <SheetTh rowSpan={2} className={cn(STICKY_NAME, "z-20 bg-slate-50")}>Nomi mahsulot</SheetTh>
-              {dayList.map((d) => <th key={d} colSpan={3} {...(d === todayDay ? { "data-today": "" } : {})} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
+              {dayList.map((d) => <th key={d} colSpan={3} {...(d === todayDay ? { "data-today": "" } : {})} title={editable(d) ? undefined : iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
               {showPrices && <><SheetTh rowSpan={2}>Tannarx</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh><SheetTh rowSpan={2}>Sotuv narxi</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh></>}
-              <SheetTh colSpan={3} tone="blue" className="sticky right-0 z-20 border-l-2 border-l-slate-300">{monthLabel.split(" ")[0]}</SheetTh>
+              <SheetTh colSpan={3} tone="blue" className="sticky right-0 z-20 border-l-2 border-l-slate-300" title="Oy jami — avtomatik, kiritilmaydi">{monthLabel.split(" ")[0]}</SheetTh>
             </tr>
             <tr>
               {[...dayList, 0].map((d) => (
