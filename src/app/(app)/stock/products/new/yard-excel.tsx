@@ -211,9 +211,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     return (
       <Fragment key={d}>
         {edit && editable(d) ? (
-          <td className={cn("ui-std p-0", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
+          <td className={cn("ui-std px-1 py-0.5", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
             <input inputMode="numeric" data-day={d} data-k={k} aria-label={`${pad(d)}.${ym.slice(5)} ishlab chiqarildi`}
-              className="h-7 w-16 cursor-text bg-emerald-50/60 px-1.5 text-right text-emerald-700 outline-none ring-1 ring-inset ring-emerald-200 hover:ring-emerald-400 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
+              className="h-6 w-16 cursor-text rounded-md bg-emerald-50/60 px-1.5 text-right text-emerald-700 outline-none ring-1 ring-inset ring-emerald-200 hover:ring-emerald-400 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
               value={edits[k] ?? (baseOf(k, edit.base[i]!.in) ? String(baseOf(k, edit.base[i]!.in)) : "")}
               onFocus={(e) => { e.currentTarget.select(); if (cellSt[k] === "err") markCell(k, null); }}
               onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setEdits((s) => ({ ...s, [k]: v })); }}
