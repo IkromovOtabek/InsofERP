@@ -301,11 +301,68 @@ export async function consumeForTask(
   task: { id: string; brigadeId: string; orderItemId: string },
   doneQty: number,
   userId: string,
-): Promise<{ rows: number; deficit: string[]; issued: string[] }> {
+): Promise<ConsumeResult> {
   const item = await tx.orderItem.findUnique({ where: { id: task.orderItemId }, select: { productId: true } });
   if (!item) return { rows: 0, deficit: [], issued: [] };
+  return consumeForOutput(tx, {
+    brigadeId: task.brigadeId, productId: item.productId, refType: "BrigadeTask", refId: task.id,
+    issueNote: "topshiriq uchun yetmadi", issueLinkNote: "Avtomatik: topshiriq sarfi uchun skladdan",
+    link: { key: "tasks", id: task.id },
+  }, doneQty, userId);
+}
+
+export type ConsumeResult = { rows: number; deficit: string[]; issued: string[] };
+
+/**
+ * Brigada qo'lda kiritgan tayyor mahsulot (Sklad → Tayyor mahsulot qo'shish, brigada tanlangan qator) uchun xomashyo sarfi:
+ * `consumeForTask` bilan bir qoida. Belgi — `refType "ManualOutput"`, `refId` = kirim harakati (StockMove) id si:
+ * shu yozuv Hovli oynasida tahrirlansa / o'chirilsa sarf ham shundan topilib tuzatiladi (`adjustManualConsume`).
+ */
+export const MANUAL_CONSUME_REF = "ManualOutput";
+
+export function consumeForManual(tx: Prisma.TransactionClient, m: { moveId: string; brigadeId: string; productId: string }, qty: number, userId: string): Promise<ConsumeResult> {
+  return consumeForOutput(tx, {
+    brigadeId: m.brigadeId, productId: m.productId, refType: MANUAL_CONSUME_REF, refId: m.moveId,
+    issueNote: "qo'lda kiritilgan mahsulot uchun yetmadi", issueLinkNote: "Avtomatik: qo'lda kiritilgan mahsulot sarfi uchun skladdan",
+    link: { key: "stock", id: m.productId },
+  }, qty, userId);
+}
+
+/**
+ * Qo'lda kiritilgan kirim miqdori o'zgardi (Hovli oynasida tahrir: `newQty`, o'chirish: 0) — sarf shunga moslanadi.
+ * Kamaysa: yozilgan sarf ulushi brigada qo'liga qaytadi (skladdan avtomatik berilgani ham brigadada qoladi — kerak bo'lsa
+ * brigada «Skladga qaytarish» bilan qaytaradi). Ko'paysa: farq uchun odatdagi sarf (yetmasa skladdan). Sarfsiz eski yozuvlar
+ * (bu qoida kiritilishidan oldingi) — tegilmaydi.
+ */
+export async function adjustManualConsume(tx: Prisma.TransactionClient, m: { moveId: string; brigadeId: string; productId: string }, oldQty: number, newQty: number, userId: string): Promise<void> {
+  const rows = await tx.brigadeMove.findMany({ where: { refType: MANUAL_CONSUME_REF, refId: m.moveId, type: "CONSUME" }, select: { materialId: true, qty: true } });
+  if (!rows.length || oldQty <= STOCK_EPS) return;
+  if (newQty > oldQty + STOCK_EPS) {
+    await consumeForManual(tx, m, newQty - oldQty, userId);
+    return;
+  }
+  const net = new Map<string, number>();
+  for (const r of rows) net.set(r.materialId, (net.get(r.materialId) ?? 0) + Number(r.qty));
+  const share = (oldQty - newQty) / oldQty;
+  for (const [materialId, q] of net) {
+    const back = Math.round(-q * share * 1000) / 1000;
+    if (back <= STOCK_EPS) continue;
+    await tx.brigadeMove.create({
+      data: { type: "CONSUME", brigadeId: m.brigadeId, materialId, qty: back, refType: MANUAL_CONSUME_REF, refId: m.moveId, note: newQty > STOCK_EPS ? `Kirim ${oldQty} → ${newQty} ga tuzatildi — sarf qaytdi` : "Kirim o'chirildi — sarf qaytdi", createdById: userId },
+    });
+  }
+}
+
+/** Retsept bo'yicha brigada sarfi — topshiriq ham, qo'lda kirim ham shu yerdan (qoidasi `consumeForTask` izohida). */
+async function consumeForOutput(
+  tx: Prisma.TransactionClient,
+  src: { brigadeId: string; productId: string; refType: string; refId: string; issueNote: string; issueLinkNote: string; link: { key: string; id: string } },
+  doneQty: number,
+  userId: string,
+): Promise<ConsumeResult> {
+  const task = { id: src.refId, brigadeId: src.brigadeId };
   const recipe = await tx.recipe.findFirst({
-    where: { productId: item.productId, isActive: true },
+    where: { productId: src.productId, isActive: true },
     orderBy: { version: "desc" },
     include: { items: { include: { material: { select: { name: true, unit: true } } } } },
   });
@@ -354,21 +411,21 @@ export async function consumeForTask(
         .map((w) => ({ warehouseId: w.warehouseId, qty: Number(w._sum.qty ?? 0) }))
         .sort((x, y) => y.qty - x.qty);
       let left = missing;
-      for (const src of sources) {
+      for (const wsrc of sources) {
         if (left <= STOCK_EPS) break;
-        const take = Math.min(left, src.qty);
+        const take = Math.min(left, wsrc.qty);
         const cost = costs.get(materialId) ?? null;
         const move = await tx.stockMove.create({
           data: {
-            type: "BRIGADE_ISSUE", warehouseId: src.warehouseId, materialId, brigadeId: task.brigadeId,
-            qty: -take, unitCost: cost, refType: "BrigadeTask", refId: task.id,
-            note: `${brigade?.name ?? "Brigada"}ga avtomatik berildi — topshiriq uchun yetmadi`, createdById: userId,
+            type: "BRIGADE_ISSUE", warehouseId: wsrc.warehouseId, materialId, brigadeId: task.brigadeId,
+            qty: -take, unitCost: cost, refType: src.refType, refId: task.id,
+            note: `${brigade?.name ?? "Brigada"}ga avtomatik berildi — ${src.issueNote}`, createdById: userId,
           },
         });
         await tx.brigadeMove.create({
           data: {
             type: "ISSUE", brigadeId: task.brigadeId, materialId, qty: take, unitCost: cost,
-            refType: "StockMove", refId: move.id, note: "Avtomatik: topshiriq sarfi uchun skladdan", createdById: userId,
+            refType: "StockMove", refId: move.id, note: src.issueLinkNote, createdById: userId,
           },
         });
         left -= take;
@@ -378,7 +435,7 @@ export async function consumeForTask(
       if (left > STOCK_EPS) deficit.push(`${meta.name}: ${fmt(left)} ${meta.unit}`);
     }
     if (issued.length || deficit.length) {
-      await audit(tx, userId, "CREATE", "BrigadeMove", task.brigadeId, undefined, { autoIssue: issued, deficit, taskId: task.id });
+      await audit(tx, userId, "CREATE", "BrigadeMove", task.brigadeId, undefined, { autoIssue: issued, deficit, refType: src.refType, refId: task.id });
     }
   }
 
@@ -388,7 +445,7 @@ export async function consumeForTask(
     await tx.brigadeMove.create({
       data: {
         type: "CONSUME", brigadeId: task.brigadeId, materialId: i.materialId!, qty: -need,
-        refType: "BrigadeTask", refId: task.id, note: `Bajarilgan ${doneQty} × norma ${Number(i.qtyPerM3)}`, createdById: userId,
+        refType: src.refType, refId: task.id, note: `Bajarilgan ${doneQty} × norma ${Number(i.qtyPerM3)}`, createdById: userId,
       },
     });
   }
@@ -399,7 +456,7 @@ export async function consumeForTask(
       type: "BRIGADE_DEFICIT",
       title: "Brigadada xomashyo yetmadi — skladda ham yo'q",
       body: `${deficit.join("; ")} — brigada qoldig'i minusda, ta'minot kerak`,
-      link: { key: "tasks", id: task.id },
+      link: src.link,
     }, { except: userId }));
   }
   return { rows: items.length, deficit, issued };

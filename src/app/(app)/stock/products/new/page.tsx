@@ -28,7 +28,7 @@ export default async function AddStockPage() {
   const min = new Date(today); min.setDate(min.getDate() - ISSUE_BACK_DAYS);
   return (
     <div>
-      <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
+      <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi, xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan avtomatik beriladi) va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
       <AddForm
         clientToken={crypto.randomUUID()}
         products={catalog.products}

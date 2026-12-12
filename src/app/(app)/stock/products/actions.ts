@@ -20,7 +20,7 @@ const schema = z.object({
 });
 
 /**
- * Hovliga tayyor mahsulotni qo'lda kirim qilish (retseptsiz) — bir nechta qator, tanlangan sana bilan; har qator — brigada omboriga.
+ * Hovliga tayyor mahsulotni qo'lda kirim qilish (brigada qatorida xomashyo retsept bo'yicha sarflanadi) — bir nechta qator, tanlangan sana bilan; har qator — brigada omboriga.
  * Qoida `lib/product-stock.ts` da (mobil ilova ham shundan): skladda harakati bor mahsulotga ham qo'shiladi.
  */
 export async function addStock(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -38,7 +38,10 @@ export async function addStock(_prev: ActionState, fd: FormData): Promise<Action
   for (const id of new Set(d.productId)) revalidatePath(`/stock/products/${id}`);
   // Sklad sahifasida yashil xabar: nechta mahsulot, jami necha dona (takror yuborilgan forma — «allaqachon saqlangan»)
   const total = lines.reduce((a, l) => a + l.qty, 0);
-  redirect(`/stock?tab=capacity&qoshildi=${new Set(d.productId).size}&jami=${total}${res.dup ? "&takror=1" : ""}`);
+  // Xomashyo sarfi natijasi: skladdan avtomatik berilgani / skladda ham yetmagani (brigada qoldig'i minusda)
+  const cut = (xs: string[]) => (xs.length ? encodeURIComponent(xs.join("; ").slice(0, 600)) : "");
+  const sarf = `${res.issued.length ? `&berildi=${cut(res.issued)}` : ""}${res.deficit.length ? `&yetmadi=${cut(res.deficit)}` : ""}`;
+  redirect(`/stock?tab=capacity&qoshildi=${new Set(d.productId).size}&jami=${total}${res.dup ? "&takror=1" : ""}${sarf}`);
 }
 
 const transferSchema = z.object({

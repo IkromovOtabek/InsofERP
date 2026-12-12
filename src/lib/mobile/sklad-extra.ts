@@ -870,7 +870,8 @@ export async function skladCreate(user: MobileUser, key: string, raw: unknown): 
       if (dup) return { key: "products", id: productId, message: "Xuddi shunday qo'shish hozirgina saqlangan — qayta yozilmadi" };
       const r = await addProductStock({ productId, warehouseId, qty, note, brigadeId }, actor);
       if ("error" in r) throw new Error(r.error);
-      return { key: "products", id: r.productId, message: "Tayyor mahsulot qoldig'i qo'shildi" };
+      const sarf = [r.issued.length ? `Skladdan avtomatik berildi: ${r.issued.join("; ")}` : "", r.deficit.length ? `DIQQAT: skladda ham yetmadi — brigada qoldig'i minusda: ${r.deficit.join("; ")}` : ""].filter(Boolean).join(" · ");
+      return { key: "products", id: r.productId, message: `Tayyor mahsulot qoldig'i qo'shildi${sarf ? ` · ${sarf}` : ""}` };
     }
     case "inventory": {
       let wh: string | null = null;

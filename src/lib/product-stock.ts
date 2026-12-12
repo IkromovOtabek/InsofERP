@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { audit } from "./audit";
 import { lockStock } from "./stock-lock";
+import { consumeForManual } from "./brigade-stock";
 import { MAX_AMOUNT } from "./action";
 import { isoDate } from "./format";
 import { ISSUE_BACK_DAYS } from "./stock-issue";
@@ -35,7 +36,8 @@ function stockDay(s: string | null | undefined, now = new Date()): Date | { erro
 }
 
 /**
- * Hovliga tayyor mahsulotni qo'lda kirim qilish (retseptsiz). Sklad harakati: ADJUSTMENT (+), refType "Manual".
+ * Hovliga tayyor mahsulotni qo'lda kirim qilish. Sklad harakati: ADJUSTMENT (+), refType "Manual". Brigada tanlangan qatorda
+ * xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (`consumeForManual`; yetmasa skladdan avtomatik beriladi).
  * Skladda harakati bor mahsulotga ham qo'shiladi (2026-11-12 dan cheklov yo'q) — har yozuv AuditLog'da.
  * Veb (`stock/products/actions.ts`) va mobil ilova (`lib/mobile/sklad-extra.ts`) shu yerdan chaqiradi.
  * Ruxsat (stock → "products") va `revalidatePath` — chaqiruvchida.
@@ -46,9 +48,9 @@ function stockDay(s: string | null | undefined, now = new Date()): Date | { erro
 export async function addProductStock(
   input: { productId: string; warehouseId: string; qty: number; brigadeId?: string | null; note?: string | null; clientToken?: string | null; date?: string | null },
   actor: { userId: string; role: Role },
-): Promise<{ ok: true; dup: boolean; productId: string } | { error: string }> {
+): Promise<{ ok: true; dup: boolean; productId: string; issued: string[]; deficit: string[] } | { error: string }> {
   const r = await addProductStockLines({ ...input, lines: [{ productId: input.productId, qty: input.qty, brigadeId: input.brigadeId }] }, actor);
-  return "error" in r ? r : { ok: true, dup: r.dup, productId: input.productId };
+  return "error" in r ? r : { ok: true, dup: r.dup, productId: input.productId, issued: r.issued, deficit: r.deficit };
 }
 
 /**
@@ -60,7 +62,7 @@ export async function addProductStock(
 export async function addProductStockLines(
   input: { lines: { productId: string; qty: number; brigadeId?: string | null }[]; warehouseId: string; note?: string | null; clientToken?: string | null; date?: string | null },
   actor: { userId: string; role: Role },
-): Promise<{ ok: true; dup: boolean; count: number } | { error: string }> {
+): Promise<{ ok: true; dup: boolean; count: number; issued: string[]; deficit: string[] } | { error: string }> {
   if (!input.warehouseId) return { error: "Sklad tanlanmagan" };
   if (!input.lines.length) return { error: "Kamida bitta mahsulot qatori kerak" };
   if (input.lines.length > MAX_LINES) return { error: `Bir yo'la ${MAX_LINES} qatordan ko'p bo'lmasin` };
@@ -103,17 +105,23 @@ export async function addProductStockLines(
     await lockStock(tx);
     if (clientToken && (await tx.stockMove.findUnique({ where: { clientToken }, select: { id: true } }))) return "dup" as const;
     let first = true;
+    const issued: string[] = [], deficit: string[] = [];
     for (const { productId, brigadeId, qty } of merged.values()) {
       const p = byId.get(productId)!;
       const m = await tx.stockMove.create({ data: { type: "ADJUSTMENT", date, warehouseId: wh.id, productId, ownerBrigadeId: brigadeId, qty, note: note ?? "Qo'lda qo'shildi", refType: "Manual", refId: brigadeId ? MANUAL_OUTPUT_REF : null, clientToken: first ? clientToken : null, createdById: actor.userId } });
-      await audit(tx, actor.userId, "CREATE", "StockMove", m.id, undefined, { product: p.code, qty, brigade: brigadeId ? brigadeName.get(brigadeId) : null, note, date });
+      // Brigada ishlab chiqargani — xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan), topshiriqdagi kabi
+      const used = brigadeId ? await consumeForManual(tx, { moveId: m.id, brigadeId, productId }, qty, actor.userId) : null;
+      const who = brigadeId ? `${brigadeName.get(brigadeId)} · ${p.name}: ` : "";
+      for (const x of used?.issued ?? []) issued.push(who + x);
+      for (const x of used?.deficit ?? []) deficit.push(who + x);
+      await audit(tx, actor.userId, "CREATE", "StockMove", m.id, undefined, { product: p.code, qty, brigade: brigadeId ? brigadeName.get(brigadeId) : null, note, date, consumed: used?.rows ?? 0 });
       first = false;
     }
-    return "ok" as const;
+    return { issued, deficit };
   }).catch((e: Error) => {
     if (clientToken && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return "dup" as const;
     throw e;
   });
-  if (typeof res === "object") return res;
-  return { ok: true, dup: res === "dup", count: merged.size };
+  if (res === "dup") return { ok: true, dup: true, count: merged.size, issued: [], deficit: [] };
+  return { ok: true, dup: false, count: merged.size, ...res };
 }

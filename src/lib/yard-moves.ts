@@ -3,6 +3,8 @@ import { db } from "./db";
 import { COMMON_YARD } from "./brigade-products";
 import { STOCK_EPS, lockStock } from "./stock-lock";
 import { audit } from "./audit";
+import { adjustManualConsume } from "./brigade-stock";
+import { MANUAL_OUTPUT_REF } from "./product-stock";
 
 /**
  * Hovli (tayyor dona mahsulot) harakatlari — Sklad → «Hovli va tayyor mahsulot» jadvalidagi Kirim / Chiqim katagi bosilganda
@@ -189,6 +191,13 @@ async function checkBalance(tx: Prisma.TransactionClient, m: { warehouseId: stri
 
 class YardError extends Error {}
 
+/** Brigada qo'lda kiritgan kirim (xomashyo sarfi bilan) — tahrir/o'chirishda sarf ham moslanadi */
+function manualOwner(m: { id: string; type: string; refType: string | null; refId: string | null; ownerBrigadeId: string | null; productId: string | null; qty: Prisma.Decimal | number }) {
+  return m.type === "ADJUSTMENT" && m.refType === "Manual" && m.refId === MANUAL_OUTPUT_REF && m.ownerBrigadeId && m.productId && Number(m.qty) > 0
+    ? { moveId: m.id, brigadeId: m.ownerBrigadeId, productId: m.productId }
+    : null;
+}
+
 export async function editYardMove(id: string, input: YardEdit, userId: string): Promise<EditResult> {
   const amount = r3(Math.abs(Number(input.qty)));
   if (!Number.isFinite(amount) || amount <= 0) return { error: "Miqdor 0 dan katta bo'lsin" };
@@ -213,6 +222,8 @@ export async function editYardMove(id: string, input: YardEdit, userId: string):
       const data = { qty, date: sameDay ? m.date : date, note };
       await tx.stockMove.update({ where: { id: m.id }, data });
       await audit(tx, userId, "UPDATE", "StockMove", m.id, { qty: m.qty, date: m.date, note: m.note }, { ...data, via: "yard-edit" });
+      const own = manualOwner(m);
+      if (own) await adjustManualConsume(tx, own, old, qty, userId);
       if (pair) {
         const pd = { qty: -qty, date: data.date };
         await tx.stockMove.update({ where: { id: pair.id }, data: pd });
@@ -237,6 +248,8 @@ export async function deleteYardMove(id: string, userId: string): Promise<EditRe
         if (err) throw new YardError(err);
       }
       for (const x of [got.m, ...(got.pair ? [got.pair] : [])]) {
+        const own = manualOwner(x);
+        if (own) await adjustManualConsume(tx, own, Number(x.qty), 0, userId);
         await tx.stockMove.delete({ where: { id: x.id } });
         await audit(tx, userId, "DELETE", "StockMove", x.id, x, { via: "yard-delete" });
       }
