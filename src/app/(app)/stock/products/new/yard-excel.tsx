@@ -52,6 +52,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const [picker, setPicker] = useState<string | null>(null);
+  /** Ko'rinish filtri (jamilarga ta'sir qilmaydi): nom bo'yicha qidiruv va oy davomida umuman harakatsiz qatorlarni yashirish */
+  const [q, setQ] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -193,6 +196,11 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   };
 
   const all: Shown[] = [];
+  const needle = q.trim().toLowerCase();
+  /** Qator ko'rinadimi: qidiruvga mos va (yashirish yoqilgan bo'lsa) oy boshi qoldig'i yoki biror kunda harakati bor */
+  const visible = (r: Shown) =>
+    (!needle || r.row.name.toLowerCase().includes(needle)) &&
+    (!hideEmpty || Math.abs(r.row.open) > 0.0005 || r.days.some((c) => Math.abs(c.in) > 0.0005 || Math.abs(c.out) > 0.0005));
   const priceCols = showPrices ? 4 : 0;
   const width = 2 + days * 3 + 3 + priceCols;
 
@@ -246,6 +254,12 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
           <span className="px-2 text-sm font-semibold text-slate-900">{monthLabel}</span>
           {nextHref ? <Link href={nextHref} className="rounded-r-full p-2 text-slate-600 hover:bg-slate-100" aria-label="Keyingi oy"><ChevronRight size={16} /></Link> : <span className="p-2 text-slate-300"><ChevronRight size={16} /></span>}
         </div>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mahsulot qidirish" aria-label="Mahsulot qidirish"
+          className="h-9 w-52 rounded-full border border-slate-200 bg-white px-3 text-sm outline-none focus:border-brand-400" />
+        <label className="flex cursor-pointer items-center gap-1.5 text-sm text-slate-600">
+          <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-4 w-4 accent-brand-500" />
+          Bo&apos;sh qatorlarni yashirish
+        </label>
         {warehouses.length > 1 && (
           <div className="flex flex-wrap gap-1">
             {warehouses.map((w) => <Link key={w.id} href={w.href} className={cn("rounded-full border px-3 py-1.5 text-sm", w.id === warehouseId ? "border-brand-400 bg-brand-50 font-semibold text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{w.name}</Link>)}
@@ -290,7 +304,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
                       </div>
                     </td>
                   </tr>
-                  {rows.map((r, i) => (
+                  {rows.filter(visible).map((r, i) => (
                     <tr key={r.row.productId} className="ui-str">
                       <SheetTd center muted className={STICKY_NO}>{i + 1}</SheetTd>
                       <SheetTd className={cn(STICKY_NAME, "truncate")}><span title={r.row.name}>{r.row.name}</span></SheetTd>
@@ -298,8 +312,8 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
                       {tail(r.month, r.row.cost, r.row.price, r.month.close * (r.row.cost ?? 0), r.month.close * r.row.price)}
                     </tr>
                   ))}
-                  {!rows.length && (
-                    <tr><td colSpan={width} className="border-b border-slate-200 px-3 py-2 text-sm text-slate-400"><span className="sticky left-3">Bu oyda harakat yo&apos;q — «Mahsulot qo&apos;shish» bilan qator oching</span></td></tr>
+                  {!rows.some(visible) && (
+                    <tr><td colSpan={width} className="border-b border-slate-200 px-3 py-2 text-sm text-slate-400"><span className="sticky left-3">{rows.length ? "Filtrga mos mahsulot yo'q" : "Mahsulot yo'q — «Mahsulot qo'shish» bilan qator oching"}</span></td></tr>
                   )}
                   <tr className="[&>td]:bg-amber-50">
                     <SheetTd className={STICKY_NO}></SheetTd>

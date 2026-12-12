@@ -11,6 +11,7 @@ import { brigadeLabel } from "./issue-target";
  *  · Chiqim — boshqa hamma harakat (reys, brak, ko'chirish, tuzatish) teskari ishora bilan: Qoldiq = oldingi + Ishlab ch. − Chiqim
  *    doim to'g'ri chiqadi. Boshqa ombordan ko'chirib kelingan bo'lsa Chiqim manfiy bo'lishi mumkin.
  *  · Qoldiq — kun oxiridagi brigada ombori qoldig'i (oy boshidagi qoldiq + kunlar).
+ * Faol brigadada barcha faol dona mahsulot qatori bor (harakatsiz — nol); umumiy hovli va nofaol brigada — faqat harakati borlari.
  * Tanlangan sklad bo'yicha; kun chegarasi server vaqti (Asia/Tashkent), boshqa sklad hisobotlari kabi.
  */
 export type YardCell = { in: number; out: number; close: number };
@@ -31,8 +32,8 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
   const [opening, moves, products, brigades] = await Promise.all([
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: from } }, _sum: { qty: true } }),
     db.stockMove.findMany({ where: { ...dona, date: { gte: from, lt: to } }, select: { date: true, qty: true, type: true, refId: true, productId: true, ownerBrigadeId: true } }),
-    db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, price: true } }),
-    db.brigade.findMany({ where: { OR: [{ isActive: true, isBru: false }, { ownedMoves: { some: { warehouseId, productId: { not: null } } } }] }, select: { id: true, name: true, isActive: true, leader: { select: { fullName: true } } } }),
+    db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, price: true, isActive: true } }),
+    db.brigade.findMany({ where: { OR: [{ isActive: true, isBru: false }, { ownedMoves: { some: { warehouseId, productId: { not: null } } } }] }, select: { id: true, name: true, isActive: true, isBru: true, leader: { select: { fullName: true } } } }),
   ]);
   const prod = new Map(products.map((p) => [p.id, p]));
   // owner ("" — umumiy hovli) → productId → qator
@@ -66,6 +67,9 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
     if (made) c.in = r3(c.in + q);
     else c.out = r3(c.out - q);
   }
+  // Excel'dagidek: har faol brigadada barcha faol tayyor mahsulot qatori (harakati bo'lmasa ham — nol bilan, son kiritish uchun)
+  const active = products.filter((p) => p.isActive);
+  for (const b of brigades) if (b.isActive && !b.isBru) for (const p of active) rowOf(b.id, p.id);
   for (const m of byOwner.values()) for (const r of m.values()) {
     let bal = r.open;
     for (const c of r.days) {
