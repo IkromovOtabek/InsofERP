@@ -1367,15 +1367,18 @@ export async function runLogiAction(user: MobileUser, action: string, id: string
       const qtyM3 = numOf(payload, "qtyM3");
       if (!textOf(payload, "vehicleId")) fail("Texnika tanlanmagan");
       if (!textOf(payload, "driverId")) fail("Haydovchi tanlanmagan");
-      let r: { id: string; deliveryNoteNo: string };
+      let r: { id: string; deliveryNoteNo: string; loaded?: boolean; warn?: string };
       try {
         r = await createTrip({ orderId: id, vehicleId: textOf(payload, "vehicleId"), driverId: textOf(payload, "driverId"), qtyM3, note: textOf(payload, "note") || null, plannedAt: plannedAtOf(payload, o.deliveryDate), driverReason: textOf(payload, "driverReason") || null, ttn: textOf(payload, "ttn") || null }, user.id);
       } catch (e) { if (e instanceof ListError) throw e; return fail((e as Error).message); }
+      // TTN bilan ochilgan reys darhol yuklangan (`loadOnTtn`) — yuklanmagan bo'lsa sababi xabarda
+      const extra = r.warn ? ` ${r.warn}` : r.loaded ? " TTN bilan yuklandi — skladdan chiqdi." : "";
       if (ecoEnabled()) {
         const push = await pushTripToEco(r.id);
-        if (push.error) return `${r.deliveryNoteNo} ochildi. ${push.error}`;
+        if (push.error) return `${r.deliveryNoteNo} ochildi. ${push.error}${extra}`;
+        if (r.loaded) await pushTripStatus(r.id, "LOADING");
       }
-      return `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi`;
+      return `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi.${extra}`;
     }
     case "vehicle.edit": {
       done(await saveVehicleRecord(id, parse(vehicleSchema, withShiftDrivers((payload ?? {}) as Record<string, unknown>)), user.id));

@@ -24,6 +24,8 @@ export function TtnForm({ tripId, ttn, canEdit }: { tripId: string; ttn: string 
       <span className="inline-flex items-center gap-1">
         TTN: {ttn ? <b className="tabular text-slate-900">{ttn}</b> : <span className="text-slate-400">kiritilmagan</span>}
         {canEdit && <IconButton icon={Pencil} label="TTN raqamini tahrirlash" onClick={() => setOpen(true)} className="h-6 w-6" />}
+        {/* TTN bilan reys yuklandi yoki yuklanmadi (qoldiq / bosh to'lov) — natija TTN yonida */}
+        {state?.ok && (state.warn || state.note) && <span className={state.warn ? "text-xs text-amber-700" : "text-xs text-emerald-700"}>{state.warn ?? state.note}</span>}
       </span>
     );
   }

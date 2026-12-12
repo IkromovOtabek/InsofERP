@@ -18,7 +18,7 @@ import { isSalaryHoldSub, isStaffSettle, isStaffSettleCategory } from "@/lib/cas
 import { unpaidReceipts } from "@/lib/receipt-payables";
 import { MAX_AMOUNT } from "@/lib/action";
 import { date as day } from "@/lib/format";
-import { pushTripToEco } from "@/lib/eco/sync";
+import { pushTripStatus, pushTripToEco } from "@/lib/eco/sync";
 import { ecoEnabled, normalizePhone } from "@/lib/eco/client";
 import { syncCustomerLater } from "@/lib/eco/customers";
 import { audit } from "@/lib/audit";
@@ -1354,11 +1354,14 @@ export async function mobileCreate(user: MobileUser, key: string, payload: unkno
     if (!p.success) throw new Error(p.error.issues[0]?.message ?? "Ma'lumot to'liq emas");
     const r = await createTrip({ ...p.data, plannedAt: plannedAtOf(payload as Record<string, unknown>) }, user.id);
     // Haydovchi ilovasiga darhol yuborish — reys kartochkasi ochilganda holat ko'rinsin
+    // TTN bilan ochilgan reys darhol yuklangan (`loadOnTtn`) — yuklanmagan bo'lsa sababi xabarda
+    const extra = r.warn ? ` ${r.warn}` : r.loaded ? " TTN bilan yuklandi — skladdan chiqdi." : "";
     if (ecoEnabled()) {
       const push = await pushTripToEco(r.id);
-      if (push.error) return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi. ${push.error}` };
+      if (push.error) return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi. ${push.error}${extra}` };
+      if (r.loaded) await pushTripStatus(r.id, "LOADING");
     }
-    return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi` };
+    return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi.${extra}` };
   } catch (e) {
     if (e instanceof ListError) throw e;
     // Prisma xatosi (so'rov, ustun, constraint tafsiloti) mijozga ko'rsatilmaydi — faqat jurnalga.

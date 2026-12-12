@@ -177,8 +177,10 @@ export async function saveTripTtn(id: string, _prev: ActionState, fd: FormData):
   const s = await requireAction("trips", "create");
   const r = await setTripTtn(id, String(fd.get("ttn") ?? ""), s.userId);
   if ("error" in r) return { error: r.error };
+  // TTN bilan reys yuklandi (`loadOnTtn`) — haydovchi ilovasiga ham, sklad sahifalari ham yangilansin
+  if (r.loaded) { if (ecoEnabled()) after(() => pushTripStatus(id, "LOADING")); revalidatePath("/stock"); revalidatePath("/production", "layout"); }
   revalidatePath(`/trips/${id}`); revalidatePath("/trips"); revalidatePath("/logistika", "layout");
-  return { ok: true };
+  return r.warn ? { ok: true, warn: r.warn } : { ok: true, note: r.loaded ? "TTN saqlandi — reys yuklandi, skladdan chiqdi" : undefined };
 }
 
 /** «Yangi reys»dagi saqlangan ko'chadan mashinalar ro'yxatidan olish (yozuv va reyslari qoladi). */

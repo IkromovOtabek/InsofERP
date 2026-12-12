@@ -907,10 +907,10 @@ async function ttnTaken(tx: Prisma.TransactionClient, ttn: string, exceptId?: st
 }
 
 /** Reysning TTN raqamini yozish/tuzatish (bo'sh — olib tashlanadi). Bekor qilingan reysda o'zgarmaydi. */
-export async function setTripTtn(id: string, value: string, userId: string): Promise<{ ok: true } | { error: string }> {
+export async function setTripTtn(id: string, value: string, userId: string): Promise<{ ok: true; loaded?: boolean; warn?: string } | { error: string }> {
   if (value.trim().length > 40) return { error: "TTN ko'pi bilan 40 belgi" };
   const ttn = cleanTtn(value);
-  return db.$transaction(async (tx) => {
+  const r = await db.$transaction(async (tx) => {
     const t = await tx.trip.findUnique({ where: { id }, select: { ttn: true, status: true, loadedAt: true } });
     if (!t) return { error: "Reys topilmadi" };
     if (t.status === "CANCELLED") return { error: "Reys bekor qilingan" };
@@ -925,6 +925,22 @@ export async function setTripTtn(id: string, value: string, userId: string): Pro
     if (t.ttn && t.loadedAt) await resyncRealizationByTtn(tx, [t.ttn], t.loadedAt, userId);
     return { ok: true } as const;
   });
+  if ("error" in r || !ttn) return r;
+  // TTN yozildi — rejadagi reys darhol yuklanadi (sklad chiqimi)
+  return { ok: true, ...(await loadOnTtn(id, userId)) };
+}
+
+/**
+ * TTN yozilishi bilan chiqim (Otabek, 2026-12-12): TTN bor rejadagi (PLANNED) reys darhol «Yuklandi» bo'ladi — `tripLoaded`ning
+ * hamma qoidasi bilan (sklad/brigada omboridan chiqim, qoldiq va bosh to'lov tekshiruvi, shu TTN bilan reestr qatori chiqimini qaytarish).
+ * Yuklanmasa TTN baribir saqlanadi, reys rejada qoladi — sababi `warn` da. Allaqachon yuklangan / bekor reysga tegmaydi.
+ */
+export async function loadOnTtn(id: string, userId: string): Promise<{ loaded: boolean; warn?: string }> {
+  const t = await db.trip.findUnique({ where: { id }, select: { status: true, ttn: true } });
+  if (!t?.ttn || t.status !== "PLANNED") return { loaded: false };
+  const r = await tripLoaded(id, userId, `TTN ${t.ttn} yozildi`);
+  if (r.error) return { loaded: false, warn: `TTN saqlandi, lekin reys yuklanmadi (skladdan chiqmadi): ${r.error}` };
+  return { loaded: r.changed };
 }
 
 /** Ko'chadan chaqirilgan haydovchining lavozimi — haydovchi lavozimlari ro'yxatiga kirmaydi (ECO, tabel, oylik). */
@@ -1110,7 +1126,7 @@ const tripBody = (qty: number, c: CheckedTrip) => `${qty} ${unitLabel(c.line.uni
  * Tekshiruvlar (`checkTrip`): zayavka tasdiqlanganmi, qoldiq yetadimi, mikser sig'imi oshmaydimi.
  * ECO'ga yuborish chaqiruvchida (u yerda kutish/kutmaslik farq qiladi).
  */
-export async function createTrip(input: NewTripInput, userId: string): Promise<{ id: string; deliveryNoteNo: string; unpaid: { short: string; reason: string } | null }> {
+export async function createTrip(input: NewTripInput, userId: string): Promise<{ id: string; deliveryNoteNo: string; unpaid: { short: string; reason: string } | null; loaded?: boolean; warn?: string }> {
   if ((input.ttn?.trim().length ?? 0) > 40) throw new Error("TTN ko'pi bilan 40 belgi");
   const ttn = cleanTtn(input.ttn);
   const unpaidReason = input.unpaidReason?.trim() || null;
@@ -1158,7 +1174,8 @@ export async function createTrip(input: NewTripInput, userId: string): Promise<{
     link: { key: "trips", id: created.id },
   }));
   await syncOrderDelivery(input.orderId, userId);
-  return created;
+  // TTN bilan ochilgan reys — darhol yuklanadi (`loadOnTtn`); yuklanmasa reys rejada qoladi, sababi `warn` da
+  return ttn ? { ...created, ...(await loadOnTtn(created.id, userId)) } : created;
 }
 
 // ───────────────────────── Rejadagi reysni tahrirlash ─────────────────────────

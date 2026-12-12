@@ -9,6 +9,9 @@ import { canDo } from "@/lib/permissions";
 import { parseForm, type ActionState } from "@/lib/action";
 import { isoDate } from "@/lib/format";
 import { setTripTtn } from "@/lib/trips";
+import { after } from "next/server";
+import { ecoEnabled } from "@/lib/eco/client";
+import { pushTripStatus } from "@/lib/eco/sync";
 import {
   ENTRY_CELLS, ENTRY_LABELS as LABEL, LINE_CELLS, NOTE_CELLS, SOURCE_LINE_CELLS, SOURCE_NOTE_CELLS, TRIP_CELLS, createRealizationEntry, deleteRealizationEntry, entrySchema, importRealizationEntries, listProblems, noteSchema,
   saveRealizationLineField, saveRealizationNote, saveRealizationNoteField, saveRealizationTripField, saveSourceLineField, saveSourceNoteField, updateRealizationEntry, updateRealizationEntryField,
@@ -158,6 +161,9 @@ export async function saveRealizationCellAction(target: string, field: string, v
     const res = await setTripTtn(id, v, s.userId);
     if ("error" in res) return { error: res.error };
     revalidatePath(`/trips/${id}`); revalidatePath("/trips");
+    // TTN bilan reys yuklandi (`loadOnTtn`) — sklad chiqimi yozildi, haydovchi ilovasiga ham holat
+    if (res.loaded) { if (ecoEnabled()) after(() => pushTripStatus(id, "LOADING")); revalidatePath("/stock"); }
+    if (res.warn) { refresh(); return { ok: true, warn: res.warn }; }
   } else return { error: "Bu katak tahrirlanmaydi" };
   refresh();
   return { ok: true };
