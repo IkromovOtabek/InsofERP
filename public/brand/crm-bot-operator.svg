@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="640" height="640">
+  <title>INSOF CRM — operator</title>
+  <rect width="640" height="640" fill="#7091e2"/>
+  <!-- quloqchin yoyi -->
+  <path d="M178 284V236A170 170 0 0 1 462 236V284" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/>
+  <!-- quloq qismlari -->
+  <rect x="140" y="266" width="76" height="128" rx="26" fill="#fff"/>
+  <rect x="424" y="266" width="76" height="128" rx="26" fill="#fff"/>
+  <!-- mikrofon -->
+  <path d="M462 390V410Q462 470 400 470H384" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round"/>
+  <rect x="318" y="452" width="74" height="36" rx="18" fill="#ffa800"/>
+  <!-- INSOF belgisi -->
+  <path transform="translate(320 328) scale(2.15) translate(-60.5 -60.5)" d="M25 25H96V47H61V54L70 59.5V74H96V96H25V74H48.5V47H25Z" fill="#fff"/>
+</svg>

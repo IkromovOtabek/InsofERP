@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" width="640" height="640">
+  <title>INSOF CRM — Telegram bot</title>
+  <rect width="640" height="640" fill="#7091e2"/>
+  <!-- INSOF belgisi (logo-dark.svg dagi «I») -->
+  <path transform="translate(320 270) scale(3.2) translate(-60.5 -60.5)" d="M25 25H96V47H61V54L70 59.5V74H96V96H25V74H48.5V47H25Z" fill="#fff"/>
+  <!-- AI belgisi -->
+  <circle cx="440" cy="170" r="62" fill="#7091e2"/>
+  <circle cx="440" cy="170" r="52" fill="#ffa800"/>
+  <path d="M440 136Q444 166 474 170Q444 174 440 204Q436 174 406 170Q436 166 440 136Z" fill="#fff"/>
+  <!-- CRM (INSOF harflari uslubida) -->
+  <g fill="#fff" transform="translate(202 430)">
+    <path d="M10 0H64V20H20V50H64V70H10A10 10 0 0 1 0 60V10A10 10 0 0 1 10 0Z"/>
+    <path fill-rule="evenodd" transform="translate(78 0)" d="M0 0H52A12 12 0 0 1 64 12V33A12 12 0 0 1 52 45H46L64 70H41L26 45H20V70H0ZM20 18H44V27H20Z"/>
+    <path transform="translate(156 0)" d="M0 0H22L40 26L58 0H80V70H60V34L40 60L20 34V70H0Z"/>
+  </g>
+</svg>
