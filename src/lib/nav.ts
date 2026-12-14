@@ -87,7 +87,8 @@ export const NAV: NavItem[] = [
   { href: "/tasks",       label: "Topshiriqlar",       roles: ["SUPERVISOR", "PRODUCTION", "SALES", "LOGISTICS"], group: "Ishlab chiqarish", menuHide: ["SALES", "LOGISTICS"] },
   { href: "/brigades",    label: "Brigadalar",         roles: ["SUPERVISOR", "PRODUCTION", "HR", "SALES"], group: "Ishlab chiqarish", menuHide: ["HR", "SALES"] },
   // ── Logistika kabineti (Biton Logistika TZ, 2-bo'lim). Bosh sahifa — /dashboard (LOGISTICS uchun logistika paneli) ──
-  { href: "/logistika/buyurtmalar", label: "Buyurtmalar",        roles: LOGI, group: "Logistika" },
+  // Menyudan olindi (2026-12-14): ish TTN orqali. Sahifa havola bilan ochiladi (panel kartasi, qalamcha)
+  { href: "/logistika/buyurtmalar", label: "Buyurtmalar",        roles: LOGI, group: "Logistika", hidden: true },
   // Dispetcher — faqat ko'radi va muammoni hal qiladi (reys ochish/yopish logistikada)
   // TTN (transport yuk xati) — reys o'rniga: yozilgach realizatsiyaga o'tadi (`lib/waybill.ts`, 2026-12-01)
   { href: "/logistika/ttn",         label: "TTN (yuk xati)",     roles: [...LOGI, "DISPATCHER", "SALES"], group: "Logistika", menuHide: ["SALES"] },

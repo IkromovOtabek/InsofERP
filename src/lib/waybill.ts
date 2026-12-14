@@ -127,6 +127,9 @@ const lineData = (d: WaybillInput) => d.lines.map((l, i) => ({ pos: i + 1, produ
 /** Yangi yuk xati yoki qoralamani saqlash. Yozilgan (POSTED) yuk xati avval «Tahrirga qaytarish» bilan ochiladi. */
 export async function saveWaybill(id: string | null, d: WaybillInput, userId: string): Promise<Result> {
   if (d.date!.getTime() > Date.now() + 86_400_000) return { error: "Sana kelajakda bo'lmasin" };
+  // Yangi yuk xati faqat zayavka asosida (2026-12-14): qoldiq va realizatsiya zayavkaga bog'lansin. Eski zayavkasiz qoralamalar tahrirlanaveradi
+  if (!id && !d.orderId) return { error: "Zayavkani tanlang" };
+  if (d.orderId && !(await db.order.findFirst({ where: { id: d.orderId, kind: "SALE" }, select: { id: true } }))) return { error: "Zayavka topilmadi" };
   if (!id && d.clientToken) {
     const dup = await db.waybill.findUnique({ where: { clientToken: d.clientToken }, select: { id: true } });
     if (dup) return { ok: true, id: dup.id };

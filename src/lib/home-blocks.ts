@@ -20,7 +20,7 @@ export const HOME_BLOCKS: HomeBlockDef[] = [
   { key: "production", label: "Ishlab chiqarish", group: "Ishlab chiqarish", path: "/production", hint: "Ishlab chiqarish bo'limi bosh sahifasi" },
   { key: "warehouse", label: "Sklad", group: "Sklad", path: "/stock", hint: "Xomashyo holati, brigadaga berilmagan mahsulot" },
   { key: "procurement", label: "Snabjeniye", group: "Sklad", path: "/snabjeniye", hint: "Ta'minot holati, shoshilinch xarid, kritik qoldiq" },
-  { key: "logistics", label: "Logistika", group: "Logistika", path: "/logistika/buyurtmalar", hint: "Dispetcher paneli: buyurtmalar, reyslar" },
+  { key: "logistics", label: "Logistika", group: "Logistika", path: "/logistika/ttn", hint: "Yuk xatlari (TTN) va ochiq zayavkalar" },
   { key: "mechanic", label: "Sklad va logistika nazorati", group: "Logistika", path: "/mexanik-sorovlar", hint: "Mexanik bosh sahifasi: zayavkalar, transport" },
   { key: "dispatcher", label: "Haydovchilar va transport", group: "Logistika", path: "/logistika/haydovchilar", hint: "Dispetcher: hujjat muddatlari, texnik xizmat" },
   { key: "hr", label: "Kadrlar", group: "Otdel kadr", path: "/otdel-kadr", hint: "Xodimlar, bugungi davomat, tug'ilgan kunlar" },
