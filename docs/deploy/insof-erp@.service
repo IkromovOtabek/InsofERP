@@ -21,8 +21,11 @@ EnvironmentFile=/var/www/insof-erp/tenants/%i.env
 ExecStart=/bin/sh -c 'exec /usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$PORT"'
 Restart=on-failure
 RestartSec=5
-TimeoutStopSec=20
-MemoryMax=900M
+# Ochiq SSE oqimlari (/api/pbx/stream) bor ekan, `next start` SIGTERM dan keyin o'zi chiqmaydi — systemd har deployda
+# shu vaqtni to'liq kutardi va sayt shuncha 502 berardi (20 s edi, 2026-12). Tranzaksiya uzilsa Postgres uni bekor qiladi.
+TimeoutStopSec=5
+# 900M da insof korxonasi chegaraga minglab marta urilib, ~700 MB swapga tushib sekinlashgan (2026-12-14). Server 8 GB.
+MemoryMax=2G
 UMask=0027
 
 # ── Xavfsizlik qatlami ──
