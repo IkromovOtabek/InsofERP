@@ -116,7 +116,7 @@ function startDataHealthWatch(test: boolean) {
 }
 
 /**
- * Xodimlar bahosi (`lib/bi/staff.ts`): har kuni ~20:00 (Toshkent) AI agent xodimlarni baholaydi — Tahlil → Xodimlar.
+ * Xodimlar bahosi (`lib/bi/staff.ts`): har soatda (07–22, Toshkent) AI agent xodimlarni baholaydi — Tahlil → Xodimlar.
  * `STAFF_RATING_WATCH=off` — o'chirish. Test rejimida va lokal dev'da sukut bo'yicha o'chiq (`STAFF_RATING_WATCH=on` — yoqish).
  */
 function startStaffRatingWatch(test: boolean) {

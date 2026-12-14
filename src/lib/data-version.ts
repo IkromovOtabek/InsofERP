@@ -17,6 +17,7 @@ import { db } from "./db";
 const NOISE = [
   "VisitLog", "InputMemory", "Notification", "TripPosition", "MobileDevice", "TelegramLinkCode",
   "PasswordResetCode", "SmsLog", "SmmVideoJob", "CompanySettings", "_prisma_migrations",
+  "StaffRating", // har soatlik xodimlar bahosi — hamma sahifani yangilamasin (Xodimlar sahifasi o'zi yangilanadi)
 ];
 
 export async function dataVersion(): Promise<string> {

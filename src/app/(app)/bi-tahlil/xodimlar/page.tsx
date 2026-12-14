@@ -6,18 +6,19 @@ import { requirePage } from "@/lib/page-guard";
 import { db } from "@/lib/db";
 import { dateTime, dateRu, fmtNum } from "@/lib/format";
 import { Table, Th, Td, Tr, Empty } from "@/components/ui";
-import type { StaffFacts } from "@/lib/bi/staff";
+import { kickStaffRating, STAFF_RATING_EVERY_MIN, type StaffFacts } from "@/lib/bi/staff";
 import { ScorePill, scoreBorder } from "./score";
-import { RateButton } from "./run-button";
+import { AutoRefresh } from "./auto-refresh";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Tahlil → Xodimlar: AI agent har kuni ~20:00 da qo'ygan baho (oxirgi 7 kun faktlari bo'yicha, `lib/bi/staff.ts`).
+ * Tahlil → Xodimlar: AI agent har soatda avtomatik qo'ygan baho (oxirgi 7 kun faktlari bo'yicha, `lib/bi/staff.ts`).
  * Rang qizildan yashilga, yuz belgisi bahoga qarab. Xodim bosilsa — bahoning faktlari (`./[id]`).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requirePage("/bi-tahlil/xodimlar");
+  kickStaffRating(); // bugungi baho yo'q yoki eskirgan bo'lsa — fonda baholaydi (sahifani kutdirmaydi)
   const { range, sp } = await biContext(searchParams, "/bi-tahlil/xodimlar");
   const days = await db.staffRating.findMany({ distinct: ["day"], orderBy: { day: "desc" }, select: { day: true }, take: 14 });
   const day = days.find((d) => d.day.toISOString().slice(0, 10) === sp.kun)?.day ?? days[0]?.day ?? null;
@@ -44,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <BiPage title="Xodimlar" tab="staff" range={range} period={false}
       info={<>
-        <p>AI agent har kuni soat 20:00 da (Toshkent) har xodimni oxirgi 7 kun bo&apos;yicha 1–10 ballga baholaydi: Insof ERP (veb, mobil) yoki Insof ECO ga kirib o&apos;z ishini qilyaptimi.</p>
+        <p>AI agent har soatda (07:00–22:00, Toshkent) avtomatik ravishda har xodimni oxirgi 7 kun bo&apos;yicha 1–10 ballga baholaydi: Insof ERP (veb, mobil) yoki Insof ECO ga kirib o&apos;z ishini qilyaptimi.</p>
         <p>Faktlar: faol kunlar, kirishlar, bajargan amallari (shu rolning boshqa xodimlariga nisbatan), CRM vazifalari, qo&apos;ng&apos;iroqlarda operator muomalasi (AI qo&apos;ng&apos;iroq tahlili bahosi), haydovchida — yetkazilgan reyslar.</p>
         <p>Formula: faol kunlar 40% + ish hajmi 35% + vazifa intizomi 15% + operator muomalasi 10%. AI shu formulaga tayanib, rolni hisobga olgan holda baho va izoh qo&apos;yadi. AI ulanmagan bo&apos;lsa — formula bo&apos;yicha.</p>
         <p>Xodim ustiga bosing — baho nima uchun qo&apos;yilgani (faktlari) ochiladi.</p>
@@ -52,9 +53,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-slate-600">
-            {day ? <>Baholangan kun: <b>{dateRu(day)}</b> (oxirgi 7 kun){rows[0] ? <> · {dateTime(rows[0].createdAt)} da{rows.some((r) => r.byAi) ? ", AI" : ", formula"}</> : null}</> : "Hali baholanmagan — «Hozir baholash» ni bosing"}
+            {day ? <>Baholangan kun: <b>{dateRu(day)}</b> (oxirgi 7 kun){rows[0] ? <> · {dateTime(rows[0].createdAt)} da{rows.some((r) => r.byAi) ? ", AI" : ", formula"}</> : null}</> : "Baholanmoqda… sahifa o'zi yangilanadi"}
           </div>
-          <RateButton />
+          <span className="text-xs text-slate-500">Har {STAFF_RATING_EVERY_MIN} daqiqada avtomatik yangilanadi</span>
+          <AutoRefresh />
         </div>
 
         {days.length > 1 && (

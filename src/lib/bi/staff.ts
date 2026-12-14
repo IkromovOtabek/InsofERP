@@ -14,10 +14,14 @@ import type { CallAi } from "@/lib/crm/call-ai";
  * Formula (0–100): faol kunlar 40 + ish hajmi 35 (shu rol medianasiga nisbatan) + vazifa intizomi 15 + operator muomalasi 10
  *   (qo'ng'iroq tahlili bo'lmasa — uning ulushi ish hajmiga).
  * AI agent (Claude) faktlar va formulaga qarab 1–10 baho va «nima uchun» izohini qo'yadi; kalit yo'q yoki xato — formula/10 va kod izohi.
- * Kuniga bir marta (~20:00 Toshkent, `startStaffRatingWatch`) yoki «Hozir baholash» tugmasi — `StaffRating` (kun + xodim unique).
+ * Avtomatik: har soatda (07:00–22:00 Toshkent, `startStaffRatingWatch`) va sahifa ochilganda eskirgan bo'lsa — `StaffRating`
+ * (kun + xodim unique; shu kunniki yangilanadi, `createdAt` = oxirgi baholash vaqti).
  */
 
-export const STAFF_RATING_HOUR = 20;
+/** Avto-baholash oynasi (Toshkent soati) va oraliq */
+export const STAFF_RATING_FROM = 7;
+export const STAFF_RATING_TO = 22;
+export const STAFF_RATING_EVERY_MIN = 60;
 const DAY = 86_400_000;
 const WINDOW = 7;
 const MODEL = "claude-sonnet-5-5";
@@ -282,7 +286,7 @@ export async function rateStaff(opts: { now?: Date } = {}): Promise<{ day: Date;
     const a = ai.get(u.id);
     if (a) byAi++;
     const data = {
-      score: a?.score ?? formulaScore(formula.get(u.id) ?? 0), formula: formula.get(u.id) ?? 0,
+      score: a?.score ?? formulaScore(formula.get(u.id) ?? 0), formula: formula.get(u.id) ?? 0, createdAt: now,
       note: a?.note ?? codeNote(f), facts: f as unknown as Prisma.InputJsonValue, byAi: !!a,
     };
     await db.staffRating.upsert({ where: { day_userId: { day: dayDb, userId: u.id } }, update: data, create: { day: dayDb, userId: u.id, ...data } });
@@ -290,29 +294,40 @@ export async function rateStaff(opts: { now?: Date } = {}): Promise<{ day: Date;
   return { day: dayDb, rated: staff.length, byAi };
 }
 
-/* ───────────── Kunlik avtomatik baholash ───────────── */
+/* ───────────── Avtomatik baholash (har soat) ───────────── */
 
 let timer: NodeJS.Timeout | null = null;
-let running = false;
+let running: Promise<unknown> | null = null;
+
+/** Bugungi baho eskirganmi: yo'q yoki oxirgisi `STAFF_RATING_EVERY_MIN` dan eski (ish soatlari tashqarisida — faqat yo'q bo'lsa) */
+async function staleToday(now: Date): Promise<boolean> {
+  const dayDb = new Date(`${iso(tashkentDay(now))}T00:00:00Z`);
+  const last = await db.staffRating.findFirst({ where: { day: dayDb }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (!last) return true;
+  const h = tashkentHour(now);
+  if (h < STAFF_RATING_FROM || h >= STAFF_RATING_TO) return false;
+  return now.getTime() - last.createdAt.getTime() >= STAFF_RATING_EVERY_MIN * 60_000;
+}
 
 export async function staffRatingTick(now: Date = new Date()) {
-  if (tashkentHour(now) < STAFF_RATING_HOUR) return null;
-  const dayDb = new Date(`${iso(tashkentDay(now))}T00:00:00Z`);
-  if (await db.staffRating.findFirst({ where: { day: dayDb }, select: { id: true } })) return null;
+  if (!(await staleToday(now))) return null;
   return rateStaff({ now });
 }
 
-export function startStaffRatingWatch(intervalMs = 10 * 60_000) {
+/** Bitta jarayonda bir vaqtda bitta baholash; natijani kutmaydi */
+export function kickStaffRating(): void {
+  if (running) return;
+  running = staffRatingTick()
+    .then((r) => { if (r) console.log(`[staff-rating] ${r.rated} xodim baholandi (AI: ${r.byAi})`); })
+    .catch((e) => console.error("[staff-rating]", e))
+    .finally(() => { running = null; });
+}
+
+export function startStaffRatingWatch(intervalMs = 5 * 60_000) {
   if (timer) return;
-  const tick = () => {
-    if (running) return;
-    running = true;
-    staffRatingTick().then((r) => { if (r) console.log(`[staff-rating] ${r.rated} xodim baholandi (AI: ${r.byAi})`); })
-      .catch((e) => console.error("[staff-rating]", e)).finally(() => { running = false; });
-  };
-  timer = setInterval(tick, intervalMs);
+  timer = setInterval(kickStaffRating, intervalMs);
   timer.unref?.();
-  setTimeout(tick, 120_000).unref?.();
+  setTimeout(kickStaffRating, 120_000).unref?.();
 }
 
 /* ───────────── Ko'rinish: rang va belgi ───────────── */

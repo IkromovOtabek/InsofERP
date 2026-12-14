@@ -5867,9 +5867,9 @@ model WaybillLine {
   @@index([waybillId])
 }
 
-/// Xodimlar bahosi (Tahlil → Xodimlar, `lib/bi/staff.ts`): har kuni ~20:00 (Toshkent) AI agent har xodimning oxirgi 7 kundagi
+/// Xodimlar bahosi (Tahlil → Xodimlar, `lib/bi/staff.ts`): har soatda (07–22, Toshkent) AI agent har xodimning oxirgi 7 kundagi
 /// faktlariga (kirishlar ERP/ECO/mobil, faol kunlar, amallar, CRM vazifalari, qo'ng'iroqlar AI bahosi) qarab 1–10 baho va izoh qo'yadi.
-/// AI kaliti bo'lmasa — kod formulasi (`formula`) bo'yicha. Kuniga bitta yozuv; «Hozir baholash» shu kunnikini almashtiradi.
+/// AI kaliti bo'lmasa — kod formulasi (`formula`) bo'yicha. Kuniga bitta yozuv, har baholashda yangilanadi (createdAt — oxirgi baholash vaqti).
 model StaffRating {
   id        String   @id @default(cuid())
   /// Toshkent kuni (baholangan kun, 7 kunlik oyna shu kun bilan tugaydi)
