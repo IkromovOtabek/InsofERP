@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, CalendarClock, History, Layers, Undo2, X } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, History, Layers, PackageCheck, Undo2, X } from "lucide-react";
 import { Button, Callout, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { isoDate } from "@/lib/format";
-import { cancelRestAction, moveRestAction, orderRestInfoAction, setAutoCarryAction, shiftRestAction } from "@/app/(app)/orders/rest-actions";
+import { cancelRestAction, closeRestAction, moveRestAction, orderRestInfoAction, setAutoCarryAction, shiftRestAction } from "@/app/(app)/orders/rest-actions";
 import type { OrderRestInfo } from "@/lib/order-rest";
 
 type Tab = "shift" | "move" | "cancel";
@@ -35,8 +35,11 @@ export function OrderRestButton({ orderId, restText, size = "md", className }: {
   );
 }
 
-function RestDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+function RestDialog({ orderId, onClose: onExit }: { orderId: string; onClose: () => void }) {
   const router = useRouter();
+  // Sahifa oyna yopilganda yangilanadi: aks holda qoldiq tugagan zahoti tugma (va oyna) yo'qolib, natija xabari ko'rinmay qolardi
+  const dirty = useRef(false);
+  const onClose = useCallback(() => { onExit(); if (dirty.current) router.refresh(); }, [onExit, router]);
   const [info, setInfo] = useState<OrderRestInfo | null>(null);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
@@ -62,11 +65,12 @@ function RestDialog({ orderId, onClose }: { orderId: string; onClose: () => void
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const run = (fn: () => Promise<{ ok: true; note: string } | { error: string }>) => start(async () => {
+  const run = (fn: () => Promise<{ ok: true; note: string; gone?: boolean } | { error: string }>) => start(async () => {
     setErr(""); setNote("");
     const r = await fn();
     if ("error" in r) { setErr(r.error); return; }
-    setNote(r.note); setReason(""); router.refresh(); load();
+    if (r.gone) { onExit(); if (window.location.pathname.includes(orderId)) router.push("/orders"); else router.refresh(); return; }
+    dirty.current = true; setNote(r.note); setReason(""); load();
   });
 
   const rows = info?.items.filter((i) => i.rest > 0.0005) ?? [];
@@ -75,7 +79,7 @@ function RestDialog({ orderId, onClose }: { orderId: string; onClose: () => void
   const tabs: { key: Tab; label: string; icon: typeof CalendarClock; can: boolean }[] = [
     { key: "shift", label: "Boshqa kunga", icon: CalendarClock, can: !!info?.can.shift },
     { key: "move", label: "Boshqa zayavkaga", icon: ArrowRightLeft, can: !!info?.can.move },
-    { key: "cancel", label: "Bekor qilish / qaytarish", icon: Undo2, can: !!info?.can.cancel && !!info?.shippedAny },
+    { key: "cancel", label: "Bekor qilish / qaytarish", icon: Undo2, can: !!info?.can.cancel },
   ];
 
   return createPortal((
@@ -128,7 +132,7 @@ function RestDialog({ orderId, onClose }: { orderId: string; onClose: () => void
                 <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
                   {tabs.map((t) => (
                     <button key={t.key} type="button" disabled={!t.can} onClick={() => { setTab(t.key); setErr(""); }}
-                      title={!t.can ? (t.key === "cancel" && !info.shippedAny ? "Hali hech narsa jo'natilmagan — zayavkaning o'zini bekor qiling" : "Ruxsat yo'q") : undefined}
+                      title={!t.can ? "Ruxsat yo'q" : undefined}
                       className={cn("inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40",
                         tab === t.key ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900")}>
                       <t.icon size={15} /> {t.label}
@@ -171,9 +175,17 @@ function RestDialog({ orderId, onClose }: { orderId: string; onClose: () => void
                       ))}
                     </div>
                     <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sabab (majburiy)" aria-label="Sabab" />
+                    {!info.shippedAny && <Callout tone="warning" title="Hali hech narsa jo&apos;natilmagan">Butun qoldiq tanlansa — zayavkaning o&apos;zi bekor qilinadi (tizimdan o&apos;chadi). Bir qismini kiritsangiz — faqat shu qism kamayadi.</Callout>}
                     <p className="text-xs text-slate-500">Zayavka summasi kamayadi, bron bo&apos;shaydi: tayyor dona mahsulot hovlida erkin qoldiq bo&apos;ladi, betonga xomashyo faqat zames paytida sarflanadi. Ortiqcha brigada topshirig&apos;i kamayadi.</p>
-                    <Button type="button" variant="danger" disabled={pending || reason.trim().length < 3}
-                      onClick={() => { if (confirm("Qoldiq bekor qilinsinmi?")) run(() => cancelRestAction(orderId, qtys, reason)); }}><Undo2 size={16} /> Qoldiqni bekor qilish</Button>
+                    {info.shippedAny && <p className="text-xs text-slate-500">«Bekor qilib yopish» — berilmagan qismning hammasi bekor bo&apos;ladi va zayavka berilgan miqdorda yopiladi (yo&apos;ldagi reys bo&apos;lsa — u yetkazilgach o&apos;zi yopiladi).</p>}
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="danger" disabled={pending || reason.trim().length < 3}
+                        onClick={() => { if (confirm(info.shippedAny ? "Qoldiq bekor qilinsinmi?" : "Hali hech narsa jo'natilmagan. Butun miqdor tanlangan bo'lsa, zayavka butunlay bekor qilinadi. Davom etilsinmi?")) run(() => cancelRestAction(orderId, qtys, reason)); }}><Undo2 size={16} /> Qoldiqni bekor qilish</Button>
+                      {info.shippedAny && (
+                        <Button type="button" variant="secondary" disabled={pending || reason.trim().length < 3} title="Berilmagan qismi bekor qilinadi, zayavka berilgan miqdorda yopiladi"
+                          onClick={() => { if (confirm(`Berilmagan ${info.restText} bekor qilinib, zayavka berilgan miqdorda yopilsinmi?`)) run(() => closeRestAction(orderId, reason)); }}><PackageCheck size={16} /> Qoldiqni bekor qilib yopish</Button>
+                      )}
+                    </div>
                   </div>
                 )}
               </>

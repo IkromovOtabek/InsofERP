@@ -6,7 +6,7 @@ import { requireAction, requireSession } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
 import { audit } from "@/lib/audit";
-import { cancelRest, moveRest, orderRestInfo, shiftRest, type OrderRestInfo, type RestResult } from "@/lib/order-rest";
+import { cancelRest, closeRest, moveRest, orderRestInfo, shiftRest, type OrderRestInfo, type RestResult } from "@/lib/order-rest";
 
 /** Qoldiq oynasi (`components/order-rest-dialog.tsx`) — zayavka kartasi, TTN va Zayavkalar ro'yxatidan ochiladi. */
 
@@ -43,10 +43,19 @@ export async function moveRestAction(id: string, targetId: string, qtys: Record<
   return r;
 }
 
-export async function cancelRestAction(id: string, qtys: Record<string, string>, reason: string): Promise<RestResult> {
+/** `qtys` bo'sh (null) — butun qoldiq (TTN ro'yxatidagi ommaviy bekor qilish). */
+export async function cancelRestAction(id: string, qtys: Record<string, string> | null, reason: string): Promise<RestResult> {
   const s = await requireAction("orders", "rest_cancel");
   const r = await cancelRest(String(id), qtyMap(qtys), String(reason ?? ""), s.userId);
-  if ("ok" in r) refresh(id);
+  if ("ok" in r) { refresh(id); if (r.gone) { revalidatePath("/sales"); revalidatePath("/customers"); revalidatePath("/tasks"); } }
+  return r;
+}
+
+/** «Qoldiqni bekor qilib yopish»: berilmagan qism bekor, zayavka berilgan miqdorda yopiladi (`closeRest`). */
+export async function closeRestAction(id: string, reason: string): Promise<RestResult> {
+  const s = await requireAction("orders", "rest_cancel");
+  const r = await closeRest(String(id), String(reason ?? ""), s.userId);
+  if ("ok" in r) { refresh(id); revalidatePath("/sales"); revalidatePath("/customers"); revalidatePath("/tasks"); revalidatePath("/payments"); }
   return r;
 }
 

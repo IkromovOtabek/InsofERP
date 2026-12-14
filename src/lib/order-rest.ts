@@ -4,6 +4,7 @@ import { canDoByUserId } from "@/lib/auth";
 import { customerCredit } from "@/lib/finance";
 import { date, isoDate, money } from "@/lib/format";
 import { notifyAfter, notifyEmployees, notifyRoles, notifyUsers } from "@/lib/notify";
+import { cancelOrderWithReason } from "@/lib/order-docs";
 import { orderTotal } from "@/lib/order-total";
 import { dailyOrderLimitError } from "@/lib/orders";
 import { OPEN_STATUSES, syncPaymentRequest } from "@/lib/payment-requests";
@@ -122,7 +123,7 @@ export async function orderRestInfo(id: string, userId: string): Promise<OrderRe
 // ───────────────────────── Amallar ─────────────────────────
 
 class RestError extends Error {}
-export type RestResult = { ok: true; note: string } | { error: string };
+export type RestResult = { ok: true; note: string; gone?: boolean } | { error: string };
 
 const logItems = (rows: { productName: string; unit: string; qty: number }[]) => rows.map((x) => ({ productName: x.productName, unit: x.unit, qty: r3(x.qty) }));
 const crewRoles = (units: string[]): Role[] => (units.length && units.every((u) => u === "m3") ? ["LOGISTICS"] : ["PRODUCTION", "LOGISTICS"]);
@@ -316,7 +317,10 @@ export async function moveRest(id: string, targetId: string, qtys: Record<string
   return { ok: true, note: res.note };
 }
 
-/** Qoldiqni bekor qilish / qaytarish: qator jo'natilganiga tushadi, bron bo'shaydi. Sabab majburiy. */
+/**
+ * Qoldiqni bekor qilish / qaytarish: qator jo'natilganiga tushadi, bron bo'shaydi. Sabab majburiy.
+ * Hali hech narsa jo'natilmagan zayavkada butun qoldiq tanlansa — zayavkaning o'zi bekor qilinadi (`orders.cancel` ruxsati, `cancelOrderWithReason`).
+ */
 export async function cancelRest(id: string, qtys: Record<string, number> | null, reason: string, userId: string): Promise<RestResult> {
   if (!(await canDoByUserId(userId, "orders", "rest_cancel"))) return { error: "Qoldiqni bekor qilishga ruxsatingiz yo'q" };
   const why = String(reason ?? "").trim().slice(0, 300);
@@ -325,8 +329,13 @@ export async function cancelRest(id: string, qtys: Record<string, number> | null
   try {
     const rest = (await orderRest([id])).get(id);
     if (!rest?.hasRest) throw new RestError("Bu zayavkada qoldiq yo'q");
-    if (!rest.shippedAny) throw new RestError("Bu zayavkadan hali hech narsa jo'natilmagan — qoldiq emas, zayavkaning o'zini bekor qiling");
     const cut = pickCut(rest, qtys);
+    const full = rest.items.every((i) => i.rest <= EPS || Math.abs((cut.get(i.id) ?? 0) - i.rest) <= EPS);
+    if (!rest.shippedAny && full) {
+      if (!(await canDoByUserId(userId, "orders", "cancel"))) return { error: "Hali hech narsa jo'natilmagan — butun zayavkani bekor qilishga ruxsatingiz yo'q" };
+      const r = await cancelOrderWithReason(id, why, userId);
+      return r.ok ? { ok: true, note: "Hali hech narsa jo'natilmagan edi — zayavka butunlay bekor qilindi", gone: true } : { error: r.error };
+    }
     const rows = cutRows(rest, cut);
     const restText = fmtUnitTotals(rows.map((r) => ({ unit: r.unit, qty: r.qty })));
     const pieces = rows.filter((r) => r.unit !== "m3");
@@ -354,6 +363,51 @@ export async function cancelRest(id: string, qtys: Record<string, number> | null
     if (res.leaders.length) await notifyEmployees(res.leaders, { type: "TASK_CANCELLED", title: `Topshiriq kamaydi — ${res.customer}`, body: "Mijoz qolganini olmaydi — ortiqcha ishni to'xtating" });
   });
   return { ok: true, note: res.note };
+}
+
+/**
+ * «Qoldiqni bekor qilib yopish»: zayavkaning bir qismi berilgan, qolgani berilmaydi — berilmagani qoldiq hisoblanib
+ * bekor qilinadi (`cancelRest`, butun qoldiq) va zayavka yopiladi. Yo'ldagi / yuklangan reys bo'lmasa va yetkazilgan
+ * reyslar yangi miqdorni qoplasa — holat darhol DELIVERED (schyotlar to'langan bo'lsa CLOSED, `tripDelivered` dagi kabi).
+ * Aks holda (TTN yozilgan, reys hali yo'lda) — miqdor TTN'ga tushadi, oxirgi reys yetkazilgach zayavka o'zi yopiladi.
+ * Hali hech narsa berilmagan bo'lsa — zayavkaning o'zi bekor qilinadi (TTN ro'yxatidagi ommaviy tugma uchun).
+ */
+export async function closeRest(id: string, reason: string, userId: string): Promise<RestResult> {
+  const rest = (await orderRest([id])).get(id);
+  // Hech narsa berilmagan — yopiladigan narsa yo'q: butun zayavka bekor qilinadi (`cancelRest` → `orders.cancel` ruxsati)
+  if (rest?.hasRest && !rest.shippedAny) return cancelRest(id, null, reason, userId);
+  let note = "";
+  if (rest?.hasRest) {
+    const r = await cancelRest(id, null, reason, userId);
+    if ("error" in r) return r;
+    note = r.note;
+  } else if (!(await canDoByUserId(userId, "orders", "rest_cancel"))) return { error: "Zayavkani yopishga ruxsatingiz yo'q" };
+  const closed = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Order" WHERE id = ${id} FOR UPDATE`;
+    const o = await tx.order.findUnique({
+      where: { id },
+      select: {
+        status: true, kind: true,
+        items: { orderBy: { id: "asc" }, select: { productId: true, qtyM3: true, product: { select: { name: true, unit: true } } } },
+        trips: { where: { status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, productId: true, vehicle: { select: { type: true } } } },
+        invoices: { where: { status: { not: "CANCELLED" } }, select: { amount: true, status: true } },
+      },
+    });
+    if (!o || o.kind !== "SALE" || !(REST_STATUSES as readonly string[]).includes(o.status)) return null;
+    if (o.trips.some((t) => ["PLANNED", "LOADED", "ON_ROAD"].includes(t.status))) return null;
+    const lines = orderLines({ items: o.items.map((i) => ({ ...i, tasks: [] })), trips: o.trips.filter((t) => t.status === "DELIVERED") });
+    if (!o.items.length || o.items.some((i, n) => (lines[n]?.shipped ?? 0) < Number(i.qtyM3) - EPS)) return null;
+    const total = await tx.order.findUniqueOrThrow({ where: { id }, select: { deliveryFee: true, items: { select: { qtyM3: true, price: true } } } });
+    const sum = orderTotal({ items: total.items.map((i) => ({ qtyM3: Number(i.qtyM3), price: Number(i.price) })), deliveryFee: Number(total.deliveryFee) });
+    const invoiced = o.invoices.reduce((s, i) => s + Number(i.amount), 0);
+    const status = o.invoices.length > 0 && o.invoices.every((i) => i.status === "PAID") && invoiced >= sum - 0.005 ? "CLOSED" as const : "DELIVERED" as const;
+    const u = await tx.order.updateMany({ where: { id, status: o.status }, data: { status, ttnDoneAt: new Date() } });
+    if (u.count !== 1) return null;
+    await audit(tx, userId, "STATUS_CHANGE", "Order", id, { status: o.status }, { status, reason: String(reason ?? "").trim().slice(0, 300), via: "rest-close" });
+    return status;
+  });
+  const tail = closed ? `zayavka yopildi (${closed === "CLOSED" ? "to'langan" : "yetkazilgan"})` : "zayavka berilgan miqdorga tushdi — TTN bo'yicha reyslar yetkazilgach o'zi yopiladi";
+  return { ok: true, note: note ? `${note} · ${tail}` : tail };
 }
 
 /** Tranzaksiya ichida: amaldan keyin zayavkada qoldiq qoldimi (TTN ro'yxatidan chiqarish uchun). */
