@@ -135,8 +135,8 @@ function useLiveAssist(call: PhoneCall, on: boolean) {
 
 const ddmm = (iso: string) => iso.split("-").reverse().join(".");
 
-/** Gaplashuv oynasi ostidagi panel */
-export function LiveAssist({ call }: { call: PhoneCall }) {
+/** Gaplashuv oynasi ostidagi panel. `subtitles` o'chiq — suhbat matni ko'rsatilmaydi (tahlil uchun baribir yoziladi) */
+export function LiveAssist({ call, subtitles = true }: { call: PhoneCall; subtitles?: boolean }) {
   const [open, setOpen] = useState(true);
   const { lines, analysis: a, busy, error, recording } = useLiveAssist(call, true);
   const feed = useRef<HTMLDivElement>(null);
@@ -187,12 +187,12 @@ export function LiveAssist({ call }: { call: PhoneCall }) {
               <ul className="mt-0.5 list-disc pl-4 text-slate-700">{a.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
             </div>
           )}
-          <div ref={feed} className="max-h-32 overflow-y-auto rounded-md bg-white p-2 text-[12px] ring-1 ring-slate-200">
+          {subtitles && <div ref={feed} className="max-h-32 overflow-y-auto rounded-md bg-white p-2 text-[12px] ring-1 ring-slate-200">
             {lines.length === 0 ? <p className="text-slate-400">{recording ? "Suhbat matni shu yerda chiqadi…" : "Matn yo'q"}</p>
               : lines.slice(-30).map((l, i) => (
                 <p key={i} className="leading-snug"><b className={l.who === "op" ? "text-blue-700" : "text-emerald-700"}>{l.who === "op" ? "Siz" : "Mijoz"}:</b> <span className="text-slate-700">{l.text}</span></p>
               ))}
-          </div>
+          </div>}
           {error && <p className="text-[11px] text-red-600">{error}</p>}
           <p className="text-[10px] text-slate-400">AI xato qilishi mumkin — narx va shartlarni tekshirib ayting.</p>
         </div>

@@ -35,10 +35,19 @@ export type LiveAnalysis = {
 
 const MODEL = "claude-haiku-5-5";
 
+/** Yordamchi bo'limlari (CRM → Sozlamalar → Telefoniya → «Yordamchini sozlash») */
+export type LiveOpts = { subtitles: boolean; prices: boolean; tips: boolean };
+
+/** Yoqilgan bo'lsa — bo'limlar, aks holda null */
+export async function liveAiOptions(): Promise<LiveOpts | null> {
+  if (isTestMode() || !sttEnabled() || !process.env.ANTHROPIC_API_KEY) return null;
+  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmLiveAi: true, crmLiveSubtitles: true, crmLivePrices: true, crmLiveTips: true } });
+  if (!s?.crmLiveAi) return null;
+  return { subtitles: s.crmLiveSubtitles, prices: s.crmLivePrices, tips: s.crmLiveTips };
+}
+
 export async function liveAiReady(): Promise<boolean> {
-  if (isTestMode() || !sttEnabled() || !process.env.ANTHROPIC_API_KEY) return false;
-  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmLiveAi: true } });
-  return !!s?.crmLiveAi;
+  return !!(await liveAiOptions());
 }
 
 const SCHEMA = {
@@ -76,10 +85,11 @@ Matnlar o'zbek tilida, lotin yozuvida, juda qisqa — operator gaplashayotib bir
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim();
 
 /** `canSee` — operator shu mijozni ko'ra oladimi (faqat o'z mijozlari cheklovi): ko'rmasa — mijoz nomi va oxirgi narxi ishlatilmaydi */
-export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | null; canSee: (customerId: string) => Promise<boolean> }): Promise<LiveAnalysis> {
+export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | null; canSee: (customerId: string) => Promise<boolean>; opts?: LiveOpts }): Promise<LiveAnalysis> {
+  const opts = input.opts ?? { subtitles: true, prices: true, tips: true };
   const lines = input.lines.slice(-60).map((l) => ({ who: l.who === "op" ? "op" : "cl", text: String(l.text).slice(0, 600) }));
   const [catalog, match] = await Promise.all([
-    db.product.findMany({ where: { isActive: true, price: { gt: 0 } }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: "asc" }, take: 300 }),
+    opts.prices ? db.product.findMany({ where: { isActive: true, price: { gt: 0 } }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: "asc" }, take: 300 }) : [],
     input.phone ? findDuplicates({ phone: input.phone }).then((d) => d[0] ?? null) : null,
   ]);
   const customer = match && (await input.canSee(match.id)) ? match : null;
@@ -88,7 +98,10 @@ export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | nu
   const res = await client.messages.create({
     model: process.env.CRM_LIVE_MODEL || MODEL,
     max_tokens: 4096,
-    system: [{ type: "text", text: SYSTEM }, { type: "text", text: `KATALOG:\n${catalog.map((p) => p.name).join("\n")}`, cache_control: { type: "ephemeral" } }],
+    system: [
+      { type: "text", text: opts.prices ? SYSTEM : `${SYSTEM}\nNarx yordamchisi o'chirilgan: products bo'sh massiv bo'lsin, maslahatda narx haqida gapirma.` },
+      ...(opts.prices ? [{ type: "text" as const, text: `KATALOG:\n${catalog.map((p) => p.name).join("\n")}`, cache_control: { type: "ephemeral" as const } }] : []),
+    ],
     // Majburiy tool_choice yangi modellarda 400 beradi — structured output (JSON sxema); jonli bo'lgani uchun past effort
     output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> } },
     messages: [{
@@ -102,7 +115,7 @@ export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | nu
 
   // Narx — kod hisoblaydi: katalog bazaviy narxi; perechisleniyeda QQS bilan; mijozning shu mahsulotdagi oxirgi narxi
   const byName = new Map(catalog.map((p) => [norm(p.name), p]));
-  const found = (ai.products ?? []).slice(0, 10).map((x) => ({ x, p: byName.get(norm(x.name)) ?? null }));
+  const found = (opts.prices ? ai.products ?? [] : []).slice(0, 10).map((x) => ({ x, p: byName.get(norm(x.name)) ?? null }));
   const ids = found.map((f) => f.p?.id).filter((v): v is string => !!v);
   const last = customer && ids.length
     ? await db.orderItem.findMany({
@@ -128,7 +141,8 @@ export async function liveAnalyze(input: { lines: LiveLine[]; phone: string | nu
   const priced = rows.filter((r) => r.total != null);
   const sum = priced.length ? priced.reduce((s, r) => s + r.total!, 0) : null;
   return {
-    topic: ai.topic ?? "", clientAsks: ai.clientAsks ?? null, suggestion: ai.suggestion ?? null, questions: (ai.questions ?? []).slice(0, 3),
+    topic: ai.topic ?? "", clientAsks: ai.clientAsks ?? null,
+    suggestion: opts.tips ? ai.suggestion ?? null : null, questions: opts.tips ? (ai.questions ?? []).slice(0, 3) : [],
     priceAsked: !!ai.priceAsked, payment: ai.payment ?? null, delivery: ai.delivery ?? null,
     rows, sum, sumNds: sum != null ? Math.round(withNds(sum)) : null,
   };

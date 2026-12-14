@@ -287,7 +287,7 @@ function Wave({ id, active }: { id: string; active: boolean }) {
 /** Gaplashuv oynasi (1-shablon): ixcham karta — kim, vaqt, yozilmoqda belgisi, ovoz diagrammasi, tugmalar; sarlavhasidan suriladi */
 function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.PointerEvent) => void }) {
   const data = useWrap(call.number);
-  const { liveAi } = usePhone();
+  const { liveAi, liveOpts } = usePhone();
   const [now, setNow] = useState(() => Date.now());
   const [pad, setPad] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -352,7 +352,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
             </button>
           </div>
           {pad && <div className="mt-3"><Keypad onKey={(k) => phone.dtmf(call.id, k)} /></div>}
-          {liveAi && <LiveAssist call={call} />}
+          {liveAi && <LiveAssist call={call} subtitles={liveOpts?.subtitles !== false} />}
         </>
       )}
       {err && <p className="mt-2 text-xs text-red-600">{err}</p>}

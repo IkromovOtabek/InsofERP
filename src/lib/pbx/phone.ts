@@ -10,6 +10,7 @@
  */
 
 import { useSyncExternalStore } from "react";
+import type { LiveOpts } from "@/lib/crm/live-ai";
 
 /** `init` — ulanish ma'lumoti hali so'ralmagan; `off` — xodimda ichki raqam (telefon) yo'q */
 export type PhoneStatus = "init" | "off" | "connecting" | "ready" | "error" | "kicked";
@@ -22,13 +23,13 @@ export type PhoneCall = {
 };
 type Creds = { url: string; login: string; password: string; ext: string; domain: string; name: string };
 /** `liveAi` — korxonada jonli AI yordamchi yoqilgan (`lib/crm/live-ai.ts`) */
-type Snapshot = { status: PhoneStatus; error: string | null; ext: string | null; calls: PhoneCall[]; liveAi: boolean };
+type Snapshot = { status: PhoneStatus; error: string | null; ext: string | null; calls: PhoneCall[]; liveAi: boolean; liveOpts: LiveOpts | null };
 
 const ICE: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 const uuid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 class Phone {
-  private snap: Snapshot = { status: "init", error: null, ext: null, calls: [], liveAi: false };
+  private snap: Snapshot = { status: "init", error: null, ext: null, calls: [], liveAi: false, liveOpts: null };
   private subs = new Set<() => void>();
   private ws: WebSocket | null = null;
   private creds: Creds | null = null;
@@ -70,10 +71,10 @@ class Phone {
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
     try {
       const r = await fetch("/api/pbx/phone", { cache: "no-store" });
-      const j = (await r.json()) as { creds: Creds | null; liveAi?: boolean };
+      const j = (await r.json()) as { creds: Creds | null; liveAi?: boolean; liveOpts?: LiveOpts | null };
       if (!j.creds) { this.set({ status: "off", error: null, ext: null }); return; }
       this.creds = j.creds;
-      this.set({ ext: j.creds.ext, liveAi: !!j.liveAi });
+      this.set({ ext: j.creds.ext, liveAi: !!j.liveAi, liveOpts: j.liveOpts ?? null });
       this.connect();
     } catch {
       this.set({ status: "error", error: "Ulanish ma'lumoti olinmadi" });
@@ -386,7 +387,7 @@ export function dialNumber(raw: string): string {
 const g = globalThis as unknown as { __insofPhone?: Phone };
 export const phone: Phone = typeof window === "undefined" ? new Phone() : (g.__insofPhone ??= new Phone());
 
-const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [], liveAi: false };
+const SERVER: Snapshot = { status: "off", error: null, ext: null, calls: [], liveAi: false, liveOpts: null };
 export function usePhone(): Snapshot {
   return useSyncExternalStore(phone.subscribe, phone.getSnapshot, () => SERVER);
 }

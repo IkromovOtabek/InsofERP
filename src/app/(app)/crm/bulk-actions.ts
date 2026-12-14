@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
 import { isClosedKind } from "@/lib/crm/deals";
 import { crmOwnOnly } from "@/lib/crm/scope";
+import { TaskSlots } from "@/lib/crm/task-slot";
 import type { Prisma } from "@/generated/prisma";
 
 /** Faqat o'z mijozlarini ko'radigan xodim: o'zi mas'ul yoki mas'ulsiz mijozlar va ularning sdelkalari (`lib/crm/scope.ts`) */
@@ -56,8 +57,10 @@ export async function bulkTaskAction(target: { dealIds?: string[]; customerIds?:
   for (const r of rows) if (!active.has(r.assigneeId)) r.assigneeId = s.userId;
 
   await db.$transaction(async (tx) => {
+    // Bitta xodimga ko'p vazifa — hammasi bir soatga emas: tanlangan vaqtdan 15/30 daqiqadan bo'sh oraliqlarga (`task-slot.ts`)
+    const slots = await TaskSlots.open(tx);
     for (const r of rows) {
-      const t = await tx.crmTask.create({ data: { ...r, kind, text, dueAt, createdById: s.userId } });
+      const t = await tx.crmTask.create({ data: { ...r, kind, text, dueAt: await slots.pick(r.assigneeId, dueAt), createdById: s.userId } });
       await audit(tx, s.userId, "CREATE", "CrmTask", t.id, undefined, { ...t, ommaviy: rows.length });
     }
   });

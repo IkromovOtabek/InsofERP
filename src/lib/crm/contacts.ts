@@ -2,6 +2,7 @@ import { Prisma, type CrmClientStatus } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { dbToIso, isoToDb, todayIso } from "./dates";
+import { AUTO_TASK_TIME, freeTaskSlot } from "./task-slot";
 
 /**
  * Sotuv CRM — aloqalar (docs/CRM_SPEC.md 3.2, 4.2, 4.3). Aloqa tahrirlanmaydi; faqat menejer bekor qiladi.
@@ -99,7 +100,8 @@ export const NEXT_TASK_TEXT = "Qayta qo'ng'iroq";
 
 /**
  * Aloqa saqlanganda: mijozning ochiq avto-vazifalari («Qayta qo'ng'iroq») bajarildi deb yopiladi
- * (aloqa bo'ldi), keyingi aloqa sanasi bo'lsa — shu kunga soat 09:00 (Toshkent) ga yangi vazifa.
+ * (aloqa bo'ldi), keyingi aloqa sanasi bo'lsa — shu kunga soat 09:00 (Toshkent) ga yangi vazifa;
+ * 09:00 da xodimning boshqa vazifasi bo'lsa — keyingi bo'sh oraliqqa (09:30, 10:00… — `task-slot.ts`).
  */
 async function syncNextTask(tx: Tx, customerId: string, userId: string, next: string | null, label: string) {
   const open = await tx.crmTask.findMany({
@@ -112,8 +114,9 @@ async function syncNextTask(tx: Tx, customerId: string, userId: string, next: st
     for (const t of open) await audit(tx, userId, "STATUS_CHANGE", "CrmTask", t.id, { doneAt: null }, { doneAt: now, auto: true });
   }
   if (!next) return;
+  const dueAt = await freeTaskSlot(tx, userId, new Date(`${next}T${AUTO_TASK_TIME}:00+05:00`));
   const t = await tx.crmTask.create({
-    data: { customerId, kind: "CALL", text: `${NEXT_TASK_TEXT} — ${label}`, dueAt: new Date(`${next}T09:00:00+05:00`), assigneeId: userId, createdById: userId },
+    data: { customerId, kind: "CALL", text: `${NEXT_TASK_TEXT} — ${label}`, dueAt, assigneeId: userId, createdById: userId },
   });
   await audit(tx, userId, "CREATE", "CrmTask", t.id, undefined, t);
 }
@@ -127,10 +130,11 @@ export async function cancelContact(id: string, reason: string, userId: string):
     const c = await tx.crmContact.findUnique({ where: { id }, select: { customerId: true, nextContactDate: true } });
     if (!c) return { ok: false as const, error: "Aloqa topilmadi" };
     if (n.count === 0) return { ok: false as const, error: "Aloqa allaqachon bekor qilingan" };
-    // Shu aloqadan yaratilgan ochiq avto-vazifa ham bekor
+    // Shu aloqadan yaratilgan ochiq avto-vazifa ham bekor (vaqti 09:00 dan surilgan bo'lishi mumkin — butun kun)
     if (c.nextContactDate) {
+      const day = new Date(`${dbToIso(c.nextContactDate)}T00:00:00+05:00`);
       await tx.crmTask.updateMany({
-        where: { customerId: c.customerId, doneAt: null, cancelledAt: null, kind: "CALL", text: { startsWith: NEXT_TASK_TEXT }, dueAt: new Date(`${dbToIso(c.nextContactDate)}T09:00:00+05:00`) },
+        where: { customerId: c.customerId, doneAt: null, cancelledAt: null, kind: "CALL", text: { startsWith: NEXT_TASK_TEXT }, dueAt: { gte: day, lt: new Date(day.getTime() + 86_400_000) } },
         data: { cancelledAt: new Date() },
       });
     }

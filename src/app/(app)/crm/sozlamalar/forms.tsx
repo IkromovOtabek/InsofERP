@@ -5,6 +5,7 @@ import { Check, Plus } from "lucide-react";
 import { Button, Checkbox, Field, FormError, Input, Select } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import { GROUP_LABEL } from "@/lib/crm/labels";
+import { cn } from "@/lib/utils";
 import { rotatePbxHook, saveActivity, saveCallAi, saveExt, sendCallReportNow, saveOption, savePipeline, saveResult, saveStage, syncPbxNow } from "./actions";
 
 type Act = (p: ActionState, fd: FormData) => Promise<ActionState>;
@@ -64,27 +65,42 @@ export function ResultForm({ row }: { row?: ResultRow }) {
   );
 }
 
-export function ActivityForm({ active, cold }: { active: number; cold: number }) {
+export function ActivityForm({ active, cold, step }: { active: number; cold: number; step: number }) {
   const { state, pending, onSubmit } = useForm(saveActivity);
   return (
     <form onSubmit={onSubmit} className="grid max-w-md gap-3 sm:grid-cols-2">
       <Field label="«Faol» — oxirgi zayafkadan, kun" hint={`0–${active} kun`}><Input name="crmActiveDays" type="number" defaultValue={active} required /></Field>
       <Field label="«Sovib qoldi» — gacha, kun" hint={`${active + 1}–${cold}; undan keyin «Eski: qayta aloqa kerak»`}><Input name="crmColdDays" type="number" defaultValue={cold} required /></Field>
+      <Field label="Vazifalar oralig'i" hint="09:00 band bo'lsa keyingi vazifa shuncha keyinga suriladi" className="sm:col-span-2">
+        <Select name="crmTaskStepMin" defaultValue={String(step)}>
+          <option value="15">Har 15 daqiqa (09:00, 09:15, 09:30…)</option>
+          <option value="30">Har 30 daqiqa (09:00, 09:30, 10:00…)</option>
+        </Select>
+      </Field>
       <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
     </form>
   );
 }
 
 /** AI qo'ng'iroq tahlili sozlamasi */
-export function CallAiForm({ enabled, telegram, live, report, reportHour, minTalk, ready }: {
-  enabled: boolean; telegram: boolean; live: boolean; report: boolean; reportHour: number; minTalk: number; ready: boolean;
+export function CallAiForm({ enabled, telegram, live, liveOpts, report, reportHour, minTalk, ready }: {
+  enabled: boolean; telegram: boolean; live: boolean; liveOpts: { subtitles: boolean; prices: boolean; tips: boolean };
+  report: boolean; reportHour: number; minTalk: number; ready: boolean;
 }) {
   const { state, pending, onSubmit } = useForm(saveCallAi);
+  const [liveOn, setLiveOn] = useState(live);
   return (
     <form onSubmit={onSubmit} className="grid max-w-md gap-3">
       <Checkbox name="crmAiEnabled" label="Qo'ng'iroqlarni AI tahlil qilsin" defaultChecked={enabled} disabled={!ready && !enabled} />
       <Checkbox name="crmAiTelegram" label="Har tahlildan keyin operator va direktorga Telegram xabar" defaultChecked={telegram} />
-      <Checkbox name="crmLiveAi" label="Jonli yordamchi: suhbat paytida matn, narx va maslahat (brauzer telefonida)" defaultChecked={live} disabled={!ready && !live} />
+      <Checkbox name="crmLiveAi" label="Jonli yordamchi: suhbat paytida matn, narx va maslahat (brauzer telefonida)" defaultChecked={live} disabled={!ready && !live}
+        onChange={(e) => setLiveOn(e.currentTarget.checked)} />
+      <fieldset className={cn("grid gap-2 rounded-lg border border-slate-200 p-3", !liveOn && "opacity-50")}>
+        <legend className="px-1 text-xs font-semibold text-slate-500">Yordamchini sozlash</legend>
+        <Checkbox name="crmLiveSubtitles" label="Subtitr — suhbat matni ekranda" defaultChecked={liveOpts.subtitles} />
+        <Checkbox name="crmLivePrices" label="Narx bo'yicha yordamchi — katalog narxi, naqd va QQS bilan summa" defaultChecked={liveOpts.prices} />
+        <Checkbox name="crmLiveTips" label="Maslahatlar — «Ayting» va «Aniqlang»" defaultChecked={liveOpts.tips} />
+      </fieldset>
       <Checkbox name="crmAiReport" label="Kunlik qo'ng'iroqlar hisoboti Telegramga (direktorga to'liq, operatorga o'ziniki)" defaultChecked={report} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Hisobot soati (Toshkent)" hint="0–23"><Input name="crmAiReportHour" type="number" defaultValue={reportHour} required /></Field>

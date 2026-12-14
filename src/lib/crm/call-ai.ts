@@ -8,6 +8,7 @@ import { formatPhone } from "@/lib/phone";
 import { SITE_URL } from "@/lib/site";
 import { money } from "@/lib/format";
 import { addDaysIso, todayIso, tzDateTime } from "@/lib/crm/dates";
+import { AUTO_TASK_TIME, freeTaskSlot } from "@/lib/crm/task-slot";
 import { recordUrl } from "@/lib/pbx/onlinepbx";
 import { systemUserId } from "@/lib/pbx/sync";
 import { SttError, sttEnabled, transcribeLong } from "@/lib/telegram/stt";
@@ -198,9 +199,11 @@ export async function processCall(id: string, opts: { force?: boolean; byUserId?
     const assignee = call.userId ?? call.customer?.ownerId ?? null;
     const sysId = await systemUserId();
     if (!taskId && ai.next && call.customer && assignee) {
-      const time = validTime(ai.next.time) ? ai.next.time! : "10:00";
-      const dueAt = new Date(`${ai.next.date}T${time}:00+05:00`);
+      // Soat aytilmagan bo'lsa — 09:00 dan birinchi bo'sh oraliq (`task-slot.ts`); aytilgani o'zgarmaydi
+      const exact = validTime(ai.next.time);
+      let dueAt = new Date(`${ai.next.date}T${exact ? ai.next.time! : AUTO_TASK_TIME}:00+05:00`);
       if (!Number.isNaN(dueAt.getTime())) {
+        if (!exact) dueAt = await freeTaskSlot(db, assignee, dueAt);
         const t = await db.crmTask.create({
           data: { customerId: call.customer.id, kind: ai.next.kind, text: `AI: ${ai.next.text}`.slice(0, 500), dueAt, assigneeId: assignee, createdById: sysId },
         });

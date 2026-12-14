@@ -106,11 +106,11 @@ async function ResultsCard() {
 }
 
 async function ActivityCard() {
-  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true } });
+  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true, crmTaskStepMin: true } });
   return (
     <Card>
-      <CardHeader title="Faollik chegaralari" description="Mijoz kartochkasidagi belgi: Faol · Sovib qoldi · Eski: qayta aloqa kerak. «Ishlayotgan» → «Eski mijoz» holati ham «Sovib qoldi» chegarasidan" />
-      <ActivityForm active={s?.crmActiveDays ?? 30} cold={s?.crmColdDays ?? 90} />
+      <CardHeader title="Faollik chegaralari va vazifa vaqti" description="Avto-vazifa 09:00 ga qo'yiladi, band bo'lsa — tanlangan oraliq bilan keyingi bo'sh vaqtga. Mijoz kartochkasidagi belgi: Faol · Sovib qoldi · Eski: qayta aloqa kerak. «Ishlayotgan» → «Eski mijoz» holati ham «Sovib qoldi» chegarasidan" />
+      <ActivityForm active={s?.crmActiveDays ?? 30} cold={s?.crmColdDays ?? 90} step={s?.crmTaskStepMin ?? 30} />
     </Card>
   );
 }
@@ -120,7 +120,7 @@ async function PbxCard() {
   const cfg = pbxConfig();
   const [users, st, calls] = await Promise.all([
     crmUsers(),
-    db.companySettings.findUnique({ where: { id: "main" }, select: { pbxSyncedAt: true, pbxWebhookKey: true, pbxWebhookAt: true, crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true, crmAiReport: true, crmAiReportHour: true } }),
+    db.companySettings.findUnique({ where: { id: "main" }, select: { pbxSyncedAt: true, pbxWebhookKey: true, pbxWebhookAt: true, crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true, crmLiveSubtitles: true, crmLivePrices: true, crmLiveTips: true, crmAiReport: true, crmAiReportHour: true } }),
     db.crmCall.count(),
   ]);
   const withExt = await db.user.findMany({ where: { id: { in: users.map((u) => u.id) } }, select: { id: true, pbxExt: true, pbxSecret: true } });
@@ -157,7 +157,7 @@ async function PbxCard() {
           <HookForm url={st?.pbxWebhookKey ? `${SITE_URL.replace(/\/+$/, "")}/api/crm/pbx?k=${st.pbxWebhookKey}` : null} />
         </Card>
       )}
-      {cfg && <CallAiCard enabled={!!st?.crmAiEnabled} telegram={st?.crmAiTelegram !== false} live={!!st?.crmLiveAi} report={st?.crmAiReport !== false} reportHour={st?.crmAiReportHour ?? 19} minTalk={st?.crmAiMinTalkSec ?? 20} from={st?.crmAiFrom ?? null} />}
+      {cfg && <CallAiCard enabled={!!st?.crmAiEnabled} telegram={st?.crmAiTelegram !== false} live={!!st?.crmLiveAi} liveOpts={{ subtitles: st?.crmLiveSubtitles !== false, prices: st?.crmLivePrices !== false, tips: st?.crmLiveTips !== false }} report={st?.crmAiReport !== false} reportHour={st?.crmAiReportHour ?? 19} minTalk={st?.crmAiMinTalkSec ?? 20} from={st?.crmAiFrom ?? null} />}
       <Card>
         <CardHeader title="Xodimlar va ichki raqamlar" description="Qo'ng'iroq qiladigan xodimga onlinePBX'dagi ichki raqamini yozing — brauzer telefoni (ERP'ning o'zidan qo'ng'iroq) avtomatik ulanadi"
           info="Brauzer telefoni uchun parol onlinePBX API'dan avtomatik olinadi (WebRTC paroli) va faqat shu xodimning brauzeriga beriladi. Parol maydoni — faqat API ishlamagan holat uchun zaxira; odatda bo'sh qoldiring. Chiquvchi qo'ng'iroqlar onlinePBX'dagi kompaniya raqamidan chiqadi. Bitta ichki raqamni bir nechta xodimga berish mumkin: qo'ng'iroq ERP'dan kim qilgan yoki brauzer telefonida kim javob bergan bo'lsa, o'shaniki; aniqlanmasa — mijozning mas'uli. Brauzer telefoni bir vaqtda faqat bitta joyda ulanadi. Xodimlar bir-birining mijozini ko'rmasligi uchun Ruxsatlarda «Boshqa xodimlarning mijozlari» belgisini oling." />
@@ -170,8 +170,8 @@ async function PbxCard() {
 }
 
 /** AI qo'ng'iroq tahlili: holat, kalitlar, so'nggi natijalar soni */
-async function CallAiCard({ enabled, telegram, live, report, reportHour, minTalk, from }: {
-  enabled: boolean; telegram: boolean; live: boolean; report: boolean; reportHour: number; minTalk: number; from: Date | null;
+async function CallAiCard({ enabled, telegram, live, liveOpts, report, reportHour, minTalk, from }: {
+  enabled: boolean; telegram: boolean; live: boolean; liveOpts: { subtitles: boolean; prices: boolean; tips: boolean }; report: boolean; reportHour: number; minTalk: number; from: Date | null;
 }) {
   const { callAiReady } = await import("@/lib/crm/call-ai");
   const { sttProvider } = await import("@/lib/telegram/stt");
@@ -190,7 +190,7 @@ async function CallAiCard({ enabled, telegram, live, report, reportHour, minTalk
         </p>
         {!ready && <p className="text-amber-700">Yoqish uchun korxona sozlamasida <code>ANTHROPIC_API_KEY</code> va STT kaliti (<code>MOHIR_API_KEY</code> — o&apos;zbek tili uchun eng aniq, yoki <code>GROQ_API_KEY</code> / <code>OPENAI_API_KEY</code>) bo&apos;lishi kerak.</p>}
         {enabled && <p className="text-slate-600">Tayyor: <b>{n("DONE")}</b> · navbatda/ishlanmoqda: <b>{n("PROCESSING")}</b> · xato: <b>{n("FAILED")}</b> · o&apos;tkazildi: <b>{n("SKIPPED")}</b></p>}
-        <CallAiForm enabled={enabled} telegram={telegram} live={live} report={report} reportHour={reportHour} minTalk={minTalk} ready={ready} />
+        <CallAiForm enabled={enabled} telegram={telegram} live={live} liveOpts={liveOpts} report={report} reportHour={reportHour} minTalk={minTalk} ready={ready} />
         <div className="border-t border-slate-100 pt-3"><CallReportButton /></div>
       </div>
     </Card>

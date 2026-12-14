@@ -86,6 +86,7 @@ export async function saveResult(id: string | null, _p: ActionState, fd: FormDat
 const activitySchema = z.object({
   crmActiveDays: zInt(1, 365, "«Faol» chegarasi 1–365 kun"),
   crmColdDays: zInt(2, 3650, "«Sovib qoldi» chegarasi 2–3650 kun"),
+  crmTaskStepMin: zInt(15, 30, "Vazifa oralig'i 15 yoki 30 daqiqa").refine((v) => v === 15 || v === 30, "Vazifa oralig'i 15 yoki 30 daqiqa"),
 });
 
 export async function saveActivity(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -93,7 +94,7 @@ export async function saveActivity(_p: ActionState, fd: FormData): Promise<Actio
   const r = parseForm(activitySchema, fd);
   if ("error" in r) return { error: r.error };
   if (r.data.crmColdDays <= r.data.crmActiveDays) return { error: "«Sovib qoldi» chegarasi «Faol»dan katta bo'lsin" };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true } });
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true, crmTaskStepMin: true } });
   await db.companySettings.upsert({ where: { id: "main" }, update: r.data, create: { id: "main", ...r.data } });
   await audit(db, s.userId, "UPDATE", "CompanySettings", "main", before, r.data);
   revalidatePath("/crm", "layout");
@@ -139,6 +140,9 @@ const callAiSchema = z.object({
   crmAiEnabled: on,
   crmAiTelegram: on,
   crmLiveAi: on,
+  crmLiveSubtitles: on,
+  crmLivePrices: on,
+  crmLiveTips: on,
   crmAiReport: on,
   crmAiReportHour: zInt(0, 23, "Hisobot soati 0–23"),
   crmAiMinTalkSec: zInt(5, 600, "Minimal gaplashuv 5–600 soniya"),
@@ -148,7 +152,7 @@ export async function saveCallAi(_p: ActionState, fd: FormData): Promise<ActionS
   const s = await requireAction("crm", "manage");
   const r = parseForm(callAiSchema, fd);
   if ("error" in r) return { error: r.error };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true, crmAiReport: true, crmAiReportHour: true } });
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmAiEnabled: true, crmAiTelegram: true, crmAiMinTalkSec: true, crmAiFrom: true, crmLiveAi: true, crmLiveSubtitles: true, crmLivePrices: true, crmLiveTips: true, crmAiReport: true, crmAiReportHour: true } });
   // Yoqilgan paytdan keyingi qo'ng'iroqlar tahlil qilinadi — eski tarix (xarajat) navbatga tushmaydi
   const data = { ...r.data, ...(r.data.crmAiEnabled && !before?.crmAiEnabled ? { crmAiFrom: new Date() } : {}) };
   await db.companySettings.upsert({ where: { id: "main" }, update: data, create: { id: "main", ...data } });

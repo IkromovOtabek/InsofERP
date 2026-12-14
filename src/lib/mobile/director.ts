@@ -117,7 +117,7 @@ export async function approvalsList(title: string, q?: string, filter?: string):
 
 // ───────────────────────── Xodimlar faoliyati ─────────────────────────
 
-const ENTITY: Record<string, string> = {
+export const ENTITY: Record<string, string> = {
   Order: "zayavka", Trip: "reys", Payment: "to'lov", Invoice: "schyot", SupplyRequest: "ta'minot zayavkasi", GoodsReceipt: "kirim",
   ProductionBatch: "zames", BrigadeTask: "brigada topshirig'i", BrigadeMove: "brigada harakati", Customer: "mijoz", Lead: "ariza",
   CashTransaction: "kirim-chiqim", Employee: "xodim kartasi", Vehicle: "texnika", Material: "xomashyo", Recipe: "retsept",

@@ -76,6 +76,7 @@ model User {
   cashTransfersCancelled CashTransfer[]           @relation("CashTransferCancelledBy")
   auditLogs              AuditLog[]
   visits                 VisitLog[]
+  staffRatings           StaffRating[]
   offers                 CommercialOffer[]        @relation("OfferManager")
   employee               Employee?
   marketing              MarketingEntry[]         @relation("MarketingCreatedBy")
@@ -166,6 +167,12 @@ model CompanySettings {
   crmAiTelegram          Boolean   @default(true)
   /// Jonli yordamchi (`lib/crm/live-ai.ts`): brauzer telefonida suhbat paytida matn, narx hisobi va maslahat operator ekranida
   crmLiveAi              Boolean   @default(false)
+  /// Jonli yordamchi bo'limlari: suhbat matni (subtitr), narx paneli, «Ayting»/«Aniqlang» maslahatlari
+  crmLiveSubtitles       Boolean   @default(true)
+  crmLivePrices          Boolean   @default(true)
+  crmLiveTips            Boolean   @default(true)
+  /// Avto-vazifa vaqti (`lib/crm/task-slot.ts`): 09:00 band bo'lsa shuncha daqiqa keyinga suriladi (15 yoki 30)
+  crmTaskStepMin         Int       @default(30)
   /// Telegram bot admini (birinchi /start bosgan direktor) — xodimlarga botdan foydalanish ruxsatini beradi
   tgBotAdminId           String?
   /// Kunlik qo'ng'iroqlar hisoboti (`lib/crm/call-report.ts`) Telegramga: direktorga to'liq, operatorga o'ziniki
@@ -3222,6 +3229,7 @@ model AuditLog {
   user User @relation(fields: [userId], references: [id])
 
   @@index([entity, entityId])
+  @@index([userId, createdAt])
 }
 
 /// Oy yopish (Moliya → Oy yopish, `lib/period-sections.ts`): yozuv bor — shu bo'limning shu oyi yopiq.
@@ -5852,4 +5860,29 @@ model WaybillLine {
   waybill            Waybill @relation(fields: [waybillId], references: [id], onDelete: Cascade)
 
   @@index([waybillId])
+}
+
+/// Xodimlar bahosi (Tahlil → Xodimlar, `lib/bi/staff.ts`): har kuni ~20:00 (Toshkent) AI agent har xodimning oxirgi 7 kundagi
+/// faktlariga (kirishlar ERP/ECO/mobil, faol kunlar, amallar, CRM vazifalari, qo'ng'iroqlar AI bahosi) qarab 1–10 baho va izoh qo'yadi.
+/// AI kaliti bo'lmasa — kod formulasi (`formula`) bo'yicha. Kuniga bitta yozuv; «Hozir baholash» shu kunnikini almashtiradi.
+model StaffRating {
+  id        String   @id @default(cuid())
+  /// Toshkent kuni (baholangan kun, 7 kunlik oyna shu kun bilan tugaydi)
+  day       DateTime @db.Date
+  userId    String
+  /// 1–10 (AI yoki formula)
+  score     Int
+  /// Kod hisobi 0–100: faol kunlar, ish hajmi (shu rol medianasiga nisbatan), vazifa intizomi, operator muomalasi
+  formula   Int
+  /// Bahoning sababi — 1–2 jumla (nima qilgani uchun shunday baho)
+  note      String
+  /// Faktlar: `StaffFacts` (`lib/bi/staff.ts`)
+  facts     Json
+  byAi      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([day, userId])
+  @@index([userId, day])
 }

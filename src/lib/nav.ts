@@ -220,6 +220,8 @@ export const NAV: NavItem[] = [
   { href: "/bi-tahlil/marketing",        label: "Marketing",        roles: BI_ROLES, group: "Tahlil", children: [{ href: "/bi-tahlil/marketing/reja", label: "Marketing reja nazorati" }, { href: "/bi-tahlil/marketing/malumotlar", label: "Marketing ma'lumotlari" }] },
   { href: "/bi-tahlil/reja",             label: "Reja nazorati",    roles: BI_ROLES, group: "Tahlil", hidden: true },
   // Ma'lumot sog'ligi — tungi avto-tekshiruv natijasi (Sarvar rejasi, 2026-11-24): faqat direktor
+  // Xodimlar bahosi (AI agent, `lib/bi/staff.ts`) — har kuni 20:00 da, faqat direktor
+  { href: "/bi-tahlil/xodimlar",         label: "Xodimlar",         roles: ["DIRECTOR"], group: "Tahlil" },
   { href: "/bi-tahlil/sogliq",           label: "Ma'lumot sog'ligi", roles: ["DIRECTOR"], group: "Tahlil" },
   { href: "/bi-tahlil/ml",               label: "ML tahlil",        roles: BI_ROLES, group: "Tahlil", hidden: true, children: [{ href: "/bi-tahlil/ml/anomaliyalar", label: "Anomaliyalar" }, { href: "/bi-tahlil/ml/churn", label: "Churn tahlili" }, { href: "/bi-tahlil/ml/klasterlar", label: "Klasterlar" }] },
   // Direktor menyusida yo'q (tepadagi «Insof AI» tugmasi va havolalar qoladi); moliya va buxgalteriyada — menyuda

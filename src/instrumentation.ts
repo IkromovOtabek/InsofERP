@@ -19,6 +19,7 @@ export async function register() {
   startPbxWatch(isTestMode());
   startNazoratWatch(isTestMode());
   startDataHealthWatch(isTestMode());
+  startStaffRatingWatch(isTestMode());
   if (!isTestMode()) return;
   try {
     assertSafeTestEnv();
@@ -111,5 +112,18 @@ function startDataHealthWatch(test: boolean) {
   if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
   if (process.env.NEXT_RUNTIME === "nodejs") {
     void import("./lib/data-health-watch").then((m) => m.startDataHealthWatch()).catch((e) => console.error("[data-health] ishga tushmadi", e));
+  }
+}
+
+/**
+ * Xodimlar bahosi (`lib/bi/staff.ts`): har kuni ~20:00 (Toshkent) AI agent xodimlarni baholaydi — Tahlil → Xodimlar.
+ * `STAFF_RATING_WATCH=off` — o'chirish. Test rejimida va lokal dev'da sukut bo'yicha o'chiq (`STAFF_RATING_WATCH=on` — yoqish).
+ */
+function startStaffRatingWatch(test: boolean) {
+  if (process.env.INSOF_MODE === "control" || process.env.NEXT_PHASE === "phase-production-build") return;
+  const flag = (process.env.STAFF_RATING_WATCH ?? "").trim().toLowerCase();
+  if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./lib/bi/staff").then((m) => m.startStaffRatingWatch()).catch((e) => console.error("[staff-rating] ishga tushmadi", e));
   }
 }
