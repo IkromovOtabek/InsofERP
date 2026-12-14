@@ -5,6 +5,8 @@ import { minutesLabel } from "@/lib/logistics";
 import { Badge, Card, CardHeader, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
 import { LiveDrivers } from "../../trips/live-drivers";
 import { DelayText, PhaseBadge, TripLink } from "../ui";
+import { db } from "@/lib/db";
+import { FmsLive } from "./fms-live";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +18,13 @@ const hm = (d: Date | null) => (d ? `${String(d.getHours()).padStart(2, "0")}:${
  */
 export default async function MonitoringPage() {
   await requireRoles(["LOGISTICS", "PRODUCTION", "SUPERVISOR"], { module: "logistika" });
-  const { rows, gpsSilentMin, error } = await monitorRows();
+  const [{ rows, gpsSilentMin, error }, fmsAccounts] = await Promise.all([monitorRows(), db.fmsAccount.count({ where: { active: true } })]);
   return (
     <div>
       <PageHeader title="GPS / Monitoring" info="Yo'ldagi transport: joylashuv, tezlik, to'xtashlar, obyektgacha ETA. Mashinani bossangiz — yurgan yo'li chiziladi" />
       <LiveDrivers title="Jonli xarita" />
       {error && <p className="mt-2 text-xs text-amber-700">ECO: {error}</p>}
+      {fmsAccounts > 0 && <FmsLive silentMin={gpsSilentMin} />}
       <Card padded={false} className="mt-5">
         <div className="px-5 pt-5"><CardHeader title="Yo'ldagi reyslar" info={<>
           <p>GPS {gpsSilentMin} daqiqadan ko&apos;p kelmasa — qizil.</p>

@@ -250,6 +250,8 @@ model CompanySettings {
   gpsWatchAt             DateTime?
   /// Eski GPS nuqtalarini tozalash (kuniga bir marta) oxirgi marta qachon bo'lgani
   gpsCleanupAt           DateTime?
+  /// FMS GPS integratsiyasi: xodimlarga yuboriladigan taklif havolasidagi kalit (`/fms/<kalit>`); yangilansa eski havola ishlamaydi
+  fmsInviteToken         String?
   // ── Reyssiz sotuv (Realizatsiya reestri qo'lda / Excel qatori) va sklad — `lib/realization-stock.ts` ──
   /// Shu sanadan (shu kun ham) boshlab reestr qatoridagi dona mahsulot skladdan avtomatik chiqadi; bo'sh — o'chiq.
   /// Eski oylar orqaga yozilmasin: migratsiyada 2026-11-25 (Toshkent) qo'yilgan
@@ -696,6 +698,7 @@ model Vehicle {
   hiddenAt         DateTime?
 
   trips        Trip[]
+  fmsDevices   FmsDevice[] // FMS GPS qurilmasi (mashinaga o'rnatilgan treker) — Logistika → GPS integratsiya
   drivers      Employee[]         @relation("DriverVehicle") // shu texnikaga biriktirilgan haydovchilar (smena bo'yicha bir nechta)
   // Asosiy haydovchi — reys ochilganda o'zi tanlanadi; qolganlari smenadosh. `drivers` ichida bo'lmasa hisobga olinmaydi
   mainDriverId String?
@@ -5924,4 +5927,47 @@ model OrderRestLog {
   @@index([orderId])
   @@index([targetOrderId])
   @@index([createdAt])
+}
+
+/// FMS GPS (gps2.fms.uz, GPS-Server platformasi) hisobi. Xodim taklif havolasi (`/fms/<kalit>`) orqali o'z FMS
+/// kabinetining API kalitini ulaydi; parol so'ralmaydi. Kalit shifrlangan (`lib/fms.ts` → vault). Uzilganda kalit
+/// o'chiriladi, yozuv qoladi (kim, qachon ulagan — tarix).
+model FmsAccount {
+  id          String      @id @default(cuid())
+  personName  String
+  phone       String?
+  /// FMS foydalanuvchi API kaliti — shifrlangan; uzilganda null
+  apiKeyEnc   String?
+  /// Kalit sha256 — bir kalit ikki marta ulanmasin
+  keyHash     String      @unique
+  active      Boolean     @default(true)
+  lastSyncAt  DateTime?
+  lastError   String?
+  createdAt   DateTime    @default(now())
+  disabledAt  DateTime?
+  devices     FmsDevice[]
+}
+
+/// FMS GPS qurilmasi (mashinaga o'rnatilgan treker) va oxirgi joylashuvi. Davlat raqami Transport bilan mos kelsa avtomatik bog'lanadi.
+model FmsDevice {
+  imei        String     @id
+  accountId   String
+  account     FmsAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name        String
+  plate       String?
+  vehicleId   String?
+  vehicle     Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  /// Qo'lda bog'langan — avtomatik moslash qayta o'zgartirmaydi
+  manualLink  Boolean    @default(false)
+  lat         Float?
+  lng         Float?
+  speedKmh    Int?
+  angle       Int?
+  /// Treker nuqta yozgan vaqt (FMS dt_tracker)
+  fixAt       DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([accountId])
+  @@index([vehicleId])
 }

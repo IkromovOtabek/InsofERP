@@ -91,6 +91,7 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "realizatsiya", label: "Realizatsiya amallari (Sotuv → Realizatsiya oynasida)", actions: ["real_auto", "real_source", "real_manual"] },
     { key: "obyektlar", label: "Obyektlar", paths: ["/logistika/obyektlar"], actions: ["sites"] },
     { key: "monitoring", label: "GPS / Monitoring", paths: ["/logistika/monitoring"], actions: [] },
+    { key: "gps_fms", label: "GPS integratsiya (FMS)", paths: ["/logistika/gps-fms"], actions: ["gps_fms"] },
     { key: "nakladnoy", label: "Nakladnoylar va yetkazish", paths: ["/logistika/nakladnoylar", "/logistika/yetkazish"], actions: [] },
     { key: "hisobot", label: "Hisobotlar va analitika", paths: ["/logistika/hisobotlar", "/logistika/analitika"], actions: [] },
     { key: "sozlamalar", label: "Logistika sozlamalari", paths: ["/logistika/sozlamalar"], actions: ["settings"] },

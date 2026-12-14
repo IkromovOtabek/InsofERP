@@ -105,6 +105,8 @@ export const NAV: NavItem[] = [
   // Sotuvda mijoz obyekti mijoz kartasidan ochiladi; GPS — logistika ishi (sex Reyslar'dagi jonli xaritani ko'radi)
   { href: "/logistika/obyektlar",   label: "Obyektlar",          roles: [...LOGI, "SALES"], group: "Logistika", menuHide: ["SALES"] },
   { href: "/logistika/monitoring",  label: "GPS / Monitoring",   roles: [...LOGI, "PRODUCTION", "SUPERVISOR"], group: "Logistika", menuHide: ["PRODUCTION", "SUPERVISOR"] },
+  // FMS GPS-trekerlarini ulash: xodimlarga ochiq havola (`/fms/<kalit>`), qurilma ↔ transport
+  { href: "/logistika/gps-fms",     label: "GPS integratsiya",   roles: LOGI, group: "Logistika" },
   // Bir vazifadagi sahifalar menyuda bitta band, qolganlari shu bandning tablarida (SECTION_TABS):
   // Reyslar ⇢ Nakladnoylar, Yetkazib berish; Transport ⇢ Yoqilg'i, Xarajatlar; Hisobotlar ⇢ Analitika; Haydovchilar ⇢ ECO ilovasi.
   // Buxgalteriya kabinetida Logistika guruhi yo'q (veb va ECO): ruxsat qoladi — sahifalar havola va bo'lim tablari orqali ochiladi.
