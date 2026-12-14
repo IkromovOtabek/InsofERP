@@ -67,7 +67,7 @@ const DAILY_LIMIT_HINT_UNBLOCKER = "Zayavkani boshqa yetkazish kuniga qayta ochi
  * Kasr m³: `qtyM3` (Decimal 18,3) `Number()` bilan aniq songa o'tadi (7.5 → 7.5), yaxlitlanmaydi.
  * Hajmga faqat m³ birligidagi qatorlar kiradi (`concreteM3`), son esa barcha SALE zayavkalarni sanaydi.
  */
-async function dailyOrderLimitError(
+export async function dailyOrderLimitError(
   client: Prisma.TransactionClient | typeof db,
   orderId: string,
   deliveryDate: Date,

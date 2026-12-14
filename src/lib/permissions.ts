@@ -48,6 +48,11 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "stock",    label: "Sklad (zaxira) zayavkasi",           roles: STOCK_ORDER, hint: "Ochish (Ishlab chiqarish → «Skladga zayavka»), tahrirlash, qabul qilish, yopish, bekor qilish" },
     { key: "unblock",  label: "Limitdan oshgan zayavka blokini ochish", roles: [], hint: "Odatda faqat direktor — ehtiyot bo'lib bering" },
     { key: "capacity", label: "Kunlik limit (taqvimdagi m³ / dona quvvati)", roles: [], hint: "Zayavkani bloklamaydi, taqvim rangini belgilaydi — odatda direktor" },
+    // Qoldiq markazi (`lib/order-rest.ts`): TTN yozilmagan qism bilan amallar
+    { key: "rest_shift",  label: "Zayavka qoldig'ini boshqa kunga ko'chirish", roles: ["SALES", "LOGISTICS"], hint: "Yangi kunning kunlik limiti tekshiriladi" },
+    { key: "rest_move",   label: "Qoldiqni boshqa zayavkaga o'tkazish", roles: ["SALES", "LOGISTICS"], hint: "Manba zayavka summasi kamayadi, nishonniki oshadi; «Qarzga» zayavkada limit tekshiriladi" },
+    { key: "rest_cancel", label: "Qoldiqni bekor qilish (qaytarish)", roles: ["SALES", "LOGISTICS"], hint: "Mijoz qolganini olmaydi: summa kamayadi, bron bo'shaydi, tayyor mahsulot erkin qoldiq bo'ladi" },
+    { key: "rest_auto",   label: "Mijozga «qoldiq avtomatik ko'chsin» belgisi", roles: ["SALES"], hint: "Doimiy mijoz: kun oxirida qoldiq keyingi ish kuniga o'zi ko'chadi" },
   ],
   sales: [
     { key: "leads",     label: "Sayt arizalari bilan ishlash",  roles: ["SALES"], hint: "Holat, izoh, mijozga aylantirish" },

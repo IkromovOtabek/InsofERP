@@ -37,6 +37,8 @@ import { lastEdits } from "@/lib/audit";
 import { orderActivity } from "@/lib/activity";
 import { ActivityLog } from "@/components/activity-log";
 import { EditedMark } from "@/components/edited-mark";
+import { orderRest } from "@/lib/order-rest";
+import { OrderRestButton } from "@/components/order-rest-dialog";
 
 const STEPS = [
   { key: "DRAFT", label: "Qoralama" }, { key: "CONFIRMED", label: "Tasdiqlangan" }, { key: "IN_PRODUCTION", label: "Ishlab chiqarish" },
@@ -133,6 +135,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   // tugma chiqadi, server sababini aytadi (avval yetkazilsin yoki bekor qilinsin). Ruxsat bekor qilish bilan bir xil
   const closePlan = ["CONFIRMED", "IN_PRODUCTION"].includes(o.status) && o.trips.some((t) => t.status === "DELIVERED") ? closeAtDeliveredPlan(o) : null;
   const canCloseDelivered = !!closePlan && closePlan.hasRest && closePlan.deliveredQty > 0.0005 && (isStock ? canStock : can("cancel"));
+  // Qoldiq markazi: TTN / reys bilan jo'natilmagan qism — boshqa kunga, boshqa zayavkaga, bekor qilish (`lib/order-rest.ts`)
+  const rest = !isStock && ["CONFIRMED", "IN_PRODUCTION"].includes(o.status) ? (await orderRest([id])).get(id) : undefined;
   const noDate = o.dateUnknown;
   const dateText = noDate ? "Aniq emas" : date(o.deliveryDate);
 
@@ -155,6 +159,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             {!isStock && canDo(s, "offers", "create") && <LinkButton href={`/takliflar/new?order=${id}`} variant="secondary"><FileBadge2 size={16} /> Tijorat taklifi</LinkButton>}
             {o.onCredit && o.status !== "CANCELLED" && <LinkButton href={`/orders/${id}/guarantee`} variant={o.guaranteeAt ? "secondary" : "primary"}><FileSignature size={16} /> Kafolat xati</LinkButton>}
             {hasContract && hasFile && <a href={fileHref} target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"><ScrollText size={16} /> Shartnoma {o.contractNo}</a>}
+            {rest?.hasRest && <OrderRestButton orderId={id} restText={rest.restText} />}
             {canCloseDelivered && closePlan && <ConfirmButton action={closeOrderAtDelivered.bind(null, id)} label="Yetkazilganicha yopish" icon={<PackageCheck size={16} />} question={`Zayavka yetkazilgan miqdorda yopilsinmi? Qolgan ${closePlan.restText} olib tashlanadi, summa ${money(closePlan.oldTotal)} → ${money(closePlan.newTotal)}, ochiq brigada topshiriqlari yopiladi.`} reason="required" okText="Yopildi" className="h-10 px-4 text-amber-700 hover:bg-amber-50" />}
             {canCancel && <ConfirmButton action={cancelOrder.bind(null, id)} label="Bekor qilish" icon={<XCircle size={16} />} question={`${isStock ? "Sklad zayavkasi" : `Zayavka (${o.customer.name})`} bekor qilinsinmi? Zayavka tizimdan butunlay o'chiriladi.`} reason="required" okText="Bekor qilindi" goTo={isStock ? "/orders?tur=sklad" : "/orders"} className="h-10 px-4" />}
           </>

@@ -324,6 +324,8 @@ model Customer {
   /// Importlar mijozni asosiy nom bilan birga shular bo'yicha ham topadi.
   aliases       String[]   @default([])
   creditLimit   Decimal    @default(0) @db.Decimal(18, 2) // yangi mijozga 0 (direktor/moliya oshiradi); ishlatilgan qismi = qarz + ochiq zayavkalar; to'liq ishlatilsa — qora ro'yxat
+  /// Doimiy mijoz: zayavka qoldig'i (TTN yozilmagan qismi) kun oxirida o'zi keyingi ish kuniga ko'chadi (`lib/order-rest.ts`)
+  autoCarryRest Boolean    @default(false)
   /// Mijoz turi qo'lda (Tahlil → Mijoz debitorka, Moliya paneli): CASH — naqd, BANK — perechisleniye.
   /// Bo'sh — oxirgi zayavkadagi to'lov usuli (zayavkasi yo'q bo'lsa Realizatsiyadagi oxirgi Naqd/Perech. qatori, u ham yo'q
   /// bo'lsa perechisleniye), `fin-report/debts.ts → customerKinds`.
@@ -1670,6 +1672,9 @@ model Order {
   /// CRM: «Zayafka oldim» aloqasidan ochilgan zayavka (docs/CRM_SPEC.md 3.3)
   crmContactId String?
   crmContact   CrmContact?       @relation(fields: [crmContactId], references: [id], onDelete: SetNull)
+  /// Qoldiq markazi: ko'chirish / boshqa zayavkaga o'tkazish / bekor qilish jurnali
+  restLogs     OrderRestLog[]    @relation("OrderRestLogs")
+  restIn       OrderRestLog[]    @relation("OrderRestTarget")
 
   @@index([deliveryDate])
   @@index([crmContactId])
@@ -5885,4 +5890,38 @@ model StaffRating {
 
   @@unique([day, userId])
   @@index([userId, day])
+}
+
+/// Zayavka qoldig'i bilan amal (TTN/reys bilan jo'natilmagan qismi, `lib/order-rest.ts`):
+/// SHIFT — boshqa kunga ko'chirildi, AUTO_SHIFT — doimiy mijozda kun oxirida avtomatik, MOVE — boshqa zayavkaga o'tkazildi,
+/// CANCEL — bekor qilindi (bron bo'shadi, tayyor mahsulot hovlida erkin qoldiq).
+enum OrderRestAction {
+  SHIFT
+  AUTO_SHIFT
+  MOVE
+  CANCEL
+}
+
+model OrderRestLog {
+  id            String          @id @default(cuid())
+  orderId       String
+  action        OrderRestAction
+  /// Qoldiq yozuvda: «30 m³ · 12 dona»
+  restText      String
+  /// Har qator: [{ productName, unit, qty }] — amal qilingan miqdor
+  items         Json
+  fromDate      DateTime?
+  toDate        DateTime?
+  targetOrderId String?
+  reason        String?
+  /// Avto ko'chirishda bo'sh (tizim)
+  userId        String?
+  createdAt     DateTime        @default(now())
+
+  order       Order  @relation("OrderRestLogs", fields: [orderId], references: [id], onDelete: Cascade)
+  targetOrder Order? @relation("OrderRestTarget", fields: [targetOrderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([targetOrderId])
+  @@index([createdAt])
 }

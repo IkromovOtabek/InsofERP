@@ -23,6 +23,7 @@ import { isWorkDay, workCalendar } from "@/lib/work-calendar";
 import { dayUtc } from "@/lib/davomat";
 import { escapeMd, sendTextToUsers } from "@/lib/telegram/notify";
 import { OPEN_ORDER_DAYS } from "@/lib/order-open";
+import { dueRestOrders, runAutoCarry } from "@/lib/order-rest";
 
 const H = 3_600_000;
 const REPEAT_H = 12;
@@ -111,6 +112,21 @@ const RULES: Rule[] = [
         id: `ochiq-${localIso(now)}`, link: { key: "orders-open", id: `ochiq-${localIso(now)}` }, roles: ["LOGISTICS", "DISPATCHER", "SALES"], tg: true,
         title: `${OPEN_ORDER_DAYS} kundan ortiq ochiq zayavkalar: ${n} ta`,
         body: `${list.map((o) => `${o.orderNo} ${o.customer?.name ?? ""} — ${days(o.date)} kun`).join("; ")}${n > list.length ? ` va yana ${n - list.length} ta` : ""}. Zayavkalar → «${OPEN_ORDER_DAYS} kundan ortiq ochiq»: yetkazilganini yoping, bekorini bekor qiling.`,
+      }];
+    },
+  },
+  {
+    // Kun oxiri: sanasi bugun yoki o'tgan, qisman jo'natilgan, qoldig'i hal qilinmagan zayavkalar (doimiy mijozlar avto ko'chadi)
+    type: "REMIND_ORDER_REST",
+    find: async (now) => {
+      if (now.getHours() < 17 || now.getHours() >= 20) return [];
+      const due = (await dueRestOrders(now, { customer: { autoCarryRest: false } })).filter((o) => o.shippedAny);
+      if (!due.length) return [];
+      const id = `qoldiq-${localIso(now)}`;
+      return [{
+        id, link: { key: "orders-rest", id }, roles: ["LOGISTICS", "SALES"], tg: true,
+        title: `Qoldig'i hal qilinmagan zayavkalar: ${due.length} ta`,
+        body: `${due.slice(0, 8).map((o) => `${o.orderNo} ${o.customer} — ${o.restText}`).join("; ")}${due.length > 8 ? ` va yana ${due.length - 8} ta` : ""}. «Qoldiq» tugmasi: boshqa kunga, boshqa zayavkaga yoki bekor qilish.`,
       }];
     },
   },
@@ -306,6 +322,8 @@ async function sendDue(now: Date): Promise<number> {
       sent++;
     }
   }
+  // Doimiy mijozlar qoldig'i kun oxirida keyingi ish kuniga (`lib/order-rest.ts`)
+  try { sent += await runAutoCarry(now); } catch (e) { console.error("[reminders] qoldiq", e instanceof Error ? e.message : e); }
   // Muddatli usta puli: muddat kelganlari tasdiqqa o'tadi, «… ga remont puli berish vaqti keldi» — `lib/mechanic-requests.ts`
   try { sent += await releaseDueRequests(now); } catch (e) { console.error("[reminders] usta puli", e instanceof Error ? e.message : e); }
   // Arenda: oyning belgilangan sanasidan qarzdor ijarachilarga Telegram eslatma (oyda bir marta) — `lib/rent-tenant.ts`

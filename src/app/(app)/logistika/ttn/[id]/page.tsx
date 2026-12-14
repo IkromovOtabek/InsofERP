@@ -11,6 +11,8 @@ import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
 import { TtnForm } from "../ttn-form";
 import { ttnOptions } from "../data";
 import { cancelWaybillAction, postWaybillAction, reopenWaybillAction } from "../actions";
+import { orderRest } from "@/lib/order-rest";
+import { OrderRestButton } from "@/components/order-rest-dialog";
 
 export default async function TtnCard({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ xato?: string; yozildi?: string }> }) {
   const s = await requirePage("/logistika/ttn");
@@ -23,18 +25,21 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
   // Tanlangan zayavka ochiq ro'yxatdan chiqib ketgan bo'lsa ham ko'rinsin
   if (w.orderId && !options.orders.some((o) => o.id === w.orderId)) {
     const o = await db.order.findUnique({ where: { id: w.orderId }, select: { orderNo: true, customer: { select: { name: true } } } });
-    if (o) options.orders.unshift({ id: w.orderId, label: `${o.orderNo} · ${o.customer.name}`, customerName: o.customer.name, orderNo: o.orderNo, date: "", restText: "", destination: "", payGroup: w.payGroup, lines: [] });
+    if (o) options.orders.unshift({ id: w.orderId, label: `${o.orderNo} · ${o.customer.name}`, customerName: o.customer.name, orderNo: o.orderNo, date: "", restText: "", restShort: "", destination: "", payGroup: w.payGroup, lines: [] });
   }
   const st = WAYBILL_STATUS[w.status]!;
   const users = await db.user.findMany({ where: { id: { in: [w.createdById, w.postedById, w.cancelledById].filter((x): x is string => !!x) } }, select: { id: true, fullName: true } });
   const who = (uid: string | null) => users.find((u) => u.id === uid)?.fullName ?? "—";
   const draft = w.status === "DRAFT";
+  // Qoldiq markazi: zayavkaning TTN yozilmagan qismi — istalgan vaqtda ko'chirish / boshqa zayavkaga / bekor qilish
+  const rest = w.orderId && w.status !== "CANCELLED" ? (await orderRest([w.orderId])).get(w.orderId) : undefined;
   return (
     <div className="space-y-4">
       <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title={`Yuk xati №${w.no}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge>
+            {rest?.hasRest && w.orderId && <OrderRestButton orderId={w.orderId} restText={rest.restText} />}
             {w.status !== "CANCELLED" && <LinkButton variant={w.status === "POSTED" ? "primary" : "secondary"} href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton>}
             {can && draft && w.lines.length > 0 && (
               <ConfirmButton action={postWaybillAction.bind(null, w.id)} question="Saqlangan qatorlar realizatsiyaga yozilsinmi?" icon={<Send size={16} />} label="Realizatsiyaga yozish" />

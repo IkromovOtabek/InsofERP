@@ -47,9 +47,10 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
         c.left += left[n] ?? Number(i.qtyM3); c.all += Number(i.qtyM3); byUnit.set(u, c);
       });
       const restText = [...byUnit].map(([u, c]) => (c.left < c.all - 0.0005 ? `${fmtNum(c.left, 3)} / ${fmtNum(c.all, 3)} ${u}` : `${fmtNum(c.all, 3)} ${u}`)).join(" · ");
+      const restShort = [...byUnit].filter(([, c]) => c.left > 0.0005).map(([u, c]) => `${fmtNum(c.left, 3)} ${u}`).join(" · ");
       return [{
         id: o.id, label: `${o.orderNo} · ${dateRu(o.deliveryDate)} · ${o.customer.name} · ${restText}`, customerName: o.customer.name,
-        orderNo: o.orderNo, date: isoDate(o.deliveryDate), restText,
+        orderNo: o.orderNo, date: isoDate(o.deliveryDate), restText, restShort,
         destination: o.site?.name || o.deliveryAddress || "", payGroup: payGroupOf(o),
         lines: items.map(({ i, left: q }) => ({ productName: i.product.name, unit: i.product.unit, qty: String(q), price: String(i.nds ? withoutNds(Number(i.price)) : Number(i.price)), note: "" })),
       }];

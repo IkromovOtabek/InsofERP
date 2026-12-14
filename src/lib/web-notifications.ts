@@ -35,6 +35,7 @@ const WEB_PATH: Record<string, (id: string) => string> = {
   "prod-report": (id) => (id ? `/dashboard/hisobot/${id}` : "/dashboard/hisobot"), // ochilganda «ko'rildi» belgilanadi
   "prod-day": () => "/production", // kecha ishlab chiqarish qayd etilmagan (`lib/reminders.ts`)
   "orders-open": () => "/orders?ochiq=1", // 7 kundan ortiq ochiq zayavkalar (`lib/reminders.ts`)
+  "orders-rest": () => "/logistika/ttn/new", // qoldig'i hal qilinmagan zayavkalar — TTN ostidagi «Ochiq zayavkalar» (`lib/order-rest.ts`)
   payreq: () => "/pul-qabul",
   invoices: () => "/invoices",
   customers: (id) => `/customers/${id}`,

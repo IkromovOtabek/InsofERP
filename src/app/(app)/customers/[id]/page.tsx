@@ -9,6 +9,7 @@ import { siteDebts } from "@/lib/customer-sites";
 import { SitesPanel } from "./sites-panel";
 import { money, date, isoDate, opAt } from "@/lib/format";
 import { Callout, Card, CardHeader, Empty, LinkButton, PageHeader, StatCard, Td, Th, Tr } from "@/components/ui";
+import { AutoCarryToggle } from "@/components/order-rest-dialog";
 import { InvoiceStatusBadge } from "../../invoices/status";
 import { InvoiceEditButton } from "../../invoices/invoice-edit";
 import { cancelInvoice } from "../../invoices/actions";
@@ -70,6 +71,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <StatCard label="Ochiq zayavkalar" value={money(open)} icon={ClipboardList} hint="schyotsiz: qarzga + jo'natilgan naqd" href={`/orders?customer=${id}`} />
         <StatCard label="Bo'sh limit" value={money(free)} icon={CreditCard} tone={free <= 0 ? "danger" : "info"} hint={`ishlatilgan ${money(used)}`} href="#malumotlar" />
       </div>
+      {!c.isInternal && <div className="mt-3"><AutoCarryToggle customerId={id} on={c.autoCarryRest} canEdit={canDo(s, "orders", "rest_auto")} /></div>}
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div id="malumotlar" className="scroll-mt-20"><Card>
