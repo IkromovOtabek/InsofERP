@@ -219,8 +219,11 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
 
   // ── Brigada varaqlari ma'lumoti (parallel yuklanadi) — avval: sdelkachining soliq va jamisi «Barcha xodimlar» da ham ──
   const bGroups = tabel.groups.filter((x) => x.key.startsWith("b:"));
-  const bPrep = (await Promise.all(bGroups.map((g) => brigadeSheet(month, g.key.slice(2))))).map((b) => {
-    if (!b) return null;
+  const bPrep = (await Promise.all(bGroups.map((g) => brigadeSheet(month, g.key.slice(2))))).map((b0) => {
+    if (!b0) return null;
+    // Varaqda faqat shu oyda soni bor (ishlab chiqarilgan) mahsulot qatorlari
+    const has = (m?: Record<number, number>) => !!m && Object.values(m).some((q) => q > 0);
+    const b = { ...b0, lines: b0.lines.filter((l) => has(b0.qty[l.name]) || has(b0.autoQty[l.name])) };
     // Son: qo'lda yozilgani (0 ham), bo'sh bo'lsa — ishlab chiqarishda brigada bajargani (kul rang)
     const qtyOf = (line: string, d: number): { q: number; auto: boolean } | null => {
       const m = b.qty[line]?.[d];

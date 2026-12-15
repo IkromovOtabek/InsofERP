@@ -158,6 +158,16 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
   const applyQ = (next: Record<string, string>) => { setQv((p) => ({ ...p, ...next })); for (const k of Object.keys(next)) dirtyQ.current.add(k); };
   const applyH = (next: Record<string, string>) => { setHv((p) => ({ ...p, ...next })); for (const k of Object.keys(next)) dirtyH.current.add(k); };
   const [newLine, setNewLine] = useState({ name: "", rate: "" });
+  // Sukut: faqat shu oyda soni bor (ishlab chiqarilgan) qatorlar; «Hamma mahsulotlar» — son kiritish uchun butun ro'yxat.
+  // Ko'rinish serverdagi son bo'yicha (yozayotgan qator yo'qolib qolmasin); shu yerda tegilgan/qo'shilgan qator ham qoladi.
+  const [showAll, setShowAll] = useState(false);
+  const [keep, setKeep] = useState<Set<string>>(() => new Set());
+  const produced = useMemo(() => {
+    const has = (m?: Record<number, number>) => !!m && Object.values(m).some((q) => q > 0);
+    return new Set(data.lines.filter((l) => has(data.qty[l.name]) || has(data.autoQty[l.name])).map((l) => l.name));
+  }, [data]);
+  const shown = showAll ? lines : lines.filter((l) => produced.has(l.name) || keep.has(l.name));
+  const touch = (name: string) => { if (keep.has(name)) return; setKeep((p) => new Set(p).add(name)); };
   const [addEmp, setAddEmp] = useState("");
   const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE");
   const brakUsed = brakTxt.trim() ? Number(numText(brakTxt)) || 0 : data.brakAuto;
@@ -278,6 +288,12 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       )}
 
       {/* Mahsulot qatorlari × kun — soni */}
+      {lines.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span>{showAll ? <>Barcha mahsulotlar: {lines.length}</> : <>Ishlab chiqarilgan mahsulotlar: {shown.length} / {lines.length}</>}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setShowAll((v) => !v)}>{showAll ? "Faqat ishlab chiqarilganlar" : "Hamma mahsulotlar"}</Button>
+        </div>
+      )}
       <div className="relative max-w-full overflow-auto rounded-(--radius-card) border border-slate-300/80 bg-white shadow-(--shadow-card)">
         <table lang="ru" className="border-separate border-spacing-0 font-(family-name:--font-inter) text-[12px] tabular text-slate-800">
           <thead>
@@ -290,17 +306,17 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
             </tr>
           </thead>
           <tbody>
-            {lines.map((l, li) => {
+            {shown.map((l, li) => {
               const total = Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1) ?? 0).reduce((s, x) => s + x, 0);
               return (
                 <tr key={l.name}>
                   <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1">
                     <input defaultValue={l.name} disabled={!editable} aria-label="Qator nomi" className="h-8 w-full bg-transparent px-1 font-medium text-slate-900 outline-none focus:bg-brand-50"
-                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) void saveMonth(lines.map((x, i) => (i === li ? { ...x, name: v, was: x.name } : x)), brakTxt); else e.target.value = l.name; }} />
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) { setKeep((p) => new Set(p).add(v)); void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, name: v, was: x.name } : x)), brakTxt); } else e.target.value = l.name; }} />
                   </td>
                   <td className="border-r border-b border-slate-200 p-0">
                     <input defaultValue={l.rate ? String(l.rate) : ""} disabled={!editable} inputMode="decimal" aria-label={`${l.name} narxi`} className="h-8 w-full bg-transparent px-1 text-right outline-none focus:bg-brand-50"
-                      onBlur={(e) => { const r = Number(numText(e.target.value)) || 0; if (r !== l.rate) void saveMonth(lines.map((x, i) => (i === li ? { ...x, rate: r } : x)), brakTxt); }} />
+                      onBlur={(e) => { const r = Number(numText(e.target.value)) || 0; if (r !== l.rate) void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, rate: r } : x)), brakTxt); }} />
                   </td>
                   {data.days.map((d) => {
                     const k = `${l.name}${SEP}${d.day}`;
@@ -310,10 +326,10 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
                         <input data-g="q" data-r={li} data-d={d.day} value={qv[k] ?? ""} disabled={!dayOk(d.day)} inputMode="decimal" autoComplete="off" aria-label={`${l.name}, ${d.day}-kun soni`}
                           placeholder={aq != null ? fmtNum(aq, 3) : undefined}
                           title={aq != null ? "Ishlab chiqarishdan: brigada topshirig'i bo'yicha «bajarildi» qayd qilingan son. Ustiga yozilsa — qo'lda, 0 — olinmaydi" : undefined}
-                          onChange={(e) => { setQv((p) => ({ ...p, [k]: e.target.value })); dirtyQ.current.add(k); schedule(); }}
+                          onChange={(e) => { setQv((p) => ({ ...p, [k]: e.target.value })); dirtyQ.current.add(k); touch(l.name); schedule(); }}
                           onFocus={(e) => e.currentTarget.select()} onBlur={() => void flush()}
-                          onKeyDown={(e) => onKey(e, "q", li, d.day, lines.length)}
-                          onPaste={(e) => paste(e, (r, dd) => (lines[r] && dd <= nDays && dayOk(dd) ? `${lines[r]!.name}${SEP}${dd}` : null), li, d.day, applyQ)}
+                          onKeyDown={(e) => onKey(e, "q", li, d.day, shown.length)}
+                          onPaste={(e) => paste(e, (r, dd) => (shown[r] && dd <= nDays && dayOk(dd) ? `${shown[r]!.name}${SEP}${dd}` : null), li, d.day, applyQ)}
                           className={cn(cellCls, aq != null && "placeholder:text-slate-400 placeholder:italic")} />
                       </td>
                     );
@@ -339,6 +355,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
                 </tr>
               );
             })()}
+            {lines.length > 0 && shown.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">Bu oyda hali ishlab chiqarilgan mahsulot yo&apos;q — son kiritish uchun «Hamma mahsulotlar»ni bosing</td></tr>}
             {lines.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">{data.brigade.isBru ? <>Hali yetkazilgan beton yo&apos;q — reys yetkazilganda m³ o&apos;zi tushadi (narx — mahsulotdagi sdelka narxi, 1 m³ uchun; shu yerda o&apos;zgartiriladi)</> : <>Mahsulot qatori yo&apos;q — pastdan qo&apos;shing (masalan: Plita 63-12, narx 90 909) yoki Excel&apos;dan import qiling</>}</td></tr>}
           </tbody>
         </table>
@@ -347,7 +364,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
         <div className="flex flex-wrap items-end gap-2">
           <Input value={newLine.name} onChange={(e) => setNewLine((x) => ({ ...x, name: e.target.value }))} placeholder="Yangi qator: mahsulot nomi" className="h-9 w-64" />
           <Input value={newLine.rate} onChange={(e) => setNewLine((x) => ({ ...x, rate: e.target.value }))} placeholder="Narx (1 dona/m³)" inputMode="decimal" className="h-9 w-40" />
-          <Button type="button" variant="secondary" size="sm" disabled={!newLine.name.trim()} onClick={() => { void saveMonth([...lines, { name: newLine.name.trim(), rate: Number(numText(newLine.rate)) || 0 }], brakTxt); setNewLine({ name: "", rate: "" }); }}><Plus size={14} /> Qator qo&apos;shish</Button>
+          <Button type="button" variant="secondary" size="sm" disabled={!newLine.name.trim()} onClick={() => { const nm = newLine.name.trim(); setKeep((p) => new Set(p).add(nm)); void saveMonth([...lines, { name: nm, rate: Number(numText(newLine.rate)) || 0 }], brakTxt); setNewLine({ name: "", rate: "" }); }}><Plus size={14} /> Qator qo&apos;shish</Button>
           <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
             Brak (oy, so&apos;m):
             <Input value={brakTxt} onChange={(e) => setBrakTxt(e.target.value)} onBlur={() => { const cur = data.brakManual != null ? String(data.brakManual) : ""; if (brakTxt.trim() !== cur) void saveMonth(lines, brakTxt); }}
