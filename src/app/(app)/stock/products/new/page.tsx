@@ -3,7 +3,7 @@ import { productCatalog } from "@/lib/product-catalog";
 import { canEditProducts } from "@/lib/catalog";
 import { canDo } from "@/lib/permissions";
 import { requireRoles } from "@/lib/page-guard";
-import { LinkButton, PageHeader } from "@/components/ui";
+import { LinkButton, PageHeader, Tabs } from "@/components/ui";
 import { FileSpreadsheet, ListPlus } from "lucide-react";
 import { canSeePrixod } from "@/lib/stock-journal-access";
 import { finishedUnitCosts } from "@/lib/bi/core";
@@ -13,6 +13,7 @@ import { isoDate } from "@/lib/format";
 import { ISSUE_BACK_DAYS } from "@/lib/stock-issue";
 import { brigadeLabel } from "@/lib/issue-target";
 import { AddForm } from "./add-form";
+import { ReduceForm } from "./reduce-form";
 
 /**
  * Sklad → Tayyor mahsulot qo'shish. Mahsulot zayavkadagi bilan bir xil 1C uslubidagi
@@ -25,7 +26,7 @@ const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avg
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 /** `?korinish=excel` — «Mahsulot 12» varag'i kabi oy matritsasi (`yard-excel.tsx`), `&oy=YYYY-MM&ombor=<id>` */
-export default async function AddStockPage({ searchParams }: { searchParams: Promise<{ korinish?: string; oy?: string; ombor?: string }> }) {
+export default async function AddStockPage({ searchParams }: { searchParams: Promise<{ korinish?: string; oy?: string; ombor?: string; amal?: string }> }) {
   const sp = await searchParams;
   const excel = sp.korinish === "excel";
   const s = await requireRoles(["WAREHOUSE", "PRODUCTION"], { module: "stock", actions: ["products"] });
@@ -40,6 +41,8 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
   const toggle = excel
     ? <LinkButton href="/stock/products/new" variant="secondary"><ListPlus size={16} /> Oddiy forma</LinkButton>
     : <LinkButton href="/stock/products/new?korinish=excel" variant="secondary"><FileSpreadsheet size={16} /> Excel ko&apos;rinish</LinkButton>;
+  const canReduce = canDo(s, "stock", "yard_edit");
+  const reduce = canReduce && sp.amal === "kamaytirish";
   if (excel) {
     const curYm = ymOf(today);
     const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.oy ?? "") && sp.oy! <= curYm ? sp.oy! : curYm;
@@ -59,7 +62,7 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
             warehouses={warehouses.map((w) => ({ id: w.id, name: w.name, href: href({ ombor: w.id }) }))} warehouseId={wh.id}
             products={catalog.products} groups={catalog.groups}
             canCreateProduct={canEditProducts(s.role) ? true : canDo(s, "stock", "products") ? "add" : false}
-            showPrices={showPrices} canReduce={canDo(s, "stock", "yard_edit")} />
+            showPrices={showPrices} canReduce={canReduce} />
         ) : <p className="text-sm text-slate-500">Faol sklad yo&apos;q</p>}
       </div>
     );
@@ -67,6 +70,16 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" action={toggle} info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi, xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan avtomatik beriladi) va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
+      {canReduce && (
+        <Tabs className="mb-4" current={reduce ? "kamaytirish" : "qoshish"} items={[
+          { key: "qoshish", label: "Qo'shish", href: "/stock/products/new" },
+          { key: "kamaytirish", label: "Kamaytirish / o'chirish", href: "/stock/products/new?amal=kamaytirish" },
+        ]} />
+      )}
+      {reduce ? (
+        <ReduceForm products={catalog.products} groups={catalog.groups} warehouses={warehouses.map((w) => ({ id: w.id, name: w.name }))}
+          brigades={brigades.map((b) => ({ id: b.id, name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }) }))} today={isoDate(today)} />
+      ) : (
       <AddForm
         clientToken={crypto.randomUUID()}
         products={catalog.products}
@@ -79,6 +92,7 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
         today={isoDate(today)}
         minDate={isoDate(min)}
       />
+      )}
     </div>
   );
 }

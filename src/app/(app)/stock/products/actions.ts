@@ -7,7 +7,7 @@ import { requireAction } from "@/lib/auth";
 import { parseForm, zDec, zStr, zOpt, MAX_AMOUNT, type ActionState } from "@/lib/action";
 import { addProductStockLines } from "@/lib/product-stock";
 import { transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
-import { reduceManualOutput } from "@/lib/yard-moves";
+import { reduceManualOutput, reduceManualOutputLines } from "@/lib/yard-moves";
 
 const schema = z.object({
   warehouseId: zStr("Sklad tanlanmagan"),
@@ -108,6 +108,38 @@ export async function reduceStockGrid(input: z.input<typeof reduceSchema>): Prom
   revalidatePath("/stock");
   revalidatePath(`/stock/products/${r.data.productId}`);
   return { ok: true, note: `Kamaytirildi: −${res.removed} dona` };
+}
+
+const reduceFormSchema = z.object({
+  warehouseId: zStr("Sklad tanlanmagan"),
+  date: zStr("Sanani tanlang"),
+  productId: z.array(z.string()).min(1, "Kamida bitta qator kerak"),
+  brigadeId: z.array(z.string()).default([]),
+  // Butun son yoki «all» — o'sha kungi qo'lda kiritilgani butunlay (0 qilish)
+  qty: z.array(z.string()).default([]),
+});
+
+/** Oddiy forma → «Kamaytirish» varag'i (`stock.yard_edit`, sukut: direktor) — qoidasi `reduceManualOutputLines` da */
+export async function reduceStock(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("stock", "yard_edit");
+  const r = parseForm(reduceFormSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const d = r.data;
+  const lines = [];
+  for (const [i, productId] of d.productId.entries()) {
+    const brigadeId = d.brigadeId[i] ?? "";
+    const raw = (d.qty[i] ?? "").trim();
+    if (!brigadeId) return { error: `${i + 1}-qator: brigadani tanlang` };
+    if (raw === "all") { lines.push({ productId, brigadeId, qty: "all" as const }); continue; }
+    const qty = Number(raw.replace(/\s/g, ""));
+    if (!Number.isInteger(qty) || qty <= 0 || qty > MAX_AMOUNT) return { error: `${i + 1}-qator: necha dona kamaytirishni butun son bilan yozing` };
+    lines.push({ productId, brigadeId, qty });
+  }
+  const res = await reduceManualOutputLines({ warehouseId: d.warehouseId, date: d.date, lines }, s.userId);
+  if ("error" in res) return { error: res.error };
+  revalidatePath("/stock");
+  for (const id of new Set(d.productId)) revalidatePath(`/stock/products/${id}`);
+  return { ok: true, note: `Kamaytirildi: jami −${res.removed} dona (xomashyo sarfi qaytdi)` };
 }
 
 const transferSchema = z.object({
