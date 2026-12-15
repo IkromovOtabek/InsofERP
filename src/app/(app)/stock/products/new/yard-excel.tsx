@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Loader2, Plus } from "lucide-react";
-import { addStockGrid } from "../actions";
+import { addStockGrid, reduceStockGrid } from "../actions";
 import { ProductPicker, type CatalogGroup, type CatalogProduct } from "@/components/product-picker";
 import { SheetTd, SheetTh } from "@/components/ui";
 import type { ProductCreate } from "@/lib/catalog";
@@ -31,7 +31,7 @@ type Shown = { row: YardMonthRow; days: YardCell[]; month: YardCell };
  * Ochiq kunlardagi (bugun va o'tgan 31 kun) «Ishlab ch.» katagi tahrirlanadi: yangi son eskisidan ko'p bo'lsa farqi brigada omboriga kirim
  * bo'ladi (oddiy formadagi kabi — xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Kamaytirish bu yerda yo'q.
  */
-export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products, groups, canCreateProduct, showPrices }: {
+export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products, groups, canCreateProduct, showPrices, canReduce }: {
   ym: string; monthLabel: string; prevHref: string; nextHref: string | null;
   days: number; blocks: YardMonthBlock[];
   /** YYYY-MM-DD: tahrir oynasi */
@@ -40,6 +40,8 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   products: CatalogProduct[]; groups: CatalogGroup[]; canCreateProduct: ProductCreate;
   /** Tannarx / sotuv narxi ustunlari */
   showPrices: boolean;
+  /** «Ishlab ch.»ni kamaytirish / 0 qilish / bo'shatish (`stock.yard_edit`, sukut: direktor) */
+  canReduce: boolean;
 }) {
   const router = useRouter();
   /** Yozilayotgan (hali saqlanmagan yoki serverdan yangi qiymat qaytmagan) kataklar matni */
@@ -150,11 +152,12 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     const [bid, pid, d] = k.split("|") as [string, string, string];
     const base = savedNow.current[k] ?? propIn(k);
     const at = `${pad(Number(d))}.${ym.slice(5)} · ${byId.get(pid)?.name ?? "Mahsulot"}`;
-    if (raw.trim() === "") { if (base === 0) dropEdit(k); else { dropEdit(k); setMsg({ ok: false, text: `${at}: katakni bo'shatib bo'lmaydi — kamaytirish Sklad → Spisaniye orqali` }); } return; }
-    const num = Number(raw);
+    if (raw.trim() === "" && (base === 0 || !canReduce)) { dropEdit(k); if (base !== 0) setMsg({ ok: false, text: `${at}: katakni bo'shatib bo'lmaydi — kamaytirish direktorda` }); return; }
+    // Bo'sh katak — 0 (direktor kirimni butunlay olib tashlaydi)
+    const num = raw.trim() === "" ? 0 : Number(raw);
     if (num === base) { if (!(k in savedNow.current)) dropEdit(k); return; }
     if (!Number.isInteger(num) || num < 0) { dropEdit(k); setMsg({ ok: false, text: `${at}: butun son yozing` }); return; }
-    if (num < base) { dropEdit(k); markCell(k, "err"); setMsg({ ok: false, text: `${at}: ${n3(base)} dan kamaytirib bo'lmaydi — kamaytirish Sklad → Spisaniye orqali` }); return; }
+    if (num < base && !canReduce) { dropEdit(k); markCell(k, "err"); setMsg({ ok: false, text: `${at}: ${n3(base)} dan kamaytirib bo'lmaydi — kamaytirish direktorda` }); return; }
     const prev = savedNow.current[k];
     savedNow.current[k] = num;
     setSaved({ ...savedNow.current });
@@ -165,7 +168,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     queue.current = queue.current.then(async () => {
       let err: string | null = null;
       try {
-        const r = await addStockGrid({ warehouseId, clientToken: crypto.randomUUID(), lines: [line] });
+        const r = line.qty < 0
+          ? await reduceStockGrid({ warehouseId, date: line.date, productId: pid, brigadeId: bid, qty: -line.qty })
+          : await addStockGrid({ warehouseId, clientToken: crypto.randomUUID(), lines: [line] });
         if (r?.error) err = r.error;
       } catch { err = "Aloqa uzildi — qayta yozing"; }
       if (err) {
@@ -176,7 +181,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
         setMsg({ ok: false, text: `${at}: ${err}` });
       } else {
         markCell(k, null);
-        setMsg({ ok: true, text: `Saqlandi: ${at} — +${line.qty} dona` });
+        setMsg({ ok: true, text: `Saqlandi: ${at} — ${line.qty > 0 ? "+" : "−"}${Math.abs(line.qty)} dona` });
       }
       setBusy((n) => n - 1);
       router.refresh();

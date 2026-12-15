@@ -262,3 +262,60 @@ export async function deleteYardMove(id: string, userId: string): Promise<EditRe
 }
 
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * «Tayyor mahsulot qo'shish» → Excel ko'rinish: «Ishlab ch.» katagini kamaytirish, 0 qilish yoki bo'shatish (`stock.yard_edit` —
+ * sukut bo'yicha direktor). Shu kun · sklad · brigada · mahsulot bo'yicha qo'lda kiritilgan kirimlar (`MANUAL_OUTPUT_REF`)
+ * eng yangisidan boshlab kamaytiriladi: to'liq yopilgani o'chadi, qolgani tahrirlanadi; xomashyo sarfi ham mos qaytadi
+ * (`adjustManualConsume`). Topshiriqdan kelgan (PRODUCTION_OUTPUT) son bu yerda o'zgarmaydi. Har o'zgarish AuditLog'da.
+ */
+export async function reduceManualOutput(
+  input: { warehouseId: string; productId: string; brigadeId: string; date: string; qty: number },
+  userId: string,
+): Promise<{ ok: true; removed: number } | { error: string }> {
+  const amount = r3(Number(input.qty));
+  if (!Number.isFinite(amount) || amount <= 0) return { error: "Kamaytirish miqdori 0 dan katta bo'lsin" };
+  const d = day(input.date);
+  if (!d) return { error: "Sana noto'g'ri" };
+  const next = new Date(d); next.setDate(next.getDate() + 1);
+  try {
+    await db.$transaction(async (tx) => {
+      await lockStock(tx);
+      const moves = await tx.stockMove.findMany({
+        where: { type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF, warehouseId: input.warehouseId, productId: input.productId, ownerBrigadeId: input.brigadeId, date: { gte: d, lt: next }, qty: { gt: 0 } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: moveSel,
+      });
+      const manual = r3(moves.reduce((a, m) => a + Number(m.qty), 0));
+      if (amount > manual + STOCK_EPS) {
+        throw new YardError(manual > STOCK_EPS
+          ? `Bu kunda qo'lda kiritilgani ${manual} dona — ${amount} ga kamaytirib bo'lmaydi (qolgani brigada topshirig'idan, uni topshiriqda tuzating)`
+          : "Bu kundagi son brigada topshirig'idan kelgan — uni topshiriqda tuzating");
+      }
+      const err = await checkBalance(tx, { warehouseId: input.warehouseId, productId: input.productId, ownerBrigadeId: input.brigadeId }, -amount);
+      if (err) throw new YardError(err);
+      let left = amount;
+      for (const m of moves) {
+        if (left <= STOCK_EPS) break;
+        const old = Number(m.qty);
+        const own = manualOwner(m);
+        if (old <= left + STOCK_EPS) {
+          if (own) await adjustManualConsume(tx, own, old, 0, userId);
+          await tx.stockMove.delete({ where: { id: m.id } });
+          await audit(tx, userId, "DELETE", "StockMove", m.id, m, { via: "yard-grid-reduce" });
+          left = r3(left - old);
+        } else {
+          const qty = r3(old - left);
+          if (own) await adjustManualConsume(tx, own, old, qty, userId);
+          await tx.stockMove.update({ where: { id: m.id }, data: { qty } });
+          await audit(tx, userId, "UPDATE", "StockMove", m.id, { qty: m.qty }, { qty, via: "yard-grid-reduce" });
+          left = 0;
+        }
+      }
+    });
+    return { ok: true, removed: amount };
+  } catch (e) {
+    if (e instanceof YardError) return { error: e.message };
+    throw e;
+  }
+}

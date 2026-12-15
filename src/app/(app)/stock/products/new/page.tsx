@@ -52,14 +52,14 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
     return (
       <div>
         <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" action={toggle}
-          info="Excel ko'rinish — «Mahsulot» varag'i kabi: brigada bloklari, har kunda Ishlab ch. / Chiqim / Qoldiq, oxirida oy jami. Bugun va o'tgan 31 kundagi «Ishlab ch.» katagiga son yozib «Saqlash» bosing: oshgan farq brigada omboriga kirim bo'ladi (xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Chiqim — reys, brak, ko'chirish va boshqa harakatlar. Kamaytirish — Sklad → Spisaniye orqali." />
+          info="Excel ko'rinish — «Mahsulot» varag'i kabi: brigada bloklari, har kunda Ishlab ch. / Chiqim / Qoldiq, oxirida oy jami. Bugun va o'tgan 31 kundagi «Ishlab ch.» katagiga son yozib «Saqlash» bosing: oshgan farq brigada omboriga kirim bo'ladi (xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Chiqim — reys, brak, ko'chirish va boshqa harakatlar. Kamaytirish, 0 qilish yoki katakni bo'shatish — faqat direktor (Ruxsatlar: «kirim/chiqim yozuvini tahrirlash»): qo'lda kiritilgan kirim kamayadi yoki o'chadi, xomashyo sarfi qaytadi." />
         {wh ? (
           <YardExcel ym={ym} monthLabel={`${MONTHS[m - 1]} ${y}`} prevHref={href({ oy: prev })} nextHref={next <= curYm ? href({ oy: next }) : null}
             days={data.days} blocks={data.blocks} today={isoDate(today)} minDate={isoDate(min)}
             warehouses={warehouses.map((w) => ({ id: w.id, name: w.name, href: href({ ombor: w.id }) }))} warehouseId={wh.id}
             products={catalog.products} groups={catalog.groups}
             canCreateProduct={canEditProducts(s.role) ? true : canDo(s, "stock", "products") ? "add" : false}
-            showPrices={showPrices} />
+            showPrices={showPrices} canReduce={canDo(s, "stock", "yard_edit")} />
         ) : <p className="text-sm text-slate-500">Faol sklad yo&apos;q</p>}
       </div>
     );

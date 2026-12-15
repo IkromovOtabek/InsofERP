@@ -7,6 +7,7 @@ import { requireAction } from "@/lib/auth";
 import { parseForm, zDec, zStr, zOpt, MAX_AMOUNT, type ActionState } from "@/lib/action";
 import { addProductStockLines } from "@/lib/product-stock";
 import { transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
+import { reduceManualOutput } from "@/lib/yard-moves";
 
 const schema = z.object({
   warehouseId: zStr("Sklad tanlanmagan"),
@@ -84,6 +85,29 @@ export async function addStockGrid(input: z.input<typeof gridSchema>): Promise<A
   for (const id of new Set(lines.map((l) => l.productId))) revalidatePath(`/stock/products/${id}`);
   const total = lines.reduce((a, l) => a + l.qty, 0);
   return { ok: true, note: `Saqlandi: ${lines.length} katak, jami ${total} dona${deficit ? ` · ${deficit} ta xomashyo skladda ham yetmadi` : ""}` };
+}
+
+const reduceSchema = z.object({
+  warehouseId: z.string().min(1, "Sklad tanlanmagan"),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana noto'g'ri"),
+  productId: z.string().min(1),
+  brigadeId: z.string().min(1, "Brigada tanlanmagan"),
+  qty: z.number().int("Miqdor butun son bo'lsin").positive().max(MAX_AMOUNT, "Qiymat juda katta"),
+});
+
+/**
+ * «Excel ko'rinish»: «Ishlab ch.» katagini kamaytirish / 0 qilish / bo'shatish — `stock.yard_edit` (sukut: direktor).
+ * Qo'lda kiritilgan kirimlar kamayadi yoki o'chadi, xomashyo sarfi qaytadi — qoidasi `lib/yard-moves.ts` → `reduceManualOutput`.
+ */
+export async function reduceStockGrid(input: z.input<typeof reduceSchema>): Promise<ActionState> {
+  const s = await requireAction("stock", "yard_edit");
+  const r = reduceSchema.safeParse(input);
+  if (!r.success) return { error: r.error.issues[0]?.message ?? "Ma'lumot noto'g'ri" };
+  const res = await reduceManualOutput(r.data, s.userId);
+  if ("error" in res) return { error: res.error };
+  revalidatePath("/stock");
+  revalidatePath(`/stock/products/${r.data.productId}`);
+  return { ok: true, note: `Kamaytirildi: −${res.removed} dona` };
 }
 
 const transferSchema = z.object({
