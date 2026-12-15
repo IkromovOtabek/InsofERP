@@ -100,7 +100,7 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
   // Soni bor, lekin qatorlar ro'yxatida yo'q qator (masalan, nomi o'zgargan) — yo'qolmasin
   for (const name of Object.keys(qty)) if (!lines.some((l) => l.name === name)) lines.push({ name, rate: 0, productId: null });
   const merged = mergeAutoOutput(lines, qty, autoOut.get(brigadeId) ?? []);
-  lines = merged.lines;
+  lines = withCatalog(merged.lines, await catalogLines());
   const ids = new Set(emps.map((e) => e.id));
   const addable = await db.employee.findMany({ where: { AND: [employeesInWindow(from, to), { id: { notIn: [...ids] } }, { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }] }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } });
   return {
@@ -260,6 +260,36 @@ export function mergeAutoOutput(lines: SheetLine[], manual: Record<string, Recor
   }
   // Avtomatik qo'shilgan, lekin hech bir kuni tushmagan qator ko'rsatilmaydi
   return { lines: out.filter((l) => lines.includes(l) || autoQty[l.name]), autoQty };
+}
+
+/** Faol mahsulotlar katalogi — brigada varag'i qatorlari uchun (narxi: mahsulot sdelka narxi, bo'lmasa yaqin ota papkaniki). */
+async function catalogLines(): Promise<SheetLine[]> {
+  const [products, groups] = await Promise.all([
+    db.product.findMany({ where: { isActive: true }, select: { id: true, name: true, pieceRate: true, groupId: true } }),
+    db.productGroup.findMany({ select: { id: true, parentId: true, pieceRate: true } }),
+  ]);
+  const gOf = new Map(groups.map((g) => [g.id, g]));
+  const groupRate = (id: string | null) => {
+    for (let g = id ? gOf.get(id) : undefined, n = 0; g && n < 50; g = g.parentId ? gOf.get(g.parentId) : undefined, n++) if (g.pieceRate != null) return Number(g.pieceRate);
+    return 0;
+  };
+  return products.map((p) => ({ name: p.name.trim().slice(0, 80), rate: p.pieceRate != null ? Number(p.pieceRate) : groupRate(p.groupId), productId: p.id }));
+}
+
+/**
+ * Hamma brigadada bir xil mahsulot ro'yxati: varaqdagi qatorlar (narxi, soni o'sha) + katalogdagi qolgan faol mahsulotlar.
+ * Tartib hamma brigadada bir xil — mahsulot nomi bo'yicha; katalogda yo'q (qo'lda yozilgan) qatorlar oxirida.
+ */
+function withCatalog(lines: SheetLine[], catalog: SheetLine[]): SheetLine[] {
+  const out = [...lines];
+  for (const c of catalog) {
+    if (out.some((l) => l.productId === c.productId || lineKey(l.name) === lineKey(c.name))) continue;
+    out.push(c);
+  }
+  const known = new Set(catalog.map((c) => c.productId));
+  const cmp = (a: SheetLine, b: SheetLine) => a.name.localeCompare(b.name, "ru", { numeric: true });
+  const inCat = (l: SheetLine) => (l.productId && known.has(l.productId)) || catalog.some((c) => lineKey(c.name) === lineKey(l.name));
+  return [...out.filter(inCat).sort(cmp), ...out.filter((l) => !inCat(l))];
 }
 
 // ───────────────────────── Saqlash ─────────────────────────
