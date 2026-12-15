@@ -70,9 +70,9 @@ export async function payAction(id: string, _prev: ActionState, fd: FormData): P
   return asState(r);
 }
 /** Vedomost qatoridagi «Berdim» — bitta xodimga to'lash (kassir pulni berib, xodim imzo qo'ygach). Qoidalar `payRun` da. */
-export async function payLineAction(id: string, lineId: string, cashAccountId: string, bankAccountId: string | null): Promise<ActionState> {
+export async function payLineAction(id: string, lineId: string, cashAccountId: string, bankAccountId: string | null, noCash = false): Promise<ActionState> {
   if (typeof lineId !== "string" || !lineId) return { error: "Qator tanlanmagan" };
-  const r = await payRun(id, { cashAccountId, bankAccountId: bankAccountId || null, lineIds: [lineId], note: null }, await who());
+  const r = await payRun(id, { cashAccountId, bankAccountId: bankAccountId || null, lineIds: [lineId], note: null, noCash: noCash === true }, await who());
   refresh(id);
   return asState(r);
 }

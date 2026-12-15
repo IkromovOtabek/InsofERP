@@ -61,7 +61,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   }
   // Kassir: jadvalning o'zida har qatorda «Berdim» (kassa tanlovi jadval ustida)
   const DeskWrap = ({ children }: { children: ReactNode }) => canPay && unpaid.length > 0
-    ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)}>{children}</PayDesk>
+    ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)} allowNoCash={canPayroll(s, "approve")}>{children}</PayDesk>
     : <>{children}</>;
   const sum = (k: "base" | "leavePay" | "sickPay" | "bonus" | "penalty" | "gross" | "incomeTax" | "inps" | "advanceDeducted" | "employerTax") => run.lines.reduce((x, l) => x + n(l[k]), 0);
 

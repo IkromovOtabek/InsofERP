@@ -12,10 +12,11 @@ import type { PayAccount } from "../forms";
  * Kassir stoli: vedomost jadvali ustida kassa (va plastik uchun bank) tanlanadi, har to'lanmagan qatorda «Berdim» —
  * pul xodimga berilib, imzo varag'iga qo'l qo'yilgach bosiladi. Har bosish — shu xodimga alohida «Ish haqi» chiqimi.
  */
+const NO_CASH = "__kassasiz";
 type Desk = { runId: string; cash: string; bank: string; setMsg: (m: { error?: string; ok?: string } | null) => void };
 const Ctx = createContext<Desk | null>(null);
 
-export function PayDesk({ runId, accounts, needBank, children }: { runId: string; accounts: PayAccount[]; needBank: boolean; children: ReactNode }) {
+export function PayDesk({ runId, accounts, needBank, allowNoCash = false, children }: { runId: string; accounts: PayAccount[]; needBank: boolean; allowNoCash?: boolean; children: ReactNode }) {
   const [cash, setCash] = useState(accounts.find((a) => a.type === "CASH")?.id ?? accounts[0]?.id ?? "");
   const [bank, setBank] = useState(accounts.find((a) => a.type === "BANK")?.id ?? "");
   const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
@@ -24,8 +25,8 @@ export function PayDesk({ runId, accounts, needBank, children }: { runId: string
     <Ctx.Provider value={{ runId, cash, bank, setMsg }}>
       <div className="space-y-2 px-5 pt-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="«Berdim» — qaysi kassadan"><Select value={cash} onChange={(e) => setCash(e.target.value)}>{accounts.map(opt)}</Select></Field>
-          {needBank && (
+          <Field label="«Berdim» — qaysi kassadan"><Select value={cash} onChange={(e) => setCash(e.target.value)}>{accounts.map(opt)}{allowNoCash && <option value={NO_CASH}>Kassasiz — pul oldin berilgan (chiqim yozilmaydi)</option>}</Select></Field>
+          {needBank && cash !== NO_CASH && (
             <Field label="Plastik qismi — qaysi hisobdan">
               <Select value={bank} onChange={(e) => setBank(e.target.value)}><option value="">— bank hisobi —</option>{accounts.map(opt)}</Select>
             </Field>
@@ -46,10 +47,11 @@ export function PayRowButton({ lineId, fullName, net }: { lineId: string; fullNa
   const [busy, start] = useTransition();
   if (!d) return null;
   const click = () => {
-    if (!confirm(`${fullName} — ${money(net)} berildimi?\n\nKassadan «Ish haqi» chiqimi yoziladi va xodimga xabar boradi.`)) return;
+    const noCash = d.cash === NO_CASH;
+    if (!confirm(`${fullName} — ${money(net)} berildimi?\n\n${noCash ? "Kassasiz: kassadan chiqim yozilmaydi, faqat «berildi» belgilanadi." : "Kassadan «Ish haqi» chiqimi yoziladi"} va xodimga xabar boradi.`)) return;
     start(async () => {
       let r: { error?: string; note?: string } | undefined;
-      try { r = await payLineAction(d.runId, lineId, d.cash, d.bank || null); } catch { r = { error: "Bajarilmadi — internet yoki sessiyani tekshiring" }; }
+      try { r = await payLineAction(d.runId, lineId, noCash ? "" : d.cash, noCash ? null : d.bank || null, noCash); } catch { r = { error: "Bajarilmadi — internet yoki sessiyani tekshiring" }; }
       if (r?.error) d.setMsg({ error: r.error });
       else { d.setMsg({ ok: `${fullName}: ${r?.note ?? "berildi"}` }); router.refresh(); }
     });
