@@ -289,28 +289,29 @@ export async function taskProgressCancel(progressId: string, reason: string, use
     if (short.length) throw new ProgressCancelError(`Bekor qilib bo'lmaydi — tayyor mahsulot qoldig'i minusga tushadi: ${short.join("; ")}`);
 
     // ── Teskari harakatlar (o'sha belgi bilan — keyingi jamlashda 0 bo'lib qoladi) ──
+    // Sana — qayd sanasi: hovli/varaq jadvallarida qayd kunining o'zi 0 bo'ladi, bugungi kunga «chiqim» bo'lib tushmaydi
     const note = `Qayd bekor qilindi: ${why}`;
     let reversed = 0, consumed = 0, issued = 0;
     for (const n of outNet.values()) {
       if (n.qty <= STOCK_EPS) continue;
       await tx.stockMove.create({
-        data: { type: "PRODUCTION_OUTPUT", warehouseId: n.m.warehouseId, productId: n.m.productId, brigadeId: n.m.brigadeId, ownerBrigadeId: n.m.ownerBrigadeId, qty: -n.qty, refType: "BrigadeTask", refId: taskId, note, createdById: userId },
+        data: { type: "PRODUCTION_OUTPUT", warehouseId: n.m.warehouseId, productId: n.m.productId, brigadeId: n.m.brigadeId, ownerBrigadeId: n.m.ownerBrigadeId, qty: -n.qty, refType: "BrigadeTask", refId: taskId, note, date: p.date, createdById: userId },
       });
       reversed++;
     }
     for (const n of issueNet.values()) {
       if (n.qty >= -STOCK_EPS) continue;
       const back = await tx.stockMove.create({
-        data: { type: "BRIGADE_ISSUE", warehouseId: n.m.warehouseId, materialId: n.m.materialId, brigadeId: n.m.brigadeId, qty: -n.qty, unitCost: n.m.unitCost, refType: "BrigadeTask", refId: taskId, note, createdById: userId },
+        data: { type: "BRIGADE_ISSUE", warehouseId: n.m.warehouseId, materialId: n.m.materialId, brigadeId: n.m.brigadeId, qty: -n.qty, unitCost: n.m.unitCost, refType: "BrigadeTask", refId: taskId, note, date: p.date, createdById: userId },
       });
       await tx.brigadeMove.create({
-        data: { type: "ISSUE", brigadeId: n.m.brigadeId!, materialId: n.m.materialId!, qty: n.qty, unitCost: n.m.unitCost, refType: "StockMove", refId: back.id, note, createdById: userId },
+        data: { type: "ISSUE", brigadeId: n.m.brigadeId!, materialId: n.m.materialId!, qty: n.qty, unitCost: n.m.unitCost, refType: "StockMove", refId: back.id, note, date: p.date, createdById: userId },
       });
       reversed += 2; issued++;
     }
     for (const n of consumeNet.values()) {
       if (n.qty >= -STOCK_EPS) continue;
-      await tx.brigadeMove.create({ data: { type: "CONSUME", brigadeId: n.brigadeId, materialId: n.materialId, qty: -n.qty, refType: "BrigadeTask", refId: taskId, note, createdById: userId } });
+      await tx.brigadeMove.create({ data: { type: "CONSUME", brigadeId: n.brigadeId, materialId: n.materialId, qty: -n.qty, refType: "BrigadeTask", refId: taskId, note, date: p.date, createdById: userId } });
       reversed++; consumed++;
     }
 

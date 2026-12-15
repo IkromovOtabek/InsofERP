@@ -63,7 +63,8 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
     const q = Number(mv.qty);
     const c = r.days[mv.date.getDate() - 1];
     if (!c) continue;
-    const made = q > 0 && (mv.type === "PRODUCTION_OUTPUT" || (mv.type === "ADJUSTMENT" && mv.refId === MANUAL_OUTPUT_REF));
+    // Topshiriq qaydi bekor qilinsa teskari PRODUCTION_OUTPUT (manfiy) shu kunga yoziladi — chiqim emas, ishlab chiqarilgandan ayiriladi
+    const made = mv.type === "PRODUCTION_OUTPUT" || (q > 0 && mv.type === "ADJUSTMENT" && mv.refId === MANUAL_OUTPUT_REF);
     if (made) c.in = r3(c.in + q);
     else c.out = r3(c.out - q);
   }
