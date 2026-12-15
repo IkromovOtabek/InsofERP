@@ -53,7 +53,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
     let g = undoGroups.find((x) => x.key === key);
     if (!g) {
       const ct = l.cashTxId ? payTxs.get(l.cashTxId) : undefined;
-      g = { key, amount: 0, lines: [], label: ct ? `${dateTime(ct.date)} · ${ct.cashAccount.name}${ct.cancelledAt ? " · chiqim kassada bekor qilingan" : ""}` : `${dateTime(l.paidAt!)} · kassa chiqimi bog'lanmagan` };
+      g = { key, amount: 0, lines: [], label: ct ? `${dateTime(ct.date)} · ${ct.cashAccount.name}${ct.cancelledAt ? " · chiqim kassada bekor qilingan" : ""}` : `${dateTime(l.paidAt!)} · kassasiz berilgan` };
       undoGroups.push(g);
     }
     g.amount += n(l.paid);
@@ -97,7 +97,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <Card>
           <div id="tolash" className="scroll-mt-20" />
           <CardHeader title="Kassadan to'lash — bir yo'la" info="Hammaga yoki belgilanganlarga bitta chiqim bilan. Bittadan berish — pastdagi jadvalda har xodim qatoridagi «Berdim». Har to'lov Kirim-Chiqimda «Ish haqi» chiqimi bo'lib yoziladi; kassa qoldig'i tekshiriladi" />
-          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} />
+          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} allowNoCash={canPayroll(s, "approve")} />
         </Card>
       )}
 
@@ -153,7 +153,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
-                  <Td>{l.paidAt ? <Badge color="green">berildi · {dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
+                  <Td>{l.paidAt ? <Badge color="green">berildi{l.cashTxId ? "" : " (kassasiz)"} · {dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
                 </Tr>
               );
             })}

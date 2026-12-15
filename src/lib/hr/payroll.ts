@@ -665,8 +665,11 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
  * Kassadan to'lash: tanlangan (yoki hamma) to'lanmagan qatorlar — bitta "Ish haqi" chiqimi. Kassa qoldig'i qulf ostida
  * tekshiriladi; qatorlar shartli yoziladi (ikki marta bosish ikki marta to'lamaydi).
  */
-export async function payRun(id: string, input: { cashAccountId: string; bankAccountId?: string | null; lineIds?: string[] | null; note?: string | null }, user: PayrollWho) {
+export async function payRun(id: string, input: { cashAccountId: string; bankAccountId?: string | null; lineIds?: string[] | null; note?: string | null; noCash?: boolean }, user: PayrollWho) {
   if (!canPayroll(user, "pay")) return { error: "Ish haqini kassir to'laydi" };
+  // «Kassasiz berildi»: pul kassadan chiqmaydi (oldin boshqa yo'l bilan berilgan) — faqat direktor, chiqim yozilmaydi
+  const noCash = input.noCash === true;
+  if (noCash && !canPayroll(user, "approve")) return { error: "Kassasiz «berildi» belgisini faqat direktor qo'yadi" };
   const run = await db.payrollRun.findUnique({ where: { id }, select: { id: true, docNo: true, status: true, month: true, kind: true } });
   if (!run) return { error: "Vedomost topilmadi" };
   if (run.status !== "APPROVED") return { error: run.status === "PAID" ? "Vedomost to'liq to'langan" : "Vedomost hali tasdiqlanmagan" };
@@ -675,11 +678,11 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
     const fin = await db.payrollRun.findFirst({ where: { month: run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { docNo: true } });
     if (fin) return { error: `${fin.docNo} (oy yakuni) yopilgan — bu to'lov yakunda ushlanmay qoladi. Avval oy yakuni vedomostini qoralamaga qaytaring yoki bu vedomostni bekor qiling` };
   }
-  const acc = input.cashAccountId ? await db.cashAccount.findUnique({ where: { id: input.cashAccountId } }) : null;
-  if (!acc || !acc.isActive) return { error: "Kassa / hisob tanlanmagan" };
+  const acc = !noCash && input.cashAccountId ? await db.cashAccount.findUnique({ where: { id: input.cashAccountId } }) : null;
+  if (!noCash && (!acc || !acc.isActive)) return { error: "Kassa / hisob tanlanmagan" };
   // Plastik qismi (qatordagi `cardAmount`) — alohida hisobdan (bank); tanlanmasa plastik qismi bo'lgan qator to'lanmaydi
-  const bank = input.bankAccountId ? await db.cashAccount.findUnique({ where: { id: input.bankAccountId } }) : null;
-  if (input.bankAccountId && (!bank || !bank.isActive)) return { error: "Plastik uchun hisob topilmadi" };
+  const bank = !noCash && input.bankAccountId ? await db.cashAccount.findUnique({ where: { id: input.bankAccountId } }) : null;
+  if (!noCash && input.bankAccountId && (!bank || !bank.isActive)) return { error: "Plastik uchun hisob topilmadi" };
 
   return wrap(async () => {
     const res = await db.$transaction(async (tx) => {
@@ -696,11 +699,22 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
       const cardTotal = lines.reduce((s, l) => s + cardOf(l), 0);
       const cashTotal = lines.reduce((s, l) => s + num(l.net) - cardOf(l), 0);
       const total = cashTotal + cardTotal;
+      const now = new Date();
+      if (noCash) {
+        for (const l of lines) {
+          const n = await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null }, data: { paid: l.net, paidAt: now, paidById: user.userId, cashTxId: null, cardTxId: null } });
+          if (n.count !== 1) throw new PayrollError(STALE);
+        }
+        const left = await tx.payrollLine.count({ where: { runId: id, paidAt: null, net: { gt: 0 } } });
+        const paidSum = await tx.payrollLine.aggregate({ where: { runId: id }, _sum: { paid: true } });
+        await tx.payrollRun.update({ where: { id }, data: { paid: paidSum._sum.paid ?? 0, ...(left === 0 ? { status: "PAID" } : {}) } });
+        await audit(tx, user.userId, "UPDATE", "PayrollRun", id, undefined, { kassasiz: true, tolandi: lines.length, summa: total, lineIds: lines.map((l) => l.id), izoh: input.note?.trim() || null, qoldi: left });
+        return { total, card: 0, count: lines.length, employees: lines.map((l) => l.employeeId), left };
+      }
       if (cardTotal > 0 && !bank) throw new PayrollError(`Plastik qismi ${money(cardTotal)} — uni qaysi hisobdan (bank) o'tkazishni tanlang`);
-      const cashErr = cashTotal > 0 ? await cashOutflowError(tx, acc.id, cashTotal) : null;
+      const cashErr = cashTotal > 0 ? await cashOutflowError(tx, acc!.id, cashTotal) : null;
       if (cashErr) throw new PayrollError(cashErr);
       if (cardTotal > 0) { const e2 = await cashOutflowError(tx, bank!.id, cardTotal); if (e2) throw new PayrollError(e2); }
-      const now = new Date();
       const who = lines.length === 1 ? lines[0]!.employee.fullName : `${lines.length} xodim`;
       const baseNote = [`Ish haqi ${run.docNo} · ${monthTitle(run.month)} · ${PAYROLL_KIND_LABEL[run.kind]}`, input.note?.trim()].filter(Boolean).join(" · ");
       const mk = (accountId: string, amount: number, part: string) => tx.cashTransaction.create({
@@ -709,7 +723,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
           refType: PAYROLL_REF, refId: id, createdById: user.userId, note: `${baseNote}${part}`.slice(0, 500),
         },
       });
-      const cashTx = cashTotal > 0 ? await mk(acc.id, cashTotal, cardTotal > 0 ? " · naqd qismi" : "") : null;
+      const cashTx = cashTotal > 0 ? await mk(acc!.id, cashTotal, cardTotal > 0 ? " · naqd qismi" : "") : null;
       const cardTx = cardTotal > 0 ? await mk(bank!.id, cardTotal, " · plastik") : null;
       const ct = (cashTx ?? cardTx)!;
       for (const l of lines) {
@@ -727,7 +741,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
       return { total, card: cardTotal, count: lines.length, employees: lines.map((l) => l.employeeId), left };
     });
     notifyAfter(() => notifyEmployees(res.employees, { type: "PAYROLL_PAID", title: `Ish haqi berildi — ${monthTitle(run.month)}`, body: `${PAYROLL_KIND_LABEL[run.kind]} · ${run.docNo}`, link: { key: "oyligim", id: run.id }, channel: "oddiy" }));
-    return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} to'landi${res.card ? ` (naqd ${money(res.total - res.card)}, plastik ${money(res.card)})` : ""}${res.left ? ` · yana ${res.left} ta qator qoldi` : " · vedomost yopildi"}` };
+    return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} ${noCash ? "kassasiz «berildi» deb belgilandi" : "to'landi"}${res.card ? ` (naqd ${money(res.total - res.card)}, plastik ${money(res.card)})` : ""}${res.left ? ` · yana ${res.left} ta qator qoldi` : " · vedomost yopildi"}` };
   });
 }
 
@@ -760,10 +774,8 @@ export async function unpayRun(id: string, input: { lineIds?: string[] | null; r
         select: { id: true, paid: true, paidAt: true, paidById: true, cashTxId: true, cardTxId: true, employeeId: true, employee: { select: { fullName: true } } },
       });
       if (!lines.length) throw new PayrollError("Bekor qilinadigan to'lov yo'q — qatorlar to'lanmagan yoki allaqachon qaytarilgan");
-      const noTx = lines.filter((l) => !l.cashTxId);
-      if (noTx.length) throw new PayrollError(`${noTx.map((l) => l.employee.fullName).join(", ")}: to'lov chiqimi bog'lanmagan — bekor qilib bo'lmaydi`);
-      // Naqd va plastik chiqimlari (plastik alohida bo'lsa — `cardTxId`)
-      const txIds = [...new Set(lines.flatMap((l) => [l.cashTxId!, ...(l.cardTxId ? [l.cardTxId] : [])]))];
+      // Naqd va plastik chiqimlari (plastik alohida bo'lsa — `cardTxId`); kassasiz berilgan qatorda chiqim yo'q — faqat bo'shatiladi
+      const txIds = [...new Set(lines.flatMap((l) => [...(l.cashTxId ? [l.cashTxId] : []), ...(l.cardTxId ? [l.cardTxId] : [])]))];
       // Bitta chiqim bo'linmaydi: shu chiqimdagi qolgan qatorlar ham tanlangan bo'lsin
       const picked = new Set(lines.map((l) => l.id));
       const rest = await tx.payrollLine.findMany({ where: { OR: [{ cashTxId: { in: txIds } }, { cardTxId: { in: txIds } }], id: { notIn: [...picked] } }, select: { employee: { select: { fullName: true } } } });

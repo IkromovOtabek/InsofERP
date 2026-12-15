@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, Check, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
+import { Calculator, Check, CheckCheck, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
 import { approveAction, calculateAction, cancelAction, payAction, recalcAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
 import { Button, Card, CardHeader, Checkbox, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -78,7 +78,7 @@ export type PayLine = { id: string; fullName: string; net: number; card?: number
 export type PayAccount = { id: string; name: string; type: string; balance: number };
 
 /** Kassadan to'lash: hammasi yoki belgilanganlar. */
-export function PayForm({ id, lines, accounts }: { id: string; lines: PayLine[]; accounts: PayAccount[] }) {
+export function PayForm({ id, lines, accounts, allowNoCash = false }: { id: string; lines: PayLine[]; accounts: PayAccount[]; allowNoCash?: boolean }) {
   const [state, act, pending] = useActionState(payAction.bind(null, id), undefined);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useRefresh(state);
@@ -106,6 +106,15 @@ export function PayForm({ id, lines, accounts }: { id: string; lines: PayLine[];
           : <Field label="Izoh"><Input name="note" placeholder="Masalan: 1-smena" /></Field>}
         <Button variant="success" disabled={pending}><Wallet size={15} /> {pending ? "To'lanmoqda…" : `${picked.size ? `${picked.size} xodimga` : "Hammaga"} ${money(sum)} to'lash${card > 0 ? ` (naqd ${money(sum - card)})` : ""}`}</Button>
       </div>
+      {allowNoCash && (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+          <span className="text-xs text-slate-500">Pul oldin boshqa yo&apos;l bilan berilgan bo&apos;lsa — kassadan chiqim yozilmaydi, qoldiq o&apos;zgarmaydi</span>
+          <Button name="noCash" value="1" variant="secondary" disabled={pending} formNoValidate
+            onClick={(e) => { if (!window.confirm(`${picked.size ? `${picked.size} xodim` : `Hamma ${lines.length} xodim`} (${money(sum)}) kassadan pul olmasdan «berildi» deb belgilansinmi? Kassada chiqim yozilmaydi`)) e.preventDefault(); }}>
+            <CheckCheck size={15} /> Kassasiz «berildi» deb belgilash
+          </Button>
+        </div>
+      )}
       <details className="rounded-lg border border-slate-200 p-2 text-sm">
         <summary className="cursor-pointer text-slate-600">Faqat ayrim xodimlarga to&apos;lash ({lines.length} ta to&apos;lanmagan)</summary>
         <div className="mt-2 grid max-h-60 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
