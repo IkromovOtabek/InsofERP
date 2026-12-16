@@ -799,6 +799,9 @@ model Employee {
   /// Ish haqi qanday hisoblanadi (`lib/hr/payroll.ts`): oklad — `tariffRate` oylik; kunbay/soatbay — `tariffRate` kunlik/soatlik
   /// stavka; sdelka — brigada ishlab chiqargan mahsulot × `Product.pieceRate`, brigada a'zolariga ishlagan soati bo'yicha bo'linadi
   payType            PayType   @default(SALARY)
+  /// Faqat hujjat uchun ishlaydi — oylik yoziladi (vedomost, tabel), lekin pul olmaydi: oy yakuni vedomosti tasdiqlanganda
+  /// qatori o'zi kassasiz «berildi» bo'ladi, avans hisoblanmaydi; PNL'da xarajatga kirmaydi — alohida qatorda ko'rinadi
+  docOnly            Boolean   @default(false)
 
   userId      String?   @unique // tizimga kiradigan xodim uchun login
   ecoUserId   String?   @unique // Insof ECO foydalanuvchi id (haydovchi ilovasi)
@@ -4740,6 +4743,8 @@ model PayrollLine {
   cardAmount      Decimal   @default(0) @db.Decimal(18, 2)
   /// Plastik qismi alohida (bank) chiqimi — naqd qismi bilan birga to'langanda (`cashTxId` — naqd)
   cardTxId        String?
+  /// Hisob paytidagi `Employee.docOnly` nusxasi — faqat hujjat uchun (pul berilmaydi, PNL'da alohida qator)
+  docOnly         Boolean   @default(false)
   breakdown       Json?
 
   run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)

@@ -254,7 +254,7 @@ async function DeductionsTab({ oy, canEdit, xlsIn }: { oy?: string; canEdit: boo
         : <Callout tone="info" title="Hali ushlanmagan">Ko&apos;k summalar oy yakuni vedomosti tasdiqlanganda ushlanadi (Vedomostlar → hisoblash → «Tasdiqlash — to&apos;lovga»; direktor tasdig&apos;i kerak emas).</Callout>}
       {data.locked && !fin && <Callout tone="warning" title="Ushlanmalar yopiq">{data.locked}</Callout>}
       <DeductionsGrid key={month} data={data} canEdit={canEdit} held={held} />
-      <Fold title="Avans va plastik summalari (xodim bo'yicha, har oy)">
+      <Fold title="Avans, plastik va «hujjat uchun» (xodim bo'yicha, har oy)">
         <PayoutGrid rows={await payoutAmounts()} canEdit={canEdit} />
       </Fold>
       {canEdit && xlsIn && !data.locked && (

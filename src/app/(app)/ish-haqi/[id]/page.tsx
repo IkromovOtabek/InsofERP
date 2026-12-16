@@ -31,7 +31,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const sheet = sp.view === "c2026" ? await runSheet(id) : null;
   const canPay = canPayroll(s, "pay") && run.status === "APPROVED";
   const accounts = canPay ? await payAccounts() : [];
-  const unpaid = run.lines.filter((l) => !l.paidAt && Number(l.net) > 0);
+  // Faqat hujjat uchun qatorlar kassadan to'lanmaydi — tasdiqda o'zi kassasiz «berildi»
+  const unpaid = run.lines.filter((l) => !l.paidAt && !l.docOnly && Number(l.net) > 0);
+  const docLines = run.lines.filter((l) => l.docOnly);
+  const docNet = docLines.reduce((x, l) => x + Math.max(0, Number(l.net ?? 0)), 0);
   const n = (v: unknown) => Number(v ?? 0);
   const final = run.kind === "FINAL";
   // Haydovchi reys haqi (Hisob varag'i) — faqat ma'lumot: logistika hisobidan to'lanadi, «Qo'lga» ga kirmaydi
@@ -76,7 +79,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Hisoblangan" value={money(n(run.gross))} href="#qatorlar" />
         <StatCard label="Ushlanma (soliq, jarima, avans)" value={money(n(run.deductions))} href="#qatorlar" />
-        <StatCard label="Qo'lga" value={money(n(run.net))} tone="brand" href="#qatorlar" />
+        <StatCard label="Qo'lga" value={money(n(run.net))} tone="brand" href="#qatorlar" hint={docLines.length ? `shundan hujjat uchun (pul berilmaydi): ${docLines.length} xodim · ${money(docNet)}` : undefined} />
         <StatCard label="To'langan" value={money(n(run.paid))} tone={n(run.paid) >= n(run.net) && n(run.net) > 0 ? "success" : "default"} hint={final ? `Ijtimoiy soliq (ish beruvchi): ${money(n(run.employerTax))}` : undefined} href={canPay && unpaid.length > 0 ? "#tolash" : "#qatorlar"} />
       </div>
 
@@ -122,6 +125,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   <Td className="font-medium">
                     <Link href={`/employees/${l.employee.id}`} className="hover:underline">{l.employee.fullName}</Link>
                     <div className="text-xs font-normal text-slate-500">{l.employee.position}{l.employee.tabelNo ? ` · tabel ${l.employee.tabelNo}` : ""}</div>
+                    {l.docOnly && <Badge color="slate">hujjat uchun</Badge>}
                     {b && (b.warnings.length > 0 || b.rules.length > 0 || b.manual.length > 0 || b.advances.length > 0 || b.piece || b.trips || b.advanceFormula || final) && (
                       <details className="mt-1 text-xs font-normal text-slate-600">
                         <summary className="cursor-pointer text-slate-500">Tafsilot</summary>
@@ -153,7 +157,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
-                  <Td>{l.paidAt ? <Badge color="green">berildi{l.cashTxId ? "" : " (kassasiz)"} · {dateTime(l.paidAt)}</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
+                  <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
                 </Tr>
               );
             })}

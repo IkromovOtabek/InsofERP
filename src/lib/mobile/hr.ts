@@ -282,7 +282,7 @@ async function runDetail(user: MobileUser, id: string): Promise<MobileDetail> {
     actions.push({ id: "payroll.approve", label: "Tasdiqlash", tone: "success", confirm: `${money(n(r.net))} ish haqini tasdiqlaysizmi? Kassa to'laydi` });
     actions.push({ id: "payroll.return", label: "Qaytarish", tone: "danger", form: [{ name: "note", label: "Nimani tuzatish kerak", type: "text", required: true }] });
   }
-  const unpaid = r.lines.filter((l) => !l.paidAt && n(l.net) > 0);
+  const unpaid = r.lines.filter((l) => !l.paidAt && !l.docOnly && n(l.net) > 0);
   if (r.status === "APPROVED" && unpaid.length && canPayroll(user, "pay")) {
     const accounts = await payAccounts();
     const left = unpaid.reduce((s, l) => s + n(l.net), 0);

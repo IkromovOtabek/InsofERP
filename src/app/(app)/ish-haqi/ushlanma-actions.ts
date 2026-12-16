@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import { numText } from "@/lib/format";
-import { cancelWithholding, createOpeningDebt, createWithholding, saveDeductions, saveFundAmount, savePayoutAmounts, splitLoan } from "@/lib/hr/deductions";
+import { cancelWithholding, createOpeningDebt, createWithholding, saveDeductions, saveDocOnly, saveFundAmount, savePayoutAmounts, splitLoan } from "@/lib/hr/deductions";
 import { applyDeductImport, previewDeductImport, type DeductImportPreview } from "@/lib/hr/deduction-import";
 import { DEDUCTION_CATS, type DeductionCat } from "@/lib/hr/deduction-cats";
 import { SHEETS_MAX_BYTES, SheetImportError } from "@/lib/payroll-sheets";
@@ -132,4 +132,13 @@ export async function savePayoutAmountsAction(items: { employeeId: string; field
   if ("error" in r) return { error: r.error };
   refresh();
   return { saved: r.saved };
+}
+
+export async function saveDocOnlyAction(employeeId: string, docOnly: boolean): Promise<{ error?: string }> {
+  const s = await requireAction("payroll", "deductions");
+  if (typeof employeeId !== "string" || typeof docOnly !== "boolean") return { error: "So'rov noto'g'ri" };
+  const r = await saveDocOnly(s, employeeId, docOnly);
+  if ("error" in r) return { error: r.error };
+  refresh();
+  return {};
 }

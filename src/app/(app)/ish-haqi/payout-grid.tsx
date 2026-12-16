@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Search } from "lucide-react";
 import { fmtNum, numText } from "@/lib/format";
 import { Input } from "@/components/ui";
-import { savePayoutAmountsAction } from "./ushlanma-actions";
+import { saveDocOnlyAction, savePayoutAmountsAction } from "./ushlanma-actions";
 
 /**
  * Avans va plastik summalari — xodim bo'yicha, har oy bir xil (Excel «Аванс наличка» kabi): avans — qo'lda belgilangan
  * summa (bo'sh — foiz bo'yicha), plastik — oylikning kartaga o'tadigan qismi (bo'sh — hammasi naqd). O'zgarish o'zi saqlanadi.
+ * «Hujjat uchun» — oylik yoziladi, pul olmaydi: avans yo'q, oy yakunida qatori o'zi kassasiz «berildi», PNL'da alohida.
  */
-type Row = { id: string; fullName: string; position: string; advance: number | null; card: number | null };
+type Row = { id: string; fullName: string; position: string; advance: number | null; card: number | null; docOnly: boolean };
 const SAVE_DELAY = 700;
 
 export function PayoutGrid({ rows, canEdit }: { rows: Row[]; canEdit: boolean }) {
@@ -20,6 +21,16 @@ export function PayoutGrid({ rows, canEdit }: { rows: Row[]; canEdit: boolean })
     return o;
   }, [rows]);
   const [vals, setVals] = useState(init);
+  const [doc, setDoc] = useState<Record<string, boolean>>(() => Object.fromEntries(rows.map((r) => [r.id, r.docOnly])));
+  useEffect(() => { setDoc(Object.fromEntries(rows.map((r) => [r.id, r.docOnly]))); }, [rows]);
+  const toggleDoc = async (id: string, v: boolean) => {
+    setDoc((p) => ({ ...p, [id]: v }));
+    setBusy((n) => n + 1);
+    let r: { error?: string };
+    try { r = await saveDocOnlyAction(id, v); } catch { r = { error: "Saqlanmadi — internet yoki sessiyani tekshiring" }; }
+    setBusy((n) => n - 1);
+    if (r.error) { setDoc((p) => ({ ...p, [id]: !v })); setMsg(r.error); } else setMsg(null);
+  };
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -53,14 +64,14 @@ export function PayoutGrid({ rows, canEdit }: { rows: Row[]; canEdit: boolean })
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Xodim yoki lavozim" className="h-9 w-64 pl-8" />
         </label>
-        <span className="text-xs text-slate-500">Avans jami: <b>{fmtNum(sum("advance"))}</b> · Plastik jami: <b>{fmtNum(sum("card"))}</b></span>
+        <span className="text-xs text-slate-500">Avans jami: <b>{fmtNum(sum("advance"))}</b> · Plastik jami: <b>{fmtNum(sum("card"))}</b> · Hujjat uchun: <b>{list.filter((r) => doc[r.id]).length}</b></span>
         <span className="ml-auto flex items-center gap-1 text-xs text-slate-500">{busy > 0 ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : canEdit ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}</span>
       </div>
       {msg && <p className="text-xs text-red-700">{msg}</p>}
       <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-500">
-            <tr><th className="px-3 py-2 text-left">Xodim</th><th className="w-44 px-3 py-2 text-right">Avans (oyiga, qo&apos;lda)</th><th className="w-44 px-3 py-2 text-right">Plastik (oyiga)</th></tr>
+            <tr><th className="px-3 py-2 text-left">Xodim</th><th className="w-44 px-3 py-2 text-right">Avans (oyiga, qo&apos;lda)</th><th className="w-44 px-3 py-2 text-right">Plastik (oyiga)</th><th className="w-36 px-3 py-2 text-center" title="Oylik yoziladi, lekin pul olmaydi: avans yo'q, oy yakunida o'zi kassasiz «berildi», PNL'da alohida qator">Hujjat uchun</th></tr>
           </thead>
           <tbody>
             {list.map((r) => (
@@ -76,6 +87,10 @@ export function PayoutGrid({ rows, canEdit }: { rows: Row[]; canEdit: boolean })
                     </td>
                   );
                 })}
+                <td className="px-3 py-1 text-center">
+                  <input type="checkbox" checked={!!doc[r.id]} disabled={!canEdit} onChange={(e) => void toggleDoc(r.id, e.target.checked)}
+                    aria-label={`${r.fullName} — faqat hujjat uchun`} className="size-4 accent-brand-600" />
+                </td>
               </tr>
             ))}
           </tbody>

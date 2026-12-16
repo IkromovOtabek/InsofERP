@@ -111,12 +111,14 @@ type CalcLine = {
   incomeTax: number; inps: number; advanceDeducted: number; net: number; employerTax: number;
   /** Qo'lga tegadiganning plastik kartaga qismi (xodim kartasidagi summa, qo'lgadan oshmaydi) */
   cardAmount: number;
+  /** Faqat hujjat uchun (`Employee.docOnly`) — pul berilmaydi: tasdiqda o'zi kassasiz «berildi», PNL'da alohida */
+  docOnly: boolean;
   /** Avans: davr boshidan `to` gacha ishlagani (avans qoidasi qo'llanmagan) — Ish haqi → Avans varaqasi uchun */
   earned?: number;
   breakdown: LineBreakdown;
 };
 
-type Emp = { id: string; fullName: string; position: string; payType: PayType; tariffRate: unknown; hiredAt: Date | null; firedAt: Date | null; workSchedule: string | null; brigadeId: string | null; advanceAmount: unknown; cardAmount: unknown };
+type Emp = { id: string; fullName: string; position: string; payType: PayType; tariffRate: unknown; hiredAt: Date | null; firedAt: Date | null; workSchedule: string | null; brigadeId: string | null; advanceAmount: unknown; cardAmount: unknown; docOnly: boolean };
 
 const ruleFits = (r: PayRule, position: string) => !r.position || r.position.trim().toLowerCase() === position.trim().toLowerCase();
 
@@ -136,9 +138,10 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
   const fromD = dayUtc(from), toD = dayUtc(to);
 
   const emps: Emp[] = await db.employee.findMany({
-    where: { AND: [employeesInWindow(fromD, toD), { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }, ...(opts.employeeIds ? [{ id: { in: opts.employeeIds } }] : [])] },
+    // Faqat hujjat uchun ishlaydigan xodimga avans hisoblanmaydi (pul olmaydi) — oy yakunida qatori bor, lekin kassasiz
+    where: { AND: [employeesInWindow(fromD, toD), { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }, ...(kind === "ADVANCE" ? [{ docOnly: false }] : []), ...(opts.employeeIds ? [{ id: { in: opts.employeeIds } }] : [])] },
     orderBy: [{ position: "asc" }, { fullName: "asc" }],
-    select: { id: true, fullName: true, position: true, payType: true, tariffRate: true, hiredAt: true, firedAt: true, workSchedule: true, brigadeId: true, advanceAmount: true, cardAmount: true },
+    select: { id: true, fullName: true, position: true, payType: true, tariffRate: true, hiredAt: true, firedAt: true, workSchedule: true, brigadeId: true, advanceAmount: true, cardAmount: true, docOnly: true },
   });
   if (!emps.length) return [];
   const ids = emps.map((e) => e.id);
@@ -414,9 +417,9 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     if (kind === "FINAL" && net < 0) warnings.push(`Ushlanmalar hisoblangandan ko'p — xodim qarzi ${money(-net)}: vedomost tasdiqlangach keyingi oy yakunida ushlanadi`);
 
     // Plastik qismi — faqat oy yakunida (avans naqd, Excel'dagidek), qo'lga tegadigandan oshmaydi
-    const cardAmount = kind === "FINAL" ? Math.max(0, Math.min(net, r0(num(e.cardAmount)))) : 0;
+    const cardAmount = kind === "FINAL" && !e.docOnly ? Math.max(0, Math.min(net, r0(num(e.cardAmount)))) : 0;
     out.push({
-      employeeId: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate, cardAmount, ...(earned != null ? { earned } : {}),
+      employeeId: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate, cardAmount, docOnly: e.docOnly, ...(earned != null ? { earned } : {}),
       normDays: normMonth, workedDays: present, workedMinutes: minutes, units: Math.round(units * 1000) / 1000,
       base: r0(base), leavePay: r0(leavePay), sickPay: r0(sickPay), bonus: r0(bonus), penalty: r0(penalty), gross,
       incomeTax, inps, advanceDeducted: r0(advanceSum), net, employerTax,
@@ -473,7 +476,7 @@ async function writeLines(tx: Prisma.TransactionClient, runId: string, lines: Ca
       data: lines.map((l) => ({
         runId, employeeId: l.employeeId, payType: l.payType, rate: l.rate, normDays: l.normDays, workedDays: l.workedDays, workedMinutes: l.workedMinutes,
         units: l.units, base: l.base, leavePay: l.leavePay, sickPay: l.sickPay, bonus: l.bonus, penalty: l.penalty, gross: l.gross,
-        incomeTax: l.incomeTax, inps: l.inps, advanceDeducted: l.advanceDeducted, net: l.net, employerTax: l.employerTax, cardAmount: l.cardAmount,
+        incomeTax: l.incomeTax, inps: l.inps, advanceDeducted: l.advanceDeducted, net: l.net, employerTax: l.employerTax, cardAmount: l.cardAmount, docOnly: l.docOnly,
         breakdown: l.breakdown as unknown as Prisma.InputJsonValue,
       })),
     });
@@ -599,15 +602,44 @@ export async function submitRun(id: string, user: PayrollWho) {
     // Direktor tasdig'i yo'q (Otabek 2026-12-08): hisoblovchi tasdiqlaydi — darhol to'lovga, ushlanmalar «ushlangan» bo'ladi
     const now = new Date();
     const r = await transition(id, ["DRAFT"], { status: "APPROVED", submittedAt: now, approvedAt: now, approvedById: user.userId, rejectNote: null }, user.userId, "approve");
+    await markDocOnlyPaid(id, user.userId);
     notifyAfter(() => notifyRoles(["CASHIER", "HR"], { type: "PAYROLL_APPROVED", title: `${r.docNo} tasdiqlandi — to'lovga`, body: `${monthTitle(r.month)} · ${PAYROLL_KIND_LABEL[r.kind]} · ${money(num(r.net))}`, link: { key: "ish-haqi", id } }, { except: user.userId }));
     notifyAfter(() => notifyPayslips(id, r.docNo, r.month, r.kind));
     return { ok: true as const, note: "Tasdiqlandi — kassa to'laydi, xodimlarga hisob-kitobi yuborildi" };
   });
 }
 
+/**
+ * Faqat hujjat uchun ishlaydigan xodimlar qatori — tasdiqlanganda o'zi kassasiz «berildi» (pul kassadan chiqmaydi,
+ * kassirga to'lov ro'yxatida chiqmaydi). Hammasi shunday bo'lsa vedomost yopiladi.
+ */
+async function markDocOnlyPaid(runId: string, userId: string) {
+  await db.$transaction(async (tx) => {
+    const lines = await tx.payrollLine.findMany({ where: { runId, docOnly: true, paidAt: null, net: { gt: 0 } }, select: { id: true, net: true } });
+    if (!lines.length) return;
+    const now = new Date();
+    for (const l of lines) await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null }, data: { paid: l.net, paidAt: now, paidById: userId, cashTxId: null, cardTxId: null } });
+    const left = await tx.payrollLine.count({ where: { runId, paidAt: null, net: { gt: 0 } } });
+    const paidSum = await tx.payrollLine.aggregate({ where: { runId }, _sum: { paid: true } });
+    await tx.payrollRun.update({ where: { id: runId }, data: { paid: paidSum._sum.paid ?? 0, ...(left === 0 ? { status: "PAID" } : {}) } });
+    await audit(tx, userId, "UPDATE", "PayrollRun", runId, undefined, { kassasiz: true, hujjatUchun: true, tolandi: lines.length, summa: lines.reduce((s, l) => s + num(l.net), 0), lineIds: lines.map((l) => l.id), qoldi: left });
+  });
+}
+
+/** Qaytarish / bekor qilishdan oldin: «hujjat uchun» qatorlarning avtomatik «berildi» belgisi olinadi (pul harakati yo'q). */
+async function clearDocOnlyPaid(runId: string) {
+  await db.$transaction(async (tx) => {
+    const n = await tx.payrollLine.updateMany({ where: { runId, docOnly: true, paidAt: { not: null }, cashTxId: null }, data: { paid: 0, paidAt: null, paidById: null } });
+    if (!n.count) return;
+    const paidSum = await tx.payrollLine.aggregate({ where: { runId }, _sum: { paid: true } });
+    await tx.payrollRun.updateMany({ where: { id: runId }, data: { paid: paidSum._sum.paid ?? 0 } });
+    await tx.payrollRun.updateMany({ where: { id: runId, status: "PAID" }, data: { status: "APPROVED" } });
+  });
+}
+
 /** Tasdiqlangan vedomost: har xodimga alohida xabar — qancha hisoblandi, ushlandi va qo'lga tegadi (ilovada «Oyligim»). */
 async function notifyPayslips(runId: string, docNo: string, month: string, kind: PayrollKind) {
-  const lines = await db.payrollLine.findMany({ where: { runId, net: { gt: 0 } }, select: { employeeId: true, gross: true, net: true, cardAmount: true } });
+  const lines = await db.payrollLine.findMany({ where: { runId, net: { gt: 0 }, docOnly: false }, select: { employeeId: true, gross: true, net: true, cardAmount: true } });
   for (const l of lines) {
     const gross = num(l.gross), net = num(l.net), card = Math.min(net, num(l.cardAmount));
     const parts = [
@@ -628,6 +660,7 @@ export async function approveRun(id: string, user: PayrollWho) {
   if (stale) return { error: `${stale} (avval qoralamaga qaytaring)` };
   return wrap(async () => {
     const r = await transition(id, ["SUBMITTED"], { status: "APPROVED", approvedById: user.userId, approvedAt: new Date() }, user.userId, "approve");
+    await markDocOnlyPaid(id, user.userId);
     notifyAfter(() => notifyRoles(["CASHIER", "HR"], { type: "PAYROLL_APPROVED", title: `${r.docNo} tasdiqlandi — to'lovga`, body: `${monthTitle(r.month)} · ${PAYROLL_KIND_LABEL[r.kind]} · ${money(num(r.net))}`, link: { key: "ish-haqi", id } }, { except: user.userId }));
     // Har xodimga o'z hisob-kitobi (ilovada «Oyligim» — to'liq tafsilot): hisoblangan, ushlanma, qo'lga
     notifyAfter(() => notifyPayslips(id, r.docNo, r.month, r.kind));
@@ -642,9 +675,11 @@ export async function approveRun(id: string, user: PayrollWho) {
 export async function returnRun(id: string, note: string, user: PayrollWho) {
   if (!canPayroll(user, "approve") && !canPayroll(user, "calc")) return { error: "Ruxsat yo'q" };
   if (!note.trim()) return { error: "Qaytarish sababini yozing" };
-  const cur = await db.payrollRun.findUnique({ where: { id }, select: { paid: true, status: true } });
-  if (cur && (cur.status === "PAID" || num(cur.paid) > 0)) return { error: "To'lov qilingan — avval to'lovni bekor qiling (direktor), keyin qaytaring" };
+  // «Hujjat uchun» qatorlar (kassasiz, tasdiqda o'zi belgilangan) to'lov hisoblanmaydi — qaytarishda belgisi olinadi
+  const realPaid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
+  if (realPaid) return { error: "To'lov qilingan — avval to'lovni bekor qiling (direktor), keyin qaytaring" };
   return wrap(async () => {
+    await clearDocOnlyPaid(id);
     const r = await transition(id, ["SUBMITTED", "APPROVED"], { status: "DRAFT", rejectNote: note.trim().slice(0, 500), approvedAt: null, approvedById: null }, user.userId, "return", { paid: 0 });
     notifyAfter(() => notifyRoles(["HR", "ACCOUNTING"], { type: "PAYROLL_RETURNED", title: `${r.docNo} qaytarildi`, body: note, link: { key: "ish-haqi", id } }));
     return { ok: true as const, note: "Qoralamaga qaytarildi" };
@@ -656,8 +691,9 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
   if (user.role !== "DIRECTOR") return { error: "Vedomostni faqat direktor bekor qiladi" };
   if (reason.trim().length < 3) return { error: "Bekor qilish sababini yozing" };
   return wrap(async () => {
-    const paid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 } } });
+    const paid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
     if (paid) throw new PayrollError("To'lov qilingan vedomost bekor qilinmaydi");
+    await clearDocOnlyPaid(id);
     await transition(id, ["DRAFT", "SUBMITTED", "APPROVED"], { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason.trim(), cancelledById: user.userId }, user.userId, "cancel");
     return { ok: true as const, note: "Vedomost bekor qilindi" };
   });
@@ -693,7 +729,8 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
       // Qulf kutilgan paytda vedomost qoralamaga qaytarilgan bo'lishi mumkin (`returnRun`)
       if (locked[0]?.status !== "APPROVED") throw new PayrollError(STALE);
       const lines = await tx.payrollLine.findMany({
-        where: { runId: id, paidAt: null, net: { gt: 0 }, ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
+        // Faqat hujjat uchun qatorlar kassadan to'lanmaydi (faqat kassasiz belgi)
+        where: { runId: id, paidAt: null, net: { gt: 0 }, ...(noCash ? {} : { docOnly: false }), ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
         select: { id: true, net: true, cardAmount: true, employeeId: true, employee: { select: { fullName: true } } },
       });
       if (!lines.length) throw new PayrollError("To'lanadigan qator yo'q — hammasi to'langan");

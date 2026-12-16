@@ -198,7 +198,7 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
     mode === "cash" ? db.payment.findMany({ where: { date: { gte: from, lt: to } }, select: { date: true, amount: true, customerId: true, customer: { select: { name: true } } } }) : Promise.resolve([]),
     mode === "accrual" ? productGroupNames() : Promise.resolve(new Map<string, string>()),
     mode === "accrual"
-      ? db.payrollRun.findMany({ where: { month: { in: months }, kind: "FINAL", status: { in: ["APPROVED", "PAID"] } }, select: { id: true, docNo: true, month: true, gross: true, employerTax: true } })
+      ? db.payrollRun.findMany({ where: { month: { in: months }, kind: "FINAL", status: { in: ["APPROVED", "PAID"] } }, select: { id: true, docNo: true, month: true, gross: true, employerTax: true, lines: { where: { docOnly: true }, select: { gross: true, employerTax: true } } } })
       : Promise.resolve([]),
     mode === "accrual" ? activeAssets() : Promise.resolve([]),
     mode === "accrual" ? nonRecipeUse(from, to) : Promise.resolve(null),
@@ -214,6 +214,8 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
   const sales = new Map<string, number[]>(); // guruh → oylar (so'm)
   const qty = new Map<string, number[]>(); // guruh → oylar (dona, m³) — «Jami sotuv (dona, m3)»
   const cogs = zeros(n), cogsEst = zeros(n), uncosted = zeros(n);
+  /** Faqat hujjat uchun ishlaydigan xodimlarning yozilgan oyligi (+ ish beruvchi solig'i) — xarajatga kirmaydi, alohida qator */
+  const payrollDoc = zeros(n);
   for (const r of revenue) {
     const i = at(r.date);
     if (i === undefined) continue;
@@ -311,10 +313,19 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
   if (mode === "accrual") {
     for (const p of payroll) {
       const i = idx.get(p.month);
-      if (i !== undefined) put("PAYROLL", sheetLine("Ish haqi"), i, (Number(p.gross) + Number(p.employerTax)) * shareOf(p.month), () => ({
+      if (i === undefined) continue;
+      // Faqat hujjat uchun ishlaydigan xodimlar (pul olmaydi) — xarajatga kirmaydi, alohida qatorda ko'rinadi
+      const docGross = p.lines.reduce((s, l) => s + Number(l.gross), 0), docTax = p.lines.reduce((s, l) => s + Number(l.employerTax), 0);
+      const gross = Number(p.gross) - docGross, tax = Number(p.employerTax) - docTax;
+      put("PAYROLL", sheetLine("Ish haqi"), i, (gross + tax) * shareOf(p.month), () => ({
         date: monthStart(p.month as MonthKey), title: `Ish haqi vedomosti ${p.docNo}`,
-        sub: `hisoblangan ${fmtNum(Number(p.gross))} + ish beruvchi solig'i ${fmtNum(Number(p.employerTax))}`, href: `/ish-haqi/${p.id}`,
+        sub: `hisoblangan ${fmtNum(gross)} + ish beruvchi solig'i ${fmtNum(tax)}${p.lines.length ? ` (hujjat uchun ${p.lines.length} xodim chiqarilgan)` : ""}`, href: `/ish-haqi/${p.id}`,
       }));
+      const doc = (docGross + docTax) * shareOf(p.month);
+      if (doc) {
+        addInto(payrollDoc, i, doc);
+        tr("payroll-doc", i, () => ({ date: monthStart(p.month as MonthKey), title: `Ish haqi vedomosti ${p.docNo}`, sub: `faqat hujjat uchun: ${p.lines.length} xodim · hisoblangan ${fmtNum(docGross)} + ish beruvchi solig'i ${fmtNum(docTax)}`, href: `/ish-haqi/${p.id}`, amount: -doc }));
+      }
     }
     for (const a of assets) for (const m of months) {
       const v = depreciationIn(a, m) * shareOf(m);
@@ -409,6 +420,7 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
     row("prod", "Ishlab chiqarish xarajatlari", "line", neg(prod)),
     ...sheetRows(prodLines, "prod", PNL_FIXED.production),
     pctRow("prod-pct", "Ishlab chiqarish xarajatlari ulushi, %", prod, income),
+    ...(mode === "accrual" && payrollDoc.some((v) => v) ? [row("payroll-doc", "Hujjat uchun yozilgan ish haqi (xarajatga kirmaydi)", "line", neg(payrollDoc), { hint: "Faqat hujjat uchun ishlaydigan xodimlar: oylik vedomostda yozilgan, lekin pul berilmaydi — foydaga ta'sir qilmaydi. Belgi: Ish haqi → Ushlanmalar → «Hujjat uchun»" })] : []),
     row("admin", "Ma'muriy xarajatlar", "line", neg(admin)),
     ...sheetRows(["ADMIN"], "admin", PNL_FIXED.admin),
     pctRow("admin-pct", "Ma'muriy xarajatlar ulushi, %", admin, income),

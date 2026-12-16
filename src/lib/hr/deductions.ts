@@ -346,8 +346,24 @@ export async function payoutAmounts() {
   return db.employee.findMany({
     where: { firedAt: null, OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] },
     orderBy: { fullName: "asc" },
-    select: { id: true, fullName: true, position: true, advanceAmount: true, cardAmount: true },
-  }).then((r) => r.map((e) => ({ id: e.id, fullName: e.fullName, position: e.position, advance: e.advanceAmount != null ? num(e.advanceAmount) : null, card: e.cardAmount != null ? num(e.cardAmount) : null })));
+    select: { id: true, fullName: true, position: true, advanceAmount: true, cardAmount: true, docOnly: true },
+  }).then((r) => r.map((e) => ({ id: e.id, fullName: e.fullName, position: e.position, advance: e.advanceAmount != null ? num(e.advanceAmount) : null, card: e.cardAmount != null ? num(e.cardAmount) : null, docOnly: e.docOnly })));
+}
+
+/**
+ * «Faqat hujjat uchun» belgisi (`Employee.docOnly`): oylik yoziladi, lekin pul olmaydi. Keyingi hisobdan ishlaydi —
+ * allaqachon hisoblangan vedomost qatorlari o'zgarmaydi (qoralama bo'lsa «Qayta hisoblash» kerak).
+ */
+export async function saveDocOnly(who: Who, employeeId: string, docOnly: boolean) {
+  return db.$transaction(async (tx) => {
+    const cur = await tx.employee.findUnique({ where: { id: employeeId }, select: { fullName: true, docOnly: true } });
+    if (!cur) return { error: "Xodim topilmadi" };
+    if (cur.docOnly !== docOnly) {
+      await tx.employee.update({ where: { id: employeeId }, data: { docOnly } });
+      await audit(tx, who.userId, "UPDATE", "Employee", employeeId, { docOnly: cur.docOnly }, { docOnly, xodim: cur.fullName, manba: "Ish haqi → Ushlanmalar" });
+    }
+    return { ok: true as const };
+  });
 }
 
 export async function savePayoutAmounts(who: Who, items: { employeeId: string; field: "advance" | "card"; value: string }[], opts: { source?: string } = {}) {
