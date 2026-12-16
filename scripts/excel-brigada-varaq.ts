@@ -49,6 +49,11 @@ const RATE_LIKE: Record<string, string> = {
   "PK 56-12-8 A 400": "PK 55-12-8 A 400",
   "PK 60-10-8 A 400": "PK 61-10-8 A 400",
   "PK 66-12-8 A 400": "PK 65-12-8 A 400",
+  // Dekabr (Mahsulot 12, 2026-12-16): katalogda narxsiz kartalar — pog'onadagi qo'shni o'lcham
+  "PK 39-10-8 A 400": "PK 38-10-8 A 400",
+  "PK 27-12-8 A 400": "PK 29-12-8 A 400",
+  "PK 45-12-8": "PK 46-12-8 A 400",
+  "PK 19-12-8": "PK 23-12-8 A 400",
   "Koltso 1.5(90)": "Kolso 1(90)",
   "Koltso 1.5(60)": "Kolso 1(60)",
   "Dnisha 1.5": "Dnishka 1",
