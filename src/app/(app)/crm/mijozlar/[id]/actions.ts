@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
 import { canSeeClient } from "@/lib/crm/scope";
 import { normalizePhone } from "@/lib/phone";
-import { slotOf } from "@/lib/crm/dates";
+import { TASK_SLOTS, addDaysIso, fullIso, isSunday, nowHm, slotOf, todayIso } from "@/lib/crm/dates";
 
 /**
  * Mijoz kartasi (amoCRM kabi): izoh, vazifa (qo'yish / bajarish / bekor qilish), belgilar, blok.
@@ -55,6 +55,24 @@ async function busyTaskSlots(assigneeId: string, date: string): Promise<string[]
   return [...new Set(rows.map((r) => slotOf(r.dueAt)))];
 }
 
+/**
+ * So'ralgan vaqtdan boshlab xodimning birinchi bo'sh sloti: shu kun (o'tgan vaqt emas), to'lsa — keyingi kunlar 08:00 dan
+ * (yakshanba o'tkazib yuboriladi), 14 kungacha. Masalan 12:15 band — 12:20.
+ */
+async function freeTaskDue(assigneeId: string, date: string, hm: string): Promise<{ date: string; hm: string } | null> {
+  for (let k = 0; k < 14; k++) {
+    const d = addDaysIso(date, k);
+    if (k > 0 && isSunday(d)) continue;
+    const today = todayIso();
+    if (d < today) continue;
+    const past = d === today ? nowHm() : "";
+    const busy = new Set(await busyTaskSlots(assigneeId, d));
+    const t = TASK_SLOTS.find((x) => (k > 0 || x >= hm) && x > past && !busy.has(x));
+    if (t) return { date: d, hm: t };
+  }
+  return null;
+}
+
 /** Vazifa formasi uchun: tanlangan xodim va kunda band vaqtlar (ro'yxatda ko'rsatilmaydi). Boshqa xodimniki — menejerga. */
 export async function taskBusySlotsAction(assigneeId: string | null, date: string): Promise<string[]> {
   const s = await requireAction("crm", "task");
@@ -82,10 +100,13 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
   if (!(await live(s, customerId))) return { error: "Mijoz topilmadi" };
   const dealId = await dealOf(customerId, input.dealId);
   if (dealId === false) return { error: "Sdelka topilmadi" };
-  // Faqat bo'sh vaqtga: shu xodimning shu 30 daqiqalik slotida ochiq vazifa bo'lmasin
-  if ((await busyTaskSlots(assigneeId, input.due.slice(0, 10))).includes(slotOf(dueAt)))
-    return { error: `${input.due.slice(11)} band — shu vaqtda boshqa vazifa bor, bo'sh vaqtni tanlang`, field: "due" };
-  const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt, assigneeId, createdById: s.userId, dealId } });
+  // Bir slotda bitta vazifa: tanlangan vaqt band bo'lsa (yoki o'tib ketgan) — keyingi bo'sh vaqtga suriladi, rad etilmaydi
+  const want = { date: input.due.slice(0, 10), hm: slotOf(dueAt) };
+  const got = await freeTaskDue(assigneeId, want.date, want.hm);
+  if (!got) return { error: "Keyingi 2 haftada bo'sh vaqt yo'q — eski vazifalarni yoping", field: "due" };
+  const moved = got.date !== want.date || got.hm !== want.hm;
+  const due = moved ? new Date(`${got.date}T${got.hm}:00+05:00`) : dueAt;
+  const t = await db.crmTask.create({ data: { customerId, kind, text, dueAt: due, assigneeId, createdById: s.userId, dealId } });
   await audit(db, s.userId, "CREATE", "CrmTask", t.id, undefined, t);
   if (assigneeId !== s.userId) {
     const { notifyUsers } = await import("@/lib/notify");
@@ -93,7 +114,8 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
     await notifyUsers([assigneeId], { type: "CRM_TASK", title: "Sizga yangi vazifa", body: `${c?.name ?? ""} — ${text}`, link: { key: "crm-client", id: customerId } }).catch(() => {});
   }
   refresh(customerId, dealId);
-  return { ok: true, note: "Vazifa qo'yildi" };
+  if (moved) return { ok: true, note: `${input.due.slice(11)} band edi — vazifa ${got.date !== want.date ? `${fullIso(got.date)} ` : ""}${got.hm} ga qo'yildi` };
+  return { ok: true, note: `Vazifa qo'yildi — ${got.hm}` };
 }
 
 /** Bajarildi — natija bilan (shartli: ikki marta bosilsa ham bitta) */

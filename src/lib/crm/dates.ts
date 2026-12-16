@@ -73,15 +73,15 @@ export const tzTime = (d: Date) => { const t = tz(d); return `${p2(t.getUTCHours
 export const tzHour = (d: Date) => tz(d).getUTCHours();
 
 /**
- * Vazifa vaqti slotlari (30 daqiqa, 08:00–20:00, Toshkent): xodimga vazifa faqat bo'sh slotga qo'yiladi —
- * shu slotda ochiq vazifasi bo'lsa, u band (`busyTaskSlots`, `addTaskAction`).
+ * Vazifa vaqti slotlari (5 daqiqa, 08:00–20:00, Toshkent — kuniga 145 ta): bir slotda xodimning bitta ochiq vazifasi.
+ * Tanlangan vaqt band bo'lsa vazifa rad etilmaydi — keyingi bo'sh slotga (kun to'lsa ertasiga) suriladi (`addTaskAction`).
  */
-export const TASK_SLOT_MIN = 30;
-export const TASK_SLOTS: string[] = Array.from({ length: (20 - 8) * 2 + 1 }, (_, i) => {
+export const TASK_SLOT_MIN = 5;
+export const TASK_SLOTS: string[] = Array.from({ length: ((20 - 8) * 60) / TASK_SLOT_MIN + 1 }, (_, i) => {
   const m = 8 * 60 + i * TASK_SLOT_MIN;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 });
-/** Date → Toshkent vaqti bo'yicha slot boshi «HH:MM» (30 daqiqaga pastga yaxlitlab) */
+/** Date → Toshkent vaqti bo'yicha slot boshi «HH:MM» (5 daqiqaga pastga yaxlitlab) */
 export function slotOf(d: Date): string {
   const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(d).split(":").map(Number);
   const mm = Math.floor((m ?? 0) / TASK_SLOT_MIN) * TASK_SLOT_MIN;

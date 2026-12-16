@@ -18,7 +18,8 @@ export function Composer({ customerId, canTask, manager, users, myId, dealId }: 
   const [mode, setMode] = useState<"note" | "task">("note");
   const [text, setText] = useState("");
   const [kind, setKind] = useState("CALL");
-  // Muddat: kun + faqat bo'sh vaqt (30 daqiqalik slot; mas'ulning ochiq vazifasi bor slot va o'tgan vaqt ro'yxatda yo'q)
+  // Muddat: kun + vaqt (5 daqiqalik slot). Mas'ulning shu vaqtda ochiq vazifasi bo'lsa — «band», tanlansa server keyingi bo'sh
+  // vaqtga suradi (kun to'lsa ertasiga); qaysi vaqtga tushishi formada oldindan yoziladi
   const [date, setDate] = useState(addDaysIso(todayIso(), 1));
   const [want, setWant] = useState("10:00");
   const [busy, setBusy] = useState<string[] | null>(null);
@@ -34,13 +35,16 @@ export function Composer({ customerId, canTask, manager, users, myId, dealId }: 
     return () => { live = false; };
   }, [mode, date, assignee, ver]);
   const past = date < todayIso() ? "99:99" : date === todayIso() ? nowHm() : "";
-  const free = TASK_SLOTS.filter((t) => t > past && !(busy ?? []).includes(t));
-  const time = free.includes(want) ? want : free.find((t) => t >= want) ?? free[0] ?? "";
+  const busySet = new Set(busy ?? []);
+  const slots = TASK_SLOTS.filter((t) => t > past);
+  const time = slots.includes(want) ? want : slots.find((t) => t >= want) ?? slots[0] ?? "";
+  // Saqlanganda qaysi vaqtga tushadi: tanlangani yoki undan keyingi birinchi bo'sh; shu kunda qolmasa — keyingi kun
+  const lands = busy == null ? time : slots.find((t) => t >= time && !busySet.has(t)) ?? null;
   if (!canTask) return null;
   const quick = (days: number, hh = "10:00") => { setDate(addDaysIso(todayIso(), days)); setWant(hh); };
   const submit = () => start(async () => {
-    if (mode === "task" && !time) { setMsg({ error: "Bu kunda bo'sh vaqt yo'q — boshqa kunni tanlang" }); return; }
-    const r = mode === "note" ? await addNoteAction(customerId, text, dealId) : await addTaskAction(customerId, { kind, text, due: `${date}T${time}`, assigneeId: assignee, dealId });
+    // Bu kunda vaqt qolmagan (kech) — server keyingi ish kunining birinchi bo'sh vaqtiga qo'yadi
+    const r = mode === "note" ? await addNoteAction(customerId, text, dealId) : await addTaskAction(customerId, { kind, text, due: `${date}T${time || TASK_SLOTS.at(-1)}`, assigneeId: assignee, dealId });
     setMsg(r);
     if (r?.ok) setText("");
     if (mode === "task") setVer((v) => v + 1);
@@ -64,10 +68,13 @@ export function Composer({ customerId, canTask, manager, users, myId, dealId }: 
           </Select>
           <div className="flex flex-wrap items-center gap-1.5">
             <Input type="date" value={date} min={todayIso()} onChange={(e) => setDate(e.target.value)} aria-label="Muddat kuni" className="w-auto" />
-            <Select value={time} onChange={(e) => setWant(e.target.value)} aria-label="Vaqt (faqat bo'sh)" className="w-auto" disabled={busy == null || !free.length}
-              title="Faqat bo'sh vaqtlar: mas'ulning shu vaqtda ochiq vazifasi bo'lsa — ro'yxatda yo'q">
-              {busy == null ? <option value={time}>…</option> : free.length ? free.map((t) => <option key={t} value={t}>{t}</option>) : <option value="">Bo&apos;sh vaqt yo&apos;q</option>}
+            <Select value={time} onChange={(e) => setWant(e.target.value)} aria-label="Vaqt" className="w-auto" disabled={busy == null || !slots.length}
+              title="Band vaqt tanlansa — vazifa keyingi bo'sh vaqtga qo'yiladi">
+              {busy == null ? <option value={time}>…</option> : slots.length ? slots.map((t) => <option key={t} value={t}>{t}{busySet.has(t) ? " — band" : ""}</option>) : <option value="">Bugun vaqt qolmadi</option>}
             </Select>
+            {busy != null && lands !== time && (
+              <span className="text-[12px] text-amber-700">{lands ? `${time || "—"} band → ${lands} ga qo'yiladi` : "Bu kun to'lgan → keyingi kunga qo'yiladi"}</span>
+            )}
             {[["Bugun", 0, "17:00"], ["Ertaga", 1, "10:00"], ["3 kun", 3, "10:00"], ["Hafta", 7, "10:00"]].map(([l, d, h]) => (
               <button key={l as string} type="button" onClick={() => quick(d as number, h as string)} className="rounded-md border border-slate-200 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-50">{l}</button>
             ))}
