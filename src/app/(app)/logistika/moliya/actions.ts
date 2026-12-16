@@ -19,7 +19,7 @@ async function qoldiqError(amount: number): Promise<string | null> {
  * (rol bo'yicha ish boshqaruvchi, direktor — har doim).
  */
 function refresh() {
-  revalidatePath("/logistika/moliya"); revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/logistika/tabel");
+  revalidatePath("/logistika/moliya"); revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/logistika/tabel"); revalidatePath("/ish-haqi");
 }
 
 const dayOf = (v: string | null | undefined) => {

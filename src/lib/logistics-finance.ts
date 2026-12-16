@@ -618,11 +618,11 @@ export async function driverMonthPays(month: string) {
     db.logisticsEntry.groupBy({ by: ["driverId"], where: { ...monthEntries(month), payLogiTxId: null }, _sum: { payAmount: true }, _count: true }),
     db.logisticsTx.findMany({ where: { refType: DRIVER_MONTH_REF, refId: { startsWith: `${month}:` }, cancelledAt: null }, select: { id: true, docNo: true, amount: true, driverId: true, date: true } }),
   ]);
-  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidDocs: string[] }>();
-  const get = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { driverId: id, trips: 0, entries: 0, due: 0, paid: 0, paidDocs: [] })); return x; };
+  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidDocs: string[]; paidTxs: { id: string; docNo: string; amount: number }[] }>();
+  const get = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { driverId: id, trips: 0, entries: 0, due: 0, paid: 0, paidDocs: [], paidTxs: [] })); return x; };
   for (const t of tripsDue) { const x = get(t.driverId); x.trips += t._count; x.due += Number(t._sum.payAmount ?? 0); }
   for (const e of entriesDue) { if (!e.driverId) continue; const x = get(e.driverId); x.entries += e._count; x.due += Number(e._sum.payAmount ?? 0); }
-  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidDocs.push(p.docNo); }
+  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidDocs.push(p.docNo); x.paidTxs.push({ id: p.id, docNo: p.docNo, amount: Number(p.amount) }); }
   const names = new Map((by.size ? await db.employee.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, fullName: true } }) : []).map((e) => [e.id, e.fullName]));
   const rows = [...by.values()].map((x) => ({ ...x, due: r2(x.due), paid: r2(x.paid), driver: names.get(x.driverId) ?? "—" })).sort((a, b) => a.driver.localeCompare(b.driver));
   return { lock, draft: draft > 0, rows };

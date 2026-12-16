@@ -40,6 +40,8 @@ import { AdvanceSheetList } from "../avans/sheet-list";
 import { DRIVERS_TEAM, driverPayMonth, payEarned, syncDriversTeam } from "@/lib/driver-pay";
 import { tabelExtras } from "@/lib/hr/tabel-earnings";
 import { pathAllowed } from "@/lib/nav";
+import { canLogiPay, canLogiWrite, driverMonthPays, paySources } from "@/lib/logistics-finance";
+import { CancelTx, MonthPayForm, type SourceOpt } from "../logistika/moliya/forms";
 
 /**
  * Ish haqi: otdel kadr / buxgalteriya hisoblaydi, direktor tasdiqlaydi, kassir to'laydi (`lib/hr/payroll.ts`).
@@ -82,7 +84,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           ? <PageHeader title="Xodim qarzlari" info="Kirim-Chiqimda «Hodimlar bilan hisob-kitob» chiqimi «Oylikdan nasiya» bilan yozilsa — qarz shu yerda; har oy yakuni vedomostida ulushi ushlanadi" />
           : <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />}
         {tabItems.length > 1 && <Tabs current={tab} items={tabItems} />}
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} />
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} />
           : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} />
           : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} />
           : tab === "varaqlar" ? <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />
@@ -105,7 +107,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4" data-wide="">
         <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />
         <Tabs current={tab} items={tabItems} />
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
       </div>
     );
   }
@@ -252,7 +254,7 @@ async function DeductionsTab({ oy, canEdit, xlsIn }: { oy?: string; canEdit: boo
         : <Callout tone="info" title="Hali ushlanmagan">Ko&apos;k summalar oy yakuni vedomosti tasdiqlanganda ushlanadi (Vedomostlar → hisoblash → «Tasdiqlash — to&apos;lovga»; direktor tasdig&apos;i kerak emas).</Callout>}
       {data.locked && !fin && <Callout tone="warning" title="Ushlanmalar yopiq">{data.locked}</Callout>}
       <DeductionsGrid key={month} data={data} canEdit={canEdit} held={held} />
-      <Fold title="Avans va plastik summalari (xodim bo'yicha, har oy)">
+      <Fold title="Avans, plastik va «hujjat uchun» (xodim bo'yicha, har oy)">
         <PayoutGrid rows={await payoutAmounts()} canEdit={canEdit} />
       </Fold>
       {canEdit && xlsIn && !data.locked && (
@@ -318,7 +320,7 @@ const TABEL_INFO = (
 );
 
 /** «Tabel»: oy va guruh tanlash, Excel kabi soat jadvali, Excel'dan import. */
-async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean }) {
+async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUndo }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean; logiPay: boolean; logiUndo: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= cur ? oy : cur;
   const data = await tabelMonth(month, guruh);
@@ -327,6 +329,11 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn }: { oy?: string;
   // «Haydovchilar» komandasi — Logistikada yozilgan reys haqi va qo'lda haq (oylikka / naqd) tabel ostida
   const driverTeam = data.groups.find((g) => g.key === data.group)?.label.toLowerCase() === DRIVERS_TEAM.toLowerCase();
   const driverPay = driverTeam ? await driverPayMonth(month) : null;
+  // Oylik reys haqi «Berildi / Berilmadi» — logistika hisobidan (Logistika moliya → To'lovlar bilan bir mexanizm)
+  const [monthPays, logiSources] = driverTeam
+    ? await Promise.all([driverMonthPays(month), logiPay ? paySources(true) : Promise.resolve([])])
+    : [null, []];
+  const payOpts: SourceOpt[] = logiSources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"})` }));
   // «Hisob» ga: brigada varag'i ulushi va haydovchi haqi (Hisob varag'i) — Oylik varaqlari bilan bir manba
   const extras = await tabelExtras(month);
   // Brigadadagi oklad / kunbay a'zolar (BRU, PB…) — tabeli brigada varag'i ostida (Oylik varaqlaridagi «<brigada> — tabel»)
@@ -359,7 +366,8 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn }: { oy?: string;
           <TabelGrid key={`${month}|${data.group}|t`} data={{ ...data, rows: sheetTabel }} canEdit={canEdit} extras={extras} />
         </div>
       )}
-      {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null} />}
+      {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null}
+        given={monthPays} month={month} payOpts={logiPay ? payOpts : null} canUndo={logiUndo} />}
       {employees.length > 0 && (
         <Fold title="Excel'dan import (oylik fayldagi tabel varaqlari)">
           <TabelImport month={month} monthLabel={data.title} employees={employees} />
@@ -370,8 +378,33 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn }: { oy?: string;
 }
 
 /** Haydovchilar oyligi (Logistika → Haydovchilar tabeli → «Oylik hisoblash» bilan bir hisob, `lib/driver-pay.ts`). */
-function DriverPayCard({ pay, title, href }: { pay: Awaited<ReturnType<typeof driverPayMonth>>; title: string; href: string | null }) {
+function DriverPayCard({ pay, title, href, given, month, payOpts, canUndo }: {
+  pay: Awaited<ReturnType<typeof driverPayMonth>>; title: string; href: string | null;
+  given: Awaited<ReturnType<typeof driverMonthPays>> | null; month: string; payOpts: SourceOpt[] | null; canUndo: boolean;
+}) {
   const t = pay.total;
+  const byDriver = new Map((given?.rows ?? []).map((g) => [g.driverId, g]));
+  // «Oylik — berildimi»: tasdiqlangan oylik reys haqi logistika hisobidan berilganmi (berilmagani — «Berildi» tugmasi)
+  const givenCell = (id: string) => {
+    const g = byDriver.get(id);
+    if (!g || (g.due <= 0 && g.paid <= 0)) return <span className="text-slate-300">—</span>;
+    return (
+      <div className="flex flex-col items-end gap-1">
+        {g.paidTxs.map((p) => (
+          <div key={p.id} className="flex flex-wrap items-center justify-end gap-1.5">
+            <Badge color="green">Berildi</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.docNo}</span>
+            {canUndo && !given?.lock && <CancelTx id={p.id} docNo={p.docNo} label="Berilmadi" />}
+          </div>
+        ))}
+        {g.due > 0 && (given?.lock
+          ? <span className="text-xs text-slate-500">vedomost orqali</span>
+          : <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Badge color="amber">Berilmadi</Badge><span className="text-xs text-slate-500 tabular">{money(g.due)}</span>
+            {payOpts && payOpts.length > 0 && <MonthPayForm month={month} driverId={id} amount={money(g.due)} sources={payOpts} label="Berildi" />}
+          </div>)}
+      </div>
+    );
+  };
   const cell = (v: number, cls = "") => <Td right className={`tabular ${cls}`}>{v ? money(v) : <span className="text-slate-300">—</span>}</Td>;
   return (
     <Card padded={false}>
@@ -382,7 +415,7 @@ function DriverPayCard({ pay, title, href }: { pay: Awaited<ReturnType<typeof dr
       </div>
       {pay.rows.length === 0 ? <div className="px-5 pb-5 text-sm text-slate-500">Bu oyda haydovchi haqi yozilmagan</div> : (
         <Table>
-          <thead><tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Qo&apos;lda</Th><Th right>Oylikka</Th><Th right>Oylik — tasdiqda</Th><Th right>Naqd berildi</Th><Th right>Naqd — kassada</Th><Th right>Naqd — tasdiqda</Th><Th right>Narxsiz</Th><Th right>Jami hisoblangan</Th></tr></thead>
+          <thead><tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Qo&apos;lda</Th><Th right>Oylikka</Th><Th right>Oylik — tasdiqda</Th><Th right>Naqd berildi</Th><Th right>Naqd — kassada</Th><Th right>Naqd — tasdiqda</Th><Th right>Narxsiz</Th><Th right>Jami hisoblangan</Th><Th right>Oylik — berildimi</Th></tr></thead>
           <tbody>
             {[...pay.rows, t].map((r) => {
               const isTotal = r === t;
@@ -401,6 +434,7 @@ function DriverPayCard({ pay, title, href }: { pay: Awaited<ReturnType<typeof dr
                   {cell(r.cashWait, "text-amber-700")}
                   <Td right className="tabular">{r.unpriced ? <span className="text-amber-700">{r.unpriced} ta · {money(r.unpricedSum)}</span> : <span className="text-slate-300">—</span>}</Td>
                   <Td right className="font-semibold tabular">{money(payEarned(r))}</Td>
+                  <Td right>{isTotal ? null : givenCell(r.id)}</Td>
                 </Tr>
               );
             })}

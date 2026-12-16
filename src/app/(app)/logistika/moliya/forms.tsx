@@ -119,14 +119,14 @@ export function SpendForm({ sources, vehicles, drivers, expense, today }: { sour
 }
 
 /** Jurnal qatorini bekor qilish (sababi bilan). Kassadan biriktirilgani (`unlink`) — bekor emas, logistikadan ajratiladi. */
-export function CancelTx({ id, docNo, unlink = false }: { id: string; docNo: string; unlink?: boolean }) {
+export function CancelTx({ id, docNo, unlink = false, label }: { id: string; docNo: string; unlink?: boolean; label?: string }) {
   const [state, action, pending] = useActionState(cancelTx.bind(null, id), undefined);
   const [open, setOpen] = useState(false);
   if (state?.ok) return <span className="text-xs text-emerald-700">{unlink ? "Ajratildi" : "Bekor qilindi"}</span>;
   if (!open) return (
     <button type="button" onClick={() => setOpen(true)} className="text-xs text-red-700 hover:underline" aria-label={`${docNo} ni ${unlink ? "ajratish" : "bekor qilish"}`}
       title={unlink ? "Logistikadan ajratish — kassa yozuvi o'z joyida qoladi" : undefined}>
-      {unlink ? <Unlink size={13} className="inline" /> : <Ban size={13} className="inline" />} {unlink ? "Ajratish" : "Bekor"}
+      {unlink ? <Unlink size={13} className="inline" /> : <Ban size={13} className="inline" />} {label ?? (unlink ? "Ajratish" : "Bekor")}
     </button>
   );
   return (
@@ -142,13 +142,13 @@ export function CancelTx({ id, docNo, unlink = false }: { id: string; docNo: str
 }
 
 /** Haydovchining oylik reys haqini zavod yoki logistika hisobidan to'lash (to'lansa — zavod vedomostiga tushmaydi). */
-export function MonthPayForm({ month, driverId, amount, sources }: { month: string; driverId: string; amount: string; sources: SourceOpt[] }) {
+export function MonthPayForm({ month, driverId, amount, sources, label }: { month: string; driverId: string; amount: string; sources: SourceOpt[]; label?: string }) {
   const [state, action, pending] = useActionState(payMonth.bind(null, month, driverId), undefined);
   if (state?.ok) return <FormSuccess text={state.note ?? "To'landi"} />;
   return (
     <form action={action} className="flex flex-wrap items-start gap-2">
       <div className="min-w-60 flex-1"><SourceSelect name="source" sources={sources} /></div>
-      <Button size="sm" disabled={pending}><HandCoins size={14} /> {pending ? "…" : `${amount} to'lash`}</Button>
+      <Button size="sm" disabled={pending}><HandCoins size={14} /> {pending ? "…" : label ?? `${amount} to'lash`}</Button>
       <div className="w-full"><FormError error={state?.error} /></div>
     </form>
   );
