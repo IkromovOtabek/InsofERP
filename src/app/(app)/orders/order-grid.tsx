@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X, Save, CheckCircle2, MapPin, FileSignature, UserPlus, Building2, CalendarDays, Clock, ChevronLeft, ChevronRight, Pencil, HardHat, Factory, Split } from "lucide-react";
+import { Plus, X, Save, CheckCircle2, MapPin, FileSignature, UserPlus, Building2, CalendarDays, Clock, ChevronLeft, ChevronRight, Pencil, HardHat, Factory } from "lucide-react";
 import type { DaySheetRow } from "@/lib/order-day-sheet";
 import { ORDER_STATUS, OrderStatusBadge } from "./status";
 import { Button, Callout, Card, Field as FormField, InfoButton, Input, LinkButton } from "@/components/ui";
@@ -21,8 +21,8 @@ import type { OrderRowFlags } from "./row-flags";
 import { OrderRowActions } from "./order-row-actions";
 import { editOrderGridCell, type GridCellField } from "./grid-cell-action";
 import { customerDefaults, type CustomerDefaults } from "./customer-defaults-action";
-import type { BrigadeStockMap, BrigadeStockOpt } from "@/lib/brigade-stock-source";
-import { BrigadeSourceCell, BrigadeSourceToggle, SourceSplitEditor, type SplitPart } from "./brigade-source";
+import type { BrigadeStockMap } from "@/lib/brigade-stock-source";
+import { BrigadeSourceCell, BrigadeSourceToggle, SplitLauncher, type SplitPart } from "./brigade-source";
 import type { BruOpt } from "./bru-select";
 
 /** Mijoz obyekti va uning bloklari (A blok, B blok…) */
@@ -929,7 +929,7 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
               ))}
               <p className="px-2 text-[11px] leading-snug text-slate-500">Reysga o&apos;zi tushadi; yetkazilgan m³ shu BRU varag&apos;iga (Ish haqi) yoziladi.</p>
               {brus.length > 1 && productOf(popRow) && (
-                <GridSplit key={popRow.key} kind="concrete" unit={productOf(popRow)!.unit} qty={popRow.qty} src={bruOf(popRow)} brigades={undefined} brus={brus} taken={{}}
+                <SplitLauncher key={popRow.key} kind="concrete" unit={productOf(popRow)!.unit} qty={popRow.qty} src={bruOf(popRow)} brigades={undefined} brus={brus} taken={{}}
                   onApply={(parts) => { splitRow(pop.sec, pop.key, parts, true); closePop(); }} />
               )}
             </div>
@@ -951,7 +951,7 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
                 )}
                 <p className="text-[11px] leading-snug text-slate-500">Reys yuklanganda chiqim shu brigada omboridan yoziladi; yetmasa — boshqa ombordan.</p>
                 {!!opts?.length && (
-                  <GridSplit key={popRow.key} kind="piece" unit={pp.unit} qty={popRow.qty} src={popRow.src} brigades={opts} brus={brus} taken={taken}
+                  <SplitLauncher key={popRow.key} kind="piece" unit={pp.unit} qty={popRow.qty} src={popRow.src} brigades={opts} brus={brus} taken={taken}
                     onApply={(parts) => { splitRow(pop.sec, pop.key, parts, false); closePop(); }} />
                 )}
               </div>
@@ -1038,40 +1038,6 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
 }
 
 /** Katak ostidagi kichik oyna (mijozlar ro'yxati, sana, vaqt). Tashqariga bosilsa yoki Escape — yopiladi; aylantirilsa katak ortidan yuradi. */
-/**
- * Popover ichidagi «Bo'lib berish»: avval tugma, bosilsa taqsimot (joriy manba + yana biri). «Qo'llash» — qator ostiga bo'laklar.
- * Varaqning o'z strelka navigatsiyasi bor, shuning uchun muharrir `data-nav="off"`.
- */
-function GridSplit({ kind, unit, qty, src, brigades, brus, taken, onApply }: {
-  kind: "piece" | "concrete"; unit: string; qty: string; src: string;
-  brigades: BrigadeStockOpt[] | undefined; brus: BruOpt[]; taken: Record<string, number>;
-  onApply: (parts: SplitPart[]) => void;
-}) {
-  const [parts, setParts] = useState<SplitPart[] | null>(null);
-  const start = () => {
-    const second = kind === "concrete"
-      ? brus.find((b) => b.id !== (src || brus[0]?.id))?.id ?? ""
-      : (brigades ?? []).find((b) => b.brigadeId !== src && b.free > 0)?.brigadeId ?? "";
-    setParts([{ key: 1, src, qty: qty ? String(n(qty)) : "" }, { key: 2, src: second, qty: "" }]);
-  };
-  if (!parts) return (
-    <button type="button" onClick={start} className="inline-flex items-center gap-1 px-1 text-xs font-medium text-indigo-700 hover:underline">
-      <Split size={12} /> Bo&apos;lib berish — {kind === "concrete" ? "bir nechta BRU dan" : "bir nechta brigadadan"}
-    </button>
-  );
-  const ok = parts.length > 1 && parts.every((x) => Number(x.qty) > 0 && (kind === "piece" || x.src));
-  return (
-    <div>
-      <SourceSplitEditor kind={kind} unit={unit} parts={parts} onChange={setParts} brigades={brigades} brus={brus} taken={taken} />
-      <div className="mt-1.5 flex items-center gap-2">
-        <Button type="button" size="sm" disabled={!ok} onClick={() => onApply(parts)}>Qo&apos;llash</Button>
-        <button type="button" onClick={() => setParts(null)} className="text-xs text-slate-500 hover:underline">Bekor</button>
-        {!ok && <span className="text-[11px] text-slate-400">har bo&apos;lakka soni{kind === "concrete" ? " va BRU" : ""}</span>}
-      </div>
-    </div>
-  );
-}
-
 function Popover({ anchor, onClose, width, children }: { anchor: HTMLElement; onClose: () => void; width: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const place = useCallback(() => {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { Button } from "@/components/ui";
 import { HardHat, History, Plus, Split, X } from "lucide-react";
 import { YardMovesDialog, type YardMovesQuery } from "@/components/yard-moves-dialog";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, numText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { BrigadeStockOpt } from "@/lib/brigade-stock-source";
 import { brigadeMovesInfo } from "./brigade-source-actions";
@@ -152,6 +153,43 @@ export function SourceSplitEditor({ kind, unit, parts, onChange, brigades, brus,
       <button type="button" onClick={add} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-indigo-800 hover:underline">
         <Plus size={12} /> Yana {kind === "concrete" ? "BRU" : "brigada"}
       </button>
+    </div>
+  );
+}
+
+/**
+ * «Bo'lib berish» tugmasi: avval tugma, bosilsa taqsimot (joriy manba + yana biri). «Qo'llash» — qator ostiga bo'laklar.
+ * Excel varag'i va tahrir formasida ishlatiladi.
+ */
+export function SplitLauncher({ kind, unit, qty, src, brigades, brus, taken, onApply, minFirst = 0, className }: {
+  kind: "piece" | "concrete"; unit: string; qty: string; src: string;
+  brigades: BrigadeStockOpt[] | undefined; brus: { id: string; name: string }[]; taken: Record<string, number>;
+  onApply: (parts: SplitPart[]) => void;
+  /** Birinchi bo'lak (shu qator) kamida shuncha — brigadaga berilgan qator (tahrir) */ minFirst?: number;
+  className?: string;
+}) {
+  const [parts, setParts] = useState<SplitPart[] | null>(null);
+  const start = () => {
+    const second = kind === "concrete"
+      ? brus.find((b) => b.id !== (src || brus[0]?.id))?.id ?? ""
+      : (brigades ?? []).find((b) => b.brigadeId !== src && b.free > 0)?.brigadeId ?? "";
+    setParts([{ key: 1, src, qty: qty ? String(Number(numText(qty)) || "") : "" }, { key: 2, src: second, qty: "" }]);
+  };
+  if (!parts) return (
+    <button type="button" onClick={start} className={cn("inline-flex items-center gap-1 px-1 text-xs font-medium text-indigo-700 hover:underline", className)}>
+      <Split size={12} /> Bo&apos;lib berish — {kind === "concrete" ? "bir nechta BRU dan" : "bir nechta brigadadan"}
+    </button>
+  );
+  const lowFirst = (Number(parts[0]?.qty) || 0) < minFirst - 0.0005;
+  const ok = parts.length > 1 && !lowFirst && parts.every((x) => Number(x.qty) > 0 && (kind === "piece" || x.src));
+  return (
+    <div>
+      <SourceSplitEditor kind={kind} unit={unit} parts={parts} onChange={setParts} brigades={brigades} brus={brus} taken={taken} />
+      <div className="mt-1.5 flex items-center gap-2">
+        <Button type="button" size="sm" disabled={!ok} onClick={() => { onApply(parts); setParts(null); }}>Qo&apos;llash</Button>
+        <button type="button" onClick={() => setParts(null)} className="text-xs text-slate-500 hover:underline">Bekor</button>
+        {lowFirst ? <span className="text-[11px] text-red-600">1-bo&apos;lak kamida {fmtNum(minFirst, 3)} — brigadaga berilgan</span> : !ok && <span className="text-[11px] text-slate-400">har bo&apos;lakka soni{kind === "concrete" ? " va BRU" : ""}</span>}
+      </div>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { withNds } from "@/lib/nds";
 import { cn } from "@/lib/utils";
 import { editOrder } from "../../actions";
 import type { BrigadeStockMap } from "@/lib/brigade-stock-source";
-import { BrigadeSourceCell, BrigadeSourceToggle } from "../../brigade-source";
+import { BrigadeSourceCell, BrigadeSourceToggle, SplitLauncher, type SplitPart } from "../../brigade-source";
 import { BruSelect, type BruOpt } from "../../bru-select";
 import { blockEnterSubmit, siteByAddress, submitKeepingState, type SitePlace } from "../../order-form";
 
@@ -77,6 +77,18 @@ export function OrderEditForm({ data, products, groups, canCreateProduct, sites,
     const add = Math.round(((Number(cur.qty) || 0) - keep) * 1000) / 1000;
     if (add <= 0) return rs;
     return [...rs.slice(0, i), { ...cur, qty: num(keep) }, { ...cur, key: `n${Date.now()}`, id: null, locked: false, min: 0, qty: num(add), srcId: brigadeId }, ...rs.slice(i + 1)];
+  });
+  /**
+   * «Bo'lib berish»: qatorni bir nechta brigada omboriga / BRU ga — birinchi bo'lak shu qatorda (id va brigadaga berilgani saqlanadi),
+   * qolganlari ostida yangi qatorlar (mahsulot, narx, QQS, blok bir xil).
+   */
+  const applySplit = (key: string, parts: SplitPart[], concrete: boolean) => setRows((rs) => {
+    const i = rs.findIndex((x) => x.key === key);
+    const cur = rs[i];
+    if (!cur || !parts.length) return rs;
+    const from = (x: SplitPart) => (concrete ? { bru: x.src } : { src: !!x.src, srcId: x.src });
+    const extra = parts.slice(1).map((x, k): Row => ({ ...cur, key: `n${Date.now()}${k}`, id: null, locked: false, min: 0, qty: x.qty, ...from(x) }));
+    return [...rs.slice(0, i), { ...cur, qty: parts[0]!.qty, ...from(parts[0]!) }, ...extra, ...rs.slice(i + 1)];
   });
   const addRow = () => {
     const p = products[0];
@@ -162,6 +174,12 @@ export function OrderEditForm({ data, products, groups, canCreateProduct, sites,
                       {/* Plita, ustun, blok… (beton emas): tayyorini brigada omboridan olish */}
                       {p && p.unit === "m³" && <BruSelect className="w-44" brus={brus} value={r.bru} onChange={(id) => update(r.key, { bru: id })} />}
                       {p && p.unit !== "m³" && <BrigadeSourceToggle checked={r.src} options={brigadeStock[r.productId]} onChange={(on) => toggleSource(r, on)} />}
+                      {/* 10 tadan 3 tasi — bir brigadadan, 7 tasi — boshqasidan; beton — bir nechta BRU dan */}
+                      {p && (p.unit === "m³" ? brus.length > 1 : !!brigadeStock[r.productId]?.length) && (
+                        <SplitLauncher key={`${r.key}|${r.productId}`} kind={p.unit === "m³" ? "concrete" : "piece"} unit={p.unit} qty={r.qty}
+                          src={p.unit === "m³" ? r.bru : r.src ? r.srcId : ""} brigades={brigadeStock[r.productId]} brus={brus} taken={takenFor(r)}
+                          minFirst={r.locked ? r.min : 0} onApply={(parts) => applySplit(r.key, parts, p.unit === "m³")} />
+                      )}
                     </span>
                     <span className="text-slate-500">Summa: <b className="tabular text-slate-900">{fmtNum(lineOf(r))}</b> so&apos;m</span>
                   </div>
