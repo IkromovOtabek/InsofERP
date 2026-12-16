@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X, Save, CheckCircle2, MapPin, FileSignature, UserPlus, Building2, CalendarDays, Clock, ChevronLeft, ChevronRight, Pencil, HardHat, Factory } from "lucide-react";
+import { Plus, X, Save, CheckCircle2, MapPin, FileSignature, UserPlus, Building2, CalendarDays, Clock, ChevronLeft, ChevronRight, Pencil, HardHat, Factory, Split } from "lucide-react";
 import type { DaySheetRow } from "@/lib/order-day-sheet";
 import { ORDER_STATUS, OrderStatusBadge } from "./status";
 import { Button, Callout, Card, Field as FormField, InfoButton, Input, LinkButton } from "@/components/ui";
@@ -21,8 +21,8 @@ import type { OrderRowFlags } from "./row-flags";
 import { OrderRowActions } from "./order-row-actions";
 import { editOrderGridCell, type GridCellField } from "./grid-cell-action";
 import { customerDefaults, type CustomerDefaults } from "./customer-defaults-action";
-import type { BrigadeStockMap } from "@/lib/brigade-stock-source";
-import { BrigadeSourceCell, BrigadeSourceToggle } from "./brigade-source";
+import type { BrigadeStockMap, BrigadeStockOpt } from "@/lib/brigade-stock-source";
+import { BrigadeSourceCell, BrigadeSourceToggle, SourceSplitEditor, type SplitPart } from "./brigade-source";
 import type { BruOpt } from "./bru-select";
 
 /** Mijoz obyekti va uning bloklari (A blok, B blok…) */
@@ -242,9 +242,52 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
       if (p && cp != null && (!r.price.trim() || n(r.price) === p.price)) next.price = fmtNum(cp, 2);
       return next;
     });
+  /**
+   * Mahsulot va soni hali yozilmagan qator — mijozning oxirgi zayavkasi bilan: birinchi mahsulot shu qatorga, qolganlari ostiga
+   * (mijoz, obyekt, sana, vaqt ko'chirilgan — saqlanganda bitta zayavka). Dastavka bo'lmagan bo'lsa reys «0». Brigada ombori ko'chirilmaydi.
+   */
+  const fillLast = (sec: Section, key: string, c: GridCustomer, d: CustomerDefaults) =>
+    setRows((all) => {
+      const list = [...all[sec]];
+      const i = list.findIndex((r) => r.key === key);
+      const r = list[i];
+      if (!r || customerOf(r)?.id !== c.id || r.product.trim() || r.qty.trim()) return all;
+      const items = (d.lastOrder?.items ?? []).flatMap((it) => { const pr = products.find((x) => x.id === it.productId); return pr ? [{ it, pr }] : []; });
+      if (!items.length) return all;
+      const trips = d.lastOrder?.needsDelivery === false ? "0" : r.trips;
+      const mk = (x: (typeof items)[number], base: Row): Row => ({
+        ...base, product: x.pr.name, qty: fmtNum(x.it.qty, 3), price: fmtNum(x.it.price, 2), block: x.it.block || base.block,
+        bru: brus.some((b) => b.id === x.it.bruId) ? x.it.bruId : "", src: "", error: undefined,
+      });
+      list[i] = mk(items[0]!, { ...r, trips });
+      const copy = { customer: r.customer, receiver: r.receiver, phone: r.phone, site: r.site, lat: r.lat, lng: r.lng, date: r.date, time: r.time, trips: trips === "0" ? "0" : "" };
+      list.splice(i + 1, 0, ...items.slice(1).map((x) => mk(x, { ...blank(), ...copy })));
+      if (filled(list[list.length - 1]!)) list.push(blank());
+      return { ...all, [sec]: list };
+    });
   const autofill = (sec: Section, key: string, c: GridCustomer, siteChosen: boolean) => {
-    void defaultsOf(c.id).then((d) => { if (d) fillFrom(sec, key, c, d, siteChosen); });
+    void defaultsOf(c.id).then((d) => { if (d) { fillFrom(sec, key, c, d, siteChosen); fillLast(sec, key, c, d); } });
   };
+  /**
+   * «Bo'lib berish»: qator bir nechta brigada omboriga / BRU ga — birinchi bo'lak shu qatorda, qolganlari ostida yangi qator
+   * (mijoz, mahsulot, narx, obyekt, sana, vaqt bir xil — saqlanganda bitta zayavkaning alohida qatorlari). Dastavka summasi va
+   * bosh to'lov faqat birinchi qatorda qoladi (ikki marta qo'shilmasin).
+   */
+  const splitRow = (sec: Section, key: string, parts: SplitPart[], concrete: boolean) =>
+    setRows((all) => {
+      const list = [...all[sec]];
+      const i = list.findIndex((r) => r.key === key);
+      const r = list[i];
+      if (!r || parts.length < 1) return all;
+      const from = (x: SplitPart) => (concrete ? { bru: x.src } : { src: x.src });
+      list[i] = { ...r, qty: parts[0]!.qty, ...from(parts[0]!), error: undefined };
+      list.splice(i + 1, 0, ...parts.slice(1).map((x): Row => ({
+        ...blank(), customer: r.customer, product: r.product, block: r.block, price: r.price, receiver: r.receiver, phone: r.phone,
+        site: r.site, lat: r.lat, lng: r.lng, date: r.date, time: r.time, trips: noDelivery(r) ? "0" : "", qty: x.qty, ...from(x),
+      })));
+      if (filled(list[list.length - 1]!)) list.push(blank());
+      return { ...all, [sec]: list };
+    });
   /** Qatordagi obyekt: yozilgan joy bo'yicha mijoz obyekti; joy bo'sh — mijozning oxirgi obyekti (server ham shuni oladi) */
   const siteOf = (r: Row) => {
     const c = customerOf(r);
@@ -874,7 +917,7 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
       </Card>
 
       {pop && popRow && (
-        <Popover anchor={pop.el} onClose={closePop} width={pop.kind === "customer" ? 380 : pop.kind === "time" ? 300 : pop.kind === "src" ? 320 : 260}>
+        <Popover anchor={pop.el} onClose={closePop} width={pop.kind === "customer" ? 380 : pop.kind === "time" ? 300 : pop.kind === "src" || pop.kind === "bru" ? 320 : 260}>
           {pop.kind === "bru" ? (
             <div className="space-y-1 p-1">
               <div className="text-[12px] font-semibold text-slate-800">Beton qaysi BRU dan?</div>
@@ -885,6 +928,10 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
                 </button>
               ))}
               <p className="px-2 text-[11px] leading-snug text-slate-500">Reysga o&apos;zi tushadi; yetkazilgan m³ shu BRU varag&apos;iga (Ish haqi) yoziladi.</p>
+              {brus.length > 1 && productOf(popRow) && (
+                <GridSplit key={popRow.key} kind="concrete" unit={productOf(popRow)!.unit} qty={popRow.qty} src={bruOf(popRow)} brigades={undefined} brus={brus} taken={{}}
+                  onApply={(parts) => { splitRow(pop.sec, pop.key, parts, true); closePop(); }} />
+              )}
             </div>
           ) : pop.kind === "src" ? (() => {
             // «Brigadadan olish»: belgilansa — brigadalar (nomi va erkin miqdori), soat belgisi — ombordagi harakatlar oynasi
@@ -903,6 +950,10 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
                     onChange={(id) => patchRow(pop.sec, pop.key, () => ({ src: id }))} />
                 )}
                 <p className="text-[11px] leading-snug text-slate-500">Reys yuklanganda chiqim shu brigada omboridan yoziladi; yetmasa — boshqa ombordan.</p>
+                {!!opts?.length && (
+                  <GridSplit key={popRow.key} kind="piece" unit={pp.unit} qty={popRow.qty} src={popRow.src} brigades={opts} brus={brus} taken={taken}
+                    onApply={(parts) => { splitRow(pop.sec, pop.key, parts, false); closePop(); }} />
+                )}
               </div>
             );
           })() : pop.kind === "customer" ? (
@@ -987,6 +1038,40 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
 }
 
 /** Katak ostidagi kichik oyna (mijozlar ro'yxati, sana, vaqt). Tashqariga bosilsa yoki Escape — yopiladi; aylantirilsa katak ortidan yuradi. */
+/**
+ * Popover ichidagi «Bo'lib berish»: avval tugma, bosilsa taqsimot (joriy manba + yana biri). «Qo'llash» — qator ostiga bo'laklar.
+ * Varaqning o'z strelka navigatsiyasi bor, shuning uchun muharrir `data-nav="off"`.
+ */
+function GridSplit({ kind, unit, qty, src, brigades, brus, taken, onApply }: {
+  kind: "piece" | "concrete"; unit: string; qty: string; src: string;
+  brigades: BrigadeStockOpt[] | undefined; brus: BruOpt[]; taken: Record<string, number>;
+  onApply: (parts: SplitPart[]) => void;
+}) {
+  const [parts, setParts] = useState<SplitPart[] | null>(null);
+  const start = () => {
+    const second = kind === "concrete"
+      ? brus.find((b) => b.id !== (src || brus[0]?.id))?.id ?? ""
+      : (brigades ?? []).find((b) => b.brigadeId !== src && b.free > 0)?.brigadeId ?? "";
+    setParts([{ key: 1, src, qty: qty ? String(n(qty)) : "" }, { key: 2, src: second, qty: "" }]);
+  };
+  if (!parts) return (
+    <button type="button" onClick={start} className="inline-flex items-center gap-1 px-1 text-xs font-medium text-indigo-700 hover:underline">
+      <Split size={12} /> Bo&apos;lib berish — {kind === "concrete" ? "bir nechta BRU dan" : "bir nechta brigadadan"}
+    </button>
+  );
+  const ok = parts.length > 1 && parts.every((x) => Number(x.qty) > 0 && (kind === "piece" || x.src));
+  return (
+    <div>
+      <SourceSplitEditor kind={kind} unit={unit} parts={parts} onChange={setParts} brigades={brigades} brus={brus} taken={taken} />
+      <div className="mt-1.5 flex items-center gap-2">
+        <Button type="button" size="sm" disabled={!ok} onClick={() => onApply(parts)}>Qo&apos;llash</Button>
+        <button type="button" onClick={() => setParts(null)} className="text-xs text-slate-500 hover:underline">Bekor</button>
+        {!ok && <span className="text-[11px] text-slate-400">har bo&apos;lakka soni{kind === "concrete" ? " va BRU" : ""}</span>}
+      </div>
+    </div>
+  );
+}
+
 function Popover({ anchor, onClose, width, children }: { anchor: HTMLElement; onClose: () => void; width: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const place = useCallback(() => {
