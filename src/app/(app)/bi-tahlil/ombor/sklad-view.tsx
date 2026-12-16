@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Boxes, Factory, Package, Recycle, Scale, Search, TriangleAlert } from "lucide-react";
-import { finishedTotal, type FinishedReport, type RawBalance, type RawRow } from "@/lib/fin-report/sklad";
+import { finishedTotal, type FinishedReport, type FinishedTotal, type RawBalance, type RawRow } from "@/lib/fin-report/sklad";
 import type { SP } from "../shell";
 import { fmtNum, isoDate, moneyShort, pct } from "@/lib/format";
 import { Badge, Card, CardHeader, InfoButton, Input, StatCard, Table, Td, Th, Tr } from "@/components/ui";
@@ -8,7 +8,7 @@ import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { cn } from "@/lib/utils";
 import { MonthBar, monthTitle } from "../month-bar";
 import { DRILL_LINK, DrillPanel } from "@/components/drill-panel";
-import type { Drill } from "@/lib/drill";
+import { sortDrill, type Drill } from "@/lib/drill";
 import type { StockDrillKind } from "@/lib/stock-drill";
 
 /** Tahlil → Ombor: «Insof 2026» sklad varaqlari (`lib/fin-report/sklad.ts`). */
@@ -182,17 +182,61 @@ const H = ({ t, s }: { t: string; s: string }) => (
   <span className="inline-flex flex-col leading-tight"><span>{t}</span><span className="text-[11px] font-normal text-slate-400">{s}</span></span>
 );
 
-export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP; base: string; drill?: Drill | null }) {
+type FRow = FinishedReport["rows"][number];
+/** Jami qatordagi son → panel: shu ustun qaysi mahsulotlardan yig'ilgani (`prod=jami`) */
+const TOTAL_KEY: Partial<Record<StockDrillKind, keyof FinishedTotal>> = {
+  open: "open", produced: "produced", other_in: "otherIn", defect: "defect", shipped: "shipped", other_out: "otherOut", chiqim: "out", close: "close",
+};
+const TOTAL_LABEL: Partial<Record<StockDrillKind, string>> = {
+  open: "Oy boshi qoldig'i", produced: "Ishlab chiqarildi", other_in: "Boshqa kirim", defect: "Brak", shipped: "Sotildi", other_out: "Boshqa chiqim", chiqim: "Jami chiqim", close: "Oy oxiri qoldig'i",
+};
+
+/** Sahifa filtri (guruh, brigada) bo'yicha qatorlar — jadval va jami paneli bir xil ro'yxatdan */
+function finishedRows(r: FinishedReport, sp: SP) {
   const group = sp.guruh && r.groups.includes(sp.guruh) ? sp.guruh : undefined;
   const brigade = sp.brigada && r.brigades.includes(sp.brigada) ? sp.brigada : undefined;
   // Brigada tanlansa — qatordagi sonlar shu brigada omboriniki (butun mahsulotniki emas); qiymat ham shu qoldiqdan
-  const rows = r.rows.filter((x) => (!group || x.group === group) && (!brigade || x.byBrigade[brigade]))
+  const rows: FRow[] = r.rows.filter((x) => (!group || x.group === group) && (!brigade || x.byBrigade[brigade]))
     .map((x) => {
       const b = brigade ? x.byBrigade[brigade]! : null;
       if (!b) return x;
       const c = Math.max(0, b.close);
       return { ...x, ...b, brigades: x.brigades.filter((y) => y.name === brigade), valueCost: x.cost != null ? Math.round(c * x.cost * 100) / 100 : 0, valuePrice: Math.round(c * x.price * 100) / 100 };
     });
+  return { rows, group, brigade };
+}
+const finishedHref = (base: string, sp: SP, group: string | undefined, brigade: string | undefined) =>
+  (o: Record<string, string | undefined>) => `${base}${qs({ oy: sp.oy, kor: sp.kor, guruh: group, brigada: brigade, ...o })}`;
+
+/** Jami qatordagi son bosilganda: ustun qiymati mahsulotlar bo'yicha (har biri o'z sklad harakatlariga olib boradi) */
+export function finishedTotalDrill(r: FinishedReport, sp: SP, base: string, kind: StockDrillKind): Drill | null {
+  const key = TOTAL_KEY[kind];
+  if (!key) return null;
+  const { rows, group, brigade } = finishedRows(r, sp);
+  const href = finishedHref(base, sp, group, brigade);
+  const value = finishedTotal(rows)[key];
+  const items = rows.filter((x) => Math.abs(x[key]) > 0.0005).map((x) => ({
+    date: null, title: x.name, amount: x[key], href: href({ drill: kind, prod: x.id }),
+    sub: [x.group, x.brigades.length ? x.brigades.map((b) => `${b.name} · ${fmtNum(b.qty)}`).join(", ") : null].filter(Boolean).join(" · "),
+  }));
+  return {
+    title: `Jami — ${TOTAL_LABEL[kind]}${group ? ` · ${group}` : ""}${brigade ? ` · ${brigade}` : ""}`, period: monthTitle(r.month), value, isQty: true, unit: "dona",
+    parts: [], items: sortDrill(items), note: `${items.length} ta mahsulot. Mahsulot nomini bosing — shu son qaysi sklad yozuvlaridan chiqqani ko'rinadi.`,
+  };
+}
+
+/** Rangli ustunlar: sarlavha va katak bir xil tusda — kirim yashil, brak qizil, sotildi ko'k, oy oxiri qoldig'i to'q */
+const COL = {
+  produced: { th: "bg-emerald-50 text-emerald-800", td: "bg-emerald-50/50" },
+  defect: { th: "bg-red-50 text-red-800", td: "bg-red-50/50" },
+  shipped: { th: "bg-sky-50 text-sky-800", td: "bg-sky-50/50" },
+  out: { th: "bg-slate-100 text-slate-700", td: "bg-slate-50/70" },
+  close: { th: "bg-violet-100 text-violet-900", td: "bg-violet-50/70" },
+} as const;
+const sticky = "sticky left-0 z-[1]";
+
+export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP; base: string; drill?: Drill | null }) {
+  const { rows, group, brigade } = finishedRows(r, sp);
   const t = finishedTotal(rows);
   // Boshqa kirim / chiqim (inventarizatsiya, boshlang'ich qoldiq, brigada tanlanganda ko'chirish) — bo'lsa ustun chiqadi
   const hasIn = rows.some((x) => Math.abs(x.otherIn) > 0.0005), hasOut = rows.some((x) => Math.abs(x.otherOut) > 0.0005);
@@ -202,8 +246,27 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
   const chip = (on: boolean, href: string, label: string) => (
     <Link key={label} href={href} className={cn("rounded-full border px-3 py-1 text-[13px] font-medium", on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")}>{label}</Link>
   );
-  const href = (o: Record<string, string | undefined>) => `${base}${qs({ oy: sp.oy, guruh: group, brigada: brigade, ...o })}`;
+  const href = finishedHref(base, sp, group, brigade);
   const dh = (kind: StockDrillKind, id: string) => href({ drill: kind, prod: id });
+  // Guruh bo'yicha bo'lim: guruh tanlanmagan va bir nechta bo'lsa — har guruh oxirida oraliq jami (bosilsa — shu guruh jami paneli)
+  const sections = !group && new Set(rows.map((x) => x.group)).size > 1
+    ? [...new Set(rows.map((x) => x.group))].map((g) => ({ g, rows: rows.filter((x) => x.group === g) }))
+    : [{ g: null as string | null, rows }];
+  const minus = rows.filter((x) => x.close < -0.0005).length;
+
+  /** Jami / oraliq jami qatori: har son bosiladi (`prod=jami`) */
+  const totalCells = (s: FinishedTotal, h: (kind: StockDrillKind) => string) => <>
+    <td className="text-right"><DN v={s.open} href={h("open")} /></td>
+    <td className={cn("text-right", COL.produced.td)}><DN v={s.produced} href={h("produced")} className="text-emerald-800" /></td>
+    {hasIn && <td className="text-right"><DN v={s.otherIn} href={h("other_in")} /></td>}
+    <td className={cn("text-right", COL.defect.td)}><DN v={s.defect} href={h("defect")} className="text-red-700" /></td>
+    <td className={cn("text-right", COL.shipped.td)}><DN v={s.shipped} href={h("shipped")} className="text-sky-800" /></td>
+    {hasOut && <td className="text-right"><DN v={s.otherOut} href={h("other_out")} className="text-amber-700" /></td>}
+    <td className={cn("text-right", COL.out.td)}><DN v={s.out} href={h("chiqim")} /></td>
+    <td className={cn("text-right", COL.close.td)}><DN v={s.close} href={h("close")} className={s.close < 0 ? "text-red-600" : "text-violet-900"} /></td>
+    <td /><td />
+    <td className="text-right"><N v={s.valueCost} /></td><td className="text-right"><N v={s.valuePrice} /></td>
+  </>;
 
   return (
     <div className="space-y-5">
@@ -214,12 +277,13 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
             <p>Qoldiq oy boshida + ishlab chiqarildi + boshqa kirim − jami chiqim = qoldiq oy oxirida. Jami chiqim = brak + sotildi + boshqa chiqim.</p>
             <p>Sotildi — reys bilan jo&apos;natilgan va Realizatsiyadagi reyssiz sotuv (obyektdan qaytgani ayirilgan).</p>
             <p>Qizil minus qoldiq — hovliga kiritilganidan ko&apos;p sotilgan: ishlab chiqarilgani kiritilmagan yoki sotuvda boshqa nomdagi mahsulot tanlangan. Sonni bosib, qaysi yozuvlardan chiqqanini ko&apos;ring.</p>
+            <p>Jami va guruh jami qatoridagi son ham bosiladi — shu son qaysi mahsulotlardan yig&apos;ilgani chiqadi.</p>
             <p>Brak — sex sahifasi, brigadir ilovasi yoki «Tayyor mahsulot qo&apos;shish» → «Brak» varag&apos;ida yozilgani (hovlidan hisobdan chiqadi).</p>
             <p>Dona mahsulot (beton omborda turmaydi). Ishlab chiqarildi — brigada topshirig&apos;i va brigada «Qo&apos;lda qo&apos;shildi» kirimi; jo&apos;natildi — reyslar (obyektdan qaytgani ayirilgan). «Kim ishlab chiqardi» — shu oyda ishlab chiqargan brigadalar (miqdori bilan); shu oy ishlab chiqarilmagan mahsulotda «—». Brigada tanlansa, sonlar shu brigada omboriniki. Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
           </InfoButton>
         </h2>
       </div>
-      <MonthBar base={base} month={r.month} keep={{ guruh: group, brigada: brigade }}>
+      <MonthBar base={base} month={r.month} keep={{ kor: sp.kor, guruh: group, brigada: brigade }}>
         <ExcelButton file={`Tayyor mahsulot ${r.month}`} sheets={[{ name: "Tayyor mahsulot", rows: rows.map((x) => ({
           Mahsulot: x.name, "Kim ishlab chiqardi": x.brigades.map((b) => b.name).join(", "), Guruh: x.group, [`Qoldiq ${d1}`]: x.open, "Ishlab chiqarildi": x.produced,
           "Boshqa kirim": x.otherIn || null, Brak: x.defect || null, Sotildi: x.shipped, "Boshqa chiqim": x.otherOut || null, "Jami chiqim": x.out, [`Qoldiq ${dEnd}`]: x.close, "Tannarx narxi (1 dona)": x.cost, "Sotuv narxi (1 dona)": x.price, "Qiymati (tannarxda)": x.valueCost, "Qiymati (sotuv narxida)": x.valuePrice,
@@ -227,9 +291,9 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
       </MonthBar>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-        <StatCard label="Oy oxiri qoldiq" value={`${fmtNum(t.close)} dona`} hint={`oy boshida ${fmtNum(t.open)} dona`} icon={Package} href="#tayyor" />
-        <StatCard label="Ishlab chiqarildi" value={`${fmtNum(t.produced)} dona`} hint={t.produced > 0 ? `brak ${pct((t.defect / t.produced) * 100)}` : "oy davomida"} icon={Factory} tone="brand" href={`/bi-tahlil/ishlab-chiqarish?from=${r.month}-01&to=${monthEnd(r.month)}`} />
-        <StatCard label="Jami chiqim" value={`${fmtNum(t.out)} dona`} hint={`brak ${fmtNum(t.defect)} · sotildi ${fmtNum(t.shipped)}${t.otherOut ? ` · boshqa ${fmtNum(t.otherOut)}` : ""}`} icon={TriangleAlert} tone={t.defect > 0 ? "danger" : undefined} href="#tayyor" />
+        <StatCard label="Oy oxiri qoldiq" value={`${fmtNum(t.close)} dona`} hint={`oy boshida ${fmtNum(t.open)} dona${minus ? ` · minusda ${minus} ta` : ""}`} icon={Package} tone={minus ? "warning" : undefined} href={href({ drill: "close", prod: "jami" })} />
+        <StatCard label="Ishlab chiqarildi" value={`${fmtNum(t.produced)} dona`} hint={t.produced > 0 ? `brak ${pct((t.defect / t.produced) * 100)}` : "oy davomida"} icon={Factory} tone="brand" href={href({ drill: "produced", prod: "jami" })} />
+        <StatCard label="Jami chiqim" value={`${fmtNum(t.out)} dona`} hint={`brak ${fmtNum(t.defect)} · sotildi ${fmtNum(t.shipped)}${t.otherOut ? ` · boshqa ${fmtNum(t.otherOut)}` : ""}`} icon={TriangleAlert} tone={t.defect > 0 ? "danger" : undefined} href={href({ drill: "chiqim", prod: "jami" })} />
         <StatCard label="Qiymati (tannarxda)" value={moneyShort(t.valueCost)} hint={fmtNum(t.valueCost)} icon={Boxes} href="#tayyor" />
         <StatCard label="Qiymati (sotuv narxida)" value={moneyShort(t.valuePrice)} hint={t.valueCost ? `ustama ${moneyShort(t.valuePrice - t.valueCost)}` : fmtNum(t.valuePrice)} icon={Boxes} tone="success" href="#tayyor" />
       </div>
@@ -242,53 +306,60 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
       )}
 
       <div id="tayyor" className="scroll-mt-20">
-        <Table maxHeight="70vh">
+        <Table maxHeight="72vh">
           <thead>
             <tr>
-              <Th>Mahsulot</Th><Th><H t="Kim ishlab chiqardi" s="brigada · dona, shu oyda" /></Th><Th>Guruh</Th>
+              <Th className="left-0 z-[3] min-w-48">Mahsulot</Th><Th><H t="Kim ishlab chiqardi" s="brigada · dona, shu oyda" /></Th><Th>Guruh</Th>
               <Th right><H t={`Qoldiq ${d1}`} s="oy boshida hovlida" /></Th>
-              <Th right className="text-emerald-700"><H t="+ Ishlab chiqarildi" s="brigadalar kiritgan" /></Th>
+              <Th right className={COL.produced.th}><H t="+ Ishlab chiqarildi" s="brigadalar kiritgan" /></Th>
               {hasIn && <Th right className="text-emerald-700"><H t="+ Boshqa kirim" s="inventarizatsiya, qo'lda" /></Th>}
-              <Th right className="text-red-700"><H t="− Brak" s="hisobdan chiqdi" /></Th>
-              <Th right className="text-sky-700"><H t="− Sotildi" s="reys va reyssiz sotuv" /></Th>
-              {hasOut && <Th right><H t="− Boshqa chiqim" s="inventarizatsiya, qo'lda" /></Th>}
-              <Th right><H t="Jami chiqim" s="brak + sotildi + boshqa" /></Th>
-              <Th right><H t={`= Qoldiq ${dEnd}`} s="oy oxirida hovlida" /></Th>
+              <Th right className={COL.defect.th}><H t="− Brak" s="hisobdan chiqdi" /></Th>
+              <Th right className={COL.shipped.th}><H t="− Sotildi" s="reys va reyssiz sotuv" /></Th>
+              {hasOut && <Th right className="text-amber-700"><H t="− Boshqa chiqim" s="inventarizatsiya, qo'lda" /></Th>}
+              <Th right className={COL.out.th}><H t="Jami chiqim" s="brak + sotildi + boshqa" /></Th>
+              <Th right className={COL.close.th}><H t={`= Qoldiq ${dEnd}`} s="oy oxirida hovlida" /></Th>
               <Th right><H t="Tannarx" s="1 dona" /></Th><Th right><H t="Sotuv narxi" s="1 dona" /></Th>
               <Th right><H t="Qoldiq qiymati" s="tannarxda" /></Th><Th right><H t="Qoldiq qiymati" s="sotuv narxida" /></Th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((x) => (
-              <Tr key={x.id}>
-                <Td className="min-w-44"><Link href={`/stock/products/${x.id}`} className="hover:underline">{x.name}</Link></Td>
-                <Td>{x.brigades.length ? <div className="flex flex-wrap gap-1">{x.brigades.map((b) => <Badge key={b.name} color="slate" dot={false}>{b.name} · {fmtNum(b.qty)}</Badge>)}</div> : <span className="text-slate-300">—</span>}</Td>
-                <Td className="whitespace-nowrap text-slate-600">{x.group}</Td>
-                <Td right><DN v={x.open} href={dh("open", x.id)} /></Td>
-                <Td right className="bg-emerald-50/50"><DN v={x.produced} href={dh("produced", x.id)} /></Td>
-                {hasIn && <Td right><DN v={x.otherIn} href={dh("other_in", x.id)} /></Td>}
-                <Td right className="bg-red-50/50"><DN v={x.defect} href={dh("defect", x.id)} className={x.defect ? "text-red-700" : undefined} /></Td>
-                <Td right className="bg-sky-50/50"><DN v={x.shipped} href={dh("shipped", x.id)} /></Td>
-                {hasOut && <Td right><DN v={x.otherOut} href={dh("other_out", x.id)} className="text-amber-700" /></Td>}
-                <Td right className="font-medium"><DN v={x.out} href={dh("chiqim", x.id)} /></Td>
-                <Td right className={cn("font-semibold", x.close < 0 ? "text-red-600" : "text-slate-900")}><DN v={x.close} href={dh("close", x.id)} /></Td>
-                <Td right>{x.cost != null ? fmtNum(x.cost) : <span className="text-xs text-amber-700">tannarx yo&apos;q</span>}</Td>
-                <Td right><N v={x.price} /></Td>
-                <Td right><N v={x.valueCost} /></Td>
-                <Td right><N v={x.valuePrice} /></Td>
-              </Tr>
-            ))}
+            {sections.map((sec) => [
+              ...sec.rows.map((x) => {
+                const neg = x.close < -0.0005;
+                return (
+                  <Tr key={x.id} className={neg ? "bg-red-50/60" : undefined}>
+                    <Td className={cn(sticky, "min-w-48", neg ? "bg-red-50" : "bg-white")}><Link href={`/stock/products/${x.id}`} className="font-medium text-slate-900 hover:underline">{x.name}</Link></Td>
+                    <Td>{x.brigades.length ? <div className="flex flex-wrap gap-1">{x.brigades.map((b) => <Badge key={b.name} color="slate" dot={false}>{b.name} · {fmtNum(b.qty)}</Badge>)}</div> : <span className="text-slate-300">—</span>}</Td>
+                    <Td className="whitespace-nowrap text-slate-500">{x.group}</Td>
+                    <Td right className="text-slate-600"><DN v={x.open} href={dh("open", x.id)} /></Td>
+                    <Td right className={COL.produced.td}><DN v={x.produced} href={dh("produced", x.id)} className="font-medium text-emerald-800" /></Td>
+                    {hasIn && <Td right><DN v={x.otherIn} href={dh("other_in", x.id)} /></Td>}
+                    <Td right className={COL.defect.td}><DN v={x.defect} href={dh("defect", x.id)} className="font-medium text-red-700" /></Td>
+                    <Td right className={COL.shipped.td}><DN v={x.shipped} href={dh("shipped", x.id)} className="font-medium text-sky-800" /></Td>
+                    {hasOut && <Td right><DN v={x.otherOut} href={dh("other_out", x.id)} className="text-amber-700" /></Td>}
+                    <Td right className={cn("font-medium", COL.out.td)}><DN v={x.out} href={dh("chiqim", x.id)} /></Td>
+                    <Td right className={cn("text-[14.5px] font-bold", COL.close.td, neg ? "text-red-600" : "text-violet-950")}><DN v={x.close} href={dh("close", x.id)} /></Td>
+                    <Td right className="text-slate-500">{x.cost != null ? fmtNum(x.cost) : <span className="text-xs text-amber-700">tannarx yo&apos;q</span>}</Td>
+                    <Td right className="text-slate-500"><N v={x.price} /></Td>
+                    <Td right><N v={x.valueCost} /></Td>
+                    <Td right><N v={x.valuePrice} /></Td>
+                  </Tr>
+                );
+              }),
+              ...(sec.g ? [(
+                <tr key={`g:${sec.g}`} className="bg-slate-100/80 font-semibold text-slate-900 [&>td]:whitespace-nowrap [&>td]:border-y [&>td]:border-slate-200 [&>td]:px-4 [&>td]:py-2.5 [&>td]:tabular">
+                  <td colSpan={3} className={cn(sticky, "bg-slate-100")}>{sec.g} — jami <span className="ml-1 text-xs font-normal text-slate-500">{sec.rows.length} ta</span></td>
+                  {totalCells(finishedTotal(sec.rows), (kind) => href({ guruh: sec.g!, drill: kind, prod: "jami" }))}
+                </tr>
+              )] : []),
+            ])}
             {rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-10 text-center text-sm text-slate-500">Tayyor mahsulot harakati yo&apos;q</td></tr>}
           </tbody>
           {rows.length > 0 && (
-            <tfoot>
-              <tr className="bg-slate-50 font-bold text-slate-900 [&>td]:whitespace-nowrap [&>td]:border-t-2 [&>td]:border-slate-200 [&>td]:px-4 [&>td]:py-3 [&>td]:tabular">
-                <td colSpan={3}>Jami</td>
-                <td className="text-right">{fmtNum(t.open)}</td><td className="text-right">{fmtNum(t.produced)}</td>
-                {hasIn && <td className="text-right">{fmtNum(t.otherIn)}</td>}
-                <td className="text-right text-red-700">{fmtNum(t.defect)}</td><td className="text-right">{fmtNum(t.shipped)}</td>
-                {hasOut && <td className="text-right">{fmtNum(t.otherOut)}</td>}
-                <td className="text-right">{fmtNum(t.out)}</td><td className="text-right">{fmtNum(t.close)}</td><td /><td /><td className="text-right">{fmtNum(t.valueCost)}</td><td className="text-right">{fmtNum(t.valuePrice)}</td>
+            <tfoot className="sticky bottom-0 z-[2]">
+              <tr className="bg-slate-50 text-[14.5px] font-bold text-slate-900 shadow-[0_-1px_0_var(--color-slate-300)] [&>td]:whitespace-nowrap [&>td]:border-t-2 [&>td]:border-slate-300 [&>td]:px-4 [&>td]:py-3 [&>td]:tabular">
+                <td colSpan={3} className={cn(sticky, "bg-slate-50")}>JAMI <span className="ml-1 text-xs font-normal text-slate-500">{rows.length} ta mahsulot</span></td>
+                {totalCells(t, (kind) => href({ drill: kind, prod: "jami" }))}
               </tr>
             </tfoot>
           )}

@@ -31,17 +31,19 @@ type Shown = { row: YardMonthRow; days: YardCell[]; month: YardCell };
  * Ochiq kunlardagi (bugun va o'tgan 31 kun) «Ishlab ch.» katagi tahrirlanadi: yangi son eskisidan ko'p bo'lsa farqi brigada omboriga kirim
  * bo'ladi (oddiy formadagi kabi — xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Kamaytirish bu yerda yo'q.
  */
-export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products, groups, canCreateProduct, showPrices, canReduce }: {
+export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products = [], groups = [], canCreateProduct = false, showPrices, canReduce, readOnly = false }: {
   ym: string; monthLabel: string; prevHref: string; nextHref: string | null;
   days: number; blocks: YardMonthBlock[];
   /** YYYY-MM-DD: tahrir oynasi */
   today: string; minDate: string;
   warehouses: { id: string; name: string; href: string }[]; warehouseId: string;
-  products: CatalogProduct[]; groups: CatalogGroup[]; canCreateProduct: ProductCreate;
+  products?: CatalogProduct[]; groups?: CatalogGroup[]; canCreateProduct?: ProductCreate;
   /** Tannarx / sotuv narxi ustunlari */
   showPrices: boolean;
   /** «Ishlab ch.»ni kamaytirish / 0 qilish / bo'shatish (`stock.yard_edit`, sukut: direktor) */
   canReduce: boolean;
+  /** Faqat ko'rish (Tahlil → Ombor → Tayyor mahsulot): katak yozilmaydi, mahsulot qo'shilmaydi, bo'sh qatorlar sukut bo'yicha yashirin */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   /** Yozilayotgan (hali saqlanmagan yoki serverdan yangi qiymat qaytmagan) kataklar matni */
@@ -56,13 +58,13 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   const [picker, setPicker] = useState<string | null>(null);
   /** Ko'rinish filtri (jamilarga ta'sir qilmaydi): nom bo'yicha qidiruv va oy davomida umuman harakatsiz qatorlarni yashirish */
   const [q, setQ] = useState("");
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [hideEmpty, setHideEmpty] = useState(readOnly);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const iso = (d: number) => `${ym}-${pad(d)}`;
-  const editable = (d: number) => iso(d) >= minDate && iso(d) <= today;
+  const editable = (d: number) => !readOnly && iso(d) >= minDate && iso(d) <= today;
   const todayDay = today.startsWith(ym) ? Number(today.slice(8, 10)) : null;
   const dayList = Array.from({ length: days }, (_, i) => i + 1);
 
@@ -270,9 +272,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
             {warehouses.map((w) => <Link key={w.id} href={w.href} className={cn("rounded-full border px-3 py-1.5 text-sm", w.id === warehouseId ? "border-brand-400 bg-brand-50 font-semibold text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{w.name}</Link>)}
           </div>
         )}
-        <div role="status" className={cn("ml-auto flex items-center gap-1.5 text-sm", busy ? "text-sky-700" : msg?.ok === false ? "text-red-600" : "text-emerald-700")}>
+        {!readOnly && <div role="status" className={cn("ml-auto flex items-center gap-1.5 text-sm", busy ? "text-sky-700" : msg?.ok === false ? "text-red-600" : "text-emerald-700")}>
           {busy ? <><Loader2 size={15} className="animate-spin" /> Saqlanmoqda…</> : msg ? <>{msg.ok && <Check size={15} />} {msg.text}</> : <span className="text-slate-500">Katakka son yozing — o&apos;zi saqlanadi</span>}
-        </div>
+        </div>}
       </div>
 
       <div ref={box} lang="ru" className="relative max-w-full overflow-auto overscroll-contain rounded-(--radius-card) border border-slate-200/70 bg-white" style={{ maxHeight: "74vh" }}>
@@ -281,7 +283,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
             <tr>
               <SheetTh rowSpan={2} className={cn(STICKY_NO, "z-20 bg-slate-50")}>№</SheetTh>
               <SheetTh rowSpan={2} className={cn(STICKY_NAME, "z-20 bg-slate-50")}>Nomi mahsulot</SheetTh>
-              {dayList.map((d) => <th key={d} colSpan={3} {...(d === todayDay ? { "data-today": "" } : {})} title={editable(d) ? undefined : iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
+              {dayList.map((d) => <th key={d} colSpan={3} {...(d === todayDay ? { "data-today": "" } : {})} title={readOnly || editable(d) ? undefined : iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
               {showPrices && <><SheetTh rowSpan={2}>Tannarx</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh><SheetTh rowSpan={2}>Sotuv narxi</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh></>}
               <SheetTh colSpan={3} tone="blue" className="sticky right-0 z-20 border-l-2 border-l-slate-300" title="Oy jami — avtomatik, kiritilmaydi">{monthLabel.split(" ")[0]}</SheetTh>
             </tr>
@@ -305,7 +307,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
                     <td colSpan={width} className="border-b border-slate-200 bg-slate-100 p-0">
                       <div className="sticky left-0 inline-flex items-center gap-3 px-3 py-1.5 text-[13px] font-semibold text-slate-900">
                         {b.name}
-                        {b.brigadeId && <button type="button" onClick={() => setPicker(bid)} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-white"><Plus size={13} /> Mahsulot qo&apos;shish</button>}
+                        {b.brigadeId && !readOnly && <button type="button" onClick={() => setPicker(bid)} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-white"><Plus size={13} /> Mahsulot qo&apos;shish</button>}
                       </div>
                     </td>
                   </tr>
@@ -313,12 +315,12 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
                     <tr key={r.row.productId} className="ui-str">
                       <SheetTd center muted className={STICKY_NO}>{i + 1}</SheetTd>
                       <SheetTd className={cn(STICKY_NAME, "truncate")}><span title={r.row.name}>{r.row.name}</span></SheetTd>
-                      {cells(r.days, false, b.brigadeId ? { bid, pid: r.row.productId, base: r.row.days } : undefined)}
+                      {cells(r.days, false, b.brigadeId && !readOnly ? { bid, pid: r.row.productId, base: r.row.days } : undefined)}
                       {tail(r.month, r.row.cost, r.row.price, r.month.close * (r.row.cost ?? 0), r.month.close * r.row.price)}
                     </tr>
                   ))}
                   {!rows.some(visible) && (
-                    <tr><td colSpan={width} className="border-b border-slate-200 px-3 py-2 text-sm text-slate-400"><span className="sticky left-3">{rows.length ? "Filtrga mos mahsulot yo'q" : "Mahsulot yo'q — «Mahsulot qo'shish» bilan qator oching"}</span></td></tr>
+                    <tr><td colSpan={width} className="border-b border-slate-200 px-3 py-2 text-sm text-slate-400"><span className="sticky left-3">{rows.length ? "Filtrga mos mahsulot yo'q" : readOnly ? "Mahsulot yo'q" : "Mahsulot yo'q — «Mahsulot qo'shish» bilan qator oching"}</span></td></tr>
                   )}
                   <tr className="[&>td]:bg-amber-50">
                     <SheetTd className={STICKY_NO}></SheetTd>
@@ -347,9 +349,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
         </table>
       </div>
 
-      <ProductPicker open={picker !== null} products={products} groups={groups} canCreate={canCreateProduct}
+      {!readOnly && <ProductPicker open={picker !== null} products={products} groups={groups} canCreate={canCreateProduct}
         onClose={() => setPicker(null)}
-        onPick={(id) => { if (picker !== null) setExtra((s) => ({ ...s, [picker]: [...(s[picker] ?? []).filter((x) => x !== id), id] })); setPicker(null); }} />
+        onPick={(id) => { if (picker !== null) setExtra((s) => ({ ...s, [picker]: [...(s[picker] ?? []).filter((x) => x !== id), id] })); setPicker(null); }} />}
     </div>
   );
 }
