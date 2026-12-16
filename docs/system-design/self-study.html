@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insof ERP system design</title>
+<meta name="claude:search" content="Beton zavodi ERP tizimi misolida system design bo'yicha mustaqil o'quv qo'llanma. Bosiladigan arxitektura sxemasi, 12 dars: qaror, sabab, narxi va kod manzili, har birida mashq savoli va yashirin javob. Har darsda koddan va prod serverdan olingan faktlar, pastda real hodisalar (502, swap, version skew) tahlili; kurs, darslik, postmortem.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff6f3,#271d19);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5d5450,#b9aaa3);--teal:light-dark(#0d7680,#4fc1cb);--cl:light-dark(#990f3d,#ff6f9a);--line:light-dark(#e8c3b8,#47342d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.w{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px}
+h2{font-weight:800;font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 8px}
+h3{font-weight:800;font-size:21px;line-height:1.2;margin:0}
+p{max-width:70ch;margin:0 0 10px}
+.lead{font-size:18px;color:var(--mute)}
+.scroll{overflow-x:auto}
+code{font:14px ui-monospace,Menlo,monospace;background:light-dark(#fbd2c6,#3a2b25);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:32px;align-items:center}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.stats{display:flex;flex-wrap:wrap;gap:22px;margin-top:18px}
+.stats b{display:block;font-size:30px;font-weight:800;line-height:1;color:var(--teal)}
+.stats span{font-size:14px;color:var(--mute)}
+svg text{font-family:"Libre Franklin",system-ui,sans-serif}
+.nd{cursor:pointer}.nd rect{fill:var(--card);stroke:var(--ink);stroke-width:1.5;transition:fill .15s}
+.nd:hover rect,.nd:focus rect{fill:light-dark(#fbd2c6,#3a2b25)}.nd:focus{outline:none}.nd:focus rect{stroke:var(--cl);stroke-width:3}
+.nd.db rect{fill:var(--teal);stroke:var(--teal)}.nd.db text{fill:#fff}
+.nd.ctl rect{stroke:var(--cl);stroke-width:2.5}
+.ln{stroke:var(--mute);stroke-width:1.5;fill:none}
+.hint{font-size:14px;color:var(--mute);margin-top:6px}
+#tip{margin-top:10px;padding:12px 14px;border-left:4px solid var(--cl);background:var(--card);min-height:64px}
+nav.scroll{display:flex;gap:8px;padding:10px max(5vw,16px);background:var(--ink);position:sticky;top:0;z-index:5}
+nav a{flex:none;color:var(--bg);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:999px;border:1px solid transparent}
+nav a:hover,nav a:focus-visible{border-color:var(--bg)}
+nav a.done{background:var(--teal);color:#fff}
+.prog{display:flex;align-items:center;gap:12px;margin:18px 0 0}
+.bar{flex:1;max-width:360px;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .3s}
+.ls{display:grid;gap:22px}
+.l{background:var(--card);border-radius:10px;padding:clamp(18px,3vw,30px)}
+.lh{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.lh small{color:var(--cl);font-weight:600;font-size:14px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:14px 0}
+@media(max-width:820px){.g3{grid-template-columns:minmax(0,1fr)}}
+.g3 h4{margin:0 0 4px;font-size:14px;font-weight:800;color:var(--teal)}
+.g3 h4.n{color:var(--cl)}
+.g3 p{font-size:15.5px;margin:0}
+.kod{font-size:14px;color:var(--mute)}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+summary:focus-visible,button:focus-visible,label:focus-within{outline:3px solid var(--cl);outline-offset:2px}
+.q{font-weight:600;margin:4px 0 8px}
+.ans{padding:10px 14px;background:var(--bg);border-radius:8px}
+.ans p{font-size:15.5px}
+label.chk{display:inline-flex;align-items:center;gap:10px;margin-top:12px;min-height:44px;cursor:pointer;font-weight:600}
+label.chk input{width:22px;height:22px;accent-color:var(--teal)}
+.steps{display:grid;gap:10px;counter-reset:s}
+.steps div{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+.steps div::before{counter-increment:s;content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--cl);color:#fff;font-weight:800;display:grid;place-items:center}
+.fk{margin:12px 0 4px;padding:12px 14px;border-radius:8px;background:var(--bg)}
+.fk h4{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--cl)}
+.fk ul{margin:0;padding-left:18px}.fk li{font-size:15px;margin:3px 0}
+.fk b{font-variant-numeric:tabular-nums}
+.src{font-size:13px;color:var(--mute)}
+.ch{display:grid;gap:6px;margin:16px 0 6px;max-width:760px}
+.ch div{display:grid;grid-template-columns:62px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px;font-variant-numeric:tabular-nums}
+.ch span.b{display:flex;height:18px;border-radius:3px;overflow:hidden;background:var(--line)}
+.ch span.b i{display:block;height:100%}
+.ch .o{background:var(--cl)}.ch .s{background:var(--teal)}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.dark{background:var(--ink);color:var(--bg)}.dark p,.dark .lead{color:var(--bg)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="w top">
+<div>
+<h1>Insof ERP orqali system design</h1>
+<p class="lead">O'zingiz yozgan tizim — eng yaxshi darslik. Har darsda bitta tamoyil: qaror, sabab, narxi, kod manzili va uni tasdiqlovchi raqamlar. Pastda — prod serverdagi haqiqiy hodisalar asosida 6 ta texnik dars.</p>
+<div class="stats">
+<div><b>185</b><span>korxona bazasi modeli</span></div>
+<div><b>198</b><span>migratsiya</span></div>
+<div><b>12 + 6</b><span>dars va prod hodisasi</span></div>
+</div>
+<div class="prog"><div class="bar"><i id="pb"></i></div><span id="pt">0 / 18</span></div>
+</div>
+<div>
+<div class="scroll">
+<svg id="arch" viewBox="0 0 720 430" style="width:100%;min-width:600px;display:block" role="img" aria-label="Insof platformasi arxitekturasi">
+<g id="lines"></g><g id="nodes"></g>
+</svg>
+</div>
+<p class="hint">Sxemadagi blokni bosing — u qaysi darsga tegishli ekanini ko'rasiz.</p>
+<div id="tip">Brauzer va ECO ilovasi nginx orqali har korxonaning alohida Node jarayoniga boradi; har jarayonning o'z bazasi bor. IT panel ularni yuqoridan boshqaradi.</div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" id="nav"></nav>
+
+<main class="band"><div class="w">
+<h2>Darslar</h2>
+<p class="lead">Tartib bilan o'qing: har biri oldingisiga tayanadi. Savolga avval o'zingiz javob yozing, keyin ochib solishtiring.</p>
+<div class="ls" id="ls"></div>
+</div></main>
+
+<section class="band" id="texnik"><div class="w">
+<h2>Texnik darslar: prod serverdan olingan faktlar</h2>
+<p class="lead">2026-12-14 kuni prod serverda faqat o'qiydigan buyruqlar bilan qilingan tekshiruv natijalari. Har raqamning yonida u qaysi buyruq yoki logdan olingani yozilgan — o'zingiz qayta tekshira olasiz.</p>
+<h3>Kunlik 502 javoblar, nginx access.log</h3>
+<div class="ch" id="ch"></div>
+<p class="key"><span><i style="background:var(--cl)"></i>Sayt sahifalari va API: jarayon javob bermagan</span><span><i style="background:var(--teal)"></i>/api/crm/live-ai/stt: ilovaning o'zi 502 qaytargan</span></p>
+<p class="src">Manba: <code>zcat -f /var/log/nginx/access.log*</code>, 502 holatlar kun va yo'l bo'yicha. 4–6 va 13-dekabrda 502 yo'q. Jami: 1 156 ta sayt uzilishi, 3 792 ta STT xatosi.</p>
+<div class="ls" id="tx" style="margin-top:22px"></div>
+</div></section>
+
+<section class="band dark"><div class="w">
+<h2>O'qish usuli</h2>
+<p class="lead">Bir darsga kuniga 30–45 daqiqa — ikki haftada butun kurs.</p>
+<div class="steps">
+<div><p><b>Kodni oching.</b> Darsdagi fayl manzilini muharrirda oching va izohlarni o'qing — loyihada «nega» deyarli har joyda yozilgan.</p></div>
+<div><p><b>Buzib ko'ring.</b> Dev bazada qulfni olib tashlab, ikki tabdan bir vaqtda chiqim qiling. Xatoni o'z ko'zingiz bilan ko'rish — eng tez o'rganish.</p></div>
+<div><p><b>Savolga yozma javob bering.</b> Keyin javobni ochib solishtiring. Farq bo'lsa — darsni qayta o'qing.</p></div>
+<div><p><b>Umumiy nomini o'rganing.</b> Har darsdagi atama (masalan, «advisory lock», «expand–contract») bilan internetdan bitta maqola o'qing: shunda intervyuda ham, boshqa loyihada ham shu tilda gapira olasiz.</p></div>
+</div>
+</div></section>
+
+<script>
+{
+const L=[
+{id:"monolit",t:"Modulli monolit",c:"Monolit va mikroservis",
+q:"Butun ERP — bitta Next.js ilovasi: sahifa, server action va biznes mantiq bitta kodda, bitta buildda. Modullar papka bo'yicha ajratilgan: <code>app/(app)/&lt;modul&gt;</code> — ekran, <code>lib/&lt;bo'lim&gt;.ts</code> — mantiq.",
+n:"Kichik jamoa uchun mikroservis — ortiqcha tarmoq, versiya va deploy murakkabligi. Monolitda bitta tranzaksiya bilan zayavka, sklad va kassani birga yozish mumkin — bu ERP uchun eng muhimi.",
+x:"Node bitta oqimda ishlaydi: bitta uzoq hisob (masalan, yillik Tahlil) shu korxonaning boshqa so'rovlarini kuttiradi. Oddiy xato faqat bitta so'rovni buzadi, lekin xotira tugashi yoki cheksiz sikl butun jarayonni to'xtatadi. Build xotirasi kod bilan birga o'sadi.",
+k:["src/app/(app)/","src/lib/orders.ts","src/lib/stock.ts"],
+s:"Qachon Insof'dan bitta qismni alohida servisga ajratish o'rinli bo'ladi? Bitta misol keltiring.",
+a:"Mustaqil yuk va mustaqil hayot sikli bo'lganda. Haqiqiy misol allaqachon bor: <b>Insof ECO</b> (haydovchi ilovasi API'si) alohida tizim — u GPS nuqtalarini tez-tez yozadi va ERP'siz ham ishlashi kerak. Yana bir nomzod — AI video/SMM yaratish: uzoq, CPU og'ir ish, ERP so'rovlariga xalaqit bermasligi kerak. Sklad yoki kassani ajratish esa xato bo'lardi: ular bir tranzaksiyada yoziladi."},
+{id:"tenant",t:"Ko'p korxona: alohida baza va jarayon",c:"Multi-tenancy",
+q:"Har korxona — o'z Postgres bazasi, o'z Node jarayoni (<code>insof-erp@&lt;slug&gt;</code>), o'z <code>tenants/&lt;slug&gt;.env</code>. Kod bitta build. IT panel (<code>INSOF_MODE=control</code>) alohida control bazada faqat korxonalar ro'yxatini saqlaydi.",
+n:"Eng kuchli izolyatsiya: bir korxona ma'lumoti boshqasiga hech qachon sizmaydi — <code>WHERE tenant_id</code> ni unutish xavfi yo'q. Zaxira, tiklash va o'chirish korxona bo'yicha oson. Bir korxonaning og'ir so'rovi boshqasini yiqitmaydi.",
+x:"Har korxona alohida jarayon sifatida RAM yeydi, migratsiya har bazaga alohida yuradi, korxonalararo hisobot qiyin. 8 GB serverda korxonalar soni cheklangan.",
+k:["docs/deploy/PLATFORMA.md","src/lib/tenant.ts","src/lib/control/"],
+s:"Uchta model bor: (1) umumiy jadval + tenant_id, (2) bitta baza, har korxonaga schema, (3) har korxonaga baza. 500 ta kichik korxona bo'lsa, qaysi birini tanlaysiz va nega?",
+a:"500 ta kichik korxonada (3) — 500 ta jarayon va baza, juda qimmat. Odatda (1) tanlanadi: bitta jarayonlar to'plami, <code>tenant_id</code> + Postgres Row Level Security bilan himoya. Insof (3) ni tanlagan, chunki korxonalar kam, yirik va ma'lumot izolyatsiyasi biznes uchun hal qiluvchi. Gibrid ham bor: kichiklar umumiy bazada, yiriklar alohida."},
+{id:"auth",t:"Sessiya: JWT + sessionVersion",c:"Stateless va stateful autentifikatsiya",
+q:"Kirishda JWT cookie beriladi (<code>jose</code>). Middleware (Edge) faqat imzo va muddatni tekshiradi — bazaga bormaydi. Sahifa va action ichida <code>getSession</code> bazadan hisob faolligi va <code>sessionVersion</code> ni solishtiradi.",
+n:"Sof JWT'ni bekor qilib bo'lmaydi. <code>sessionVersion</code> ni oshirish — paroli almashgan yoki ishdan bo'shagan xodimning barcha tokenlarini birdan o'chiradi. Middleware esa tez qoladi.",
+x:"Har himoyalangan so'rovda bitta qo'shimcha baza so'rovi. Middleware'ga ishonib <code>requirePage</code> ni unutsangiz — teshik (RSC navigatsiyada layout o'tkazib yuborilishi mumkin).",
+k:["src/middleware.ts","src/lib/auth.ts","src/lib/page-guard.ts"],
+s:"Nega mobil ilova tokeni (<code>typ: access/refresh</code>) veb cookie sifatida qabul qilinmaydi?",
+a:"Mobil token 30 kungacha yashaydi va Bearer sarlavhada yuradi. Agar u cookie bo'lib ham o'tsa, o'g'irlangan mobil token bilan veb-sessiya ochish mumkin bo'lardi va veb uchun qisqa muddat qoidasi buzilardi. Har kanal — o'z token turi va o'z tekshiruvi (<code>lib/mobile/auth.ts</code>). Bu «token audience» tamoyili."},
+{id:"rbac",t:"Ruxsatlar daraxti",c:"RBAC va nozik ruxsatlar",
+q:"Har xodimda bitta rol (14 tadan biri) va direktor bergan qo'shimcha <code>User.perms</code>: bo'lim → tugma → amal (<code>lib/perm-buttons.ts</code>). Perms tokenda emas, bazada.",
+n:"Rol — tez va sodda standart. Perms — direktor xohlagan istisnoni berish uchun. Bazada saqlangani uchun o'zgarsa qayta kirish shart emas.",
+x:"Ikki qatlam — ikki joyda tekshirish: menyuda (ko'rinish) va serverda (haqiqiy himoya). Yangi amal katalogga qo'shilmasa, uni hech kimga berib bo'lmaydi — shuning uchun QA buni tekshiradi.",
+k:["src/lib/perm-buttons.ts","src/lib/permissions.ts","src/lib/nav.ts"],
+s:"Tugmani UI'da yashirish nega yetarli emas?",
+a:"UI — faqat qulaylik. Server action — oddiy HTTP POST, uni brauzer konsolidan yoki curl bilan to'g'ridan-to'g'ri chaqirish mumkin. Shuning uchun har action ichida ruxsat qayta tekshiriladi. Qoida: <b>avtorizatsiya har doim server tomonida</b>."},
+{id:"ledger",t:"Sklad — o'zgarmas jurnal",c:"Append-only ledger (event sourcing'ga yaqin)",
+q:"Qoldiq alohida ustunda saqlanmaydi. Har kirim, chiqim, ko'chirish — <code>StockMove</code> qatori (+/−), qoldiq = <code>SUM(qty)</code>. Hujjatlar o'chirilmaydi: storno yoziladi, hammasi <code>AuditLog</code> ga tushadi.",
+n:"Har raqamni qaytadan tekshirsa bo'ladi: «bu qoldiq qayerdan keldi?» savoliga jurnal javob beradi. Ustun va jurnal bir-biridan farq qilib qolish xavfi yo'q.",
+x:"Qoldiqni o'qish — yig'indi hisoblash; yillar o'tib qatorlar ko'payadi. Indeks va kerak bo'lsa oy oxiri «snapshot» (oy yopish) talab qilinadi.",
+k:["src/lib/stock.ts","src/lib/storno.ts","src/lib/audit.ts","src/lib/period-close.ts"],
+s:"Bank hisob raqami ham shunday ishlaydi. 5 yildan keyin <code>StockMove</code> 10 mln qator bo'lsa, qoldiqni tez qanday o'qiysiz, jurnal tamoyilini buzmasdan?",
+a:"Davr yopilganda har material bo'yicha qoldiq snapshot yoziladi (yopilgan davr o'zgarmaydi). Joriy qoldiq = oxirgi snapshot + undan keyingi harakatlar yig'indisi. Qo'shimcha: <code>(warehouseId, materialId, date)</code> indeksi yoki materialized view. Jurnal baribir manba bo'lib qoladi — snapshot faqat kesh."},
+{id:"lock",t:"Poyga: qulf va shartli yangilash",c:"Concurrency control",
+q:"Qoldiqni kamaytiruvchi amal tranzaksiya boshida <code>pg_advisory_xact_lock</code> oladi. Hujjat raqami ham yil+prefiks bo'yicha qulf ostida beriladi. Holat o'tishlari <code>updateMany({where:{id, status:'ESKI'}})</code> bilan.",
+n:"Ikki omborchi bir vaqtda oxirgi 10 qopni bersa, ikkalasi ham «10 bor» ni ko'rib, qoldiq −10 bo'lardi. Qulf tekshiruv va yozuvni navbatga qo'yadi. Shartli <code>updateMany</code> — optimistik usul: 0 qator yangilansa, kimdir oldin o'zgartirgan.",
+x:"Bitta umumiy kalit — barcha sklad amallari navbatda turadi. Hozirgi hajmda sezilmaydi, lekin 100 ta parallel omborchida tor bo'g'iz bo'ladi.",
+k:["src/lib/stock-lock.ts","src/lib/numbering.ts","src/lib/stock-adjust.ts"],
+s:"Yuk 50 barobar oshsa, bitta global qulfni qanday yaxshilaysiz?",
+a:"Qulfni maydaroq qilish: kalit = <code>hash(warehouseId, materialId)</code> — turli materiallar parallel yuradi. Bir nechta materialni birga olishda o'lik qulf (deadlock) bo'lmasligi uchun kalitlarni doim bir tartibda (saralangan) olish kerak. Muqobil: qoldiq jadvali + <code>SELECT … FOR UPDATE</code> yoki <code>CHECK (qty &gt;= 0)</code> cheklovi."},
+{id:"idem",t:"Idempotentlik: clientToken",c:"Idempotent API",
+q:"Mobil ilova har amalga tasodifiy <code>clientToken</code> yuboradi; bazada u <code>@unique</code>. Takror kelsa — P2002 xatosi kutilgan holat, mavjud yozuv qaytariladi.",
+n:"Mobil tarmoq uziladi: ilova javobni olmasa qayta yuboradi. Tokensiz har qayta urinish ikkinchi chiqim yoki ikkinchi to'lov yaratardi.",
+x:"Klient tokenni to'g'ri yaratishi va qayta urinishda o'shani yuborishi shart. Har yangi «yozuvchi» endpoint uchun alohida o'ylash kerak.",
+k:["src/lib/brigade-products.ts","src/lib/mobile/actions.ts"],
+s:"Kassaga 5 mln kirim yozildi, javob yo'lda yo'qoldi, kassir tugmani yana bosdi. Tokensiz va token bilan nima bo'ladi?",
+a:"Tokensiz: ikki yozuv, kassa 10 mln ko'rsatadi — kechqurun sverkada farq chiqadi. Token bilan: ikkinchi so'rov unique cheklovga uriladi, server birinchi yozuvni qaytaradi, kassa 5 mln. Muhim nuqta: tekshiruv bazaning unique cheklovida — ilova kodidagi «avval qidir, keyin yoz» ikki parallel so'rovda ishlamaydi."},
+{id:"eco",t:"ECO bilan sinxron",c:"Tizimlar integratsiyasi va holat mashinasi",
+q:"ERP — nakladnoy manbai, ECO — haydovchi ilovasi. Kalit: <code>Trip.deliveryNoteNo</code> = ECO <code>externalRef</code>. Webhook'lar holatni yuboradi; eski holat yangisini bosmasligi uchun <code>RANK</code> tartibi. Xato tashlanmaydi — <code>Trip.ecoError</code> ga yoziladi.",
+n:"Webhook'lar tartibsiz keladi (ACCEPTED va LOADING bir vaqtda). Holatlar faqat oldinga yuradi — monoton holat mashinasi. ECO o'chsa ham ERP ishlayveradi.",
+x:"Ikki manba — kelishmovchilik xavfi. Yo'qolgan webhook qo'lda yoki davriy <code>eco:sync</code> bilan tiklanadi.",
+k:["src/lib/eco/sync.ts","src/lib/eco/client.ts","src/lib/trips.ts"],
+s:"ECO 2 soat ishlamadi. Shu vaqtda ERP'da 15 ta reys yaratildi. Tizim qanday tiklanadi va nimani yo'qotmaslik kerak?",
+a:"ERP reyslarni o'zida yaratadi va <code>ecoError</code> belgilaydi — ish to'xtamaydi. ECO qaytgach sinxron xatoli reyslarni qayta yuboradi (kalit <code>deliveryNoteNo</code>, shuning uchun takrorlanmaydi — idempotent). Umumiy nomi: <b>outbox / retry</b> tamoyili. Yaxshilash: muvaffaqiyatsiz yuborishlarni alohida navbat jadvaliga yozib, eksponensial kutish bilan qayta urinish."},
+{id:"async",t:"Fon ishlari va bildirishnomalar",c:"Asinxron ishlov va navbatlar",
+q:"Telegram, push va xabarlar <code>notifyAfter</code> orqali: Next.js <code>after()</code> — javob foydalanuvchiga ketgandan keyin bajariladi. Alohida navbat (Redis/RabbitMQ) yo'q.",
+n:"Foydalanuvchi Telegram javobini kutmaydi. Navbat infratuzilmasi yo'q — kamroq qism, kamroq buzilish.",
+x:"Jarayon shu paytda qayta ishga tushsa (deploy), xabar yo'qoladi. Qayta urinish yo'q — xato faqat logga.",
+k:["src/lib/notify.ts","src/lib/push.ts"],
+s:"Qaysi xabar yo'qolsa ham bo'ladi, qaysi biri yo'qolmasligi kerak? Yo'qolmasligi kerakini qanday kafolatlaysiz?",
+a:"«Reys yo'lga chiqdi» push'i yo'qolsa — zarar kichik. Haydovchiga tayinlash yoki direktorga katta spisanie xabari — muhim. Kafolat: <b>transactional outbox</b> — xabarni asosiy yozuv bilan bir tranzaksiyada <code>Outbox</code> jadvaliga yozish, alohida ishchi uni yuborib «yuborildi» deb belgilaydi. Shunda xabar yo hujjat bilan birga bor, yo ikkalasi ham yo'q."},
+{id:"live",t:"Jonli yangilanish",c:"Polling, WebSocket va o'zgarishni aniqlash",
+q:"<code>LiveRefresh</code> sahifani har 30 soniyada qayta chizmaydi: avval <code>/api/notifications</code> dan «ma'lumot versiyasi»ni oladi — <code>pg_stat_user_tables</code> dagi insert/update/delete yig'indisi. O'zgargan bo'lsagina refresh.",
+n:"Kodga ilgak qo'ymasdan, kim yozganidan qat'i nazar (veb, bot, ECO) o'zgarish ko'rinadi. WebSocket serveri kerak emas. GPS kabi «shovqin» jadvallar <code>NOISE</code> ro'yxatida chiqarib tashlangan.",
+x:"~10 s kechikish (statistika shunchalik kech yangilanadi). Versiya butun baza uchun — bitta jadval o'zgarsa ham barcha ochiq sahifalar yangilanadi.",
+k:["src/lib/data-version.ts","src/components/live-refresh.tsx"],
+s:"Dispetcher xaritada mashinalarni 2 soniyada yangilanadigan ko'rishi kerak. Hozirgi usul yetadimi? Nima qilasiz?",
+a:"Yetmaydi: 10 s kechikish va butun sahifa refresh. Faqat shu ekran uchun Server-Sent Events (SSE) yoki WebSocket: GPS nuqtasi kelganda Postgres <code>NOTIFY</code> → server → brauzer. Qolgan ERP sahifalari esa arzon polling'da qolaveradi. Tamoyil: real-time narxini faqat kerak joyda to'lash."},
+{id:"deploy",t:"Deploy va qaytarish",c:"Zero-downtime deploy, expand–contract",
+q:"<code>releases/&lt;sha&gt;</code> ga alohida build → har korxona bazasiga migratsiya → <code>current</code> symlinkni atomar almashtirish → xizmatlarni bittadan qayta ishga tushirish + <code>/api/health</code>. Biri o'tmasa — avtomatik eski relizga qaytadi. <code>flock</code> — bir vaqtda bitta deploy.",
+n:"Ishlab turgan versiyaga build paytida tegilmaydi; uzilish soniyalar. Yomon reliz o'zi qaytadi.",
+x:"Migratsiya orqaga qaytmaydi: kod eski versiyaga qaytsa ham sxema yangi. Shuning uchun migratsiyalar faqat «kengaytiruvchi» bo'lishi shart. Build serverda — 8 GB RAM'ning katta qismini yeydi.",
+k:["scripts/deploy.sh","docs/deploy/PLATFORMA.md","scripts/server-backup.sh"],
+s:"<code>Customer.phone</code> ustunini <code>phones</code> (massiv) ga almashtirish kerak. Uzilishsiz va qaytarib bo'ladigan qilib necha relizda qilasiz?",
+a:"Expand–contract, 3 reliz: (1) <code>phones</code> qo'shiladi, kod ikkalasiga yozadi, eski qatorlar ko'chiriladi; (2) kod faqat <code>phones</code> dan o'qiydi; (3) hech kim ishlatmagach <code>phone</code> o'chiriladi. Har bosqichda oldingi kod yangi sxemada ishlay oladi — rollback xavfsiz."},
+{id:"sigim",t:"Sig'im va keyingi qadam",c:"Capacity planning va masshtablash",
+q:"Bitta VPS: 8 GB RAM, oddiy ishda ~2,25 GB, deploy cho'qqisida 6,5 GB + swap. IT panel korxona bazalariga <code>connection_limit=5</code> bilan ulanadi. Rate limit — jarayon xotirasida (<code>lib/rate-limit.ts</code>).",
+n:"Bitta server — oddiy, arzon, tushunarli. Hozirgi yuk uchun yetarli; ortiqcha infratuzilma — ortiqcha ish.",
+x:"Yagona nosozlik nuqtasi: server o'chsa — hamma korxona to'xtaydi. Xotiradagi rate limit ikki jarayon orasida bo'linmaydi va restartda nolga tushadi. Build va ish bir serverda raqobatlashadi.",
+k:["src/lib/rate-limit.ts","src/lib/db.ts","scripts/deploy.sh"],
+s:"10 ta yangi korxona ulanishi kerak. Qaysi tartibda nimani o'zgartirasiz?",
+a:"1) Build'ni serverdan chiqarish (CI'da build, tayyor arxiv yuborish) — eng katta RAM cho'qqisi yo'qoladi. 2) Postgres'ni alohida serverga + PgBouncer (har korxona ulanishlari umumiy pul orqali). 3) Ilova serverlarini ko'paytirish, korxonalarni ular orasida taqsimlash (nginx yo'naltiradi). 4) Rate limit va sessiya bloklarini Redis'ga. 5) Monitoring: har korxona RAM, sekin so'rovlar, disk. O'lchamay turib o'zgartirmang — avval metrika."}
+];
+const F={
+monolit:["<b>535</b> ta <code>src/lib</code> fayli, <b>~107 700</b> qator biznes mantiq — bitta buildda","<b>45</b> ta ERP bo'limi, <b>281</b> ta sahifa, <b>126</b> ta server action fayli","Build uchun Node heap <b>4 608 MB</b>: 2026-11-18 da 3 072 MB bilan build xotira yetmay yiqilgan (<code>scripts/deploy.sh</code>, BUILD_HEAP_MB)"],
+tenant:["Prodda ishlab turgan xizmatlar: <code>insof-erp@insof</code>, <code>insof-control</code>, <code>insof-eco</code>, <code>insof-agent</code> (<code>systemctl list-units</code>, 2026-12-14)","Control bazada <b>12</b> ta model (Tenant, SuperAdmin, TenantStat, Incident…), korxona bazasida <b>185</b> ta","IT panel korxona bazalariga <code>connection_limit=5</code> bilan ulanadi; SSO tokeni <b>60 s</b> yashaydi (<code>docs/deploy/PLATFORMA.md</code>)"],
+auth:["Veb sessiya <b>12 soat</b> (<code>SESSION_TTL_SEC = 60*60*12</code>, <code>lib/auth.ts</code>), ish paytida sirpanib uzayadi","Mobil: access <b>12h</b>, refresh <b>30d</b> (<code>lib/mobile/auth.ts</code>)","<code>requirePage(</code> chaqiruvi <b>175</b> joyda — middleware'dan keyingi ikkinchi himoya qatlami"],
+rbac:["Prisma <code>enum Role</code> da <b>20</b> qiymat (14 tasi ishlatiladigan rollar, qolgani eski/maxsus)","<code>lib/perm-buttons.ts</code> da <b>104</b> ta tugma kaliti — ruxsatlar daraxtining barglari","QA <code>login-templates</code> 6.1 yangi amal katalogga kiritilmaganini ushlaydi"],
+ledger:["<code>StockMove</code> indekslari: <code>(warehouseId, materialId, date)</code>, <code>(employeeId, date)</code>, <code>(vehicleId, date)</code> — qoldiq yig'indisi shu indeks bilan o'qiladi","<code>audit(tx…)</code> / <code>auditMany</code> chaqiruvi <b>589</b> joyda","Oy yopish (<code>lib/period-close.ts</code>) — yopilgan davr o'zgarmaydi: snapshot tamoyilining boshlang'ichi"],
+lock:["Sklad qulfi kaliti: <code>STOCK_LOCK_KEY = 7_402_026</code>, <code>lockStock</code> <b>18</b> faylda ishlatiladi","Hujjat raqami: <code>pg_advisory_xact_lock(hashtext('docno:Z-2026-'))</code> — avval ikki zayavka bir raqam olib, biri unique xatosi bilan yiqilardi","Shartli <code>updateMany({where:{id, status}})</code> — <code>src/lib</code> da <b>67</b> ta holat o'tishi"],
+idem:["Prisma sxemada <b>12</b> ta <code>clientToken @unique</code> ustun","Token formati tekshiriladi: <code>/^[A-Za-z0-9-]{16,64}$/</code> (<code>lib/brigade-products.ts</code>)","Takror so'rov uchun natija <code>\"dup\"</code> — xato emas, kutilgan holat"],
+eco:["Holat tartibi: <b>7</b> bosqich <code>ASSIGNED → … → COMPLETED</code> (<code>RANK</code>, <code>lib/eco/sync.ts</code>)","Bog'lovchi kalit: <code>Trip.deliveryNoteNo</code> = ECO <code>externalRef</code>","Xato tashlanmaydi: <code>Trip.ecoError</code> ga yoziladi va ekranda ko'rinadi"],
+async:["<code>notifyAfter</code> = Next.js <code>after()</code>: javob ketgach bajariladi, qayta urinish yo'q","13-dekabrda logda <b>24</b> marta <code>[pbx-watch] onlinePBX javob bermadi</code> — tashqi servis, foydalanuvchi so'roviga ta'sir qilmagan (<code>journalctl -u insof-erp@insof</code>)","Navbat infratuzilmasi (Redis/RabbitMQ) yo'q — serverda 0 ta qo'shimcha xizmat"],
+live:["Brauzer har <b>5 s</b> da faqat versiyani solishtiradi (<code>TICK_MS</code>), tarmoq so'rovisiz; og'ir sahifalar ko'pi bilan <b>180 s</b> da bir yangilanadi","Versiya hisobidan chiqarilgan <b>11</b> ta «shovqin» jadval (<code>NOISE</code>: VisitLog, TripPosition…)","Bildirishnoma so'rovi <b>20 s</b> da bir — versiya shu javob bilan keladi"],
+deploy:["9-dekabr: ERP <b>6</b> marta qayta ishga tushgan, har safar <code>Stopping</code> → <b>20 s</b> → <code>code=killed, status=9/KILL</code> (<code>journalctl</code>)","Shu daqiqalarda 502 to'lqinlari: 8-dek 14:18 da bir daqiqada <b>77</b> ta, 9-dek 13:52 da <b>37</b> ta","Serverda <b>3</b> ta oxirgi reliz saqlanadi; 12-dekabrda <b>3</b> ta deploy (12:17, 14:03, 14:51)"],
+sigim:["RAM 7,8 GB: band <b>2,3 GB</b>, mavjud <b>5,0 GB</b>; swap 2 GB dan <b>1,5 GB</b> band (<code>free -h</code>)","Yuk <b>0,10 / 0,33 / 0,45</b> (4 yadro), disk <b>47%</b> (52/119 GB), uptime <b>27 kun</b>","30 kunda OOM: <b>0</b> (<code>/proc/vmstat oom_kill</code>, <code>journalctl -k</code>)"]
+};
+const D=[["30-noy",69,0],["1-dek",121,0],["2-dek",187,0],["3-dek",59,0],["7-dek",114,0],["8-dek",370,0],["9-dek",182,808],["10-dek",0,930],["11-dek",22,960],["12-dek",32,680],["14-dek",0,414]];
+const T=[
+{id:"t-restart",t:"Deploy = 22 soniyalik uzilish",c:"Graceful shutdown",
+f:["<code>Stopping</code> va <code>Started</code> orasida har safar <b>20–21 s</b>, oxirida <code>status=9/KILL</code> — jarayon SIGTERM'ni e'tiborsiz qoldirgan","<code>Ready in 1 391–1 556 ms</code> — yangi jarayon tez ko'tariladi, vaqtni to'xtash yeydi","Unit faylida <code>TimeoutStopSec=20</code>; ochiq SSE oqimi <code>/api/pbx/stream</code> — nginx error.log'da <code>upstream prematurely closed connection</code>","Sayt sahifalari va API bo'yicha jami <b>1 156</b> ta 502 (30-noy — 12-dek)"],
+w:"<code>next start</code> SIGTERM olganda yangi ulanishlarni qabul qilmaydi va ochiqlari tugashini kutadi. SSE oqimi hech qachon tugamaydi — shuning uchun jarayon systemd SIGKILL yuborguncha (20 s) osilib turadi. Bu vaqtda port yopiq, nginx esa <code>connect() failed (111)</code> bilan 502 beradi.",
+p:"<b>Graceful shutdown</b>: to'xtash signalida uzoq ulanishlarni (SSE, WebSocket) o'zing yop yoki to'xtash vaqtini cheklab qo'y. <b>Zero-downtime</b> uchun esa yangi jarayon eski o'chishidan <i>oldin</i> ko'tarilishi kerak (blue-green yoki ikki port).",
+x:"Commit <code>c4dbb2fc</code>: <code>TimeoutStopSec=5</code> (uzilish ~22 s → ~6 s) va nginx 502 o'rniga o'zi yangilanadigan «Tizim yangilanmoqda» sahifasi (503 + <code>Retry-After: 5</code>). Docker'dagi nginx'da sinalgan; prodga hali qo'llanmagan.",
+s:"Uzilishni 0 ga tushirish uchun bitta serverda nima qilardingiz?",
+a:"Ikki slot: <code>insof-erp@insof-a</code> (:3000) va <code>-b</code> (:3010). Deploy yangi relizni bo'sh slotda ko'taradi, <code>/api/health</code> 200 bo'lgach nginx <code>upstream</code> ini yangi portga almashtirib <code>nginx -s reload</code> qiladi (reload ulanishlarni uzmaydi), keyin eski slotni to'xtatadi. Narxi: deploy paytida ikki baravar RAM (~2 GB)."},
+{id:"t-mem",t:"Server bo'sh, jarayon esa swapda",c:"cgroup chegarasi va swap",
+f:["<code>memory.max</code> = <b>943 718 400</b> bayt (900 MB), <code>memory.current</code> = <b>779 657 216</b>","<code>memory.swap.current</code> = <b>728 825 856</b> bayt — ERP'ning ~700 MB i diskda","<code>memory.events</code>: <code>max 5747</code>, <code>oom_kill 0</code> — chegaraga 5 747 marta urilgan, lekin o'ldirilmagan","Butun serverda shu paytda <b>5,0 GB</b> RAM mavjud; PSI memory <code>some avg60=0.54</code>"],
+w:"systemd <code>MemoryMax</code> cgroup chegarasi qo'yadi. Jarayon unga yetganda yadro uni o'ldirmaydi — avval sahifalarini swapga haydaydi. Natija: server RAM'i bo'sh, lekin ERP xotirasining yarmi diskda, har murojaatda diskdan qaytariladi — sahifalar sekin ochiladi.",
+p:"<b>Resurs chegarasi himoya uchun</b> (bitta jarayon serverni yutib yubormasin), lekin u haqiqiy ish hajmidan kichik bo'lsa, o'zi tor bo'g'izga aylanadi. Chegara qo'yganda uni metrika bilan kuzating: <code>memory.events max</code> o'sib borsa — chegara kichik.",
+x:"Commit <code>c4dbb2fc</code>: <code>MemoryMax=2G</code>. Prodga <code>systemctl set-property</code> bilan qayta ishga tushirmasdan qo'llash mumkin. Keyingi qadam — nega jarayon 2 kunda ~900 MB gacha o'sganini o'lchash (heap snapshot): bu xotira sizishi bo'lishi mumkin.",
+s:"Chegarani 2G qildik. Bir haftadan keyin jarayon yana 2G ga yetsa, bu nimani bildiradi va qanday tekshirasiz?",
+a:"Agar xotira yuk bilan emas, vaqt bilan chiziqli o'ssa — bu sizish (leak): modul darajasidagi <code>Map</code>/kesh tozalanmaydi (masalan, <code>lib/rate-limit.ts</code> dagi <code>buckets</code> 10 000 dan keyin tozalanadi — shunday chegaralar hamma keshda bormi?). Tekshirish: <code>node --heapsnapshot-signal=SIGUSR2</code> bilan ikki vaqtda snapshot olib, Chrome DevTools'da solishtirish — qaysi obyekt soni o'sganini ko'rasiz."},
+{id:"t-skew",t:"Eski tab — yangi server",c:"Version skew",
+f:["2026-12-14 08:53:58 va 08:54:07 da: <code>Failed to find Server Action \"60e56a2b…\". This request might be from an older or newer deployment.</code>","Oxirgi deploy 12-12 14:51 da bo'lgan — tab ~42 soat ochiq turgan","Bu xato 502 emas: sahifa ochiladi, lekin tugma ishlamaydi"],
+w:"Har build server action'larga yangi ID beradi. Deploydan oldin ochilgan sahifa eski ID bilan so'rov yuboradi — yangi serverda bunday action yo'q. Foydalanuvchi uchun bu «tugma bosilmayapti» yoki «tizim buzildi» bo'lib ko'rinadi.",
+p:"<b>Version skew</b> — klient va server turli versiyada. Yechimlar: klient versiyani bilib, farq bo'lsa sahifani yangilashi; yoki server bir muddat eski versiyani ham qo'llab-quvvatlashi (API versiyalash). Mobil ilovada bu yanada muhim: foydalanuvchi ilovani haftalab yangilamaydi.",
+x:"Hali tuzatilmagan. Oddiy yechim: <code>RELEASE</code> (sha) ni <code>/api/notifications</code> javobiga qo'shish — LiveRefresh versiya o'zgarganini ko'rsa, sahifani to'liq qayta yuklaydi.",
+s:"Nega mobil API (<code>/api/mobile</code>) uchun «sahifani qayta yukla» yechimi ishlamaydi va nima qilish kerak?",
+a:"Mobil ilova — App Store/Play'dan o'rnatilgan kod, uni server yangilay olmaydi. Server eski ilova versiyalarini ham ma'lum muddat qo'llashi kerak: maydon qo'shish mumkin, o'chirish yoki ma'nosini o'zgartirish — yo'q (orqaga moslik). Juda eski versiya uchun ilova <code>minVersion</code> ni so'rab, «yangilang» oynasini ko'rsatadi."},
+{id:"t-dep",t:"Tashqi servis yiqilsa",c:"Bog'liqlik nosozligi",
+f:["<code>POST /api/crm/live-ai/stt</code>: 9-dekabrda <b>22</b> ta muvaffaqiyatli, keyin <b>3 792</b> ta 502 (9–14 dekabr), muvaffaqiyatli javob — 0","Bugun bitta brauzer (bitta IP) 08:00–12:00 orasida <b>414</b> marta urinib ko'rgan — klient xatodan keyin ham to'xtamagan","502 ni ilovaning o'zi qaytaradi: <code>\"Ovoz matnga o'girilmadi\"</code> (<code>stt/route.ts:32</code>), javob tanasi 46 bayt","onlinePBX: 13-dekabrda <b>24</b> marta <code>fetch failed</code>"],
+w:"STT funksiyasi tashqi servisga tayanadi va 9-dekabrdan beri ishlamayapti. Ikki muammo bor: (1) servis ishlamaydi va hech kim bilmaydi — monitoring yo'q; (2) klient har bir xatodan keyin darhol qayta yuboradi, tizimga ortiqcha yuk beradi.",
+p:"<b>Circuit breaker</b>: ketma-ket N ta xatodan keyin tashqi servisni ma'lum vaqt chaqirmaslik va foydalanuvchiga darhol «hozir ishlamayapti» deyish. <b>Backoff</b>: klient qayta urinishni 1 s, 2 s, 4 s… oraliqda qiladi. <b>Alert</b>: xatolar ulushi chegaradan oshsa — Telegram'ga xabar.",
+x:"Hali tuzatilmagan. Avval sababini topish kerak: STT provayderi kaliti, limiti yoki API o'zgarganmi (<code>journalctl</code> da shu so'rov xatosining matni).",
+s:"<code>insof-agent</code> monitoring xizmati serverda ishlab turibdi. U nega 5 kun davomida 3 792 ta xatoni sezmadi va qanday metrikani kuzatishi kerak edi?",
+a:"«Servis tirikmi» tekshiruvi (<code>/api/health</code> = 200) bu holatda doim muvaffaqiyatli edi — ERP tirik edi, faqat bitta yo'l ishlamasdi. Kuzatish kerak bo'lgan narsa — <b>marshrut bo'yicha xato ulushi</b>: nginx access.log'dan har 5 daqiqada <code>5xx / jami</code> ni yo'l bo'yicha hisoblash. Bitta yo'lda 50% dan ortiq 5xx 10 daqiqa davom etsa — ogohlantirish. Bu «black-box» (tirikmi) va «white-box» (to'g'ri ishlayaptimi) monitoring farqi."},
+{id:"t-build",t:"Build ishlab turgan server bilan bitta mashinada",c:"Build va run'ni ajratish",
+f:["Build heap: 3 072 MB da 2026-11-18 da OOM → <b>4 608 MB</b> ga ko'tarilgan","2026-11-20 o'lchovi: oddiy ishda <b>2,25 GB</b>, deploy cho'qqisida <b>6,5 GB + swap</b> (8 GB serverda)","Hozirgi swap: <b>1,5 GB</b> band — build sahifalarni chiqarib yuborgan bo'lishi mumkin","2026-12-14 12:00 da serverda yana <code>next build</code> ishlayotgan edi (<code>ps</code>)"],
+w:"Har deployda <code>next build</code> ishlab turgan ERP bilan bir serverda RAM va CPU uchun talashadi. Build tugagach ham uning bosimi bilan swapga chiqarilgan ERP sahifalari darhol qaytmaydi — deploydan keyin ham bir muddat sekinlik qoladi.",
+p:"<b>Build once, deploy many</b>: artefakt (tayyor <code>.next</code> + <code>node_modules</code>) bir marta CI yoki lokal mashinada yasaladi, serverga faqat nusxa ko'chiriladi. Prod server faqat ishlatadi. Bonus: build xatosi prodga umuman tegmaydi.",
+x:"Rejada: buildni serverdan chiqarish. Xotiradagi eslatmaga ko'ra, shundan keyin server 2 ta emas, 8–10 ta korxonani ko'tara oladi.",
+s:"Build serverdan chiqarilsa, deploy skriptidagi qaysi qadamlar serverda qolishi shart?",
+a:"Serverda qoladi: artefaktni <code>releases/&lt;sha&gt;</code> ga ochish, <code>prisma migrate deploy</code> (baza shu yerda), <code>current</code> symlinkni almashtirish, xizmatlarni qayta ishga tushirish, <code>/api/health</code> tekshiruvi va rollback. Chiqadi: <code>npm ci</code> va <code>next build</code>. Muhim: artefakt server bilan bir xil Node versiyasi va CPU arxitekturasida (sharp 0.33.5 — native modul) yasalishi kerak."},
+{id:"t-measure",t:"«Server kichikmi?» — o'lchash, keyin qaror",c:"Capacity planning",
+f:["Uptime <b>27 kun</b>, 30 kunda OOM <b>0</b>, xizmatlar <code>NRestarts=0</code>","CPU yuki <b>0,10–0,45</b> / 4 yadro, disk <b>47%</b>","Mavjud RAM <b>5,0 GB</b> — lekin bitta jarayon o'z chegarasida tiqilib turgan","nginx error.log'da <b>142</b> ta <code>SSL … bad key share</code> — internet skanerlari, real foydalanuvchi emas"],
+w:"Foydalanuvchi «sayt ochilmayapti» dedi, birinchi taxmin — «server kichik». O'lchov boshqa narsani ko'rsatdi: resurslar bo'sh, muammo sozlamada (uzoq to'xtash va tor xotira chegarasi). Katta server sotib olinsa, ikkala muammo ham o'z joyida qolardi.",
+p:"<b>USE usuli</b> (Utilization, Saturation, Errors): har resurs — CPU, RAM, disk, tarmoq — uchun bandlik, navbat va xatolarni tekshiring. Bu yerda RAM bandligi past edi, lekin cgroup darajasida <i>saturation</i> (<code>memory.events max</code>) yuqori. Va har doim log shovqinini (skanerlar) haqiqiy xatodan ajrating.",
+x:"Bugungi tekshiruv buyruqlari bitta skriptga yig'ilsa — har hodisada 1 daqiqada holat surati olinadi.",
+s:"Ertaga direktor «tizim sekin» desa, qaysi 5 ta buyruqni birinchi ishga tushirasiz va har biridan nima qidirasiz?",
+a:"1) <code>uptime</code> — load 4 yadrodan oshganmi. 2) <code>free -h</code> va <code>cat /sys/fs/cgroup/…/memory.events</code> — swap va chegaraga urilish. 3) <code>df -h</code> — disk to'lmaganmi (Postgres to'liq diskda to'xtaydi). 4) nginx access.log'da so'nggi soatdagi 5xx va sekin javoblar (<code>$request_time</code>). 5) Postgres'da <code>pg_stat_activity</code> — uzoq ishlayotgan yoki qulf kutayotgan so'rovlar."}
+];
+const N=[
+{id:"br",x:10,y:20,w:130,h:50,t:"Brauzer (veb)",l:"auth",d:"Xodim brauzerdan kiradi: JWT cookie, middleware imzoni tekshiradi."},
+{id:"app",x:10,y:110,w:130,h:50,t:"ECO ilova",l:"idem",d:"Haydovchi va xodimlar mobil ilovasi: Bearer token, har amalda clientToken."},
+{id:"tg",x:10,y:200,w:130,h:50,t:"Telegram bot",l:"async",d:"Kirish kodlari va bildirishnomalar; webhook maxfiy kalit bilan."},
+{id:"ng",x:200,y:110,w:110,h:50,t:"nginx",l:"tenant",d:"Domen bo'yicha yo'naltiradi: insof-erp.uz → :3000, sharq… → :3101, admin… → :3100."},
+{id:"t1",x:370,y:40,w:150,h:50,t:"insof :3000",l:"monolit",d:"Bitta korxonaning Next.js jarayoni — butun ERP shu yerda (modulli monolit)."},
+{id:"t2",x:370,y:120,w:150,h:50,t:"sharq :3101",l:"tenant",d:"Xuddi shu kod, boshqa jarayon va boshqa .env — korxonalar aralashmaydi."},
+{id:"ct",x:370,y:220,w:150,h:50,t:"IT panel :3100",l:"tenant",d:"INSOF_MODE=control: korxona yaratish, statistika, 60 soniyalik HMAC SSO bilan ichkariga kirish.",c:"ctl"},
+{id:"d1",x:580,y:40,w:130,h:50,t:"insof_erp",l:"ledger",d:"Korxona bazasi: StockMove jurnali, AuditLog, Decimal pul.",c:"db"},
+{id:"d2",x:580,y:120,w:130,h:50,t:"insof_t_sharq",l:"lock",d:"Har korxonaga alohida baza — advisory lock va migratsiyalar ham alohida.",c:"db"},
+{id:"d3",x:580,y:220,w:130,h:50,t:"insof_control",l:"tenant",d:"Faqat korxonalar ro'yxati, superadminlar, statistika. Korxona ma'lumoti yozilmaydi.",c:"db"},
+{id:"eco",x:200,y:320,w:150,h:50,t:"ECO API",l:"eco",d:"Haydovchi tizimi: holat webhook'lari RANK tartibida, ERP — nakladnoy manbai."},
+{id:"rel",x:400,y:320,w:150,h:50,t:"releases / current",l:"deploy",d:"Har reliz alohida papkada, symlink atomar almashadi, health xato bersa — qaytadi."},
+{id:"bk",x:580,y:320,w:130,h:50,t:"Zaxira",l:"sigim",d:"pg_dump + fayllar, server tashqarisiga nusxa, tiklash testi."}
+];
+const E=[["br","ng"],["app","ng"],["tg","ng"],["ng","t1"],["ng","t2"],["ng","ct"],["t1","d1"],["t2","d2"],["ct","d3"],["ct","t1"],["app","eco"],["eco","t1"],["rel","t1"],["d1","bk"]];
+const $=id=>document.getElementById(id);
+const byId=Object.fromEntries(N.map(n=>[n.id,n]));
+const cx=n=>n.x+n.w/2,cy=n=>n.y+n.h/2;
+$("lines").innerHTML=E.map(([a,b])=>{const p=byId[a],q=byId[b];return `<path class="ln" d="M${cx(p)} ${cy(p)} L${cx(q)} ${cy(q)}"/>`}).join("");
+$("nodes").innerHTML=N.map(n=>`<g class="nd ${n.c||""}" tabindex="0" role="button" data-id="${n.id}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8"/><text x="${cx(n)}" y="${cy(n)+5}" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">${n.t}</text></g>`).join("");
+const lt=Object.fromEntries(L.map((l,i)=>[l.id,i+1+". "+l.t]));
+const pick=g=>{const n=byId[g.dataset.id];$("tip").innerHTML=`<b>${n.t}.</b> ${n.d} <a href="#${n.l}">Dars: ${lt[n.l]}</a>`};
+for(const g of document.querySelectorAll(".nd")){g.addEventListener("click",()=>pick(g));g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick(g)}})}
+$("ls").innerHTML=L.map((l,i)=>`<article class="l" id="${l.id}">
+<div class="lh"><h3>${i+1}. ${l.t}</h3><small>${l.c}</small></div>
+<div class="g3"><div><h4>Qaror</h4><p>${l.q}</p></div><div><h4>Nega</h4><p>${l.n}</p></div><div><h4 class="n">Narxi</h4><p>${l.x}</p></div></div>
+<div class="fk"><h4>Faktlar</h4><ul>${(F[l.id]||[]).map(x=>`<li>${x}</li>`).join("")}</ul></div>
+<p class="kod">Kodda: ${l.k.map(k=>`<code>${k}</code>`).join(" ")}</p>
+<details><summary>Mashq savoli va javob</summary><p class="q">${l.s}</p><div class="ans"><p>${l.a}</p></div></details>
+<label class="chk"><input type="checkbox" id="c-${l.id}"> O'rgandim</label>
+</article>`).join("");
+const mx=Math.max(...D.map(d=>d[1]+d[2]));
+$("ch").innerHTML=D.map(([d,o,t])=>`<div><span>${d}</span><span class="b"><i class="o" style="width:${o/mx*100}%"></i><i class="s" style="width:${t/mx*100}%"></i></span><span>${o} + ${t}</span></div>`).join("");
+$("tx").innerHTML=T.map((l,i)=>`<article class="l" id="${l.id}">
+<div class="lh"><h3>T${i+1}. ${l.t}</h3><small>${l.c}</small></div>
+<div class="fk"><h4>Faktlar</h4><ul>${l.f.map(x=>`<li>${x}</li>`).join("")}</ul></div>
+<div class="g3"><div><h4>Nima bo'ldi</h4><p>${l.w}</p></div><div><h4>Tamoyil</h4><p>${l.p}</p></div><div><h4 class="n">Holati</h4><p>${l.x}</p></div></div>
+<details><summary>Mashq savoli va javob</summary><p class="q">${l.s}</p><div class="ans"><p>${l.a}</p></div></details>
+<label class="chk"><input type="checkbox" id="c-${l.id}"> O'rgandim</label>
+</article>`).join("");
+const A=[...L,...T];
+$("nav").innerHTML=L.map((l,i)=>`<a href="#${l.id}" id="n-${l.id}">${i+1}. ${l.t}</a>`).join("")+T.map((l,i)=>`<a href="#${l.id}" id="n-${l.id}">T${i+1}. ${l.t}</a>`).join("");
+const KEY="insof-sd-done";
+let done={};try{done=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+const paint=()=>{let c=0;for(const l of A){const on=!!done[l.id];if(on)c++;$("c-"+l.id).checked=on;$("n-"+l.id).classList.toggle("done",on)}$("pb").style.width=(c/A.length*100)+"%";$("pt").textContent=c+" / "+A.length};
+for(const l of A)$("c-"+l.id).addEventListener("change",e=>{done[l.id]=e.target.checked;try{localStorage.setItem(KEY,JSON.stringify(done))}catch(_){}paint()});
+paint();
+}
+</script>
+</body>
+</html>
