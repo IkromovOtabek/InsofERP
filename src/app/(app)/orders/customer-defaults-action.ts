@@ -21,6 +21,12 @@ export type CustomerDefaults = {
   prices: Record<string, number>;
   /** mahsulot id → oxirgi narx qaysi zayavkadan (raqami, yetkazish sanasi ISO) — katak ostidagi izoh uchun */
   priceFrom: Record<string, { orderNo: string; date: string }>;
+  /**
+   * Oxirgi zayavka mazmuni — «Yangi zayavka» formasi bo'sh bo'lsa qatorlar shu bilan to'ldiriladi (sotuvchi har safar qaytadan
+   * yozib o'tirmasin). Narx QQS'siz; bir xil mahsulot+blok+BRU qatorlari qo'shiladi. Brigada ombori ko'chirilmaydi —
+   * u qoldiqqa bog'liq, har zayavkada yangidan tanlanadi.
+   */
+  lastOrder: { items: { productId: string; qty: number; price: number; nds: boolean; block: string; bruId: string }[]; needsPump: boolean; needsDelivery: boolean } | null;
 };
 
 export async function customerDefaults(customerId: string): Promise<CustomerDefaults | null> {
@@ -32,9 +38,9 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
     db.order.findMany({
       where: { customerId, kind: "SALE", status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" }, take: 30,
       select: {
-        orderNo: true, deliveryDate: true, note: true,
+        orderNo: true, deliveryDate: true, note: true, needsPump: true, needsDelivery: true,
         site: { select: { id: true, isActive: true, contactName: true, contactPhone: true } },
-        items: { select: { productId: true, price: true, nds: true } },
+        items: { select: { productId: true, price: true, nds: true, qtyM3: true, bruId: true, block: { select: { name: true } } }, orderBy: { id: "asc" } },
       },
     }),
   ]);
@@ -48,7 +54,15 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
     prices[i.productId] = i.nds ? withoutNds(Number(i.price)) : Number(i.price);
     priceFrom[i.productId] = { orderNo: o.orderNo, date: o.deliveryDate.toISOString() };
   }
+  const merged = new Map<string, NonNullable<CustomerDefaults["lastOrder"]>["items"][number]>();
+  for (const i of last?.items ?? []) {
+    const k = `${i.productId}|${i.block?.name ?? ""}|${i.bruId ?? ""}`;
+    const prev = merged.get(k);
+    if (prev) { prev.qty = Math.round((prev.qty + Number(i.qtyM3)) * 1000) / 1000; continue; }
+    merged.set(k, { productId: i.productId, qty: Number(i.qtyM3), price: i.nds ? withoutNds(Number(i.price)) : Number(i.price), nds: i.nds, block: i.block?.name ?? "", bruId: i.bruId ?? "" });
+  }
   return {
+    lastOrder: last ? { items: [...merged.values()], needsPump: last.needsPump, needsDelivery: last.needsDelivery } : null,
     receiver: ni.receiver || last?.site?.contactName || c.contactPerson || null,
     phone: ni.phone || last?.site?.contactPhone || c.phone || null,
     siteId: last?.site?.isActive ? last.site.id : null,

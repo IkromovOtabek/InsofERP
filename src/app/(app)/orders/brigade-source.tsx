@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { HardHat, History, Split } from "lucide-react";
+import { HardHat, History, Plus, Split, X } from "lucide-react";
 import { YardMovesDialog, type YardMovesQuery } from "@/components/yard-moves-dialog";
 import { fmtNum } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,77 @@ export function BrigadeSourceCell({ productId, options, unit, need, value, onCha
         </div>
       )}
       {moves && <YardMovesDialog query={moves} load={brigadeMovesInfo} onClose={close} periodLabel="Brigada omboridagi barcha harakatlar (oxirgi 300 ta)" />}
+    </div>
+  );
+}
+
+/** Qator taqsimotining bir bo'lagi: `src` — dona mahsulotda brigada id ("" — umumiy: sex / hovli), betonda BRU id */
+export type SplitPart = { key: number; src: string; qty: string };
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+export const partsSum = (parts: SplitPart[]) => r3(parts.reduce((a, p) => a + (Number(p.qty) || 0), 0));
+
+/**
+ * «Qayerdan chiqadi» — bitta mahsulot qatorini bir nechta manbaga bo'lish: masalan 10 ta plitadan 3 tasi bir brigada omboridan,
+ * 7 tasi boshqasidan; beton — har BRU dan necha m³. Saqlanganda har bo'lak alohida zayavka qatori bo'ladi (o'z `stockBrigadeId` /
+ * `bruId` si bilan), shuning uchun reys, ishlab chiqarish va BRU varag'i o'zgarishsiz ishlaydi. Qator «Soni» — bo'laklar jami.
+ */
+export function SourceSplitEditor({ kind, unit, parts, onChange, brigades, brus, taken }: {
+  kind: "piece" | "concrete";
+  unit: string;
+  parts: SplitPart[];
+  onChange: (parts: SplitPart[]) => void;
+  /** Dona mahsulot: shu mahsulot bor brigada omborlari (erkin qoldiq bilan) */ brigades: BrigadeStockOpt[] | undefined;
+  /** Beton: faol BRU lar */ brus: { id: string; name: string }[];
+  /** Shu formaning boshqa qatorlari brigadalardan olgani */ taken: Record<string, number>;
+}) {
+  const left = (id: string, selfKey: number) => {
+    const o = brigades?.find((b) => b.brigadeId === id);
+    if (!o) return 0;
+    const inRow = parts.filter((p) => p.key !== selfKey && p.src === id).reduce((a, p) => a + (Number(p.qty) || 0), 0);
+    return Math.max(0, r3(o.free - (taken[id] ?? 0) - inRow));
+  };
+  const set = (key: number, patch: Partial<SplitPart>) => onChange(parts.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+  const add = () => {
+    const used = new Set(parts.map((p) => p.src));
+    const next = kind === "concrete" ? brus.find((b) => !used.has(b.id))?.id ?? "" : (brigades ?? []).find((b) => !used.has(b.brigadeId) && left(b.brigadeId, -1) > 0)?.brigadeId ?? "";
+    onChange([...parts, { key: Date.now(), src: next, qty: "" }]);
+  };
+  const sel = "h-7 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1.5 text-xs text-slate-900 focus:border-[#25236b] focus:outline-none";
+  return (
+    <div className="mt-1 space-y-1 rounded-md border border-indigo-200 bg-indigo-50/40 p-1.5" data-nav="off">
+      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-indigo-900">
+        <span className="inline-flex items-center gap-1"><Split size={12} /> {kind === "concrete" ? "Qaysi BRU dan" : "Qaysi brigadadan"} chiqadi</span>
+        <span className="tabular">jami {fmtNum(partsSum(parts), 3)} {unit}</span>
+      </div>
+      {parts.map((p) => {
+        const free = kind === "piece" && p.src ? left(p.src, p.key) : null;
+        const over = free != null && (Number(p.qty) || 0) > free;
+        return (
+          <div key={p.key}>
+            <div className="flex items-center gap-1">
+              <select value={p.src} onChange={(e) => set(p.key, { src: e.target.value })} aria-label={kind === "concrete" ? "BRU" : "Brigada"} required={kind === "concrete"}
+                className={cn(sel, kind === "concrete" && !p.src && "border-amber-400 bg-amber-50")}>
+                {kind === "concrete" ? (<>
+                  <option value="">BRU tanlang *</option>
+                  {brus.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </>) : (<>
+                  <option value="">Umumiy — sex / hovli</option>
+                  {(brigades ?? []).map((b) => <option key={b.brigadeId} value={b.brigadeId}>{b.name} · erkin {fmtNum(left(b.brigadeId, p.key), 3)}</option>)}
+                </>)}
+              </select>
+              <input type="number" value={p.qty} onChange={(e) => set(p.key, { qty: e.target.value })} required placeholder="0" aria-label="Soni"
+                step={kind === "concrete" ? "0.5" : "1"} min={kind === "concrete" ? "0.5" : "1"}
+                className="h-7 w-20 shrink-0 rounded-md border border-slate-300 bg-white px-1.5 text-right text-xs tabular focus:border-[#25236b] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+              <button type="button" onClick={() => onChange(parts.filter((x) => x.key !== p.key))} aria-label="Bo'lakni olib tashlash"
+                className="grid h-6 w-6 shrink-0 place-items-center rounded text-slate-400 hover:bg-white hover:text-red-600"><X size={13} /></button>
+            </div>
+            {over && <p className="mt-0.5 text-[11px] leading-tight text-amber-700">Omborda erkin {fmtNum(free!, 3)} {unit} — qolgani ishlab chiqariladi yoki hovlidan beriladi</p>}
+          </div>
+        );
+      })}
+      <button type="button" onClick={add} className="inline-flex items-center gap-1 text-[11.5px] font-medium text-indigo-800 hover:underline">
+        <Plus size={12} /> Yana {kind === "concrete" ? "BRU" : "brigada"}
+      </button>
     </div>
   );
 }
