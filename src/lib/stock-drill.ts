@@ -32,7 +32,7 @@ export const moveLabel = (t: StockMoveType) => MOVE_LABEL[t] ?? ((t as string) =
 
 const KIND_LABEL: Record<StockDrillKind, string> = {
   in: "Kirim", out: "Haqiqiy sarf (chiqim)", open: "Oy boshi qoldig'i", close: "Oy oxiri qoldig'i",
-  produced: "Ishlab chiqarildi", shipped: "Jo'natildi", other: "Boshqa harakat",
+  produced: "Ishlab chiqarildi", shipped: "Sotildi (reys va reyssiz)", other: "Boshqa harakat",
   defect: "Brak", other_in: "Boshqa kirim", other_out: "Boshqa chiqim", chiqim: "Jami chiqim",
 };
 

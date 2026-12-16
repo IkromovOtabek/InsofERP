@@ -177,6 +177,11 @@ export function RawBalanceView({ r, sp, base, drill }: { r: RawBalance; sp: SP; 
 
 // ───────────────────── Tayyor mahsulot ─────────────────────
 
+/** Ikki qatorli ustun sarlavhasi: nomi va ostida kichik izoh */
+const H = ({ t, s }: { t: string; s: string }) => (
+  <span className="inline-flex flex-col leading-tight"><span>{t}</span><span className="text-[11px] font-normal text-slate-400">{s}</span></span>
+);
+
 export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP; base: string; drill?: Drill | null }) {
   const group = sp.guruh && r.groups.includes(sp.guruh) ? sp.guruh : undefined;
   const brigade = sp.brigada && r.brigades.includes(sp.brigada) ? sp.brigada : undefined;
@@ -192,6 +197,8 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
   // Boshqa kirim / chiqim (inventarizatsiya, boshlang'ich qoldiq, brigada tanlanganda ko'chirish) — bo'lsa ustun chiqadi
   const hasIn = rows.some((x) => Math.abs(x.otherIn) > 0.0005), hasOut = rows.some((x) => Math.abs(x.otherOut) > 0.0005);
   const cols = 10 + (hasIn ? 1 : 0) + (hasOut ? 1 : 0) + 3;
+  // Ustun sarlavhasidagi sanalar: «Qoldiq 01.12» va «Qoldiq 31.12»
+  const mm = r.month.slice(5), d1 = `01.${mm}`, dEnd = `${monthEnd(r.month).slice(8)}.${mm}`;
   const chip = (on: boolean, href: string, label: string) => (
     <Link key={label} href={href} className={cn("rounded-full border px-3 py-1 text-[13px] font-medium", on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")}>{label}</Link>
   );
@@ -204,23 +211,25 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
         <h2 className="text-[17px] font-bold text-slate-900">
           Tayyor mahsulot — {monthTitle(r.month)}
           <InfoButton title="Tayyor mahsulot" className="ml-1">
-            <p>Oy boshi + ishlab chiqarildi + boshqa kirim − jami chiqim = oy oxiri. Jami chiqim = brak + jo&apos;natildi + boshqa chiqim.</p>
+            <p>Qoldiq oy boshida + ishlab chiqarildi + boshqa kirim − jami chiqim = qoldiq oy oxirida. Jami chiqim = brak + sotildi + boshqa chiqim.</p>
+            <p>Sotildi — reys bilan jo&apos;natilgan va Realizatsiyadagi reyssiz sotuv (obyektdan qaytgani ayirilgan).</p>
+            <p>Qizil minus qoldiq — hovliga kiritilganidan ko&apos;p sotilgan: ishlab chiqarilgani kiritilmagan yoki sotuvda boshqa nomdagi mahsulot tanlangan. Sonni bosib, qaysi yozuvlardan chiqqanini ko&apos;ring.</p>
             <p>Brak — sex sahifasi, brigadir ilovasi yoki «Tayyor mahsulot qo&apos;shish» → «Brak» varag&apos;ida yozilgani (hovlidan hisobdan chiqadi).</p>
-            <p>Dona mahsulot (beton omborda turmaydi). Ishlab chiqarildi — brigada topshirig&apos;i va brigada «Qo&apos;lda qo&apos;shildi» kirimi; jo&apos;natildi — reyslar (obyektdan qaytgani ayirilgan). Brigada — shu oyda ishlab chiqargan brigada omborlari (miqdori bilan); brigada tanlansa, sonlar shu brigada omboriniki. Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
+            <p>Dona mahsulot (beton omborda turmaydi). Ishlab chiqarildi — brigada topshirig&apos;i va brigada «Qo&apos;lda qo&apos;shildi» kirimi; jo&apos;natildi — reyslar (obyektdan qaytgani ayirilgan). «Kim ishlab chiqardi» — shu oyda ishlab chiqargan brigadalar (miqdori bilan); shu oy ishlab chiqarilmagan mahsulotda «—». Brigada tanlansa, sonlar shu brigada omboriniki. Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
           </InfoButton>
         </h2>
       </div>
       <MonthBar base={base} month={r.month} keep={{ guruh: group, brigada: brigade }}>
         <ExcelButton file={`Tayyor mahsulot ${r.month}`} sheets={[{ name: "Tayyor mahsulot", rows: rows.map((x) => ({
-          Mahsulot: x.name, Brigada: x.brigades.map((b) => b.name).join(", "), Guruh: x.group, "Oy boshi qoldiq": x.open, "Ishlab chiqarildi": x.produced,
-          "Boshqa kirim": x.otherIn || null, Brak: x.defect || null, "Jo'natildi": x.shipped, "Boshqa chiqim": x.otherOut || null, "Jami chiqim": x.out, "Oy oxiri qoldiq": x.close, "Tannarx narxi (1 dona)": x.cost, "Sotuv narxi (1 dona)": x.price, "Qiymati (tannarxda)": x.valueCost, "Qiymati (sotuv narxida)": x.valuePrice,
+          Mahsulot: x.name, "Kim ishlab chiqardi": x.brigades.map((b) => b.name).join(", "), Guruh: x.group, [`Qoldiq ${d1}`]: x.open, "Ishlab chiqarildi": x.produced,
+          "Boshqa kirim": x.otherIn || null, Brak: x.defect || null, Sotildi: x.shipped, "Boshqa chiqim": x.otherOut || null, "Jami chiqim": x.out, [`Qoldiq ${dEnd}`]: x.close, "Tannarx narxi (1 dona)": x.cost, "Sotuv narxi (1 dona)": x.price, "Qiymati (tannarxda)": x.valueCost, "Qiymati (sotuv narxida)": x.valuePrice,
         })) }]} />
       </MonthBar>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Oy oxiri qoldiq" value={`${fmtNum(t.close)} dona`} hint={`oy boshida ${fmtNum(t.open)} dona`} icon={Package} href="#tayyor" />
         <StatCard label="Ishlab chiqarildi" value={`${fmtNum(t.produced)} dona`} hint={t.produced > 0 ? `brak ${pct((t.defect / t.produced) * 100)}` : "oy davomida"} icon={Factory} tone="brand" href={`/bi-tahlil/ishlab-chiqarish?from=${r.month}-01&to=${monthEnd(r.month)}`} />
-        <StatCard label="Jami chiqim" value={`${fmtNum(t.out)} dona`} hint={`brak ${fmtNum(t.defect)} · jo'natildi ${fmtNum(t.shipped)}${t.otherOut ? ` · boshqa ${fmtNum(t.otherOut)}` : ""}`} icon={TriangleAlert} tone={t.defect > 0 ? "danger" : undefined} href="#tayyor" />
+        <StatCard label="Jami chiqim" value={`${fmtNum(t.out)} dona`} hint={`brak ${fmtNum(t.defect)} · sotildi ${fmtNum(t.shipped)}${t.otherOut ? ` · boshqa ${fmtNum(t.otherOut)}` : ""}`} icon={TriangleAlert} tone={t.defect > 0 ? "danger" : undefined} href="#tayyor" />
         <StatCard label="Qiymati (tannarxda)" value={moneyShort(t.valueCost)} hint={fmtNum(t.valueCost)} icon={Boxes} href="#tayyor" />
         <StatCard label="Qiymati (sotuv narxida)" value={moneyShort(t.valuePrice)} hint={t.valueCost ? `ustama ${moneyShort(t.valuePrice - t.valueCost)}` : fmtNum(t.valuePrice)} icon={Boxes} tone="success" href="#tayyor" />
       </div>
@@ -236,11 +245,17 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
         <Table maxHeight="70vh">
           <thead>
             <tr>
-              <Th>Mahsulot</Th><Th>Brigada</Th><Th>Guruh</Th><Th right>Oy boshi qoldiq</Th><Th right className="text-emerald-700">Ishlab chiqarildi</Th>
-              {hasIn && <Th right className="text-emerald-700">Boshqa kirim</Th>}
-              <Th right className="text-red-700">Brak</Th><Th right className="text-sky-700">Jo&apos;natildi</Th>
-              {hasOut && <Th right>Boshqa chiqim</Th>}
-              <Th right>Jami chiqim</Th><Th right>Oy oxiri qoldiq</Th><Th right>Tannarx (1 dona)</Th><Th right>Sotuv narxi (1 dona)</Th><Th right>Qiymati (tannarxda)</Th><Th right>Qiymati (sotuv narxida)</Th>
+              <Th>Mahsulot</Th><Th><H t="Kim ishlab chiqardi" s="brigada · dona, shu oyda" /></Th><Th>Guruh</Th>
+              <Th right><H t={`Qoldiq ${d1}`} s="oy boshida hovlida" /></Th>
+              <Th right className="text-emerald-700"><H t="+ Ishlab chiqarildi" s="brigadalar kiritgan" /></Th>
+              {hasIn && <Th right className="text-emerald-700"><H t="+ Boshqa kirim" s="inventarizatsiya, qo'lda" /></Th>}
+              <Th right className="text-red-700"><H t="− Brak" s="hisobdan chiqdi" /></Th>
+              <Th right className="text-sky-700"><H t="− Sotildi" s="reys va reyssiz sotuv" /></Th>
+              {hasOut && <Th right><H t="− Boshqa chiqim" s="inventarizatsiya, qo'lda" /></Th>}
+              <Th right><H t="Jami chiqim" s="brak + sotildi + boshqa" /></Th>
+              <Th right><H t={`= Qoldiq ${dEnd}`} s="oy oxirida hovlida" /></Th>
+              <Th right><H t="Tannarx" s="1 dona" /></Th><Th right><H t="Sotuv narxi" s="1 dona" /></Th>
+              <Th right><H t="Qoldiq qiymati" s="tannarxda" /></Th><Th right><H t="Qoldiq qiymati" s="sotuv narxida" /></Th>
             </tr>
           </thead>
           <tbody>
