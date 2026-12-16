@@ -6,7 +6,7 @@ import { requirePage } from "@/lib/page-guard";
 import { db } from "@/lib/db";
 import { dateTime, fmtNum, money } from "@/lib/format";
 import { hoursShort, monthTitle } from "@/lib/davomat";
-import { breakdownOf, canPayroll, canSeeRuns, runWithLines } from "@/lib/hr/payroll";
+import { breakdownOf, canPayNoCash, canPayroll, canSeeRuns, runWithLines } from "@/lib/hr/payroll";
 import { payAccounts } from "@/lib/mechanic-requests";
 import { PAY_TYPE_LABEL, PAYROLL_KIND_LABEL, PAYROLL_STATUS_BADGE, PAYROLL_STATUS_LABEL } from "@/lib/hr/labels";
 import { Badge, Callout, Card, CardHeader, InfoButton, LinkButton, PageHeader, StatCard, StatusSteps, Table, Td, Th, Tr } from "@/components/ui";
@@ -61,7 +61,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   }
   // Kassir: jadvalning o'zida har qatorda «Berdim» (kassa tanlovi jadval ustida)
   const DeskWrap = ({ children }: { children: ReactNode }) => canPay && unpaid.length > 0
-    ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)} allowNoCash={canPayroll(s, "approve")}>{children}</PayDesk>
+    ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)} allowNoCash={canPayNoCash(s)}>{children}</PayDesk>
     : <>{children}</>;
   const sum = (k: "base" | "leavePay" | "sickPay" | "bonus" | "penalty" | "gross" | "incomeTax" | "inps" | "advanceDeducted" | "employerTax") => run.lines.reduce((x, l) => x + n(l[k]), 0);
 
@@ -97,7 +97,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <Card>
           <div id="tolash" className="scroll-mt-20" />
           <CardHeader title="Kassadan to'lash — bir yo'la" info="Hammaga yoki belgilanganlarga bitta chiqim bilan. Bittadan berish — pastdagi jadvalda har xodim qatoridagi «Berdim». Har to'lov Kirim-Chiqimda «Ish haqi» chiqimi bo'lib yoziladi; kassa qoldig'i tekshiriladi" />
-          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} allowNoCash={canPayroll(s, "approve")} />
+          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} allowNoCash={canPayNoCash(s)} />
         </Card>
       )}
 

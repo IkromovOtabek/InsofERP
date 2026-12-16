@@ -239,6 +239,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "calc",     label: "Ish haqini hisoblash, vedomost",  roles: ["HR", "ACCOUNTING"] },
     { key: "settings", label: "Ish haqi sozlamalari (soliq, avans)", roles: ["HR", "ACCOUNTING"] },
     { key: "pay",      label: "Ish haqini kassadan to'lash",     roles: ["CASHIER"], explicit: true, hint: "Pul chiqimi — kassir" },
+    { key: "pay_nocash", label: "Ish haqini kassasiz «berildi» deb belgilash", roles: ["CASHIER"], explicit: true, hint: "Pul oldin boshqa yo'l bilan berilgan — kassadan chiqim yozilmaydi, faqat «berildi» belgisi" },
     { key: "approve",  label: "Vedomostni tasdiqlash",           roles: [], delegable: false, hint: "Faqat direktor" },
     { key: "debts",    label: "Xodim qarzlari (nasiya) — ko'rish va bekor qilish", roles: ["HR", "ACCOUNTING", "SECRETARY"], hint: "Qarz Kirim-Chiqimda «Hodimlar bilan hisob-kitob» chiqimidan ochiladi, oy yakuni vedomostida ushlanadi" },
     { key: "sheets",   label: "Oylik varaqlari (Excel) — yuklash, ko'rish va tahrirlash", roles: ["SECRETARY"], hint: "Korxonaning oylik Excel kitobi barcha varaqlari bilan; formulalar ERP ichida qayta hisoblanadi" },

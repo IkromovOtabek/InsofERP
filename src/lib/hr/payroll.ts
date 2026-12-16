@@ -48,7 +48,9 @@ export const PAYROLL_CATEGORY = "Ish haqi";
 export const PAYROLL_VIEW_ROLES: Role[] = ["HR", "ACCOUNTING", "FINANCE", "CASHIER"];
 /** Kim nima qiladi — `lib/permissions.ts` → "payroll" (direktor ruxsati bilan); veb va mobil bir xil. */
 export type PayrollWho = { userId: string; role: Role; perms?: Perms };
-export const canPayroll = (who: Pick<PayrollWho, "role" | "perms">, what: "calc" | "approve" | "pay" | "settings" | "debts" | "sheets" | "rate" | "tabel" | "deductions" | "advance" | "advance_delete") => canDo(who, "payroll", what);
+export const canPayroll = (who: Pick<PayrollWho, "role" | "perms">, what: "calc" | "approve" | "pay" | "pay_nocash" | "settings" | "debts" | "sheets" | "rate" | "tabel" | "deductions" | "advance" | "advance_delete") => canDo(who, "payroll", what);
+/** Kassasiz «berildi» belgisi: direktor yoki «pay_nocash» huquqi (sukut — kassir). */
+export const canPayNoCash = (who: Pick<PayrollWho, "role" | "perms">) => canPayroll(who, "approve") || canPayroll(who, "pay_nocash");
 /** Ish haqi bo'yicha mas'ul rollar — vedomostlarni har doim ko'radi. */
 const RUN_ROLES = ["HR", "ACCOUNTING", "FINANCE", "CASHIER", "DIRECTOR", "SUPERADMIN"];
 /**
@@ -667,9 +669,9 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
  */
 export async function payRun(id: string, input: { cashAccountId: string; bankAccountId?: string | null; lineIds?: string[] | null; note?: string | null; noCash?: boolean }, user: PayrollWho) {
   if (!canPayroll(user, "pay")) return { error: "Ish haqini kassir to'laydi" };
-  // «Kassasiz berildi»: pul kassadan chiqmaydi (oldin boshqa yo'l bilan berilgan) — faqat direktor, chiqim yozilmaydi
+  // «Kassasiz berildi»: pul kassadan chiqmaydi (oldin boshqa yo'l bilan berilgan) — direktor yoki pay_nocash (kassir), chiqim yozilmaydi
   const noCash = input.noCash === true;
-  if (noCash && !canPayroll(user, "approve")) return { error: "Kassasiz «berildi» belgisini faqat direktor qo'yadi" };
+  if (noCash && !canPayNoCash(user)) return { error: "Kassasiz «berildi» belgisini qo'yish huquqi yo'q" };
   const run = await db.payrollRun.findUnique({ where: { id }, select: { id: true, docNo: true, status: true, month: true, kind: true } });
   if (!run) return { error: "Vedomost topilmadi" };
   if (run.status !== "APPROVED") return { error: run.status === "PAID" ? "Vedomost to'liq to'langan" : "Vedomost hali tasdiqlanmagan" };
