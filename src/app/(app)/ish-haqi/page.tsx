@@ -7,7 +7,7 @@ import { DEDUCTION_KEYS, lineDeductions } from "@/lib/hr/vedomost-sheet";
 import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
 import { dayUtc, monthDays, monthOf, monthTitle, shiftMonth, today } from "@/lib/davomat";
-import { canPayroll, canSeeRuns, listRuns, payrollSettings } from "@/lib/hr/payroll";
+import { canPayNoCash, canPayroll, canSeeRuns, listRuns, payrollSettings } from "@/lib/hr/payroll";
 import { PAYROLL_KIND_LABEL, PAYROLL_STATUS_BADGE, PAYROLL_STATUS_LABEL } from "@/lib/hr/labels";
 import { Badge, Callout, Card, CardHeader, Empty, EmptyState, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { Fold } from "@/components/fold";
@@ -85,7 +85,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           ? <PageHeader title="Xodim qarzlari" info="Kirim-Chiqimda «Hodimlar bilan hisob-kitob» chiqimi «Oylikdan nasiya» bilan yozilsa — qarz shu yerda; har oy yakuni vedomostida ulushi ushlanadi" />
           : <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />}
         {tabItems.length > 1 && <Tabs current={tab} items={tabItems} />}
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} />
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} />
           : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} />
           : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} />
           : tab === "varaqlar" ? <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />
@@ -108,7 +108,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4" data-wide="">
         <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />
         <Tabs current={tab} items={tabItems} />
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
       </div>
     );
   }
@@ -321,7 +321,7 @@ const TABEL_INFO = (
 );
 
 /** «Tabel»: oy va guruh tanlash, Excel kabi soat jadvali, Excel'dan import. */
-async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUndo }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean; logiPay: boolean; logiUndo: boolean }) {
+async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUndo, logiNoCash }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean; logiPay: boolean; logiUndo: boolean; logiNoCash: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= cur ? oy : cur;
   const data = await tabelMonth(month, guruh);
@@ -331,7 +331,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
   const driverTeam = data.groups.find((g) => g.key === data.group)?.label.toLowerCase() === DRIVERS_TEAM.toLowerCase();
   const driverPay = driverTeam ? await driverPayMonth(month) : null;
   // Oylik reys haqi «Berildi / Berilmadi» — logistika hisobidan (Logistika moliya → To'lovlar bilan bir mexanizm)
-  const logiGiven = driverTeam ? await driverGivenData(month, logiPay) : null;
+  const logiGiven = driverTeam ? await driverGivenData(month, logiPay, logiNoCash) : null;
   // «Hisob» ga: brigada varag'i ulushi va haydovchi haqi (Hisob varag'i) — Oylik varaqlari bilan bir manba
   const extras = await tabelExtras(month);
   // Brigadadagi oklad / kunbay a'zolar (BRU, PB…) — tabeli brigada varag'i ostida (Oylik varaqlaridagi «<brigada> — tabel»)

@@ -68,6 +68,8 @@ export const LOGI_REF = "LogisticsTx";
 export const CASH_LINK_REF = "CashLink";
 /** Oylik reys haqi yozuvi: `refId` = «YYYY-MM:<haydovchi id>». */
 export const DRIVER_MONTH_REF = "DriverMonthPay";
+/** Oylik reys haqi «Kassasiz — pul oldin berilgan»: hisobsiz yozuv (pul harakati yo'q), faqat reyslar «berildi» bo'ladi */
+export const DRIVER_NO_CASH = "nocash";
 /** Naqd reys haqi mexanik so'rovi muammo turi (`lib/driver-trip-pay.ts` → `TRIP_PAY_PROBLEM`). */
 const TRIP_PAY = "Reys haqi";
 
@@ -420,7 +422,8 @@ export async function logiJournal(from: Date, to: Date) {
     const ca = t.cashTxId ? cashAcc.get(t.cashTxId) ?? "Zavod kassasi" : null;
     rows.push({
       key: `L${t.id}`, at: t.date, docNo: t.docNo, kind,
-      account: kind === "TRANSFER" ? `${ca} → ${la}` : (la ?? ca ?? "—"),
+      // Hisobsiz yozuv — oylik reys haqi «Kassasiz — pul oldin berilgan» (`writeNoCashMonth`)
+      account: kind === "TRANSFER" ? `${ca} → ${la}` : (la ?? ca ?? (t.refType === DRIVER_MONTH_REF ? "Kassasiz (pul oldin berilgan)" : "—")),
       type: t.type, category: t.category, vehicle: t.vehicleId ? plate.get(t.vehicleId) ?? null : null,
       who: t.driverId ? drv.get(t.driverId) ?? t.counterparty : t.counterparty, amount: Number(t.amount), note: t.note,
       href: t.refType === "MechanicRequest" && t.refId ? `/mexanik-sorovlar/${t.refId}` : null,
@@ -616,13 +619,13 @@ export async function driverMonthPays(month: string) {
     db.payrollRun.count({ where: { month, kind: "FINAL", status: "DRAFT" } }),
     db.trip.groupBy({ by: ["driverId"], where: { ...monthTrips(month), payLogiTxId: null }, _sum: { payAmount: true }, _count: true }),
     db.logisticsEntry.groupBy({ by: ["driverId"], where: { ...monthEntries(month), payLogiTxId: null }, _sum: { payAmount: true }, _count: true }),
-    db.logisticsTx.findMany({ where: { refType: DRIVER_MONTH_REF, refId: { startsWith: `${month}:` }, cancelledAt: null }, select: { id: true, docNo: true, amount: true, driverId: true, date: true } }),
+    db.logisticsTx.findMany({ where: { refType: DRIVER_MONTH_REF, refId: { startsWith: `${month}:` }, cancelledAt: null }, select: { id: true, docNo: true, amount: true, driverId: true, date: true, accountId: true } }),
   ]);
-  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidDocs: string[]; paidTxs: { id: string; docNo: string; amount: number }[] }>();
+  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidDocs: string[]; paidTxs: { id: string; docNo: string; amount: number; noCash: boolean }[] }>();
   const get = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { driverId: id, trips: 0, entries: 0, due: 0, paid: 0, paidDocs: [], paidTxs: [] })); return x; };
   for (const t of tripsDue) { const x = get(t.driverId); x.trips += t._count; x.due += Number(t._sum.payAmount ?? 0); }
   for (const e of entriesDue) { if (!e.driverId) continue; const x = get(e.driverId); x.entries += e._count; x.due += Number(e._sum.payAmount ?? 0); }
-  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidDocs.push(p.docNo); x.paidTxs.push({ id: p.id, docNo: p.docNo, amount: Number(p.amount) }); }
+  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidDocs.push(p.docNo); x.paidTxs.push({ id: p.id, docNo: p.docNo, amount: Number(p.amount), noCash: !p.accountId }); }
   const names = new Map((by.size ? await db.employee.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, fullName: true } }) : []).map((e) => [e.id, e.fullName]));
   const rows = [...by.values()].map((x) => ({ ...x, due: r2(x.due), paid: r2(x.paid), driver: names.get(x.driverId) ?? "—" })).sort((a, b) => a.driver.localeCompare(b.driver));
   return { lock, draft: draft > 0, rows };
@@ -636,7 +639,9 @@ export async function payDriverMonth(month: string, driverId: string, source: st
   const lock = await payrollMonthLock(month);
   if (lock) return { error: `${lock} — reys haqi vedomost orqali to'lanadi` };
   if (!source) return { error: "Qaysi hisobdan to'lash — tanlang" };
-  if (!isLogiAcc(source)) return { error: "Haydovchi haqi faqat logistika hisobidan to'lanadi" };
+  // Kassasiz: pul oldin boshqa yo'l bilan berilgan — hisobsiz yozuv (qoldiqqa ta'sir yo'q), ruxsat chaqiruvchida tekshiriladi
+  const noCash = source === DRIVER_NO_CASH;
+  if (!noCash && !isLogiAcc(source)) return { error: "Haydovchi haqi faqat logistika hisobidan to'lanadi" };
   try {
     const r = await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`logipay:${month}:${driverId}`}))`;
@@ -647,9 +652,10 @@ export async function payDriverMonth(month: string, driverId: string, source: st
       const amount = r2([...trips, ...entries].reduce((s, x) => s + Number(x.payAmount ?? 0), 0));
       if (!(amount > 0)) throw new LogiError("To'lanadigan oylik reys haqi yo'q — sahifani yangilang");
       // Sana — to'lov kuni, qaysi oy uchun — `refId` da
-      const w = await writeLogiTx(tx, {
+      const what = `Oylik reys haqi ${month}: ${trips.length} reys${entries.length ? `, ${entries.length} qo'lda yozuv` : ""}`;
+      const w = noCash ? await writeNoCashMonth(tx, { amount, driverId, month, note: [what, "Kassasiz — pul oldin berilgan", clean(note, 200)].filter(Boolean).join(" · ") }, userId) : await writeLogiTx(tx, {
         type: "EXPENSE", date: new Date(), amount, category: "Haydovchi haqi", source, driverId,
-        note: [`Oylik reys haqi ${month}: ${trips.length} reys${entries.length ? `, ${entries.length} qo'lda yozuv` : ""}`, clean(note, 200)].filter(Boolean).join(" · "),
+        note: [what, clean(note, 200)].filter(Boolean).join(" · "),
         refType: DRIVER_MONTH_REF, refId: `${month}:${driverId}`, skipExpense: true,
       }, userId);
       const ut = await tx.trip.updateMany({ where: { id: { in: trips.map((t) => t.id) }, payLogiTxId: null }, data: { payLogiTxId: w.id } });
@@ -657,11 +663,24 @@ export async function payDriverMonth(month: string, driverId: string, source: st
       if (ut.count !== trips.length || ue.count !== entries.length) throw new LogiError("Reyslar boshqa joyda o'zgartirildi — sahifani yangilang");
       return { ...w, amount };
     });
-    return { id: r.id, docNo: r.docNo, note: `To'landi: ${r.docNo} · ${money(r.amount)}` };
+    return { id: r.id, docNo: r.docNo, note: `${noCash ? "Kassasiz «berildi»" : "To'landi"}: ${r.docNo} · ${money(r.amount)}` };
   } catch (e) {
     if (e instanceof LogiError) return { error: e.message };
     throw e;
   }
+}
+
+/** Kassasiz oylik reys haqi — hisobsiz (`accountId` bo'sh) yozuv: qoldiq, kassa va mashina xarajatiga ta'sir qilmaydi. */
+async function writeNoCashMonth(tx: Tx, x: { amount: number; driverId: string; month: string; note: string }, userId: string) {
+  const driver = await tx.employee.findUnique({ where: { id: x.driverId }, select: { fullName: true } });
+  if (!driver) throw new LogiError("Haydovchi topilmadi");
+  const docNo = await nextNo(tx, "logisticsTx", "LM");
+  const lt = await tx.logisticsTx.create({
+    data: { docNo, date: new Date(), type: "EXPENSE", amount: x.amount, category: "Haydovchi haqi", accountId: null, driverId: x.driverId, counterparty: driver.fullName,
+      note: clean(x.note, 500), refType: DRIVER_MONTH_REF, refId: `${x.month}:${x.driverId}`, createdById: userId },
+  });
+  await audit(tx, userId, "CREATE", "LogisticsTx", lt.id, undefined, { ...lt, kassasiz: true });
+  return { id: lt.id, docNo };
 }
 
 /** Ish boshqaruvchi berishi kerak bo'lgan (tasdiqlangan) logistika so'rovlari — Logistika moliya → «To'lovlar». */

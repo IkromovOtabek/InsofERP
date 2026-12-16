@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAction } from "@/lib/auth";
+import { getSession, requireAction } from "@/lib/auth";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
-import { addLogiTx, cancelLogiTx, isLogiAcc, linkCashToLogi, payDriverMonth } from "@/lib/logistics-finance";
+import { addLogiTx, cancelLogiTx, DRIVER_NO_CASH, isLogiAcc, linkCashToLogi, payDriverMonth } from "@/lib/logistics-finance";
+import { canPayNoCash } from "@/lib/hr/payroll";
 import { logiQoldiqNow } from "@/lib/logistics-balance";
 import { money } from "@/lib/format";
 
@@ -102,7 +103,11 @@ export async function cancelTx(id: string, _prev: ActionState, fd: FormData): Pr
 
 const MonthPaySchema = z.object({ source: zStr("Qaysi hisobdan — tanlang"), note: zOpt });
 export async function payMonth(month: string, driverId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("logistika", "fin_pay");
+  // Kassasiz «berildi» — vedomostdagi kabi: direktor yoki payroll.pay_nocash (kassir); oddiy to'lov — logistika.fin_pay
+  const noCash = fd.get("source") === DRIVER_NO_CASH;
+  const s = noCash ? await getSession() : await requireAction("logistika", "fin_pay");
+  if (!s) return { error: "Tizimga qayta kiring" };
+  if (noCash && !canPayNoCash(s)) return { error: "Kassasiz «berildi» belgisini qo'yish huquqi yo'q" };
   const p = parseForm(MonthPaySchema, fd);
   if ("error" in p) return { error: p.error };
   const r = await payDriverMonth(month, driverId, p.data.source, s.userId, p.data.note);

@@ -1,16 +1,23 @@
 import { Badge } from "@/components/ui";
 import { money } from "@/lib/format";
-import { driverMonthPays, paySources } from "@/lib/logistics-finance";
+import { DRIVER_NO_CASH, driverMonthPays, paySources } from "@/lib/logistics-finance";
 import { CancelTx, MonthPayForm, type SourceOpt } from "../logistika/moliya/forms";
 
 export type DriverGiven = Awaited<ReturnType<typeof driverMonthPays>>;
 
-/** Oy bo'yicha haydovchilarning oylik reys haqi holati va (pul berish huquqi bo'lsa) logistika hisoblari ro'yxati. */
-export async function driverGivenData(month: string, canPay: boolean): Promise<{ given: DriverGiven; payOpts: SourceOpt[] | null }> {
+/** Kassasiz «berildi» varianti — pul oldin boshqa yo'l bilan berilgan (direktor yoki payroll.pay_nocash). */
+export const NO_CASH_OPT: SourceOpt = { id: DRIVER_NO_CASH, group: "Kassasiz", type: "NONE", label: "Kassasiz — pul oldin berilgan (chiqim yozilmaydi)" };
+
+/**
+ * Oy bo'yicha haydovchilarning oylik reys haqi holati va (pul berish huquqi bo'lsa) logistika hisoblari ro'yxati;
+ * `canNoCash` — oxirida «Kassasiz» varianti (logistika huquqi bo'lmasa ham, faqat shu variant).
+ */
+export async function driverGivenData(month: string, canPay: boolean, canNoCash = false): Promise<{ given: DriverGiven; payOpts: SourceOpt[] | null }> {
   const [given, sources] = await Promise.all([driverMonthPays(month), canPay ? paySources(true) : Promise.resolve([])]);
-  const payOpts = canPay
+  const logi = canPay
     ? sources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"})` }))
-    : null;
+    : [];
+  const payOpts = canPay || canNoCash ? [...logi, ...(canNoCash ? [NO_CASH_OPT] : [])] : null;
   return { given, payOpts };
 }
 
@@ -27,7 +34,7 @@ export function DriverGivenCell({ driverId, month, given, payOpts, canUndo, comp
     <div className="flex flex-col items-end gap-1">
       {g.paidTxs.map((p) => (
         <div key={p.id} className="flex flex-wrap items-center justify-end gap-1.5">
-          <Badge color="green">Reys haqi berildi</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.docNo}</span>
+          <Badge color="green">{p.noCash ? "Reys haqi berildi (kassasiz)" : "Reys haqi berildi"}</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.docNo}</span>
           {canUndo && !given?.lock && <CancelTx id={p.id} docNo={p.docNo} label="Berilmadi" />}
         </div>
       ))}

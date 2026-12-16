@@ -18,6 +18,8 @@ import { DayRangeBar, MonthBar, monthTitle, parseDayRange, parseMonth } from "@/
 import { logiQoldiqNow } from "@/lib/logistics-balance";
 import { CancelTx, LinkCashForm, MonthPayForm, SpendForm, TxForm, type SourceOpt } from "./forms";
 import { LogiOverview } from "./umumiy";
+import { NO_CASH_OPT } from "@/app/(app)/ish-haqi/driver-given";
+import { canPayNoCash } from "@/lib/hr/payroll";
 
 export const dynamic = "force-dynamic";
 
@@ -183,7 +185,12 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
   const pay = canLogiPay(s);
   const [mp, sources] = await Promise.all([driverMonthPays(month), pay ? paySources(true) : Promise.resolve([])]);
   // Haydovchi oylik reys haqi — faqat logistika hisobidan
-  const srcOpts: SourceOpt[] = sources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"}) · qoldiq ${money(a.balance)}` }));
+  // + «Kassasiz — pul oldin berilgan» (direktor yoki payroll.pay_nocash): hisobsiz yozuv, faqat reyslar «berildi»
+  const noCashOk = canPayNoCash(s);
+  const srcOpts: SourceOpt[] = [
+    ...sources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"}) · qoldiq ${money(a.balance)}` })),
+    ...(noCashOk ? [NO_CASH_OPT] : []),
+  ];
   return (
     <div>
       {header}
@@ -218,7 +225,7 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
           {mp.draft && !mp.lock && <Callout tone="warning" title="Vedomost qoralamasi bor">Shu oy uchun yakuniy vedomost qoralamasi hisoblangan. Bu yerdan to&apos;lasangiz, otdel kadr vedomostni qayta hisoblashi kerak.</Callout>}
           {mp.rows.length === 0 ? <Empty text="Bu oyda tasdiqlangan oylik reys haqi yo'q" /> : (
             <Table>
-              <thead><Tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Qo&apos;lda yozuv</Th><Th right>To&apos;lanmagan</Th><Th right>Logistikadan to&apos;langan</Th><Th>{pay && !mp.lock ? "To'lash" : ""}</Th></Tr></thead>
+              <thead><Tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Qo&apos;lda yozuv</Th><Th right>To&apos;lanmagan</Th><Th right>Logistikadan to&apos;langan</Th><Th>{(pay || noCashOk) && !mp.lock ? "To'lash" : ""}</Th></Tr></thead>
               <tbody>
                 {mp.rows.map((r) => (
                   <Tr key={r.driverId}>
@@ -226,8 +233,8 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
                     <Td right className="tabular">{r.trips || ""}</Td>
                     <Td right className="tabular">{r.entries || ""}</Td>
                     <Td right className="tabular font-medium">{r.due ? money(r.due) : "—"}</Td>
-                    <Td right className="tabular text-emerald-700">{r.paid ? <>{money(r.paid)}<div className="text-xs text-slate-500">{r.paidDocs.join(", ")}</div></> : "—"}</Td>
-                    <Td>{pay && !mp.lock && r.due > 0 ? <MonthPayForm month={month} driverId={r.driverId} amount={moneyShort(r.due)} sources={srcOpts} /> : null}</Td>
+                    <Td right className="tabular text-emerald-700">{r.paid ? <>{money(r.paid)}<div className="text-xs text-slate-500">{r.paidTxs.map((t) => t.noCash ? `${t.docNo} (kassasiz)` : t.docNo).join(", ")}</div></> : "—"}</Td>
+                    <Td>{(pay || noCashOk) && !mp.lock && r.due > 0 ? <MonthPayForm month={month} driverId={r.driverId} amount={moneyShort(r.due)} sources={srcOpts} /> : null}</Td>
                   </Tr>
                 ))}
               </tbody>

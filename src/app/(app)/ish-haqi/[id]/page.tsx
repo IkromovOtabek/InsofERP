@@ -46,7 +46,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   // Haydovchi oylik reys haqi — logistika hisobidan «Berildi / Berilmadi» («Qo'lga» ga kirmaydi, vedomost «Berdim» idan alohida)
   const logiPay = canLogiPay(s);
   const logiUndo = logiPay && canLogiWrite(s);
-  const logiGiven = tripPay.size > 0 ? await driverGivenData(run.month, logiPay) : null;
+  const logiGiven = tripPay.size > 0 ? await driverGivenData(run.month, logiPay, canPayNoCash(s)) : null;
   // To'lovni bekor qilish (direktor): to'langan qatorlar to'lov (kassa chiqimi) bo'yicha guruhlanadi — chiqim bo'linmaydi
   const canUndo = canPayroll(s, "approve") && (run.status === "APPROVED" || run.status === "PAID");
   const paidLines = canUndo ? run.lines.filter((l) => l.paidAt) : [];
