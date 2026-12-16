@@ -199,11 +199,12 @@ export async function processCall(id: string, opts: { force?: boolean; byUserId?
     const assignee = call.userId ?? call.customer?.ownerId ?? null;
     const sysId = await systemUserId();
     if (!taskId && ai.next && call.customer && assignee) {
-      // Soat aytilmagan bo'lsa — 09:00 dan birinchi bo'sh oraliq (`task-slot.ts`); aytilgani o'zgarmaydi
+      // Aytilgan soat (aytilmagan bo'lsa 09:00); band bo'lsa — keyingi bo'sh 5 daqiqalik vaqt, kun to'lsa keyingi ish kuni
+      // (kartadagi qo'lda vazifa bilan bir xil, `task-slot.ts` → `freeTaskDue`)
       const exact = validTime(ai.next.time);
       let dueAt = new Date(`${ai.next.date}T${exact ? ai.next.time! : AUTO_TASK_TIME}:00+05:00`);
       if (!Number.isNaN(dueAt.getTime())) {
-        if (!exact) dueAt = await freeTaskSlot(db, assignee, dueAt);
+        dueAt = await freeTaskSlot(db, assignee, dueAt);
         const t = await db.crmTask.create({
           data: { customerId: call.customer.id, kind: ai.next.kind, text: `AI: ${ai.next.text}`.slice(0, 500), dueAt, assigneeId: assignee, createdById: sysId },
         });

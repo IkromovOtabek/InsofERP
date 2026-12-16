@@ -101,7 +101,7 @@ export const NEXT_TASK_TEXT = "Qayta qo'ng'iroq";
 /**
  * Aloqa saqlanganda: mijozning ochiq avto-vazifalari («Qayta qo'ng'iroq») bajarildi deb yopiladi
  * (aloqa bo'ldi), keyingi aloqa sanasi bo'lsa — shu kunga soat 09:00 (Toshkent) ga yangi vazifa;
- * 09:00 da xodimning boshqa vazifasi bo'lsa — keyingi bo'sh oraliqqa (09:30, 10:00… — `task-slot.ts`).
+ * 09:00 da xodimning boshqa vazifasi bo'lsa — keyingi bo'sh 5 daqiqalik vaqtga (09:05…), kun to'lsa keyingi ish kuniga (`task-slot.ts`).
  */
 async function syncNextTask(tx: Tx, customerId: string, userId: string, next: string | null, label: string) {
   const open = await tx.crmTask.findMany({

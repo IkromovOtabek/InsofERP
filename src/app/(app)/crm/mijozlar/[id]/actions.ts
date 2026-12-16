@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import type { ActionState } from "@/lib/action";
 import { canSeeClient } from "@/lib/crm/scope";
 import { normalizePhone } from "@/lib/phone";
-import { TASK_SLOTS, addDaysIso, fullIso, isSunday, nowHm, slotOf, todayIso } from "@/lib/crm/dates";
+import { fullIso, slotOf } from "@/lib/crm/dates";
+import { busyTaskSlots, freeTaskDue } from "@/lib/crm/task-slot";
 
 /**
  * Mijoz kartasi (amoCRM kabi): izoh, vazifa (qo'yish / bajarish / bekor qilish), belgilar, blok.
@@ -45,40 +46,12 @@ export async function addNoteAction(customerId: string, text: string, dealIdIn?:
 }
 
 /** `due` — Toshkent vaqti `yyyy-mm-ddThh:mm` (datetime-local). Boshqa xodimga — faqat menejer */
-/** Xodimning shu kundagi band slotlari («HH:MM»): ochiq (bajarilmagan, bekor qilinmagan) vazifalar muddati. */
-async function busyTaskSlots(assigneeId: string, date: string): Promise<string[]> {
-  const from = new Date(`${date}T00:00:00+05:00`);
-  const rows = await db.crmTask.findMany({
-    where: { assigneeId, doneAt: null, cancelledAt: null, dueAt: { gte: from, lt: new Date(from.getTime() + 864e5) } },
-    select: { dueAt: true },
-  });
-  return [...new Set(rows.map((r) => slotOf(r.dueAt)))];
-}
-
-/**
- * So'ralgan vaqtdan boshlab xodimning birinchi bo'sh sloti: shu kun (o'tgan vaqt emas), to'lsa — keyingi kunlar 08:00 dan
- * (yakshanba o'tkazib yuboriladi), 14 kungacha. Masalan 12:15 band — 12:20.
- */
-async function freeTaskDue(assigneeId: string, date: string, hm: string): Promise<{ date: string; hm: string } | null> {
-  for (let k = 0; k < 14; k++) {
-    const d = addDaysIso(date, k);
-    if (k > 0 && isSunday(d)) continue;
-    const today = todayIso();
-    if (d < today) continue;
-    const past = d === today ? nowHm() : "";
-    const busy = new Set(await busyTaskSlots(assigneeId, d));
-    const t = TASK_SLOTS.find((x) => (k > 0 || x >= hm) && x > past && !busy.has(x));
-    if (t) return { date: d, hm: t };
-  }
-  return null;
-}
-
 /** Vazifa formasi uchun: tanlangan xodim va kunda band vaqtlar (ro'yxatda ko'rsatilmaydi). Boshqa xodimniki — menejerga. */
 export async function taskBusySlotsAction(assigneeId: string | null, date: string): Promise<string[]> {
   const s = await requireAction("crm", "task");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
   const who = assigneeId && assigneeId !== s.userId && canDo(s, "crm", "manage") ? assigneeId : s.userId;
-  return busyTaskSlots(who, date);
+  return busyTaskSlots(db, who, date);
 }
 
 export async function addTaskAction(customerId: string, input: { kind: string; text: string; due: string; assigneeId?: string | null; dealId?: string | null }): Promise<ActionState> {
@@ -102,7 +75,7 @@ export async function addTaskAction(customerId: string, input: { kind: string; t
   if (dealId === false) return { error: "Sdelka topilmadi" };
   // Bir slotda bitta vazifa: tanlangan vaqt band bo'lsa (yoki o'tib ketgan) — keyingi bo'sh vaqtga suriladi, rad etilmaydi
   const want = { date: input.due.slice(0, 10), hm: slotOf(dueAt) };
-  const got = await freeTaskDue(assigneeId, want.date, want.hm);
+  const got = await freeTaskDue(db, assigneeId, want.date, want.hm);
   if (!got) return { error: "Keyingi 2 haftada bo'sh vaqt yo'q — eski vazifalarni yoping", field: "due" };
   const moved = got.date !== want.date || got.hm !== want.hm;
   const due = moved ? new Date(`${got.date}T${got.hm}:00+05:00`) : dueAt;

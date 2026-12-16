@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
-import { todayIso } from "./dates";
+import { TASK_SLOTS, addDaysIso, isSunday, nowHm, slotOf, todayIso } from "./dates";
 
 /**
  * Vazifa vaqtini band bo'lmagan oraliqqa qo'yish: xodimning shu kundagi ochiq vazifasi [t, t + qadam) ichida bo'lsa,
@@ -54,7 +54,38 @@ export class TaskSlots {
   }
 }
 
-/** Bitta vazifa uchun qisqa yo'l */
+/** Xodimning shu kundagi band slotlari («HH:MM», 5 daqiqa): ochiq (bajarilmagan, bekor qilinmagan) vazifalar muddati */
+export async function busyTaskSlots(q: Q, assigneeId: string, date: string): Promise<string[]> {
+  const from = dayStart(date);
+  const rows = await q.crmTask.findMany({
+    where: { assigneeId, doneAt: null, cancelledAt: null, dueAt: { gte: new Date(from), lt: new Date(from + 1440 * MIN) } },
+    select: { dueAt: true },
+  });
+  return [...new Set(rows.map((r) => slotOf(r.dueAt)))];
+}
+
+/**
+ * So'ralgan vaqtdan boshlab xodimning birinchi bo'sh sloti (`TASK_SLOTS`: 5 daqiqa, 08:00–20:00): shu kun (o'tgan vaqt emas),
+ * to'lsa — keyingi kunlar 08:00 dan (yakshanba o'tkazib yuboriladi), 14 kungacha. Masalan 12:15 band — 12:20.
+ * Kartadagi vazifa, AI vazifasi va «Qayta qo'ng'iroq» avto-vazifasi shu bilan.
+ */
+export async function freeTaskDue(q: Q, assigneeId: string, date: string, hm: string): Promise<{ date: string; hm: string } | null> {
+  const today = todayIso();
+  for (let k = 0; k < 14; k++) {
+    const d = addDaysIso(date, k);
+    if ((k > 0 && isSunday(d)) || d < today) continue;
+    const past = d === today ? nowHm() : "";
+    const busy = new Set(await busyTaskSlots(q, assigneeId, d));
+    const t = TASK_SLOTS.find((x) => (k > 0 || x >= hm) && x > past && !busy.has(x));
+    if (t) return { date: d, hm: t };
+  }
+  return null;
+}
+
+/** Bitta vazifa: `start` bo'sh bo'lsa o'zi, aks holda keyingi bo'sh slot (`freeTaskDue`); topilmasa — `start` */
 export async function freeTaskSlot(q: Q, assigneeId: string, start: Date): Promise<Date> {
-  return (await TaskSlots.open(q)).pick(assigneeId, start);
+  const date = todayIso(start), hm = slotOf(start);
+  const got = await freeTaskDue(q, assigneeId, date, hm);
+  if (!got || (got.date === date && got.hm === hm)) return start;
+  return new Date(`${got.date}T${got.hm}:00+05:00`);
 }
