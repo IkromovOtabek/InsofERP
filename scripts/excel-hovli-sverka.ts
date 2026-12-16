@@ -80,6 +80,8 @@ type XRow = { section: string; brigade: string | null; name: string; open: numbe
 type XData = { days: string[]; starts: string[]; rows: XRow[]; skipped: string[]; warnings: string[]; empty: Set<string> };
 /** Umumiy hovlidan chiqqan (reys/realizatsiya) mahsulotni Excelda chiqim qilgan brigadadan qoplash — chiqim sifatida hisoblanadi */
 const CHIQIM_TAG = "chiqim uchun ko'chirish";
+/** `lib/product-stock.ts` dagi bilan bir xil (skript lib importini dinamik qiladi) */
+const MANUAL_OUTPUT_REF = "BrigadaIshlabChiqardi";
 
 function readExcel(file: string, oyJami = false): XData {
   const X = createRequire(join(ROOT, "package.json"))("xlsx") as typeof import("xlsx");
@@ -232,7 +234,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
   const before = await tx.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { productId: { in: [...excelProducts] }, warehouseId: wh.id, date: { lt: from } }, _sum: { qty: true } });
   const moves = await tx.stockMove.findMany({
     where: { productId: { in: [...excelProducts] }, warehouseId: wh.id, date: { gte: from, lt: to } },
-    select: { date: true, type: true, productId: true, ownerBrigadeId: true, qty: true, note: true },
+    select: { date: true, type: true, refType: true, refId: true, productId: true, ownerBrigadeId: true, qty: true, note: true },
   });
   const sysOpen = new Map<string, number>();
   const sysP = new Map<string, number[]>(), sysC = new Map<string, number[]>();
@@ -247,7 +249,9 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
     const day = tashDay(m.date);
     const d = segOf(day);
     const q = Number(m.qty);
-    if (day === x.starts[0] && m.type === "ADJUSTMENT") sysOpen.set(k, r3((sysOpen.get(k) ?? 0) + q));
+    // 1-kundagi qo'lda qoldiq — boshlang'ich; brigada «Qo'lda qo'shildi» ishlab chiqarishi (1-kunga yozilgan bo'lsa ham) — ishlab ch.
+    const manualOutput = m.type === "ADJUSTMENT" && m.refType === "Manual" && m.refId === MANUAL_OUTPUT_REF;
+    if (day === x.starts[0] && m.type === "ADJUSTMENT" && !manualOutput) sysOpen.set(k, r3((sysOpen.get(k) ?? 0) + q));
     else if (OUT_TYPES.has(m.type) || (m.type === "OWNER_TRANSFER" && m.note?.includes(CHIQIM_TAG))) arr(sysC, k)[d] = r3(arr(sysC, k)[d]! - q);
     else arr(sysP, k)[d] = r3(arr(sysP, k)[d]! + q);
   }
