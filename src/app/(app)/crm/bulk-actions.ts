@@ -57,8 +57,9 @@ export async function bulkTaskAction(target: { dealIds?: string[]; customerIds?:
   for (const r of rows) if (!active.has(r.assigneeId)) r.assigneeId = s.userId;
 
   await db.$transaction(async (tx) => {
-    // Bitta xodimga ko'p vazifa — hammasi bir soatga emas: tanlangan vaqtdan 15/30 daqiqadan bo'sh oraliqlarga (`task-slot.ts`)
-    const slots = await TaskSlots.open(tx);
+    // Bitta xodimga ko'p vazifa — hammasi bir vaqtga emas: tanlangan vaqtdan keyingi bo'sh 5 daqiqalik vaqtlarga, kun to'lsa —
+    // keyingi ish kuniga (`task-slot.ts`, mijoz kartasidagi vazifa bilan bir xil)
+    const slots = new TaskSlots(tx);
     for (const r of rows) {
       const t = await tx.crmTask.create({ data: { ...r, kind, text, dueAt: await slots.pick(r.assigneeId, dueAt), createdById: s.userId } });
       await audit(tx, s.userId, "CREATE", "CrmTask", t.id, undefined, { ...t, ommaviy: rows.length });

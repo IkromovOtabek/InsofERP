@@ -86,7 +86,6 @@ export async function saveResult(id: string | null, _p: ActionState, fd: FormDat
 const activitySchema = z.object({
   crmActiveDays: zInt(1, 365, "«Faol» chegarasi 1–365 kun"),
   crmColdDays: zInt(2, 3650, "«Sovib qoldi» chegarasi 2–3650 kun"),
-  crmTaskStepMin: zInt(15, 30, "Vazifa oralig'i 15 yoki 30 daqiqa").refine((v) => v === 15 || v === 30, "Vazifa oralig'i 15 yoki 30 daqiqa"),
 });
 
 export async function saveActivity(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -94,7 +93,7 @@ export async function saveActivity(_p: ActionState, fd: FormData): Promise<Actio
   const r = parseForm(activitySchema, fd);
   if ("error" in r) return { error: r.error };
   if (r.data.crmColdDays <= r.data.crmActiveDays) return { error: "«Sovib qoldi» chegarasi «Faol»dan katta bo'lsin" };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true, crmTaskStepMin: true } });
+  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true } });
   await db.companySettings.upsert({ where: { id: "main" }, update: r.data, create: { id: "main", ...r.data } });
   await audit(db, s.userId, "UPDATE", "CompanySettings", "main", before, r.data);
   revalidatePath("/crm", "layout");

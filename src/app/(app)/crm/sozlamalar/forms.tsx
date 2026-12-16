@@ -65,18 +65,12 @@ export function ResultForm({ row }: { row?: ResultRow }) {
   );
 }
 
-export function ActivityForm({ active, cold, step }: { active: number; cold: number; step: number }) {
+export function ActivityForm({ active, cold }: { active: number; cold: number }) {
   const { state, pending, onSubmit } = useForm(saveActivity);
   return (
     <form onSubmit={onSubmit} className="grid max-w-md gap-3 sm:grid-cols-2">
       <Field label="«Faol» — oxirgi zayafkadan, kun" hint={`0–${active} kun`}><Input name="crmActiveDays" type="number" defaultValue={active} required /></Field>
       <Field label="«Sovib qoldi» — gacha, kun" hint={`${active + 1}–${cold}; undan keyin «Eski: qayta aloqa kerak»`}><Input name="crmColdDays" type="number" defaultValue={cold} required /></Field>
-      <Field label="Vazifalar oralig'i" hint="09:00 band bo'lsa keyingi vazifa shuncha keyinga suriladi" className="sm:col-span-2">
-        <Select name="crmTaskStepMin" defaultValue={String(step)}>
-          <option value="15">Har 15 daqiqa (09:00, 09:15, 09:30…)</option>
-          <option value="30">Har 30 daqiqa (09:00, 09:30, 10:00…)</option>
-        </Select>
-      </Field>
       <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" disabled={pending}>Saqlash</Button><Status state={state} /></div>
     </form>
   );

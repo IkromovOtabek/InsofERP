@@ -106,11 +106,11 @@ async function ResultsCard() {
 }
 
 async function ActivityCard() {
-  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true, crmTaskStepMin: true } });
+  const s = await db.companySettings.findUnique({ where: { id: "main" }, select: { crmActiveDays: true, crmColdDays: true } });
   return (
     <Card>
       <CardHeader title="Faollik chegaralari va vazifa vaqti" description="Avto-vazifa 09:00 ga qo'yiladi, band bo'lsa — tanlangan oraliq bilan keyingi bo'sh vaqtga. Mijoz kartochkasidagi belgi: Faol · Sovib qoldi · Eski: qayta aloqa kerak. «Ishlayotgan» → «Eski mijoz» holati ham «Sovib qoldi» chegarasidan" />
-      <ActivityForm active={s?.crmActiveDays ?? 30} cold={s?.crmColdDays ?? 90} step={s?.crmTaskStepMin ?? 30} />
+      <ActivityForm active={s?.crmActiveDays ?? 30} cold={s?.crmColdDays ?? 90} />
     </Card>
   );
 }
