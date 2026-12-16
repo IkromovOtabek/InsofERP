@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { finishedUnitCosts } from "@/lib/bi/core";
 import { materialTurnover } from "@/lib/stock-turnover";
 import type { MonthKey } from "./period";
+import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
+import { brigadeNames, ownerLabel } from "@/lib/brigade-products";
 
 /**
  * «Insof 2026» sklad varaqlari — Tahlil → Ombor:
@@ -122,9 +124,24 @@ export async function rawBalance(month: MonthKey): Promise<RawBalance> {
 
 // ───────────────────── Tayyor mahsulot ─────────────────────
 
-export type FinishedRow = {
+/**
+ * Dona mahsulot harakatini ustunga ajratish (Tahlil → Ombor → Tayyor mahsulot va uning drill paneli — bir xil qoida):
+ *  - ishlab chiqarildi — PRODUCTION_OUTPUT (topshiriq) va brigada «Qo'lda qo'shildi» (ADJUSTMENT Manual/MANUAL_OUTPUT_REF);
+ *  - jo'natildi — SHIPMENT va reysga bog'liq tuzatishlar (obyektdan qaytgani, ADJUSTMENT refType Trip) — sof chiqim;
+ *  - boshqa — qolgani (brak, inventarizatsiya, boshlang'ich qoldiq, ombor/brigada ko'chirishlari — jami 0).
+ */
+export function finishedKind(m: { type: string; refType: string | null; refId?: string | null }): "produced" | "shipped" | "other" {
+  if (m.type === "PRODUCTION_OUTPUT") return "produced";
+  if (m.type === "ADJUSTMENT" && m.refType === "Manual" && m.refId === MANUAL_OUTPUT_REF) return "produced";
+  if (m.type === "SHIPMENT" || (m.type === "ADJUSTMENT" && m.refType === "Trip")) return "shipped";
+  return "other";
+}
+
+type Nums = { open: number; produced: number; shipped: number; other: number; close: number };
+export type FinishedRow = Nums & {
   id: string; name: string; group: string; brigades: { name: string; qty: number }[];
-  open: number; produced: number; shipped: number; other: number; close: number;
+  /** Brigada ombori bo'yicha (`StockMove.ownerBrigadeId`, bo'sh — «Umumiy hovli») — brigada filtri uchun */
+  byBrigade: Record<string, Nums>;
   cost: number | null; price: number; valueCost: number; valuePrice: number;
 };
 export type FinishedReport = {
@@ -132,55 +149,74 @@ export type FinishedReport = {
   total: { open: number; produced: number; shipped: number; other: number; close: number; valueCost: number; valuePrice: number };
 };
 
+const ZERO_NUMS = (): Nums => ({ open: 0, produced: 0, shipped: 0, other: 0, close: 0 });
+
 export async function finishedReport(month: MonthKey): Promise<FinishedReport> {
   const { from, to } = monthBounds(month);
-  const [prods, before, during, costs, progress] = await Promise.all([
+  const dona = { productId: { not: null }, product: { unit: { not: "m3" } } } as const;
+  const [prods, before, during, manualOut, costs, names] = await Promise.all([
     productGroups(),
-    db.stockMove.groupBy({ by: ["productId"], where: { productId: { not: null }, date: { lt: from }, product: { unit: { not: "m3" } } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId", "type"], where: { productId: { not: null }, date: { gte: from, lt: to }, product: { unit: { not: "m3" } } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: from } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId", "type", "refType"], where: { ...dona, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    // Brigada qo'lda kiritgan ishlab chiqarish — boshqa «Manual» yozuvlardan (boshlang'ich qoldiq, umumiy hovliga kirim) refId bilan ajraladi
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { gte: from, lt: to }, type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF }, _sum: { qty: true } }),
     finishedUnitCosts(),
-    db.taskProgress.findMany({ where: { date: { gte: from, lt: to } }, select: { qty: true, task: { select: { brigade: { select: { name: true } }, orderItem: { select: { productId: true } } } } } }),
+    brigadeNames(),
   ]);
+  const label = (o: string | null) => ownerLabel(names, o);
   const rows = new Map<string, FinishedRow>();
-  const row = (id: string) => {
+  const cell = (id: string, owner: string | null) => {
     let r = rows.get(id);
     if (!r) {
       const p = prods.get(id)!;
-      r = { id, name: p.name, group: p.group, brigades: [], open: 0, produced: 0, shipped: 0, other: 0, close: 0, cost: costs.get(id) ?? null, price: p.price, valueCost: 0, valuePrice: 0 };
+      r = { id, name: p.name, group: p.group, brigades: [], byBrigade: {}, ...ZERO_NUMS(), cost: costs.get(id) ?? null, price: p.price, valueCost: 0, valuePrice: 0 };
       rows.set(id, r);
     }
-    return r;
+    const k = label(owner);
+    const c = (r.byBrigade[k] ??= ZERO_NUMS());
+    return { r, c };
   };
-  for (const b of before) if (prods.has(b.productId!)) row(b.productId!).open += Number(b._sum.qty ?? 0);
+  const add = (id: string | null, owner: string | null, key: keyof Nums, q: number) => {
+    if (!id || !prods.has(id) || !q) return;
+    const { r, c } = cell(id, owner);
+    r[key] += q; c[key] += q;
+  };
+  for (const b of before) add(b.productId, b.ownerBrigadeId, "open", Number(b._sum.qty ?? 0));
+  const manualKey = (p: string | null, o: string | null) => `${p}|${o ?? ""}`;
+  const manual = new Map(manualOut.map((m) => [manualKey(m.productId, m.ownerBrigadeId), Number(m._sum.qty ?? 0)]));
   for (const m of during) {
-    if (!prods.has(m.productId!)) continue;
-    const r = row(m.productId!), q = Number(m._sum.qty ?? 0);
-    if (m.type === "PRODUCTION_OUTPUT") r.produced += q;
-    else if (m.type === "SHIPMENT") r.shipped += -q;
-    else r.other += q;
+    let q = Number(m._sum.qty ?? 0);
+    if (m.type === "ADJUSTMENT" && m.refType === "Manual") {
+      const out = manual.get(manualKey(m.productId, m.ownerBrigadeId)) ?? 0;
+      add(m.productId, m.ownerBrigadeId, "produced", out);
+      q -= out;
+      add(m.productId, m.ownerBrigadeId, "other", q);
+      continue;
+    }
+    const kind = finishedKind(m);
+    add(m.productId, m.ownerBrigadeId, kind, kind === "shipped" ? -q : q);
   }
-  const brig = new Map<string, Map<string, number>>();
-  for (const p of progress) {
-    const pid = p.task.orderItem.productId;
-    if (!rows.has(pid) && !prods.has(pid)) continue;
-    const m = brig.get(pid) ?? new Map<string, number>();
-    m.set(p.task.brigade.name, (m.get(p.task.brigade.name) ?? 0) + Number(p.qty));
-    brig.set(pid, m);
-  }
+  const fix = (n: Nums): Nums => {
+    const close = r3(n.open + n.produced - n.shipped + n.other);
+    return { open: r3(n.open), produced: r3(n.produced), shipped: r3(n.shipped), other: r3(n.other), close };
+  };
+  const nonZero = (n: Nums) => !!(n.open || n.produced || n.shipped || n.other || n.close);
   const list = [...rows.values()].map((r) => {
-    const close = r3(r.open + r.produced - r.shipped + r.other);
+    const n = fix(r);
+    const byBrigade = Object.fromEntries(Object.entries(r.byBrigade).map(([k, v]) => [k, fix(v)] as const).filter(([, v]) => nonZero(v)));
     return {
-      ...r, open: r3(r.open), produced: r3(r.produced), shipped: r3(r.shipped), other: r3(r.other), close,
-      brigades: [...(brig.get(r.id) ?? new Map()).entries()].map(([name, qty]) => ({ name, qty: r3(qty) })).sort((a, b) => b.qty - a.qty),
-      valueCost: r.cost != null && close > 0 ? r2(close * r.cost) : 0, valuePrice: close > 0 ? r2(close * r.price) : 0,
+      ...r, ...n, byBrigade,
+      // Brigada ustuni — shu oyda kim ishlab chiqardi (sklad harakatidan, miqdori bilan)
+      brigades: Object.entries(byBrigade).filter(([, v]) => v.produced > 0).map(([name, v]) => ({ name, qty: v.produced })).sort((a, b) => b.qty - a.qty),
+      valueCost: r.cost != null && n.close > 0 ? r2(n.close * r.cost) : 0, valuePrice: n.close > 0 ? r2(n.close * r.price) : 0,
     };
-  }).filter((r) => r.open || r.produced || r.shipped || r.other || r.close)
+  }).filter((r) => nonZero(r))
     .sort((a, b) => a.group.localeCompare(b.group, "uz") || a.name.localeCompare(b.name, "uz", { numeric: true }));
   const s = (f: (r: FinishedRow) => number) => r2(list.reduce((a, r) => a + f(r), 0));
   return {
     month, rows: list,
     groups: [...new Set(list.map((r) => r.group))],
-    brigades: [...new Set(list.flatMap((r) => r.brigades.map((b) => b.name)))].sort((a, b) => a.localeCompare(b, "uz", { numeric: true })),
+    brigades: [...new Set(list.flatMap((r) => Object.keys(r.byBrigade)))].sort((a, b) => a.localeCompare(b, "uz", { numeric: true })),
     total: { open: s((r) => r.open), produced: s((r) => r.produced), shipped: s((r) => r.shipped), other: s((r) => r.other), close: s((r) => r.close), valueCost: s((r) => r.valueCost), valuePrice: s((r) => r.valuePrice) },
   };
 }

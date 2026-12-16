@@ -1,15 +1,20 @@
 import type { Prisma, StockMoveType } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { fmtNum } from "@/lib/format";
+import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
 import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
 
 /**
  * Sklad raqamining manbasi (drill-down): material yoki mahsulot qatoridagi son qaysi sklad harakatlaridan (`StockMove`)
  * yig'ilgani. Tahlil → Ombor (Xom-ashyo balansi, Tayyor mahsulot) jadvallari bilan bir xil qoida:
  *   material — kirim = RECEIPT va musbat inventarizatsiya, sarf = qolgan hamma harakat (`lib/stock-turnover.ts`);
- *   mahsulot — ishlab chiqarildi = PRODUCTION_OUTPUT, jo'natildi = SHIPMENT, boshqa = qolgani (`lib/fin-report/sklad.ts`);
+ *   mahsulot — ishlab chiqarildi / jo'natildi / boshqa — `finishedKind` qoidasi (`lib/fin-report/sklad.ts`);
  *   oy boshi / oxiri qoldig'i — shu sanagacha barcha harakatlar, tur bo'yicha yig'ib (yozuvlar ko'p — butun tarix).
  */
+// `finishedKind` (lib/fin-report/sklad.ts) bilan bir xil: brigada «Qo'lda qo'shildi» — ishlab chiqarish, reys tuzatishi — jo'natish
+const PRODUCED: Prisma.StockMoveWhereInput = { OR: [{ type: "PRODUCTION_OUTPUT" }, { type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF }] };
+const SHIPPED: Prisma.StockMoveWhereInput = { OR: [{ type: "SHIPMENT" }, { type: "ADJUSTMENT", refType: "Trip" }] };
+
 export type StockDrillKind = "in" | "out" | "open" | "close" | "produced" | "shipped" | "other";
 export const STOCK_DRILL_KINDS: readonly StockDrillKind[] = ["in", "out", "open", "close", "produced", "shipped", "other"];
 
@@ -54,9 +59,9 @@ export async function stockDrill(o: { materialId?: string; productId?: string; f
   const where: Prisma.StockMoveWhereInput =
     o.kind === "in" ? { ...own, date: period, OR: [{ type: "RECEIPT" }, { type: "ADJUSTMENT", qty: { gt: 0 } }] }
     : o.kind === "out" ? { ...own, date: period, NOT: { OR: [{ type: "RECEIPT" }, { type: "ADJUSTMENT", qty: { gt: 0 } }] } }
-    : o.kind === "produced" ? { ...own, date: period, type: "PRODUCTION_OUTPUT" }
-    : o.kind === "shipped" ? { ...own, date: period, type: "SHIPMENT" }
-    : { ...own, date: period, type: { notIn: ["PRODUCTION_OUTPUT", "SHIPMENT"] } };
+    : o.kind === "produced" ? { ...own, date: period, OR: [PRODUCED] }
+    : o.kind === "shipped" ? { ...own, date: period, OR: [SHIPPED] }
+    : { ...own, date: period, NOT: { OR: [PRODUCED, SHIPPED] } };
   // Jami — barcha harakatlardan (bazada yig'iladi), ro'yxat — eng so'nggi DRILL_LIMIT tasi
   const [agg, moves] = await Promise.all([db.stockMove.aggregate({ where, _sum: { qty: true }, _count: { _all: true } }), db.stockMove.findMany({
     where, orderBy: { date: "desc" }, take: DRILL_LIMIT,

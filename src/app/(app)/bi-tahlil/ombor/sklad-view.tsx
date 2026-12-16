@@ -180,7 +180,14 @@ export function RawBalanceView({ r, sp, base, drill }: { r: RawBalance; sp: SP; 
 export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP; base: string; drill?: Drill | null }) {
   const group = sp.guruh && r.groups.includes(sp.guruh) ? sp.guruh : undefined;
   const brigade = sp.brigada && r.brigades.includes(sp.brigada) ? sp.brigada : undefined;
-  const rows = r.rows.filter((x) => (!group || x.group === group) && (!brigade || x.brigades.some((b) => b.name === brigade)));
+  // Brigada tanlansa — qatordagi sonlar shu brigada omboriniki (butun mahsulotniki emas); qiymat ham shu qoldiqdan
+  const rows = r.rows.filter((x) => (!group || x.group === group) && (!brigade || x.byBrigade[brigade]))
+    .map((x) => {
+      const b = brigade ? x.byBrigade[brigade]! : null;
+      if (!b) return x;
+      const c = Math.max(0, b.close);
+      return { ...x, ...b, brigades: x.brigades.filter((y) => y.name === brigade), valueCost: x.cost != null ? Math.round(c * x.cost * 100) / 100 : 0, valuePrice: Math.round(c * x.price * 100) / 100 };
+    });
   const s = (f: (x: (typeof rows)[number]) => number) => rows.reduce((a, x) => a + f(x), 0);
   const t = { open: s((x) => x.open), produced: s((x) => x.produced), shipped: s((x) => x.shipped), other: s((x) => x.other), close: s((x) => x.close), valueCost: s((x) => x.valueCost), valuePrice: s((x) => x.valuePrice) };
   const hasOther = rows.some((x) => Math.abs(x.other) > 0.0005);
@@ -197,7 +204,7 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
           Tayyor mahsulot — {monthTitle(r.month)}
           <InfoButton title="Tayyor mahsulot" className="ml-1">
             <p>Oy boshi + ishlab chiqarildi − jo&apos;natildi = oy oxiri.</p>
-            <p>Dona mahsulot (beton omborda turmaydi). Brigada — oy davomida shu mahsulot bo&apos;yicha bajarilgan topshiriqlar (miqdori bilan). Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
+            <p>Dona mahsulot (beton omborda turmaydi). Ishlab chiqarildi — brigada topshirig&apos;i va brigada «Qo&apos;lda qo&apos;shildi» kirimi; jo&apos;natildi — reyslar (obyektdan qaytgani ayirilgan). Brigada — shu oyda ishlab chiqargan brigada omborlari (miqdori bilan); brigada tanlansa, sonlar shu brigada omboriniki. Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
           </InfoButton>
         </h2>
       </div>
