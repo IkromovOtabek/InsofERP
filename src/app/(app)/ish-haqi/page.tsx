@@ -40,8 +40,9 @@ import { AdvanceSheetList } from "../avans/sheet-list";
 import { DRIVERS_TEAM, driverPayMonth, payEarned, syncDriversTeam } from "@/lib/driver-pay";
 import { tabelExtras } from "@/lib/hr/tabel-earnings";
 import { pathAllowed } from "@/lib/nav";
-import { canLogiPay, canLogiWrite, driverMonthPays, paySources } from "@/lib/logistics-finance";
-import { CancelTx, MonthPayForm, type SourceOpt } from "../logistika/moliya/forms";
+import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
+import type { SourceOpt } from "../logistika/moliya/forms";
+import { DriverGivenCell, driverGivenData, type DriverGiven } from "./driver-given";
 
 /**
  * Ish haqi: otdel kadr / buxgalteriya hisoblaydi, direktor tasdiqlaydi, kassir to'laydi (`lib/hr/payroll.ts`).
@@ -330,10 +331,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
   const driverTeam = data.groups.find((g) => g.key === data.group)?.label.toLowerCase() === DRIVERS_TEAM.toLowerCase();
   const driverPay = driverTeam ? await driverPayMonth(month) : null;
   // Oylik reys haqi «Berildi / Berilmadi» — logistika hisobidan (Logistika moliya → To'lovlar bilan bir mexanizm)
-  const [monthPays, logiSources] = driverTeam
-    ? await Promise.all([driverMonthPays(month), logiPay ? paySources(true) : Promise.resolve([])])
-    : [null, []];
-  const payOpts: SourceOpt[] = logiSources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"})` }));
+  const logiGiven = driverTeam ? await driverGivenData(month, logiPay) : null;
   // «Hisob» ga: brigada varag'i ulushi va haydovchi haqi (Hisob varag'i) — Oylik varaqlari bilan bir manba
   const extras = await tabelExtras(month);
   // Brigadadagi oklad / kunbay a'zolar (BRU, PB…) — tabeli brigada varag'i ostida (Oylik varaqlaridagi «<brigada> — tabel»)
@@ -367,7 +365,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
         </div>
       )}
       {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null}
-        given={monthPays} month={month} payOpts={logiPay ? payOpts : null} canUndo={logiUndo} />}
+        given={logiGiven?.given ?? null} month={month} payOpts={logiGiven?.payOpts ?? null} canUndo={logiUndo} />}
       {employees.length > 0 && (
         <Fold title="Excel'dan import (oylik fayldagi tabel varaqlari)">
           <TabelImport month={month} monthLabel={data.title} employees={employees} />
@@ -380,31 +378,9 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
 /** Haydovchilar oyligi (Logistika → Haydovchilar tabeli → «Oylik hisoblash» bilan bir hisob, `lib/driver-pay.ts`). */
 function DriverPayCard({ pay, title, href, given, month, payOpts, canUndo }: {
   pay: Awaited<ReturnType<typeof driverPayMonth>>; title: string; href: string | null;
-  given: Awaited<ReturnType<typeof driverMonthPays>> | null; month: string; payOpts: SourceOpt[] | null; canUndo: boolean;
+  given: DriverGiven | null; month: string; payOpts: SourceOpt[] | null; canUndo: boolean;
 }) {
   const t = pay.total;
-  const byDriver = new Map((given?.rows ?? []).map((g) => [g.driverId, g]));
-  // «Oylik — berildimi»: tasdiqlangan oylik reys haqi logistika hisobidan berilganmi (berilmagani — «Berildi» tugmasi)
-  const givenCell = (id: string) => {
-    const g = byDriver.get(id);
-    if (!g || (g.due <= 0 && g.paid <= 0)) return <span className="text-slate-300">—</span>;
-    return (
-      <div className="flex flex-col items-end gap-1">
-        {g.paidTxs.map((p) => (
-          <div key={p.id} className="flex flex-wrap items-center justify-end gap-1.5">
-            <Badge color="green">Berildi</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.docNo}</span>
-            {canUndo && !given?.lock && <CancelTx id={p.id} docNo={p.docNo} label="Berilmadi" />}
-          </div>
-        ))}
-        {g.due > 0 && (given?.lock
-          ? <span className="text-xs text-slate-500">vedomost orqali</span>
-          : <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <Badge color="amber">Berilmadi</Badge><span className="text-xs text-slate-500 tabular">{money(g.due)}</span>
-            {payOpts && payOpts.length > 0 && <MonthPayForm month={month} driverId={id} amount={money(g.due)} sources={payOpts} label="Berildi" />}
-          </div>)}
-      </div>
-    );
-  };
   const cell = (v: number, cls = "") => <Td right className={`tabular ${cls}`}>{v ? money(v) : <span className="text-slate-300">—</span>}</Td>;
   return (
     <Card padded={false}>
@@ -434,7 +410,7 @@ function DriverPayCard({ pay, title, href, given, month, payOpts, canUndo }: {
                   {cell(r.cashWait, "text-amber-700")}
                   <Td right className="tabular">{r.unpriced ? <span className="text-amber-700">{r.unpriced} ta · {money(r.unpricedSum)}</span> : <span className="text-slate-300">—</span>}</Td>
                   <Td right className="font-semibold tabular">{money(payEarned(r))}</Td>
-                  <Td right>{isTotal ? null : givenCell(r.id)}</Td>
+                  <Td right>{isTotal ? null : <DriverGivenCell driverId={r.id} month={month} given={given} payOpts={payOpts} canUndo={canUndo} />}</Td>
                 </Tr>
               );
             })}

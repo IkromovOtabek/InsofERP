@@ -16,6 +16,8 @@ import { Sheet, SheetHead, SheetTd, SheetTh, SheetTr, SheetFoot } from "@/compon
 import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
 import { tripPayByEmployee } from "@/lib/driver-pay";
 import { PayDesk, PayRowButton } from "./pay-desk";
+import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
+import { DriverGivenCell, driverGivenData } from "../driver-given";
 
 const STEPS = [{ key: "DRAFT", label: "Hisoblandi" }, { key: "APPROVED", label: "Tasdiqlandi" }, { key: "PAID", label: "To'landi" }];
 
@@ -41,6 +43,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const tripAll = final ? await tripPayByEmployee(run.month) : new Map<string, never>();
   const tripPay = new Map(run.lines.flatMap((l) => { const t = tripAll.get(l.employee.id); return t ? [[l.employee.id, t] as const] : []; }));
   const tripSum = [...tripPay.values()].reduce((a, t) => a + t.total, 0);
+  // Haydovchi oylik reys haqi — logistika hisobidan «Berildi / Berilmadi» («Qo'lga» ga kirmaydi, vedomost «Berdim» idan alohida)
+  const logiPay = canLogiPay(s);
+  const logiUndo = logiPay && canLogiWrite(s);
+  const logiGiven = tripPay.size > 0 ? await driverGivenData(run.month, logiPay) : null;
   // To'lovni bekor qilish (direktor): to'langan qatorlar to'lov (kassa chiqimi) bo'yicha guruhlanadi — chiqim bo'linmaydi
   const canUndo = canPayroll(s, "approve") && (run.status === "APPROVED" || run.status === "PAID");
   const paidLines = canUndo ? run.lines.filter((l) => l.paidAt) : [];
@@ -157,7 +163,8 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
-                  <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : <span className="text-xs text-slate-400">—</span>}</Td>
+                  <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : tripPay.has(l.employee.id) ? null : <span className="text-xs text-slate-400">—</span>}
+                    {tripPay.has(l.employee.id) && <div className="mt-1"><DriverGivenCell driverId={l.employee.id} month={run.month} given={logiGiven?.given ?? null} payOpts={logiGiven?.payOpts ?? null} canUndo={logiUndo} compact /></div>}</Td>
                 </Tr>
               );
             })}

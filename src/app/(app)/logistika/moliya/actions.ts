@@ -19,7 +19,7 @@ async function qoldiqError(amount: number): Promise<string | null> {
  * (rol bo'yicha ish boshqaruvchi, direktor — har doim).
  */
 function refresh() {
-  revalidatePath("/logistika/moliya"); revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/logistika/tabel"); revalidatePath("/ish-haqi");
+  revalidatePath("/logistika/moliya"); revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/logistika/tabel"); revalidatePath("/ish-haqi", "layout");
 }
 
 const dayOf = (v: string | null | undefined) => {
@@ -107,6 +107,6 @@ export async function payMonth(month: string, driverId: string, _prev: ActionSta
   if ("error" in p) return { error: p.error };
   const r = await payDriverMonth(month, driverId, p.data.source, s.userId, p.data.note);
   if (r.error) return { error: r.error };
-  refresh(); revalidatePath("/ish-haqi");
+  refresh(); revalidatePath("/ish-haqi", "layout");
   return { ok: true, note: r.note };
 }
