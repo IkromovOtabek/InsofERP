@@ -60,21 +60,60 @@ export async function brigadeDefectSums(from: Date, to: Date, brigadeIds?: strin
 }
 
 /** Brigadaning hozirgi ishi: ochiq topshiriqlar mahsulot bo'yicha — berilgan / bajarilgan / qoldiq va qoldiq qiymati. */
+/**
+ * BRU (Brigade.isBru) topshiriq olmaydi — beton markalari zayavka qatoridan (`OrderItem.bruId`) keladi.
+ * Ochiq zayavkalar (CONFIRMED / IN_PRODUCTION) bo'yicha har BRU × marka: berilgan = zayavka m³, bajarilgan = yuklangan reyslar
+ * (LOADED / ON_ROAD / DELIVERED, `Trip.bruId`, bo'sh bo'lsa qatordagi BRU), qoldiq = farq.
+ */
+async function bruMarkTotals() {
+  const items = await db.orderItem.findMany({
+    where: { bruId: { not: null }, order: { status: { in: ["CONFIRMED", "IN_PRODUCTION"] } } },
+    select: { orderId: true, bruId: true, qtyM3: true, product: { select: { id: true, code: true, name: true, unit: true, price: true, pieceRate: true } } },
+  });
+  if (!items.length) return [];
+  const trips = await db.trip.findMany({
+    where: { orderId: { in: [...new Set(items.map((i) => i.orderId))] }, status: { in: ["LOADED", "ON_ROAD", "DELIVERED"] } },
+    select: { orderId: true, productId: true, bruId: true, qtyM3: true },
+  });
+  // Qatordan ortiq yuklangan m³ qoldiqni manfiy qilmasin — har zayavka qatori bo'yicha alohida cheklanadi
+  const shipped = new Map<string, number>();
+  const itemBru = new Map(items.map((i) => [`${i.orderId}|${i.product.id}`, i.bruId!]));
+  for (const t of trips) {
+    if (!t.productId) continue;
+    const bru = t.bruId ?? itemBru.get(`${t.orderId}|${t.productId}`);
+    if (!bru) continue;
+    const k = `${t.orderId}|${t.productId}|${bru}`;
+    shipped.set(k, (shipped.get(k) ?? 0) + Number(t.qtyM3));
+  }
+  return items.map((i) => {
+    const k = `${i.orderId}|${i.product.id}|${i.bruId}`;
+    const given = Number(i.qtyM3);
+    const done = Math.min(given, shipped.get(k) ?? 0);
+    shipped.set(k, Math.max(0, (shipped.get(k) ?? 0) - done));
+    return { brigadeId: i.bruId!, product: i.product, given, done };
+  });
+}
+
 export async function brigadeProducts(opts: { activeOnly?: boolean } = {}) {
-  const [brigades, tasks] = await Promise.all([
-    db.brigade.findMany({ where: opts.activeOnly ? { isActive: true } : {}, orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, name: true, isActive: true, leader: { select: { fullName: true } } } }),
+  const [brigades, tasks, bru] = await Promise.all([
+    db.brigade.findMany({ where: opts.activeOnly ? { isActive: true } : {}, orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, name: true, isActive: true, isBru: true, leader: { select: { fullName: true } } } }),
     db.brigadeTask.findMany({
       where: { status: { in: ["NEW", "IN_PROGRESS"] } },
       select: { brigadeId: true, qty: true, doneQty: true, orderItem: { select: { product: { select: { id: true, code: true, name: true, unit: true, price: true, pieceRate: true } } } } },
     }),
+    bruMarkTotals(),
   ]);
   type Row = { productId: string; code: string; name: string; unit: string; rate: number; price: number; given: number; done: number; left: number; wage: number; value: number; tasks: number };
   const by = new Map<string, Map<string, Row>>();
-  for (const t of tasks) {
-    const p = t.orderItem.product;
+  const lines = [
+    ...tasks.map((t) => ({ brigadeId: t.brigadeId, product: t.orderItem.product, given: Number(t.qty), done: Number(t.doneQty) })),
+    ...bru,
+  ];
+  for (const t of lines) {
+    const p = t.product;
     const m = by.get(t.brigadeId) ?? new Map<string, Row>();
     const r = m.get(p.id) ?? { productId: p.id, code: p.code, name: p.name, unit: p.unit, rate: Number(p.pieceRate ?? 0), price: Number(p.price), given: 0, done: 0, left: 0, wage: 0, value: 0, tasks: 0 };
-    r.given += Number(t.qty); r.done += Number(t.doneQty); r.tasks++;
+    r.given += t.given; r.done += t.done; r.tasks++;
     m.set(p.id, r); by.set(t.brigadeId, m);
   }
   return brigades
@@ -82,9 +121,9 @@ export async function brigadeProducts(opts: { activeOnly?: boolean } = {}) {
       const rows = [...(by.get(b.id)?.values() ?? [])].map((r) => {
         const left = Math.max(0, r.given - r.done);
         return { ...r, given: r3(r.given), done: r3(r.done), left: r3(left), wage: r0(left * r.rate), value: r0(left * r.price) };
-      }).sort((a, z) => z.value - a.value);
+      }).sort((a, z) => (b.isBru ? a.name.localeCompare(z.name) : z.value - a.value));
       return {
-        id: b.id, name: b.name, isActive: b.isActive, leader: b.leader?.fullName ?? null, rows,
+        id: b.id, name: b.name, isActive: b.isActive, isBru: b.isBru, leader: b.leader?.fullName ?? null, rows,
         wage: rows.reduce((s, r) => s + r.wage, 0), value: rows.reduce((s, r) => s + r.value, 0),
         noRate: rows.filter((r) => r.rate <= 0).length,
       };

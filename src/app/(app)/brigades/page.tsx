@@ -79,14 +79,17 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const [brigades, employees, stocks, undistributed] = await Promise.all([
+  const [brigades, employees, stocks, undistributed, work] = await Promise.all([
     // Brigadirning login roli ham kerak: topshiriq ECO ilovasiga faqat BRIGADIER logini bor brigadirga tushadi
     db.brigade.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { leader: { include: { user: { select: { role: true, isActive: true } } } }, tasks: { where: { status: { in: ["NEW", "IN_PROGRESS"] } } }, _count: { select: { members: { where: { isActive: true } }, extraMembers: { where: { isActive: true } } } } } }),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
     // Brigada qo'lidagi xomashyo va shu xomashyo bilan qancha chiqara olishi
     brigadeStocks({ includeInactive: true }),
     undistributedMaterials(),
+    // BRU kartasida topshiriq yo'q — ochiq zayavkadagi beton markalari (m³, yuklangani, qoldiq)
+    brigadeProducts(),
   ]);
+  const bruRows = new Map(work.filter((w) => w.isBru).map((w) => [w.id, w.rows]));
   const stockOf = new Map(stocks.map((x) => [x.id, x]));
   const leaderOptions: [string, string][] = [["", "—"], ...employees.map((e) => [e.id, `${e.fullName} · ${e.position}`] as [string, string])];
 
@@ -156,6 +159,28 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                   </div>
                 </div>
 
+                {b.isBru ? (
+                  <div className="mt-3 rounded-lg border border-slate-100 px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] uppercase tracking-wide text-slate-400">Beton markalari (ochiq zayavka)</span>
+                      <Link href="/brigades?tab=mahsulotlar" className="text-xs text-slate-500 hover:underline">batafsil</Link>
+                    </div>
+                    {(bruRows.get(b.id) ?? []).length ? (
+                      <ul className="mt-1.5 space-y-2">
+                        {bruRows.get(b.id)!.map((r) => (
+                          <li key={r.productId}>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="min-w-0 truncate font-medium">{r.name}</span>
+                              <span className="shrink-0 font-semibold tabular">{qty(r.left)} {unitLabel(r.unit)}</span>
+                            </div>
+                            <Progress value={r.done} max={r.given || 1} tone={r.done >= r.given && r.given > 0 ? "success" : "default"} />
+                            <div className="mt-0.5 text-[11px] text-slate-500 tabular">yuklandi {qty(r.done)} / {qty(r.given)}</div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <div className="mt-1 text-xs text-slate-400">Ochiq zayavkada beton yo&apos;q</div>}
+                  </div>
+                ) : <>
                 <div className="mt-3">
                   <div className="flex items-center justify-between text-sm">
                     <Link href={`/tasks?brigade=${b.id}`} className="inline-flex items-center gap-1 font-medium hover:underline">{b.tasks.length} ochiq topshiriq <ArrowRight size={13} /></Link>
@@ -181,6 +206,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                     {best && <div className="text-xs text-slate-500">{best.product}</div>}
                   </div>
                 </div>
+                </>}
 
                 {canEdit && (
                   <BrigadeCardActions save={saveBrigade.bind(null, b.id)} toggle={toggleBrigade.bind(null, b.id)} active={b.isActive} fields={[
