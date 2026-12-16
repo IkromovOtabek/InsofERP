@@ -127,80 +127,94 @@ export async function rawBalance(month: MonthKey): Promise<RawBalance> {
 /**
  * Dona mahsulot harakatini ustunga ajratish (Tahlil → Ombor → Tayyor mahsulot va uning drill paneli — bir xil qoida):
  *  - ishlab chiqarildi — PRODUCTION_OUTPUT (topshiriq) va brigada «Qo'lda qo'shildi» (ADJUSTMENT Manual/MANUAL_OUTPUT_REF);
+ *  - brak — WRITE_OFF (spisaniye / brak) va brak yozuvi bekor qilingani (ADJUSTMENT ProductDefect) — sof;
  *  - jo'natildi — SHIPMENT va reysga bog'liq tuzatishlar (obyektdan qaytgani, ADJUSTMENT refType Trip) — sof chiqim;
- *  - boshqa — qolgani (brak, inventarizatsiya, boshlang'ich qoldiq, ombor/brigada ko'chirishlari — jami 0).
+ *  - ko'chirish — OWNER_TRANSFER / TRANSFER: mahsulot jamida 0, faqat brigada omborlari orasida;
+ *  - boshqa — qolgani (inventarizatsiya, boshlang'ich qoldiq, umumiy hovliga qo'lda kirim): ishorasi bo'yicha kirim / chiqim.
  */
-export function finishedKind(m: { type: string; refType: string | null; refId?: string | null }): "produced" | "shipped" | "other" {
+export type FinishedKind = "produced" | "defect" | "shipped" | "transfer" | "other";
+export function finishedKind(m: { type: string; refType: string | null; refId?: string | null }): FinishedKind {
   if (m.type === "PRODUCTION_OUTPUT") return "produced";
   if (m.type === "ADJUSTMENT" && m.refType === "Manual" && m.refId === MANUAL_OUTPUT_REF) return "produced";
+  if (m.type === "WRITE_OFF" || (m.type === "ADJUSTMENT" && m.refType === "ProductDefect")) return "defect";
   if (m.type === "SHIPMENT" || (m.type === "ADJUSTMENT" && m.refType === "Trip")) return "shipped";
+  if (m.type === "OWNER_TRANSFER" || m.type === "TRANSFER") return "transfer";
   return "other";
 }
 
-type Nums = { open: number; produced: number; shipped: number; other: number; close: number };
+type Nums = { open: number; produced: number; otherIn: number; defect: number; shipped: number; otherOut: number; close: number };
 export type FinishedRow = Nums & {
   id: string; name: string; group: string; brigades: { name: string; qty: number }[];
-  /** Brigada ombori bo'yicha (`StockMove.ownerBrigadeId`, bo'sh — «Umumiy hovli») — brigada filtri uchun */
-  byBrigade: Record<string, Nums>;
+  /** Jami chiqim = brak + jo'natildi + boshqa chiqim */
+  out: number;
+  /** Brigada ombori bo'yicha (`StockMove.ownerBrigadeId`, bo'sh — «Umumiy hovli») — brigada filtri uchun; ko'chirishlar shu yerda kirim/chiqim */
+  byBrigade: Record<string, Nums & { out: number }>;
   cost: number | null; price: number; valueCost: number; valuePrice: number;
 };
-export type FinishedReport = {
-  month: MonthKey; rows: FinishedRow[]; groups: string[]; brigades: string[];
-  total: { open: number; produced: number; shipped: number; other: number; close: number; valueCost: number; valuePrice: number };
-};
+export type FinishedTotal = Nums & { out: number; valueCost: number; valuePrice: number };
+export type FinishedReport = { month: MonthKey; rows: FinishedRow[]; groups: string[]; brigades: string[]; total: FinishedTotal };
 
-const ZERO_NUMS = (): Nums => ({ open: 0, produced: 0, shipped: 0, other: 0, close: 0 });
+const ZERO_NUMS = (): Nums => ({ open: 0, produced: 0, otherIn: 0, defect: 0, shipped: 0, otherOut: 0, close: 0 });
 
 export async function finishedReport(month: MonthKey): Promise<FinishedReport> {
   const { from, to } = monthBounds(month);
   const dona = { productId: { not: null }, product: { unit: { not: "m3" } } } as const;
-  const [prods, before, during, manualOut, costs, names] = await Promise.all([
+  const period = { ...dona, date: { gte: from, lt: to } };
+  const by = ["productId", "ownerBrigadeId", "type", "refType"] as const;
+  const [prods, before, plus, minus, manualOut, costs, names] = await Promise.all([
     productGroups(),
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: from } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId", "type", "refType"], where: { ...dona, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    // Kirim va chiqim alohida: «boshqa» va ko'chirish ishorasi bo'yicha ikki ustunga bo'linadi
+    db.stockMove.groupBy({ by: [...by], where: { ...period, qty: { gt: 0 } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: [...by], where: { ...period, qty: { lt: 0 } }, _sum: { qty: true } }),
     // Brigada qo'lda kiritgan ishlab chiqarish — boshqa «Manual» yozuvlardan (boshlang'ich qoldiq, umumiy hovliga kirim) refId bilan ajraladi
-    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { gte: from, lt: to }, type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...period, type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF, qty: { gt: 0 } }, _sum: { qty: true } }),
     finishedUnitCosts(),
     brigadeNames(),
   ]);
-  const label = (o: string | null) => ownerLabel(names, o);
   const rows = new Map<string, FinishedRow>();
   const cell = (id: string, owner: string | null) => {
     let r = rows.get(id);
     if (!r) {
       const p = prods.get(id)!;
-      r = { id, name: p.name, group: p.group, brigades: [], byBrigade: {}, ...ZERO_NUMS(), cost: costs.get(id) ?? null, price: p.price, valueCost: 0, valuePrice: 0 };
+      r = { id, name: p.name, group: p.group, brigades: [], byBrigade: {}, ...ZERO_NUMS(), out: 0, cost: costs.get(id) ?? null, price: p.price, valueCost: 0, valuePrice: 0 };
       rows.set(id, r);
     }
-    const k = label(owner);
-    const c = (r.byBrigade[k] ??= ZERO_NUMS());
+    const c = (r.byBrigade[ownerLabel(names, owner)] ??= { ...ZERO_NUMS(), out: 0 });
     return { r, c };
   };
-  const add = (id: string | null, owner: string | null, key: keyof Nums, q: number) => {
+  /** `inTotal` — false: faqat brigada katagiga (ko'chirish mahsulot jamini o'zgartirmaydi) */
+  const add = (id: string | null, owner: string | null, key: keyof Nums, q: number, inTotal = true) => {
     if (!id || !prods.has(id) || !q) return;
     const { r, c } = cell(id, owner);
-    r[key] += q; c[key] += q;
+    if (inTotal) r[key] += q;
+    c[key] += q;
   };
   for (const b of before) add(b.productId, b.ownerBrigadeId, "open", Number(b._sum.qty ?? 0));
-  const manualKey = (p: string | null, o: string | null) => `${p}|${o ?? ""}`;
-  const manual = new Map(manualOut.map((m) => [manualKey(m.productId, m.ownerBrigadeId), Number(m._sum.qty ?? 0)]));
-  for (const m of during) {
-    let q = Number(m._sum.qty ?? 0);
-    if (m.type === "ADJUSTMENT" && m.refType === "Manual") {
-      const out = manual.get(manualKey(m.productId, m.ownerBrigadeId)) ?? 0;
-      add(m.productId, m.ownerBrigadeId, "produced", out);
-      q -= out;
-      add(m.productId, m.ownerBrigadeId, "other", q);
-      continue;
+  const manual = new Map(manualOut.map((m) => [`${m.productId}|${m.ownerBrigadeId ?? ""}`, Number(m._sum.qty ?? 0)]));
+  for (const [list, sign] of [[plus, 1], [minus, -1]] as const) {
+    for (const m of list) {
+      let q = Number(m._sum.qty ?? 0);
+      // «Manual» kirimi: brigada ishlab chiqargani (faqat musbat, refId bilan) — ishlab chiqarish, qolgani — boshqa kirim
+      if (sign > 0 && m.type === "ADJUSTMENT" && m.refType === "Manual") {
+        const outQ = manual.get(`${m.productId}|${m.ownerBrigadeId ?? ""}`) ?? 0;
+        add(m.productId, m.ownerBrigadeId, "produced", outQ);
+        q -= outQ;
+        add(m.productId, m.ownerBrigadeId, "otherIn", q);
+        continue;
+      }
+      const kind = finishedKind(m);
+      if (kind === "produced") add(m.productId, m.ownerBrigadeId, "produced", q);
+      else if (kind === "defect") add(m.productId, m.ownerBrigadeId, "defect", -q);
+      else if (kind === "shipped") add(m.productId, m.ownerBrigadeId, "shipped", -q);
+      else add(m.productId, m.ownerBrigadeId, sign > 0 ? "otherIn" : "otherOut", Math.abs(q), kind !== "transfer");
     }
-    const kind = finishedKind(m);
-    add(m.productId, m.ownerBrigadeId, kind, kind === "shipped" ? -q : q);
   }
-  const fix = (n: Nums): Nums => {
-    const close = r3(n.open + n.produced - n.shipped + n.other);
-    return { open: r3(n.open), produced: r3(n.produced), shipped: r3(n.shipped), other: r3(n.other), close };
+  const fix = (n: Nums) => {
+    const v = { open: r3(n.open), produced: r3(n.produced), otherIn: r3(n.otherIn), defect: r3(n.defect), shipped: r3(n.shipped), otherOut: r3(n.otherOut) };
+    return { ...v, out: r3(v.defect + v.shipped + v.otherOut), close: r3(v.open + v.produced + v.otherIn - v.defect - v.shipped - v.otherOut) };
   };
-  const nonZero = (n: Nums) => !!(n.open || n.produced || n.shipped || n.other || n.close);
+  const nonZero = (n: Nums) => !!(n.open || n.produced || n.otherIn || n.defect || n.shipped || n.otherOut || n.close);
   const list = [...rows.values()].map((r) => {
     const n = fix(r);
     const byBrigade = Object.fromEntries(Object.entries(r.byBrigade).map(([k, v]) => [k, fix(v)] as const).filter(([, v]) => nonZero(v)));
@@ -212,11 +226,19 @@ export async function finishedReport(month: MonthKey): Promise<FinishedReport> {
     };
   }).filter((r) => nonZero(r))
     .sort((a, b) => a.group.localeCompare(b.group, "uz") || a.name.localeCompare(b.name, "uz", { numeric: true }));
-  const s = (f: (r: FinishedRow) => number) => r2(list.reduce((a, r) => a + f(r), 0));
   return {
     month, rows: list,
     groups: [...new Set(list.map((r) => r.group))],
     brigades: [...new Set(list.flatMap((r) => Object.keys(r.byBrigade)))].sort((a, b) => a.localeCompare(b, "uz", { numeric: true })),
-    total: { open: s((r) => r.open), produced: s((r) => r.produced), shipped: s((r) => r.shipped), other: s((r) => r.other), close: s((r) => r.close), valueCost: s((r) => r.valueCost), valuePrice: s((r) => r.valuePrice) },
+    total: finishedTotal(list),
+  };
+}
+
+/** Qatorlar jami (sahifadagi filtr bilan ham shu). */
+export function finishedTotal(list: Pick<FinishedRow, keyof Nums | "out" | "valueCost" | "valuePrice">[]): FinishedTotal {
+  const s = (f: (r: (typeof list)[number]) => number) => r2(list.reduce((a, r) => a + f(r), 0));
+  return {
+    open: s((r) => r.open), produced: s((r) => r.produced), otherIn: s((r) => r.otherIn), defect: s((r) => r.defect), shipped: s((r) => r.shipped),
+    otherOut: s((r) => r.otherOut), out: s((r) => r.out), close: s((r) => r.close), valueCost: s((r) => r.valueCost), valuePrice: s((r) => r.valuePrice),
   };
 }

@@ -14,9 +14,13 @@ import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill"
 // `finishedKind` (lib/fin-report/sklad.ts) bilan bir xil: brigada «Qo'lda qo'shildi» — ishlab chiqarish, reys tuzatishi — jo'natish
 const PRODUCED: Prisma.StockMoveWhereInput = { OR: [{ type: "PRODUCTION_OUTPUT" }, { type: "ADJUSTMENT", refType: "Manual", refId: MANUAL_OUTPUT_REF }] };
 const SHIPPED: Prisma.StockMoveWhereInput = { OR: [{ type: "SHIPMENT" }, { type: "ADJUSTMENT", refType: "Trip" }] };
+const DEFECT: Prisma.StockMoveWhereInput = { OR: [{ type: "WRITE_OFF" }, { type: "ADJUSTMENT", refType: "ProductDefect" }] };
+const MOVED: Prisma.StockMoveWhereInput = { type: { in: ["OWNER_TRANSFER", "TRANSFER"] } };
+/** «Boshqa» — yuqoridagi to'rttasiga kirmagani (inventarizatsiya, boshlang'ich qoldiq, umumiy hovliga qo'lda kirim) */
+const OTHER: Prisma.StockMoveWhereInput = { NOT: { OR: [PRODUCED, SHIPPED, DEFECT, MOVED] } };
 
-export type StockDrillKind = "in" | "out" | "open" | "close" | "produced" | "shipped" | "other";
-export const STOCK_DRILL_KINDS: readonly StockDrillKind[] = ["in", "out", "open", "close", "produced", "shipped", "other"];
+export type StockDrillKind = "in" | "out" | "open" | "close" | "produced" | "shipped" | "other" | "defect" | "other_in" | "other_out" | "chiqim";
+export const STOCK_DRILL_KINDS: readonly StockDrillKind[] = ["in", "out", "open", "close", "produced", "shipped", "other", "defect", "other_in", "other_out", "chiqim"];
 
 /** Harakat turi yorlig'i; yangi tur qo'shilsa (yorlig'i yo'q) — tur nomi ko'rinadi (`moveLabel`). */
 const MOVE_LABEL: Partial<Record<StockMoveType, string>> = {
@@ -28,7 +32,8 @@ export const moveLabel = (t: StockMoveType) => MOVE_LABEL[t] ?? ((t as string) =
 
 const KIND_LABEL: Record<StockDrillKind, string> = {
   in: "Kirim", out: "Haqiqiy sarf (chiqim)", open: "Oy boshi qoldig'i", close: "Oy oxiri qoldig'i",
-  produced: "Ishlab chiqarildi", shipped: "Jo'natildi", other: "Brak / tuzatish",
+  produced: "Ishlab chiqarildi", shipped: "Jo'natildi", other: "Boshqa harakat",
+  defect: "Brak", other_in: "Boshqa kirim", other_out: "Boshqa chiqim", chiqim: "Jami chiqim",
 };
 
 /** Hujjatga havola (bo'lsa), aks holda material / mahsulot sahifasi. */
@@ -61,6 +66,10 @@ export async function stockDrill(o: { materialId?: string; productId?: string; f
     : o.kind === "out" ? { ...own, date: period, NOT: { OR: [{ type: "RECEIPT" }, { type: "ADJUSTMENT", qty: { gt: 0 } }] } }
     : o.kind === "produced" ? { ...own, date: period, OR: [PRODUCED] }
     : o.kind === "shipped" ? { ...own, date: period, OR: [SHIPPED] }
+    : o.kind === "defect" ? { ...own, date: period, OR: [DEFECT] }
+    : o.kind === "other_in" ? { ...own, date: period, AND: [OTHER, { qty: { gt: 0 } }] }
+    : o.kind === "other_out" ? { ...own, date: period, AND: [OTHER, { qty: { lt: 0 } }] }
+    : o.kind === "chiqim" ? { ...own, date: period, OR: [SHIPPED, DEFECT, { AND: [OTHER, { qty: { lt: 0 } }] }] }
     : { ...own, date: period, NOT: { OR: [PRODUCED, SHIPPED] } };
   // Jami — barcha harakatlardan (bazada yig'iladi), ro'yxat — eng so'nggi DRILL_LIMIT tasi
   const [agg, moves] = await Promise.all([db.stockMove.aggregate({ where, _sum: { qty: true }, _count: { _all: true } }), db.stockMove.findMany({
@@ -71,7 +80,7 @@ export async function stockDrill(o: { materialId?: string; productId?: string; f
     },
   })]);
   // Sarf va jo'natish jadvalda musbat (chiqim), kirim va ishlab chiqarish — o'z ishorasi bilan
-  const sign = o.kind === "out" || o.kind === "shipped" ? -1 : 1;
+  const sign = ["out", "shipped", "defect", "other_out", "chiqim"].includes(o.kind) ? -1 : 1;
   const items: DrillItem[] = moves.map((m) => {
     const who = m.brigade?.name ?? m.recipient?.name ?? m.employee?.fullName;
     const q = Number(m.qty);

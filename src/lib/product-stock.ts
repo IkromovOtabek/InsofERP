@@ -21,7 +21,7 @@ const MAX_LINES = 100;
  * Kirim sanasi ("YYYY-MM-DD", server vaqti Asia/Tashkent): bugun — hozirgi vaqt, o'tgan kun — o'sha kunning 12:00 i
  * (Chiqim bilan bir xil qoida, `stock-issue.ts` → `issueDate`). Kelajak va `ISSUE_BACK_DAYS` (31) kundan eski — rad.
  */
-function stockDay(s: string | null | undefined, now = new Date()): Date | { error: string } {
+export function stockDay(s: string | null | undefined, now = new Date()): Date | { error: string } {
   const v = (s ?? "").trim();
   if (!v) return now;
   const day = new Date(`${v}T00:00:00`);

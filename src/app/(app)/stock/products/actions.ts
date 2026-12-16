@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
 import { parseForm, zDec, zStr, zOpt, MAX_AMOUNT, type ActionState } from "@/lib/action";
-import { addProductStockLines } from "@/lib/product-stock";
+import { addProductStockLines, stockDay } from "@/lib/product-stock";
+import { addProductDefectLines } from "@/lib/defects";
 import { transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
 import { reduceManualOutput, reduceManualOutputLines } from "@/lib/yard-moves";
 
@@ -140,6 +141,39 @@ export async function reduceStock(_prev: ActionState, fd: FormData): Promise<Act
   revalidatePath("/stock");
   for (const id of new Set(d.productId)) revalidatePath(`/stock/products/${id}`);
   return { ok: true, note: `Kamaytirildi: jami −${res.removed} dona (xomashyo sarfi qaytdi)` };
+}
+
+const defectSchema = z.object({
+  date: zOpt,
+  productId: z.array(z.string()).min(1, "Kamida bitta qator kerak"),
+  brigadeId: z.array(z.string()).default([]),
+  qty: z.array(z.string()).default([]),
+  reason: z.array(z.string()).default([]),
+  note: zOpt,
+});
+
+/**
+ * «Tayyor mahsulot qo'shish» → «Brak» varag'i: hovlidagi tayyor mahsulotni brak deb hisobdan chiqarish
+ * (ruxsat — qo'shish bilan bir xil, `stock` → `products`). Qoidasi `lib/defects.ts` → `addProductDefectLines`.
+ */
+export async function addDefects(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("stock", "products");
+  const r = parseForm(defectSchema, fd);
+  if ("error" in r) return { error: r.error };
+  const d = r.data;
+  const date = stockDay(d.date);
+  if ("error" in date) return date;
+  const lines = [];
+  for (const [i, productId] of d.productId.entries()) {
+    const qty = Number((d.qty[i] ?? "").replace(/\s/g, ""));
+    if (!Number.isInteger(qty) || qty <= 0 || qty > MAX_AMOUNT) return { error: `${i + 1}-qator: brak sonini butun son bilan yozing` };
+    lines.push({ productId, qty, reason: d.reason[i] ?? "", brigadeId: d.brigadeId[i] || null });
+  }
+  const res = await addProductDefectLines({ date, lines, note: d.note }, s.userId);
+  if ("error" in res) return { error: res.error };
+  revalidatePath("/stock");
+  for (const id of new Set(d.productId)) revalidatePath(`/stock/products/${id}`);
+  return { ok: true, note: `Brak yozildi: ${res.count} qator, jami ${res.total} dona (hovli qoldig'idan ayirildi)` };
 }
 
 const transferSchema = z.object({

@@ -215,7 +215,7 @@ async function main() {
   check("avto: farq = kassa − mexanik", avto.rows.every((r) => near(r.cashDiff, r.cash - r.mechanic)));
   check("xom-ashyo: haqiqiy sarf = oy boshi + kirim − oy oxiri, farq = sarf − norma", raw.rows.every((r) => Math.abs(r.fact - (r.open + r.received - r.close)) < 0.01 && Math.abs(r.diff - (r.fact - r.norm)) < 0.01));
   check("xom-ashyo: guruh jami = qatorlar yig'indisi", raw.groups.every((g) => !g.total || Math.abs(g.total.fact - g.rows.reduce((a, r) => a + r.fact, 0)) < 0.01));
-  check("tayyor mahsulot: oy oxiri = boshi + ishlab chiqarildi − jo'natildi ± boshqa", fin.rows.every((r) => Math.abs(r.close - (r.open + r.produced - r.shipped + r.other)) < 0.01));
+  check("tayyor mahsulot: oy oxiri = boshi + ishlab chiqarildi + boshqa kirim − jami chiqim", fin.rows.every((r) => Math.abs(r.close - (r.open + r.produced + r.otherIn - r.out)) < 0.01 && Math.abs(r.out - (r.defect + r.shipped + r.otherOut)) < 0.01));
 
   section("PNL: realizatsiya — nom bo'yicha bog'lash, retseptsizga taxminiy tannarx, qisqa davr");
   // 2019-05 — boshqa testlar yozmaydigan oy. A — retseptli (100 kg × 1 000 = 100 000 / m³), B — retseptsiz

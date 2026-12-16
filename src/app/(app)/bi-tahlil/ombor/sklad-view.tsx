@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Boxes, Factory, Package, Recycle, Scale, Search, TriangleAlert } from "lucide-react";
-import type { FinishedReport, RawBalance, RawRow } from "@/lib/fin-report/sklad";
+import { finishedTotal, type FinishedReport, type RawBalance, type RawRow } from "@/lib/fin-report/sklad";
 import type { SP } from "../shell";
 import { fmtNum, isoDate, moneyShort, pct } from "@/lib/format";
 import { Badge, Card, CardHeader, InfoButton, Input, StatCard, Table, Td, Th, Tr } from "@/components/ui";
@@ -188,9 +188,10 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
       const c = Math.max(0, b.close);
       return { ...x, ...b, brigades: x.brigades.filter((y) => y.name === brigade), valueCost: x.cost != null ? Math.round(c * x.cost * 100) / 100 : 0, valuePrice: Math.round(c * x.price * 100) / 100 };
     });
-  const s = (f: (x: (typeof rows)[number]) => number) => rows.reduce((a, x) => a + f(x), 0);
-  const t = { open: s((x) => x.open), produced: s((x) => x.produced), shipped: s((x) => x.shipped), other: s((x) => x.other), close: s((x) => x.close), valueCost: s((x) => x.valueCost), valuePrice: s((x) => x.valuePrice) };
-  const hasOther = rows.some((x) => Math.abs(x.other) > 0.0005);
+  const t = finishedTotal(rows);
+  // Boshqa kirim / chiqim (inventarizatsiya, boshlang'ich qoldiq, brigada tanlanganda ko'chirish) — bo'lsa ustun chiqadi
+  const hasIn = rows.some((x) => Math.abs(x.otherIn) > 0.0005), hasOut = rows.some((x) => Math.abs(x.otherOut) > 0.0005);
+  const cols = 10 + (hasIn ? 1 : 0) + (hasOut ? 1 : 0) + 3;
   const chip = (on: boolean, href: string, label: string) => (
     <Link key={label} href={href} className={cn("rounded-full border px-3 py-1 text-[13px] font-medium", on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")}>{label}</Link>
   );
@@ -203,21 +204,23 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
         <h2 className="text-[17px] font-bold text-slate-900">
           Tayyor mahsulot — {monthTitle(r.month)}
           <InfoButton title="Tayyor mahsulot" className="ml-1">
-            <p>Oy boshi + ishlab chiqarildi − jo&apos;natildi = oy oxiri.</p>
+            <p>Oy boshi + ishlab chiqarildi + boshqa kirim − jami chiqim = oy oxiri. Jami chiqim = brak + jo&apos;natildi + boshqa chiqim.</p>
+            <p>Brak — sex sahifasi, brigadir ilovasi yoki «Tayyor mahsulot qo&apos;shish» → «Brak» varag&apos;ida yozilgani (hovlidan hisobdan chiqadi).</p>
             <p>Dona mahsulot (beton omborda turmaydi). Ishlab chiqarildi — brigada topshirig&apos;i va brigada «Qo&apos;lda qo&apos;shildi» kirimi; jo&apos;natildi — reyslar (obyektdan qaytgani ayirilgan). Brigada — shu oyda ishlab chiqargan brigada omborlari (miqdori bilan); brigada tanlansa, sonlar shu brigada omboriniki. Tannarx — kirim narxi, bo&apos;lmasa retsept tannarxi.</p>
           </InfoButton>
         </h2>
       </div>
       <MonthBar base={base} month={r.month} keep={{ guruh: group, brigada: brigade }}>
         <ExcelButton file={`Tayyor mahsulot ${r.month}`} sheets={[{ name: "Tayyor mahsulot", rows: rows.map((x) => ({
-          Mahsulot: x.name, Brigada: x.brigades.map((b) => b.name).join(", "), Guruh: x.group, "Oy boshi qoldiq": x.open, "Ishlab chiqarildi": x.produced, "Jo'natildi": x.shipped,
-          "Brak / tuzatish": x.other || null, "Oy oxiri qoldiq": x.close, "Tannarx narxi (1 dona)": x.cost, "Sotuv narxi (1 dona)": x.price, "Qiymati (tannarxda)": x.valueCost, "Qiymati (sotuv narxida)": x.valuePrice,
+          Mahsulot: x.name, Brigada: x.brigades.map((b) => b.name).join(", "), Guruh: x.group, "Oy boshi qoldiq": x.open, "Ishlab chiqarildi": x.produced,
+          "Boshqa kirim": x.otherIn || null, Brak: x.defect || null, "Jo'natildi": x.shipped, "Boshqa chiqim": x.otherOut || null, "Jami chiqim": x.out, "Oy oxiri qoldiq": x.close, "Tannarx narxi (1 dona)": x.cost, "Sotuv narxi (1 dona)": x.price, "Qiymati (tannarxda)": x.valueCost, "Qiymati (sotuv narxida)": x.valuePrice,
         })) }]} />
       </MonthBar>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Oy oxiri qoldiq" value={`${fmtNum(t.close)} dona`} hint={`oy boshida ${fmtNum(t.open)} dona`} icon={Package} href="#tayyor" />
-        <StatCard label="Ishlab chiqarildi / jo'natildi" value={`${fmtNum(t.produced)} / ${fmtNum(t.shipped)}`} hint="dona, oy davomida" icon={Factory} tone="brand" href={`/bi-tahlil/ishlab-chiqarish?from=${r.month}-01&to=${monthEnd(r.month)}`} />
+        <StatCard label="Ishlab chiqarildi" value={`${fmtNum(t.produced)} dona`} hint={t.produced > 0 ? `brak ${pct((t.defect / t.produced) * 100)}` : "oy davomida"} icon={Factory} tone="brand" href={`/bi-tahlil/ishlab-chiqarish?from=${r.month}-01&to=${monthEnd(r.month)}`} />
+        <StatCard label="Jami chiqim" value={`${fmtNum(t.out)} dona`} hint={`brak ${fmtNum(t.defect)} · jo'natildi ${fmtNum(t.shipped)}${t.otherOut ? ` · boshqa ${fmtNum(t.otherOut)}` : ""}`} icon={TriangleAlert} tone={t.defect > 0 ? "danger" : undefined} href="#tayyor" />
         <StatCard label="Qiymati (tannarxda)" value={moneyShort(t.valueCost)} hint={fmtNum(t.valueCost)} icon={Boxes} href="#tayyor" />
         <StatCard label="Qiymati (sotuv narxida)" value={moneyShort(t.valuePrice)} hint={t.valueCost ? `ustama ${moneyShort(t.valuePrice - t.valueCost)}` : fmtNum(t.valuePrice)} icon={Boxes} tone="success" href="#tayyor" />
       </div>
@@ -233,9 +236,11 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
         <Table maxHeight="70vh">
           <thead>
             <tr>
-              <Th>Mahsulot</Th><Th>Brigada</Th><Th>Guruh</Th><Th right>Oy boshi qoldiq</Th><Th right className="text-emerald-700">Ishlab chiqarildi</Th><Th right className="text-sky-700">Jo&apos;natildi</Th>
-              {hasOther && <Th right>Brak / tuzatish</Th>}
-              <Th right>Oy oxiri qoldiq</Th><Th right>Tannarx (1 dona)</Th><Th right>Sotuv narxi (1 dona)</Th><Th right>Qiymati (tannarxda)</Th><Th right>Qiymati (sotuv narxida)</Th>
+              <Th>Mahsulot</Th><Th>Brigada</Th><Th>Guruh</Th><Th right>Oy boshi qoldiq</Th><Th right className="text-emerald-700">Ishlab chiqarildi</Th>
+              {hasIn && <Th right className="text-emerald-700">Boshqa kirim</Th>}
+              <Th right className="text-red-700">Brak</Th><Th right className="text-sky-700">Jo&apos;natildi</Th>
+              {hasOut && <Th right>Boshqa chiqim</Th>}
+              <Th right>Jami chiqim</Th><Th right>Oy oxiri qoldiq</Th><Th right>Tannarx (1 dona)</Th><Th right>Sotuv narxi (1 dona)</Th><Th right>Qiymati (tannarxda)</Th><Th right>Qiymati (sotuv narxida)</Th>
             </tr>
           </thead>
           <tbody>
@@ -246,8 +251,11 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
                 <Td className="whitespace-nowrap text-slate-600">{x.group}</Td>
                 <Td right><DN v={x.open} href={dh("open", x.id)} /></Td>
                 <Td right className="bg-emerald-50/50"><DN v={x.produced} href={dh("produced", x.id)} /></Td>
+                {hasIn && <Td right><DN v={x.otherIn} href={dh("other_in", x.id)} /></Td>}
+                <Td right className="bg-red-50/50"><DN v={x.defect} href={dh("defect", x.id)} className={x.defect ? "text-red-700" : undefined} /></Td>
                 <Td right className="bg-sky-50/50"><DN v={x.shipped} href={dh("shipped", x.id)} /></Td>
-                {hasOther && <Td right><DN v={x.other} href={dh("other", x.id)} className="text-amber-700" /></Td>}
+                {hasOut && <Td right><DN v={x.otherOut} href={dh("other_out", x.id)} className="text-amber-700" /></Td>}
+                <Td right className="font-medium"><DN v={x.out} href={dh("chiqim", x.id)} /></Td>
                 <Td right className={cn("font-semibold", x.close < 0 ? "text-red-600" : "text-slate-900")}><DN v={x.close} href={dh("close", x.id)} /></Td>
                 <Td right>{x.cost != null ? fmtNum(x.cost) : <span className="text-xs text-amber-700">tannarx yo&apos;q</span>}</Td>
                 <Td right><N v={x.price} /></Td>
@@ -255,15 +263,17 @@ export function FinishedView({ r, sp, base, drill }: { r: FinishedReport; sp: SP
                 <Td right><N v={x.valuePrice} /></Td>
               </Tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={12} className="px-4 py-10 text-center text-sm text-slate-500">Tayyor mahsulot harakati yo&apos;q</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-10 text-center text-sm text-slate-500">Tayyor mahsulot harakati yo&apos;q</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
               <tr className="bg-slate-50 font-bold text-slate-900 [&>td]:whitespace-nowrap [&>td]:border-t-2 [&>td]:border-slate-200 [&>td]:px-4 [&>td]:py-3 [&>td]:tabular">
                 <td colSpan={3}>Jami</td>
-                <td className="text-right">{fmtNum(t.open)}</td><td className="text-right">{fmtNum(t.produced)}</td><td className="text-right">{fmtNum(t.shipped)}</td>
-                {hasOther && <td className="text-right">{fmtNum(t.other)}</td>}
-                <td className="text-right">{fmtNum(t.close)}</td><td /><td /><td className="text-right">{fmtNum(t.valueCost)}</td><td className="text-right">{fmtNum(t.valuePrice)}</td>
+                <td className="text-right">{fmtNum(t.open)}</td><td className="text-right">{fmtNum(t.produced)}</td>
+                {hasIn && <td className="text-right">{fmtNum(t.otherIn)}</td>}
+                <td className="text-right text-red-700">{fmtNum(t.defect)}</td><td className="text-right">{fmtNum(t.shipped)}</td>
+                {hasOut && <td className="text-right">{fmtNum(t.otherOut)}</td>}
+                <td className="text-right">{fmtNum(t.out)}</td><td className="text-right">{fmtNum(t.close)}</td><td /><td /><td className="text-right">{fmtNum(t.valueCost)}</td><td className="text-right">{fmtNum(t.valuePrice)}</td>
               </tr>
             </tfoot>
           )}

@@ -14,6 +14,8 @@ import { ISSUE_BACK_DAYS } from "@/lib/stock-issue";
 import { brigadeLabel } from "@/lib/issue-target";
 import { AddForm } from "./add-form";
 import { ReduceForm } from "./reduce-form";
+import { DefectForm } from "./defect-form";
+import { DEFECT_REASONS } from "@/lib/production-day";
 
 /**
  * Sklad → Tayyor mahsulot qo'shish. Mahsulot zayavkadagi bilan bir xil 1C uslubidagi
@@ -43,6 +45,7 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
     : <LinkButton href="/stock/products/new?korinish=excel" variant="secondary"><FileSpreadsheet size={16} /> Excel ko&apos;rinish</LinkButton>;
   const canReduce = canDo(s, "stock", "yard_edit");
   const reduce = canReduce && sp.amal === "kamaytirish";
+  const brak = sp.amal === "brak";
   if (excel) {
     const curYm = ymOf(today);
     const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.oy ?? "") && sp.oy! <= curYm ? sp.oy! : curYm;
@@ -70,13 +73,15 @@ export default async function AddStockPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader back={{ href: "/stock?tab=balance&bolim=hovli", label: "Tayyor mahsulotlar" }} title="Tayyor mahsulot qo'shish" action={toggle} info="Brigada ishlab chiqargan dona mahsulotni kiritish: sana, har qatorda qaysi brigada va nechta. Brigada tanlangan qator shu brigada omboriga kirim bo'ladi, xomashyo retsept bo'yicha brigada qo'lidan sarflanadi (yetmasa skladdan avtomatik beriladi) va Ish haqi → Tabel → brigada varag'iga o'sha kunning soni bo'lib avtomatik tushadi (oylik shundan hisoblanadi). «Umumiy hovli» — faqat skladga, varaqqa tushmaydi. Bitta mahsulotni bir nechta brigadaga bo'lish — qatordagi «bo'lish» tugmasi." />
-      {canReduce && (
-        <Tabs className="mb-4" current={reduce ? "kamaytirish" : "qoshish"} items={[
-          { key: "qoshish", label: "Qo'shish", href: "/stock/products/new" },
-          { key: "kamaytirish", label: "Kamaytirish / o'chirish", href: "/stock/products/new?amal=kamaytirish" },
-        ]} />
-      )}
-      {reduce ? (
+      <Tabs className="mb-4" current={reduce ? "kamaytirish" : brak ? "brak" : "qoshish"} items={[
+        { key: "qoshish", label: "Qo'shish", href: "/stock/products/new" },
+        { key: "brak", label: "Brak", href: "/stock/products/new?amal=brak" },
+        ...(canReduce ? [{ key: "kamaytirish", label: "Kamaytirish / o'chirish", href: "/stock/products/new?amal=kamaytirish" }] : []),
+      ]} />
+      {brak ? (
+        <DefectForm products={catalog.products} groups={catalog.groups} reasons={DEFECT_REASONS} today={isoDate(today)} minDate={isoDate(min)}
+          brigades={brigades.map((b) => ({ id: b.id, name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }) }))} />
+      ) : reduce ? (
         <ReduceForm products={catalog.products} groups={catalog.groups} warehouses={warehouses.map((w) => ({ id: w.id, name: w.name }))}
           brigades={brigades.map((b) => ({ id: b.id, name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }) }))} today={isoDate(today)} />
       ) : (
