@@ -16,7 +16,7 @@ import { productionStaff } from "@/lib/production-staff";
 import { ROLE_LABELS } from "@/lib/nav";
 import { Badge, Card, LinkButton, PageHeader, Progress, Tabs } from "@/components/ui";
 import { RowForm } from "@/components/row-form";
-import { saveBrigade, toggleBrigade } from "./actions";
+import { deleteBrigade, saveBrigade, toggleBrigade } from "./actions";
 import { BrigadeCardActions } from "./card-actions";
 
 /**
@@ -209,7 +209,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                 </>}
 
                 {canEdit && (
-                  <BrigadeCardActions save={saveBrigade.bind(null, b.id)} toggle={toggleBrigade.bind(null, b.id)} active={b.isActive} fields={[
+                  <BrigadeCardActions save={saveBrigade.bind(null, b.id)} toggle={toggleBrigade.bind(null, b.id)} remove={deleteBrigade.bind(null, b.id)} name={b.name} active={b.isActive} fields={[
                     { name: "name", label: "Nomi *", defaultValue: b.name, required: true },
                     // Eski brigadir ro'yxatda bo'lmasa (nofaol) ham tanlangan turadi — jimgina «—» ga tushib qolmasin
                     { name: "leaderId", label: "Brigadir", type: "select", defaultValue: b.leaderId ?? "",

@@ -70,6 +70,23 @@ export async function setTeamActive(id: string, isActive: boolean): Promise<Acti
 }
 
 /**
+ * Komandani o'chirish — kassa yozuvi bog'lanmagan bo'lsa. A'zolar komandasiz qoladi (tabel/oylik o'z guruhi bo'yicha),
+ * oldingi holat AuditLog'da. Kassa yozuvi bor komanda o'chirilmaydi — «Komandani yopish».
+ */
+export async function deleteTeam(id: string): Promise<ActionState> {
+  const s = await requireAction("employees", "teams", ["HR"]);
+  const t = await db.team.findUnique({ where: { id }, include: { members: { select: { id: true } }, extraMembers: { select: { id: true } }, _count: { select: { cashTxs: true } } } });
+  if (!t) return { error: "Komanda topilmadi" };
+  if (t._count.cashTxs) return { error: `«${t.name}» o'chirilmaydi — ${t._count.cashTxs} ta kassa yozuvi bog'langan. Ishlatilmasin desangiz komandani yoping` };
+  await db.$transaction(async (tx) => {
+    await tx.team.delete({ where: { id } }); // a'zolar: teamId → null (SetNull), qo'shimcha a'zolik bog'lami o'chadi
+    await audit(tx, s.userId, "DELETE", "Team", id, t, undefined);
+  });
+  revalidatePath("/otdel-kadr"); revalidatePath("/ish-haqi");
+  return { ok: true, note: `«${t.name}» o'chirildi` };
+}
+
+/**
  * Komandani brigadaga aylantirish (PB zavod kabi: oklad + ishlab chiqarish ulushi): shu nomli brigada ochiladi (fond
  * a'zolarga teng bo'linadi — Brigadalar sahifasida o'zgartiriladi), a'zolar va brigadiri brigadaga o'tadi, komanda
  * yopiladi (o'chirilmaydi — kassa yozuvlari bog'langan bo'lishi mumkin). Davomat va tabel soatlari o'zgarmaydi.

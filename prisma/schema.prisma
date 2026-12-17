@@ -1742,7 +1742,7 @@ model Brigade {
   /// Excel varag'i nomlari (normallashgan, `lib/hr/tabel.ts` nameKey) — tabel importida shu brigadaga tushadi
   aliases    String[] @default([])
   /// BRU (beton qorishma uzeli): ishlab chiqarish topshirig'iga tushmaydi; zayavkada beton qatori shu BRU dan olinadi,
-  /// brigada varag'iga (Ish haqi → Tabel) sotilgan beton m³ tushadi: Realizatsiya qatori («Ortilgan joy» = nomi/aliases) va yetkazilgan reys
+  /// sotilgan beton m³ Tahlil → Ombor → Tayyor mahsulot → «Betonlar»da (`lib/bru-sales.ts`: Realizatsiya «Ortilgan joy» = nomi/aliases, reys); Tabelga tushmaydi
   isBru      Boolean  @default(false)
   /// Brigada varag'ida oy fondi a'zolarga TENG bo'linadi (soatga qaramay): har kun fondi shu kuni ishda bo'lgan a'zolar
   /// soniga; «0» soat yozilgan kun — ishlamadi. BRU va PB kabi oklad + ishlab chiqarish ulushi oladigan brigadalar

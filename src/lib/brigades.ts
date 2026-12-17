@@ -135,6 +135,35 @@ export async function saveBrigade(id: string | null, d: BrigadeData, userId: str
   return { ok: true, id: saved };
 }
 
+/**
+ * Brigadani o'chirish — faqat tarixi yo'q bo'lsa (xato kiritilgan / takror karta). Ishlab chiqarish, tabel, sklad, zayavka, reys
+ * yoki kassa yozuvi bor brigada o'chirilmaydi (hujjatlar o'zgarmasin) — «Nofaol qilish». A'zolar brigadasiz qoladi, ish grafigi
+ * o'chadi; oldingi holat AuditLog'da.
+ */
+export async function deleteBrigade(id: string, userId: string): Promise<{ error: string } | { ok: true; name: string }> {
+  const b = await db.brigade.findUnique({ where: { id }, include: { _count: { select: {
+    items: true, stockItems: true, tasks: true, moves: true, stockMoves: true, ownedMoves: true, defects: true, sheetHours: true,
+    sheetOutputs: true, sheetMonths: true, issues: true, autoReceipts: true, cashTxs: true, bruItems: true, loadItems: true, bruTrips: true,
+    members: true, extraMembers: true,
+  } } } });
+  if (!b) return { error: "Brigada topilmadi" };
+  const c = b._count;
+  const used: [number, string][] = [
+    [c.items + c.stockItems + c.bruItems + c.loadItems, "zayavka qatori"], [c.tasks, "topshiriq"], [c.bruTrips, "reys"],
+    [c.stockMoves + c.ownedMoves + c.moves + c.issues + c.autoReceipts, "sklad yozuvi"], [c.defects, "brak"],
+    [c.sheetHours + c.sheetOutputs + c.sheetMonths, "tabel yozuvi"], [c.cashTxs, "kassa yozuvi"],
+  ];
+  const has = used.filter(([n]) => n > 0).map(([n, t]) => `${n} ta ${t}`);
+  if (has.length) return { error: `«${b.name}» o'chirilmaydi — tarixi bor (${has.join(", ")}). Ishlatilmasin desangiz «Nofaol qilish»ni bosing` };
+  await db.$transaction(async (tx) => {
+    const before = await tx.brigade.findUniqueOrThrow({ where: { id }, include: { members: { select: { id: true } }, extraMembers: { select: { id: true } } } });
+    await tx.brigadeShift.deleteMany({ where: { brigadeId: id } });
+    await tx.brigade.delete({ where: { id } }); // a'zolar: brigadeId → null (SetNull), qo'shimcha a'zolik bog'lami o'chadi
+    await audit(tx, userId, "DELETE", "Brigade", id, before, undefined);
+  });
+  return { ok: true, name: b.name };
+}
+
 /** Faol BRU lar (zayavkada beton qatori, reysda BRU tanlovi). */
 export const activeBrus = () =>
   db.brigade.findMany({ where: { isActive: true, isBru: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });

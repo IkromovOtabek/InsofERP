@@ -7,7 +7,7 @@ import { requireAction } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { parseForm, zDec, zStr, zOpt, type ActionState } from "@/lib/action";
 import { setDefectAmount } from "@/lib/defects";
-import { saveBrigade as saveBrigadeData } from "@/lib/brigades";
+import { saveBrigade as saveBrigadeData, deleteBrigade as deleteBrigadeData } from "@/lib/brigades";
 import { nameKey } from "@/lib/hr/name-key";
 
 const schema = z.object({
@@ -57,6 +57,15 @@ export async function toggleBrigade(id: string): Promise<ActionState> {
   if (!changed) return { error: "Brigada holati shu payt boshqa joyda o'zgardi — sahifani yangilang" };
   revalidatePath("/brigades"); revalidatePath("/orders/new"); revalidatePath("/ish-haqi");
   return { ok: true, note: b.isActive ? "Nofaol qilindi" : "Faollashtirildi" };
+}
+
+/** Brigadani o'chirish — faqat tarixi yo'q bo'lsa (`lib/brigades.ts` → `deleteBrigade`). */
+export async function deleteBrigade(id: string): Promise<ActionState> {
+  const s = await requireAction("tasks", "brigade");
+  const r = await deleteBrigadeData(id, s.userId);
+  if ("error" in r) return { error: r.error };
+  revalidatePath("/brigades"); revalidatePath("/orders/new"); revalidatePath("/ish-haqi"); revalidatePath("/otdel-kadr");
+  return { ok: true, note: `«${r.name}» o'chirildi` };
 }
 
 /** Brak summasini tahrirlash — brigada oyligidan ushlanadigan pul (`lib/defects.ts`). */

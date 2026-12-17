@@ -10,6 +10,9 @@ import { Button, Input, Select } from "@/components/ui";
 import { saveBrigadeHoursAction, saveBrigadeMonthAction, saveBrigadeOutputAction } from "./tabel-actions";
 import { RemoveMemberButton } from "./remove-member";
 
+/** Qator nomi kaliti — katta-kichik harf va bo'shliq farqi bir xil (server ham shunday solishtiradi) */
+const lineKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
 /**
  * Brigada varag'i — Excel'dagi brigada varag'i kabi:
  *   tepada a'zolar × kun (shu brigadadagi soat) va har birining puli; pastda mahsulot qatorlari × kun (soni) va narx.
@@ -87,11 +90,15 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
   const schedule = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => void flush(), SAVE_DELAY); }, [flush]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  const saveMonth = async (next: (SheetLine & { was?: string })[], brak: string) => {
+  const saveMonth = async (all: (SheetLine & { was?: string })[], brak: string) => {
+    // Bir xil nomli (katta-kichik harf farqi) ikki qator serverda rad etiladi — birinchisi qoladi
+    const seen = new Set<string>();
+    const next = all.filter((l) => { const k = l.name.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
     const b = brak.trim() ? Number(numText(brak)) : null;
     if (b != null && !Number.isFinite(b)) { setMsg({ tone: "error", text: "Brak summasi noto'g'ri" }); return; }
     const r = await run(() => saveBrigadeMonthAction(data.month, data.brigade.id, { lines: next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null, was: l.was })), brak: b }));
-    if (r && !r.error) { setLines(next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null }))); setMsg(null); }
+    if (r && !r.error) { setLines(next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null }))); setMsg(null); return true; }
+    return false;
   };
 
   const members = useMemo(() => {
@@ -166,8 +173,26 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
     const has = (m?: Record<number, number>) => !!m && Object.values(m).some((q) => q > 0);
     return new Set(data.lines.filter((l) => has(data.qty[l.name]) || has(data.autoQty[l.name])).map((l) => l.name));
   }, [data]);
-  const shown = showAll ? lines : lines.filter((l) => produced.has(l.name) || keep.has(l.name));
-  const touch = (name: string) => { if (keep.has(name)) return; setKeep((p) => new Set(p).add(name)); };
+  const shown = showAll ? lines : lines.filter((l) => produced.has(l.name) || keep.has(lineKey(l.name)));
+  const touch = (name: string) => { const k = lineKey(name); if (keep.has(k)) return; setKeep((p) => new Set(p).add(k)); };
+  /**
+   * Yangi qator: ro'yxatda (katalogda) shu nomli mahsulot bo'lsa — yangisi ochilmaydi, o'sha qator ko'rsatiladi (narx yozilgan
+   * bo'lsa — yangilanadi); aks holda qo'shiladi. Avval bir xil nom serverda rad etilib, qator «qo'shilmay» qolardi (yashirin edi).
+   */
+  const addLine = async () => {
+    const nm = newLine.name.trim().replace(/\s+/g, " ");
+    if (!nm) return;
+    const rate = newLine.rate.trim() ? Number(numText(newLine.rate)) : null;
+    if (rate != null && (!Number.isFinite(rate) || rate < 0)) { setMsg({ tone: "error", text: "Narx noto'g'ri" }); return; }
+    const same = lines.find((l) => lineKey(l.name) === lineKey(nm));
+    setKeep((p) => new Set(p).add(lineKey(nm)));
+    if (same) {
+      const ok = rate == null || rate === same.rate || await saveMonth(lines.map((x) => (x === same ? { ...x, rate } : x)), brakTxt);
+      if (ok) { setNewLine({ name: "", rate: "" }); setMsg({ tone: "warn", text: `«${same.name}» qatori ro'yxatda bor — jadvalda ko'rsatildi, sonini kunlarga yozing` }); }
+      return;
+    }
+    if (await saveMonth([...lines, { name: nm, rate: rate ?? 0, productId: null }], brakTxt)) setNewLine({ name: "", rate: "" });
+  };
   const [addEmp, setAddEmp] = useState("");
   const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE");
   const brakUsed = brakTxt.trim() ? Number(numText(brakTxt)) || 0 : data.brakAuto;
@@ -181,7 +206,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
         <span>{data.brigade.equalSplit
           ? <>Kunlik fond = Σ soni × narx → shu kuni ishda bo&apos;lgan a&apos;zolarga <b>teng</b> bo&apos;linadi (soatga qaramay); oy jami 10 000 ga yaxlitlanadi; brak ham teng.</>
-          : <>Kunlik fond = Σ soni × narx → shu kungi soatga bo&apos;linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab.</>} <i className="text-slate-400">Kul rang soat</i> — davomatdan (qo&apos;lda yozilmagan katak), <i className="font-medium text-emerald-600">yashil</i> — bugun ishda; <b>0</b> — shu kuni brigadada ishlamadi. <i className="text-slate-400">Kul rang son</i> — {data.brigade.isBru ? <>shu BRU dan sotilgan beton: zayavkada shu BRU tanlangan va TTN yozilgan reys (yetkazilgan bo&apos;lsa — mijoz qabul qilgan m³) va Realizatsiya qatori</> : <>ishlab chiqarishda brigada «bajarildi» qayd qilgani</>}; ustiga yozilsa — qo&apos;lda, <b>0</b> — olinmaydi.</span>
+          : <>Kunlik fond = Σ soni × narx → shu kungi soatga bo&apos;linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab.</>} <i className="text-slate-400">Kul rang soat</i> — davomatdan (qo&apos;lda yozilmagan katak), <i className="font-medium text-emerald-600">yashil</i> — bugun ishda; <b>0</b> — shu kuni brigadada ishlamadi. <i className="text-slate-400">Kul rang son</i> — {data.brigade.isBru ? <>BRU da yo&apos;q (sotilgan beton — Tahlil → Ombor → Tayyor mahsulot → «Betonlar»; bu yerda son qo&apos;lda yoziladi)</> : <>ishlab chiqarishda brigada «bajarildi» qayd qilgani</>}; ustiga yozilsa — qo&apos;lda, <b>0</b> — olinmaydi.</span>
         {data.inherited && <span className="text-amber-700">Qatorlar va narxlar o&apos;tgan oydan — o&apos;zgartirsangiz shu oy uchun saqlanadi.</span>}
         <span className="ml-auto flex items-center gap-1">{busy > 0 ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}</span>
       </div>
@@ -298,7 +323,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
         <table lang="ru" className="border-separate border-spacing-0 font-(family-name:--font-inter) text-[12px] tabular text-slate-800">
           <thead>
             <tr>
-              <th className={cn(th, "sticky left-0 z-20 min-w-60 text-left")}>{data.brigade.isBru ? "Beton — sotilgan m³" : "Mahsulot — soni (dona / m³)"}</th>
+              <th className={cn(th, "sticky left-0 z-20 min-w-60 text-left")}>{data.brigade.isBru ? "Beton — m³" : "Mahsulot — soni (dona / m³)"}</th>
               <th className={cn(th, "min-w-24 text-right")}>Narx</th>
               {data.days.map((d) => <th key={d.day} className={dayTh(d)}>{d.day}</th>)}
               <th className={cn(th, "bg-emerald-50 px-2 text-right")}>Soni</th>
@@ -312,7 +337,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
                 <tr key={l.name}>
                   <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1">
                     <input defaultValue={l.name} disabled={!editable} aria-label="Qator nomi" className="h-8 w-full bg-transparent px-1 font-medium text-slate-900 outline-none focus:bg-brand-50"
-                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) { setKeep((p) => new Set(p).add(v)); void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, name: v, was: x.name } : x)), brakTxt); } else e.target.value = l.name; }} />
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) { setKeep((p) => new Set(p).add(lineKey(v))); void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, name: v, was: x.name } : x)), brakTxt); } else e.target.value = l.name; }} />
                   </td>
                   <td className="border-r border-b border-slate-200 p-0">
                     <input defaultValue={l.rate ? String(l.rate) : ""} disabled={!editable} inputMode="decimal" aria-label={`${l.name} narxi`} className="h-8 w-full bg-transparent px-1 text-right outline-none focus:bg-brand-50"
@@ -347,7 +372,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               const tdJ = "border-t-2 border-r border-slate-300 bg-slate-100 px-1 text-center font-semibold";
               return (
                 <tr>
-                  <td className="sticky left-0 z-10 border-t-2 border-r border-slate-300 bg-slate-100 px-2 py-1.5 font-semibold">{data.brigade.isBru ? "Jami sotilgan, m³" : "Jami"}</td>
+                  <td className="sticky left-0 z-10 border-t-2 border-r border-slate-300 bg-slate-100 px-2 py-1.5 font-semibold">{data.brigade.isBru ? "Jami, m³" : "Jami"}</td>
                   <td className={tdJ} />
                   {perDay.map((q, i) => <td key={i} className={tdJ}>{q ? fmtNum(q, 3) : ""}</td>)}
                   <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right font-bold">{fmtNum(all, 3)}</td>
@@ -356,15 +381,15 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               );
             })()}
             {lines.length > 0 && shown.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">Bu oyda hali ishlab chiqarilgan mahsulot yo&apos;q — son kiritish uchun «Hamma mahsulotlar»ni bosing</td></tr>}
-            {lines.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">{data.brigade.isBru ? <>Hali sotilgan beton yo&apos;q — Realizatsiyadagi qator («Ortilgan joy» shu BRU nomi yoki boshqa nomi) yoki yetkazilgan reys m³ i o&apos;zi tushadi (narx — mahsulotdagi sdelka narxi, 1 m³ uchun; shu yerda o&apos;zgartiriladi)</> : <>Mahsulot qatori yo&apos;q — pastdan qo&apos;shing (masalan: Plita 63-12, narx 90 909) yoki Excel&apos;dan import qiling</>}</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">{data.brigade.isBru ? <>Qator yo&apos;q — pastdan qo&apos;shing (masalan: Beton m 250, narx 1 m³ uchun) va sonini kunlarga yozing</> : <>Mahsulot qatori yo&apos;q — pastdan qo&apos;shing (masalan: Plita 63-12, narx 90 909) yoki Excel&apos;dan import qiling</>}</td></tr>}
           </tbody>
         </table>
       </div>
       {editable && (
         <div className="flex flex-wrap items-end gap-2">
-          <Input value={newLine.name} onChange={(e) => setNewLine((x) => ({ ...x, name: e.target.value }))} placeholder="Yangi qator: mahsulot nomi" className="h-9 w-64" />
+          <Input value={newLine.name} onChange={(e) => setNewLine((x) => ({ ...x, name: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addLine(); } }} placeholder="Yangi qator: mahsulot nomi" className="h-9 w-64" />
           <Input value={newLine.rate} onChange={(e) => setNewLine((x) => ({ ...x, rate: e.target.value }))} placeholder="Narx (1 dona/m³)" inputMode="decimal" className="h-9 w-40" />
-          <Button type="button" variant="secondary" size="sm" disabled={!newLine.name.trim()} onClick={() => { const nm = newLine.name.trim(); setKeep((p) => new Set(p).add(nm)); void saveMonth([...lines, { name: nm, rate: Number(numText(newLine.rate)) || 0 }], brakTxt); setNewLine({ name: "", rate: "" }); }}><Plus size={14} /> Qator qo&apos;shish</Button>
+          <Button type="button" variant="secondary" size="sm" disabled={!newLine.name.trim()} onClick={() => void addLine()}><Plus size={14} /> Qator qo&apos;shish</Button>
           <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
             Brak (oy, so&apos;m):
             <Input value={brakTxt} onChange={(e) => setBrakTxt(e.target.value)} onBlur={() => { const cur = data.brakManual != null ? String(data.brakManual) : ""; if (brakTxt.trim() !== cur) void saveMonth(lines, brakTxt); }}

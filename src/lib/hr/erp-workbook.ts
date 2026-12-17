@@ -403,7 +403,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     if (!hasAny && !b.members.length) continue;
     const sh = new Sheet();
     sh.line(0, `${b.brigade.name} — ${title} (brigada varag'i)`, S.title);
-    sh.line(1, `Kunlik fond = Σ soni × narx, ${b.brigade.equalSplit ? "shu kuni ishda bo'lgan a'zolarga teng bo'linadi (soatga qaramay); brak ham teng" : "shu kungi soatga bo'linadi; brak soatga qarab"}; oy jami 10 000 ga yaxlitlanadi. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "shu BRU dan sotilgan beton (TTN yozilgan reys va Realizatsiya, m³)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi); ko'k — xodimning butun oyligi bo'yicha (oklad, boshqa varaq yoki haydovchi haqi bilan).`, S.note);
+    sh.line(1, `Kunlik fond = Σ soni × narx, ${b.brigade.equalSplit ? "shu kuni ishda bo'lgan a'zolarga teng bo'linadi (soatga qaramay); brak ham teng" : "shu kungi soatga bo'linadi; brak soatga qarab"}; oy jami 10 000 ga yaxlitlanadi. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "BRU da yo'q (son qo'lda; sotilgan beton — Tahlil → Ombor → Tayyor mahsulot → Betonlar)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi); ko'k — xodimning butun oyligi bo'yicha (oklad, boshqa varaq yoki haydovchi haqi bilan).`, S.note);
     const H = 3, c0 = 2, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Ulush · +3 Hisoblandi · +4 Brak · +5 Summa · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cAm = cS + 3, cSum = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
@@ -459,7 +459,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     // Jami: barcha mahsulot soni (kun bo'yicha), oy jami soni va summasi
     const jr = P + 1 + b.lines.length;
     if (b.lines.length) {
-      sh.set(jr, 1, b.brigade.isBru ? "Jami sotilgan, m³" : "Jami", S.tot);
+      sh.set(jr, 1, b.brigade.isBru ? "Jami, m³" : "Jami", S.tot);
       for (let d = 0; d < nDays; d++) {
         const q = b.lines.reduce((a, l) => a + (qtyOf(l.name, d + 1)?.q ?? 0), 0);
         sh.set(jr, c0 + d, q || null, S.totDec, sumF(P + 1, c0 + d, jr - 1, c0 + d));

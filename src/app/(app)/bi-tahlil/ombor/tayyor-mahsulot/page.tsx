@@ -10,6 +10,9 @@ import { yardMonth } from "@/lib/yard-month";
 import { isoDate } from "@/lib/format";
 import { Tabs } from "@/components/ui";
 import { YardExcel } from "@/app/(app)/stock/products/new/yard-excel";
+import { bruSalesMonth } from "@/lib/bru-sales";
+import { MonthBar } from "../../month-bar";
+import { BetonView } from "./beton-view";
 
 export const dynamic = "force-dynamic";
 
@@ -21,18 +24,32 @@ const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStar
 /**
  * Sukut — «Mahsulot 12» ko'rinishi (brigada bloklari × kun: Ishlab ch. / Chiqim / Qoldiq), Sklad → «Excel ko'rinish» bilan bir xil
  * ma'lumot (`yardMonth`), faqat ko'rish. `?kor=royxat` — mahsulotlar ro'yxati (oy boshi, brak, sotildi, qiymat, raqam manbasi).
+ * `?kor=beton` — «Betonlar»: qaysi BRU qaysi kuni qancha beton sotgani (`lib/bru-sales.ts`).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requirePage(BASE);
   const { sp, range } = await biContext(searchParams);
-  const list = sp.kor === "royxat";
+  const list = sp.kor === "royxat", beton = sp.kor === "beton";
   const ym = parseMonth(sp.oy);
   const tabs = (
-    <Tabs current={list ? "royxat" : "jadval"} items={[
+    <Tabs current={beton ? "beton" : list ? "royxat" : "jadval"} items={[
       { key: "jadval", label: "Mahsulot 12 ko'rinish", href: `${BASE}?oy=${ym}` },
       { key: "royxat", label: "Ro'yxat", href: `${BASE}?oy=${ym}&kor=royxat` },
+      { key: "beton", label: "Betonlar", href: `${BASE}?oy=${ym}&kor=beton` },
     ]} />
   );
+  if (beton) {
+    const [y, m] = ym.split("-").map(Number) as [number, number];
+    const now = new Date();
+    const today = ymOf(now) === ym ? now.getDate() : null;
+    return (
+      <BiPage title="Ombor" info="Betonlar: har BRU qaysi kuni qancha beton (m³) sotgani, marka bo'yicha. Manba — Logistika → Realizatsiya qatorlari («Ortilgan joy» = BRU nomi yoki Brigadalar kartasidagi «Boshqa nomlari»; TTN «Realizatsiyaga yozish» ham shu yerga tushadi) va zayavkada BRU tanlangan reyslar (TTN yozilgan yoki yetkazilgan). Bir jo'natma ikki marta sanalmaydi." tab="stock" range={range} period={false}>
+        {tabs}
+        <MonthBar base={BASE} month={ym} keep={{ kor: "beton" }} />
+        <BetonView brus={await bruSalesMonth(ym)} days={new Date(y, m, 0).getDate()} today={today} />
+      </BiPage>
+    );
+  }
   if (!list) {
     const now = new Date(), curYm = ymOf(now);
     const month = ym > curYm ? curYm : ym;
