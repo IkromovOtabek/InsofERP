@@ -2,6 +2,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { loadRevenue } from "@/lib/bi/core";
 import { avgUnitCosts } from "@/lib/stock";
+import { fuelOf } from "@/lib/dispatcher-stock";
 import { fmtNum, moneyShort } from "@/lib/format";
 import { PAYROLL_REF } from "@/lib/hr/payroll";
 import { FLOW_ONLY, isSalesIncome } from "@/lib/cash-tx";
@@ -24,7 +25,10 @@ import { DEPRECIATION_LINE, PNL_FIXED, sheetLine } from "./sheet-lines";
  *   - ish haqi = shu oy uchun tasdiqlangan yakuniy vedomost (hisoblangan + ish beruvchi solig'i); vedomost
  *     bo'lmasa — kassadan to'langani. Kunbay ishchilar har doim kassadan.
  *   - amortizatsiya — asosiy vositalardan
- *   - retseptda yo'q materiallar (yoqilg'i, ehtiyot qism…) — skladdan chiqqanda «Sklad sarfi: <papka>» (`nonRecipeUse`);
+ *   - retseptda yo'q materiallar (ehtiyot qism, elektrod…) — skladdan chiqqanda «Sklad sarfi: <papka>» (`nonRecipeUse`);
+ *   - yoqilg'i (salyarka, benzin, gaz — `fuelOf`) bundan istisno (2026-12-17): u kassadan «Transport» chiqimi bo'lib
+ *     xarajatga kiradi, skladdan chiqishi ikkinchi marta yozilmaydi; kirim hujjatiga bog'langan to'lovning yoqilg'i ulushi
+ *     esa «Avtotransport»ga (`fuelReceiptShare`), aks holda u hech qayerga tushmay qolardi;
  *     kirim hujjati / ta'minot zayavkasiga bog'langan kassa to'lovi bu rejimda PNL'ga kirmaydi
  *  PUL ASOSIDA (cash): daromad = mijozlar to'lovi + boshqa tushumlar; tannarx = kassadagi xom-ashyo to'lovi;
  *   xarajatlar kassadan; amortizatsiya yo'q.
@@ -75,6 +79,23 @@ const USE_TYPES = ["PRODUCTION_CONSUME", "BRIGADE_ISSUE", "BRIGADE_RETURN", "ISS
  * harakat narxi, bo'lmasa «Дона сўм», bo'lmasa o'rtacha kirim tannarxi. Brigadadan qaytgani sarfni kamaytiradi.
  * `twins` — retseptga ulanmagan, lekin retsept materiali bilan bir xil boshlanadigan material (dublikat: «SEMENT» ↔ «Sement M400»).
  */
+/** Kirim hujjati → undagi yoqilg'i ulushi (summa bo'yicha, QQS va dostavka bilan); yoqilg'isiz hujjat ro'yxatda yo'q. */
+async function fuelReceiptShare(receiptIds: string[]): Promise<Map<string, number>> {
+  if (!receiptIds.length) return new Map();
+  const items = await db.goodsReceiptItem.findMany({
+    where: { receiptId: { in: receiptIds } },
+    select: { receiptId: true, qty: true, price: true, vatAmount: true, deliveryCost: true, material: { select: { name: true } } },
+  });
+  const tot = new Map<string, { all: number; fuel: number }>();
+  for (const it of items) {
+    const v = Number(it.qty) * Number(it.price) + Number(it.vatAmount) + Number(it.deliveryCost);
+    const x = tot.get(it.receiptId) ?? { all: 0, fuel: 0 };
+    x.all += v; if (fuelOf(it.material.name)) x.fuel += v;
+    tot.set(it.receiptId, x);
+  }
+  return new Map([...tot].filter(([, x]) => x.fuel > 0 && x.all > 0).map(([id, x]) => [id, Math.min(1, x.fuel / x.all)]));
+}
+
 async function nonRecipeUse(from: Date, to: Date) {
   const recipeItems = await db.recipeItem.findMany({ where: { recipe: { isActive: true }, materialId: { not: null } }, select: { materialId: true } });
   const recipeIds = [...new Set(recipeItems.map((r) => r.materialId!))];
@@ -96,6 +117,7 @@ async function nonRecipeUse(from: Date, to: Date) {
     const q = Number(mv.qty);
     if (mv.type === "ADJUSTMENT" && q > 0) continue;
     const m = mat.get(mv.materialId!);
+    if (fuelOf(mv.material?.name ?? m?.name ?? "")) continue; // yoqilg'i — kassada xarajat
     const price = mv.unitCost != null ? Number(mv.unitCost) : m?.unitPrice != null ? Number(m.unitPrice) : avg.get(mv.materialId!) ?? 0;
     const value = Math.round(-q * price * 100) / 100;
     out.push({ date: mv.date, group: topGroup(m?.groupId ?? null), value, name: mv.material?.name ?? "—", qty: -q, unit: mv.material?.unit ?? "", type: mv.type });
@@ -276,6 +298,7 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
   const payRuns = mode === "accrual" ? await payrollRunMonths(txs.filter((t) => t.refType === PAYROLL_REF && t.refId).map((t) => t.refId!), months) : null;
   const accruedMonths = new Set([...payroll.map((p) => p.month), ...(payRuns?.accrued ?? [])]);
   const unaccruedPaid = new Set<string>();
+  const fuelShare = mode === "accrual" ? await fuelReceiptShare([...new Set(txs.filter((t) => t.refType === "GoodsReceipt" && t.refId).map((t) => t.refId!))]) : new Map<string, number>();
   for (const t of txs) {
     let i = at(t.date);
     if (i === undefined) continue;
@@ -287,6 +310,9 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
     if (line === "NONE") continue;
     // Import ochgan, PNL qatori hali tanlanmagan manba — daraxtda yo'q yozuv bilan bir qatorda («Manbasi aniqlanmagan pul»)
     if (line === "UNSORTED") { put("UNKNOWN", r.top.name, i, t.type === "EXPENSE" ? a : -a, src); continue; }
+    // Kirim hujjatiga bog'langan to'lovning yoqilg'i ulushi — xarajat (yoqilg'i «Sklad sarfi»ga kirmaydi); qolgani — sklad qoldig'i
+    const fs = mode === "accrual" && t.refType === "GoodsReceipt" && t.refId ? fuelShare.get(t.refId) : undefined;
+    if (fs && t.type === "EXPENSE") put("TRANSPORT", sheetLine("Transport"), i, a * fs, () => ({ ...src(), sub: `${cashSub(t)} · yoqilg'i ulushi ${fmtNum(fs * 100, 0)}%` }));
     if (line === "MATERIALS" && mode === "accrual") continue;
     // Kirim hujjati / ta'minot zayavkasi puli — sklad qoldig'iga aylanadi, xarajat skladdan chiqqanda (tannarx yoki «Sklad sarfi»)
     if (mode === "accrual" && t.refType && STOCK_PAY_REFS.has(t.refType)) continue;
@@ -357,7 +383,7 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
         tr("cogs-est", i, () => item);
       }
       if (offsetAny) notes.push("Retseptsiz mahsulotlarning taxminiy tannarxi «Sklad sarfi» summasigacha kamaytirildi — material skladdan chiqqanda xarajatga yozilgan, ikki marta ayirilmaydi.");
-      if (stockUse.top.length) notes.push(`Retseptda yo'q materiallar (yoqilg'i, ehtiyot qism…) skladdan chiqqanda xarajat — «${STOCK_USE_PREFIX}…» qatorlari. Eng kattalari: ${stockUse.top.join(", ")}.`);
+      if (stockUse.top.length) notes.push(`Retseptda yo'q materiallar (ehtiyot qism, elektrod…) skladdan chiqqanda xarajat — «${STOCK_USE_PREFIX}…» qatorlari; yoqilg'i bundan mustasno — u kassadagi «Transport» chiqimida. Eng kattalari: ${stockUse.top.join(", ")}.`);
       if (stockUse.twins.length) notes.push(`Retsept materialiga o'xshash, lekin retseptga ulanmagan: ${stockUse.twins.join(", ")} — Sklad'da birlashtiring, aks holda ular tannarxga emas, «Sklad sarfi»ga tushadi.`);
     }
     if (cogsEst.some((v) => v > 0)) notes.push("Retsepti yo'q (yoki katalogga bog'lanmagan) mahsulotlar tannarxi taxminiy — shu birlikdagi retseptli sotuvning tannarx ulushi bo'yicha («shundan taxminiy» qatori). Aniq bo'lishi uchun mahsulotni katalogga bog'lab, retsept kiriting.");
