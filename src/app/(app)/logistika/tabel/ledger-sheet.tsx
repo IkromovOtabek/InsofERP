@@ -283,7 +283,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
             {fth("parts", "Zapchast", { right: true, tone: "red" })}
             {fth("vulc", "Vulkanizator", { right: true, tone: "red" })}
             {fth("other", "Boshqa", { right: true, tone: "red" })}
-            {fth("fuelCost", "Yoqilg'i puli", { right: true, tone: "red", title: "Dispetcher omboridan berilgan yoqilg'i (sklad qiymati) va kassa / Logistika moliyadagi yoqilg'i chiqimi" })}
+            {fth("fuelCost", "Yoqilg'i puli", { right: true, tone: "red", title: "Kassa / Logistika moliyadagi yoqilg'i chiqimi (mashinasizi — oy zapravkalari ulushida). Skladdan berilgan yoqilg'i pulga qo'shilmaydi — u kassada hisoblangan" })}
             {fth("extCost", "Kassa / jurnal", { right: true, tone: "red", title: "Kassadagi «Transport» chiqimi va Logistika moliyadagi mashinaga yozilmagan chiqim — izohda batafsil" })}
             {money ? <>
               {fth("rev-bank", "Perech.", { right: true, tone: "green", title: "Perechisleniye" })}

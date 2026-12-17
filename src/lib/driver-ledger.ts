@@ -5,7 +5,6 @@ import { fmtNum } from "@/lib/format";
 import { ledgerTotals } from "@/lib/ledger-totals";
 import { CASH_LINK_REF, transportCashNames } from "@/lib/logistics-finance";
 import { EXTRA_INCOME } from "@/lib/ledger-extras";
-import { DISPATCH_WH_NAME } from "@/lib/dispatcher-stock";
 
 // Jami va haydovchi jamlanmasi — bazasiz faylda (varaq filtrlari brauzerda qayta hisoblaydi)
 export { driverPaySums, ledgerTotals, type DriverPaySum } from "@/lib/ledger-totals";
@@ -24,7 +23,8 @@ export { driverPaySums, ledgerTotals, type DriverPaySum } from "@/lib/ledger-tot
  * daromad — zayavka dastavka haqi reyslarga hajm ulushida.
  *
  * Varaqdan tashqaridagi pul ham qatorga tushadi (2026-11-28) — «Foyda» ustunining jami = logistika Qoldig'i:
- *  - `fuelCost` (Yoqilg'i puli) — dispetcher omboridan berilgan yoqilg'i (sklad qiymati) va kassa/jurnaldagi yoqilg'i chiqimi;
+ *  - `fuelCost` (Yoqilg'i puli) — kassa/jurnaldagi yoqilg'i chiqimi. Skladdan (dispetcher omboridan) berilgan yoqilg'i pul
+ *    sifatida kirmaydi (2026-12-17): u kassadan sotib olingan, xarajat kassada bir marta — zapravka faqat litr va taqsimot ulushi;
  *  - `extCost` (Kassa / jurnal) — kassadagi «Transport» chiqimi va Logistika moliyadagi mashinaga yozilmagan chiqim;
  *  - jurnaldagi «Transport xizmati» / «Boshqa kirim» — Usluga ustuniga (hisob turi bo'yicha naqd / perech.).
  * Mashinasi bor yozuv (kassada «Mashina» tanlangan — `CashTransaction.vehicleId`) — o'sha mashina qatoriga, mashinasizi —
@@ -133,7 +133,7 @@ const isFuel = (text: string) => /yoqil|benzin|solyar|salyar|dizel|metan|propan|
 /**
  * Mashinasiz kassa yoqilg'isi (ulgurji solyarka, gaz zapravkaga oldindan to'lov — bitta mashinaniki emas) oy bo'yicha
  * shu oydagi zapravkalar summasi ulushida mashinalarga taqsimlanadi (summa yo'q bo'lsa — litr ulushida). Dispetcher
- * omboridan berilgan yoqilg'i o'z narxi bilan alohida, taqsimotga kirmaydi. Oyda zapravka bo'lmasa — «Mashina yo'q» da qoladi.
+ * omboridan berilgan zapravka ham ulushga kiradi (o'sha yoqilg'i kassadan olingan). Oyda zapravka bo'lmasa — «Mashina yo'q» da qoladi.
  * Oy tugamaguncha ulush har kuni o'zgaradi (yangi zapravkalar qo'shiladi); oy jami kassadagi yoqilg'iga teng.
  * Natija: zapravka id → ulush (faqat davrdagi zapravkalar) va taqsimlangan kassa yozuvlari (davrdagi).
  */
@@ -148,7 +148,7 @@ async function fuelPool(from: Date, to: Date, names: string[]): Promise<{ share:
       select: { id: true, date: true, amount: true, category: true, subCategory: true, note: true },
     }),
     db.fuelLog.findMany({
-      where: { cancelledAt: null, date: range, OR: [{ station: null }, { station: { not: DISPATCH_WH_NAME } }] },
+      where: { cancelledAt: null, date: range },
       select: { id: true, date: true, amount: true, liters: true },
     }),
   ]);
@@ -343,13 +343,9 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     refs(id).fuel.push(f.id);
     if (f.entryId === id) ownCosts.add(id);
   }
-  // Yoqilg'i puli: dispetcher omboridan berilgani (sklad qiymati) — har yoqilg'i turi (zapravka litri faqat kuzatiladigani)
+  // Yoqilg'i puli — faqat kassa/jurnaldan; skladdan berilgan yoqilg'i (dispetcher ombori) pulga qo'shilmaydi (kassada bor)
   const outOf = new Map<string, { fuel: number; ext: number; svcCash: number; svcBank: number; notes: string[] }>();
   const out = (id: string) => { let x = outOf.get(id); if (!x) outOf.set(id, (x = { fuel: 0, ext: 0, svcCash: 0, svcBank: 0, notes: [] })); return x; };
-  for (const f of fuelLogs) {
-    if (f.station !== DISPATCH_WH_NAME) continue;
-    const id = target(f.vehicleId, f.tripId, f.entryId, f.date); if (id) out(id).fuel += Number(f.amount);
-  }
   // Mashinasiz kassa yoqilg'isining oy taqsimoti — zapravka qatoriga (`fuelPool`)
   const poolOf = new Map<string, number>();
   for (const f of fuelLogs) {
