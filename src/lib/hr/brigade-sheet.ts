@@ -14,6 +14,9 @@ import { productNameKey } from "@/lib/product-name";
 import { ttnKey } from "@/lib/ttn-key";
 import { nameKey } from "./name-key";
 
+/** BRU reysi qaysi kunga: yetkazilgan → yuklangan → rejadagi → ochilgan. */
+const bruTripDay = (t: { status: string; deliveredAt: Date | null; loadedAt: Date | null; plannedAt: Date | null; createdAt: Date }) =>
+  t.status === "DELIVERED" ? t.deliveredAt : (t.loadedAt ?? t.plannedAt ?? t.createdAt);
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /**
@@ -194,7 +197,7 @@ const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 /**
  * Ishlab chiqarishda brigada bajargan son (`TaskProgress` — topshiriq bo'yicha «bajarildi» qaydi, hovliga kirim bilan bir xil;
  * bekor qilingan topshiriqniki olinmaydi); BRU uchun — shu BRU dan sotilgan beton m³ (Realizatsiya qo'lda/Excel qatori «Ortilgan joy»
- * bo'yicha + yetkazilgan reys): brigada → mahsulot → kun (mahalliy sana).
+ * bo'yicha + zayavkada shu BRU tanlangan reys — TTN yozilgan yoki yetkazilgan): brigada → mahsulot → kun (mahalliy sana).
  * `toIso` — shu kungacha (avans davri).
  */
 export async function autoBrigadeOutput(month: string, toIso: string, brigadeIds?: string[]): Promise<Map<string, AutoProduct[]>> {
@@ -248,19 +251,33 @@ export async function autoBrigadeOutput(month: string, toIso: string, brigadeIds
     const k = ttnKey(e.ttn);
     if (k) typed.push({ bru, ttn: k, day: dayStart(e.date), qty: Number(e.qty) });
   }
-  // Yetkazilgan reyslar — mijoz qabul qilgan m³ (`tripCoveredQty`), yetkazilgan kuni, BRU si bo'yicha.
+  // Reyslar (zayavkada BRU tanlangan): TTN yozilgani (yuk xati — beton BRU dan chiqdi) yoki yetkazilgani; bekor qilingani — yo'q.
+  // Miqdor — yetkazilgan bo'lsa mijoz qabul qilgan m³ (`tripCoveredQty`), aks holda ortilgan m³; kuni — yetkazilgan, bo'lmasa
+  // yuklangan, bo'lmasa rejadagi, bo'lmasa ochilgan kun (`bruTripDay`). TTN yozilib, sklad yetmay reys «Rejada» qolsa ham sanaladi.
   // Reestrdagidek: shu jo'natma qo'lda ham yozilgan bo'lsa (TTN, ±1 kun, miqdor teng) — qo'lda qator qoladi, reys sanalmaydi.
+  const ttnSet = { AND: [{ ttn: { not: null } }, { ttn: { not: "" } }] };
   const trips = await db.trip.findMany({
-    where: { status: "DELIVERED", bruId: { in: brus.map((b) => b.id) }, deliveredAt: range },
-    select: { bruId: true, deliveredAt: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true, ttn: true, deliveryNoteNo: true,
+    where: {
+      bruId: { in: brus.map((b) => b.id) },
+      OR: [
+        { status: "DELIVERED", deliveredAt: range },
+        { status: { in: ["PLANNED", "LOADED", "ON_ROAD"] }, ...ttnSet, OR: [
+          { loadedAt: range },
+          { loadedAt: null, plannedAt: range },
+          { loadedAt: null, plannedAt: null, createdAt: range },
+        ] },
+      ],
+    },
+    select: { bruId: true, deliveredAt: true, loadedAt: true, plannedAt: true, createdAt: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true, ttn: true, deliveryNoteNo: true,
       order: { select: { items: { where: { product: { unit: "m3" } }, select: { bruId: true, product: { select: { id: true, name: true, pieceRate: true } } } } } } },
   });
   for (const t of trips) {
     const item = t.order.items.find((i) => i.bruId === t.bruId) ?? t.order.items[0];
-    if (!item || !t.deliveredAt) continue;
-    const q = tripCoveredQty(t), ks = [ttnKey(t.ttn), ttnKey(t.deliveryNoteNo)].filter(Boolean), d = dayStart(t.deliveredAt);
+    const at = bruTripDay(t);
+    if (!item || !at) continue;
+    const q = tripCoveredQty(t), ks = [ttnKey(t.ttn), ttnKey(t.deliveryNoteNo)].filter(Boolean), d = dayStart(at);
     if (typed.some((x) => x.bru === t.bruId && ks.includes(x.ttn) && Math.abs(x.day - d) <= 86_400_000 && Math.abs(x.qty - q) < 0.0005)) continue;
-    add(t.bruId!, item.product, t.deliveredAt, q);
+    add(t.bruId!, item.product, at, q);
   }
   return out;
 }
