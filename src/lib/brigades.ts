@@ -108,7 +108,9 @@ export async function clearBrigadeLeader(employeeId: string, userId: string, bri
 /** `isBru` — BRU (beton qorishma uzeli); berilmasa o'zgarmaydi (mobil formada yo'q). */
 export type BrigadeData = { name: string; leaderId: string | null; phone: string | null; note: string | null; isBru?: boolean;
   /** Brigada varag'ida fond a'zolarga teng bo'linadi (Ish haqi → Tabel) */
-  equalSplit?: boolean };
+  equalSplit?: boolean;
+  /** Boshqa nomlari (`nameKey` ko'rinishida): Excel tabel varag'i nomi, BRU uchun Realizatsiyadagi «Ortilgan joy». undefined — o'zgarmaydi */
+  aliases?: string[] };
 
 /**
  * Brigada ochish (`id` = null) yoki tahrirlash — yagona joy (veb `brigades/actions.ts` ham, mobil ilova ham).

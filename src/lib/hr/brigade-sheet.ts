@@ -10,6 +10,11 @@ import { parseTabelValue } from "./tabel-value";
 import { attendanceHours } from "./attendance-hours";
 import { plansInRange } from "./shifts";
 import { tripCoveredQty } from "@/lib/trips";
+import { productNameKey } from "@/lib/product-name";
+import { ttnKey } from "@/lib/ttn-key";
+import { nameKey } from "./name-key";
+
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /**
  * Brigada varag'i (Ish haqi → Tabel → brigada): Excel'dagi brigada varag'ining ERP'dagi o'rni.
@@ -188,7 +193,8 @@ const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 
 /**
  * Ishlab chiqarishda brigada bajargan son (`TaskProgress` — topshiriq bo'yicha «bajarildi» qaydi, hovliga kirim bilan bir xil;
- * bekor qilingan topshiriqniki olinmaydi); BRU uchun — shu BRU dan yetkazilgan beton m³: brigada → mahsulot → kun (mahalliy sana).
+ * bekor qilingan topshiriqniki olinmaydi); BRU uchun — shu BRU dan sotilgan beton m³ (Realizatsiya qo'lda/Excel qatori «Ortilgan joy»
+ * bo'yicha + yetkazilgan reys): brigada → mahsulot → kun (mahalliy sana).
  * `toIso` — shu kungacha (avans davri).
  */
 export async function autoBrigadeOutput(month: string, toIso: string, brigadeIds?: string[]): Promise<Map<string, AutoProduct[]>> {
@@ -219,15 +225,42 @@ export async function autoBrigadeOutput(month: string, toIso: string, brigadeIds
     select: { qty: true, date: true, ownerBrigadeId: true, product: { select: { id: true, name: true, pieceRate: true } } },
   });
   for (const r of manual) if (r.product) add(r.ownerBrigadeId!, r.product, r.date, Number(r.qty));
-  // BRU (Brigade.isBru): yetkazilgan beton reyslari — mijoz qabul qilgan m³ (`tripCoveredQty`), yetkazilgan kuni, BRU si bo'yicha
+  // BRU (Brigade.isBru) — sotilgan beton m³: Logistika → Realizatsiyaning qo'lda/Excel qatorlari (`RealizationEntry`) va yetkazilgan reyslar
+  const range = { gte: new Date(y!, m! - 1, 1), lt: new Date(ly!, lm! - 1, ld! + 1) };
+  const brus = await db.brigade.findMany({ where: { isBru: true, ...(brigadeIds ? { id: { in: brigadeIds } } : {}) }, select: { id: true, name: true, aliases: true } });
+  if (!brus.length) return out;
+  // «Ortilgan joy» → BRU: nomi yoki boshqa nomi (Brigadalar → tahrir → «Boshqa nomlari»); nom alias'dan ustun
+  const bruOf = new Map<string, string>();
+  for (const b of brus) for (const a of b.aliases) bruOf.set(nameKey(a), b.id);
+  for (const b of brus) bruOf.set(nameKey(b.name), b.id);
+  const [entries, m3Products] = await Promise.all([
+    db.realizationEntry.findMany({ where: { cancelledAt: null, unit: "m3", loadPlace: { not: null }, date: range }, select: { date: true, qty: true, loadPlace: true, ttn: true, productName: true, productId: true } }),
+    db.product.findMany({ where: { unit: "m3" }, select: { id: true, name: true, pieceRate: true } }),
+  ]);
+  const prodById = new Map(m3Products.map((p) => [p.id, p]));
+  const prodByName = new Map(m3Products.map((p) => [productNameKey(p.name), p]));
+  const typed: { bru: string; ttn: string; day: number; qty: number }[] = [];
+  for (const e of entries) {
+    const bru = bruOf.get(nameKey(e.loadPlace!));
+    const p = (e.productId && prodById.get(e.productId)) || prodByName.get(productNameKey(e.productName));
+    if (!bru || !p) continue;
+    add(bru, p, e.date, Number(e.qty));
+    const k = ttnKey(e.ttn);
+    if (k) typed.push({ bru, ttn: k, day: dayStart(e.date), qty: Number(e.qty) });
+  }
+  // Yetkazilgan reyslar — mijoz qabul qilgan m³ (`tripCoveredQty`), yetkazilgan kuni, BRU si bo'yicha.
+  // Reestrdagidek: shu jo'natma qo'lda ham yozilgan bo'lsa (TTN, ±1 kun, miqdor teng) — qo'lda qator qoladi, reys sanalmaydi.
   const trips = await db.trip.findMany({
-    where: { status: "DELIVERED", bruId: brigadeIds ? { in: brigadeIds } : { not: null }, deliveredAt: { gte: new Date(y!, m! - 1, 1), lt: new Date(ly!, lm! - 1, ld! + 1) } },
-    select: { bruId: true, deliveredAt: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true,
+    where: { status: "DELIVERED", bruId: { in: brus.map((b) => b.id) }, deliveredAt: range },
+    select: { bruId: true, deliveredAt: true, status: true, qtyM3: true, acceptedQty: true, returnedQty: true, ttn: true, deliveryNoteNo: true,
       order: { select: { items: { where: { product: { unit: "m3" } }, select: { bruId: true, product: { select: { id: true, name: true, pieceRate: true } } } } } } },
   });
   for (const t of trips) {
     const item = t.order.items.find((i) => i.bruId === t.bruId) ?? t.order.items[0];
-    if (item && t.deliveredAt) add(t.bruId!, item.product, t.deliveredAt, tripCoveredQty(t));
+    if (!item || !t.deliveredAt) continue;
+    const q = tripCoveredQty(t), ks = [ttnKey(t.ttn), ttnKey(t.deliveryNoteNo)].filter(Boolean), d = dayStart(t.deliveredAt);
+    if (typed.some((x) => x.bru === t.bruId && ks.includes(x.ttn) && Math.abs(x.day - d) <= 86_400_000 && Math.abs(x.qty - q) < 0.0005)) continue;
+    add(t.bruId!, item.product, t.deliveredAt, q);
   }
   return out;
 }

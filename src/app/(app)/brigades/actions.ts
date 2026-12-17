@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { parseForm, zDec, zStr, zOpt, type ActionState } from "@/lib/action";
 import { setDefectAmount } from "@/lib/defects";
 import { saveBrigade as saveBrigadeData } from "@/lib/brigades";
+import { nameKey } from "@/lib/hr/name-key";
 
 const schema = z.object({
   name: zStr("Brigada nomi kerak"),
@@ -16,6 +17,7 @@ const schema = z.object({
   note: zOpt,
   turi: zOpt,
   bolish: zOpt,
+  aliases: zOpt,
 });
 
 /** Brigada ochish / tahrirlash — qoida `lib/brigades.ts` da (mobil ilova ham shuni chaqiradi). */
@@ -23,9 +25,11 @@ export async function saveBrigade(id: string | null, _prev: ActionState, fd: For
   const s = await requireAction("tasks", "brigade");
   const r = parseForm(schema, fd);
   if ("error" in r) return { error: r.error };
-  const { turi, bolish, ...rest } = r.data;
+  const { turi, bolish, aliases, ...rest } = r.data;
+  // «Boshqa nomlari» — vergul yoki yangi qator bilan; maydon formada bo'lmasa (yangi brigada) — tegilmaydi
+  const names = fd.has("aliases") ? [...new Set((aliases ?? "").split(/[,\n;]+/).map(nameKey).filter(Boolean))].slice(0, 30) : undefined;
   // Fond bo'linishi tanlanmagan (eski forma) — BRU teng, qolgani soat bo'yicha
-  const res = await saveBrigadeData(id, { ...rest, isBru: turi === "bru", equalSplit: bolish ? bolish === "teng" : turi === "bru" }, s.userId);
+  const res = await saveBrigadeData(id, { ...rest, aliases: names, isBru: turi === "bru", equalSplit: bolish ? bolish === "teng" : turi === "bru" }, s.userId);
   if ("error" in res) return { error: res.error };
   revalidatePath("/brigades"); revalidatePath("/orders/new"); revalidatePath("/ish-haqi");
   return { ok: true };

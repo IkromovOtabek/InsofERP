@@ -356,7 +356,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               );
             })()}
             {lines.length > 0 && shown.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">Bu oyda hali ishlab chiqarilgan mahsulot yo&apos;q — son kiritish uchun «Hamma mahsulotlar»ni bosing</td></tr>}
-            {lines.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">{data.brigade.isBru ? <>Hali yetkazilgan beton yo&apos;q — reys yetkazilganda m³ o&apos;zi tushadi (narx — mahsulotdagi sdelka narxi, 1 m³ uchun; shu yerda o&apos;zgartiriladi)</> : <>Mahsulot qatori yo&apos;q — pastdan qo&apos;shing (masalan: Plita 63-12, narx 90 909) yoki Excel&apos;dan import qiling</>}</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={nDays + 4} className="px-3 py-6 text-center text-slate-500">{data.brigade.isBru ? <>Hali sotilgan beton yo&apos;q — Realizatsiyadagi qator («Ortilgan joy» shu BRU nomi yoki boshqa nomi) yoki yetkazilgan reys m³ i o&apos;zi tushadi (narx — mahsulotdagi sdelka narxi, 1 m³ uchun; shu yerda o&apos;zgartiriladi)</> : <>Mahsulot qatori yo&apos;q — pastdan qo&apos;shing (masalan: Plita 63-12, narx 90 909) yoki Excel&apos;dan import qiling</>}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -21,6 +21,7 @@ import { eco, ecoEnabled } from "@/lib/eco/client";
 import { notifyAfter } from "@/lib/notify";
 import { syncOrderDeliveryTx } from "@/lib/logistics-finance";
 import { syncRealizationLedgerTx } from "@/lib/logistics-entry";
+import { ttnKey } from "@/lib/ttn-key";
 
 /**
  * Logistika → «Realizatsiya» (dispetcher): jo'natmalar reestri — Google varag'idagi ustunlar bilan
@@ -708,8 +709,6 @@ export function payGroupOf(v: string): PayGroupKey | null {
   return k ? PAY_WORDS.find(([, re]) => re.test(k))?.[0] ?? null : null;
 }
 
-/** TTN solishtirish kaliti: «N-2026-00161», «ТТН-161», «№161», «161» — bitta. */
-const ttnKey = (v: string | null) => matchKey((v ?? "").replace(/^.*-0*(?=\d)/, "")).replace(/^0+(?=\d)/, "");
 const day0 = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /**

@@ -218,6 +218,8 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
                     { name: "turi", label: "Turi", type: "select", defaultValue: b.isBru ? "bru" : "", options: TURI },
                     { name: "bolish", label: "Fond bo'linishi", type: "select", defaultValue: b.equalSplit ? "teng" : "soat", options: BOLISH },
                     { name: "note", label: "Izoh", defaultValue: b.note ?? "" },
+                    { name: "aliases", label: b.isBru ? "Boshqa nomlari (Realizatsiya «Ortilgan joy», vergul bilan)" : "Boshqa nomlari (Excel tabel varag'i, vergul bilan)",
+                      defaultValue: b.aliases.join(", "), placeholder: b.isBru ? "Masalan: INSOF, BSU-1" : undefined, className: "sm:col-span-2" },
                   ]} />
                 )}
               </Card>

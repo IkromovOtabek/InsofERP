@@ -14,6 +14,7 @@ import { tabelLock } from "./tabel-lock";
 import { attendanceHours } from "./attendance-hours";
 import { calcBrigadeSheet } from "./brigade-calc";
 import { autoBrigadeHours, saveBrigadeHours, saveBrigadeMonth, saveBrigadeOutput } from "./brigade-sheet";
+import { nameKey } from "./name-key";
 import { joinBrigade, joinTeam, leaveBrigade, leaveTeam } from "./group-membership";
 
 export { parseTabelValue, tabelLock, attendanceHours };
@@ -259,11 +260,7 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
 
 // ───────────────────────── Excel importi ─────────────────────────
 
-/** Ism → solishtirish kaliti: lotin, kichik harf, apostroflar bir xil, bo'shliq bitta. */
-export function nameKey(name: string): string {
-  // Unlidan keyingi «ye» kirildan «e» bo'lib o'tadi («Тухтаев» → tuxtaev, lotinda «Tuxtayev») — ikkalasi bir xil kalit
-  return toLatin(name).toLowerCase().replace(/[ʻʼ‘’`´]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/([aeiou'])y(?=e)/g, "$1").replace(/\s+/g, " ").trim();
-}
+export { nameKey } from "./name-key";
 
 export type ImportPerson = {
   key: string; name: string; sheets: string[];
