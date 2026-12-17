@@ -23,7 +23,7 @@ import { orderLines, TRIP_STEP } from "@/lib/trips";
 import { syncOrderDelivery } from "@/lib/logistics-finance";
 import { fmtUnitTotals } from "@/lib/unit";
 import { checkStockSources } from "./brigade-stock-source";
-import { applyBru } from "./bru";
+import { applyBru, applyLoadBrigade } from "./bru";
 
 /**
  * Zayavka holat o'tishlari — yagona joy (reyslar uchun `lib/trips.ts` qanday bo'lsa, shunday).
@@ -362,6 +362,8 @@ export type NewOrderItem = {
   stockBrigadeId?: string | null;
   /** Beton qatori — qaysi BRU dan (`lib/bru.ts`) */
   bruId?: string | null;
+  /** Dona qatori — ortish joyi brigadasi (`applyLoadBrigade`) */
+  loadBrigadeId?: string | null;
 };
 export type NewOrderInput = {
   /** Mavjud mijoz; `newCustomer` berilsa bo'sh qoldiriladi. */
@@ -418,7 +420,7 @@ export async function createOrder(
   /** `allowPastDate` — Excel importi: eski zayavkalar o'tgan sana bilan ham kiritiladi.
    *  `viaAgent` — sotuv agenti kabinetidan (o'z faylidagi action ruxsatni o'zi tekshirgan): "orders"
    *  moduli tekshiruvi o'tkazib yuboriladi, chunki agent "orders" roliga kirmaydi. */
-  opts?: { id?: string; contractFile?: { stored: string; name: string; type: string }; allowPastDate?: boolean; viaAgent?: boolean; viaImport?: boolean; requireBru?: boolean },
+  opts?: { id?: string; contractFile?: { stored: string; name: string; type: string }; allowPastDate?: boolean; viaAgent?: boolean; viaImport?: boolean; requireBru?: boolean; requireLoad?: boolean },
 ): Promise<NewOrderResult> {
   // Amal ruxsati: zayavka ochish (rol yoki direktor bergan "create"); agent kabineti o'z ruxsatini o'zi tekshiradi
   // Excel importi (`viaImport`) — chaqiruvchi "import" amalini tekshirgan
@@ -433,6 +435,9 @@ export async function createOrder(
   // Beton qatori — qaysi BRU dan: veb formalarda majburiy, boshqa yo'llarda yagona BRU bo'lsa o'sha
   const bruErr = await applyBru(items, { required: !!opts?.requireBru });
   if (bruErr) throw new Error(bruErr);
+  // Dona qatorining ortish joyi (brigada): Yangi zayavka formasida majburiy
+  const loadErr = await applyLoadBrigade(items, { required: !!opts?.requireLoad });
+  if (loadErr) throw new Error(loadErr);
   if (items.some((i) => !Number.isFinite(i.price) || i.price < 0)) throw new Error("Narx manfiy bo'lmasin");
   if (items.some((i) => i.price > MAX_AMOUNT)) throw new Error("Narx juda katta");
   if (!input.deliveryAddress.trim()) throw new Error("Obyekt manzili kerak");

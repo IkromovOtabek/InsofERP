@@ -15,7 +15,7 @@ export type TtnValues = {
   no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
   vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; delivery: string; note: string; lines: TtnLine[];
 };
-export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; lines: TtnLine[] };
+export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; /** Zayavkadagi ortish joyi: BRU yoki brigada nomi */ loadPlace: string; lines: TtnLine[] };
 export type TtnOptions = {
   customers: string[]; products: { name: string; unit: string; price: number }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
@@ -88,7 +88,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
     setV((p) => ({
       ...p, orderId, customerName: o.customerName, // Spravka nomi mijozga ergashadi; faqat qo'lda boshqa nom yozilgan bo'lsa saqlanadi
       refName: !p.refName.trim() || p.refName.trim() === p.customerName.trim() ? o.customerName : p.refName, destination: o.destination || p.destination,
-      payGroup: o.payGroup, lines: pad(o.lines),
+      loadPlace: o.loadPlace || p.loadPlace, payGroup: o.payGroup, lines: pad(o.lines),
     }));
   };
   const pickVehicle = (plate: string) => {

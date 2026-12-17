@@ -19,7 +19,7 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
       select: {
         id: true, orderNo: true, deliveryDate: true, deliveryAddress: true, onCredit: true, payMethod: true,
         customer: { select: { name: true } }, site: { select: { name: true } },
-        items: { orderBy: { id: "asc" }, select: { qtyM3: true, price: true, nds: true, product: { select: { name: true, unit: true } } } },
+        items: { orderBy: { id: "asc" }, select: { qtyM3: true, price: true, nds: true, product: { select: { name: true, unit: true } }, bru: { select: { name: true } }, loadBrigade: { select: { name: true } } } },
       },
     }),
     // Katalog narxi (QQS'siz) — mahsulot tanlanganda, mijozning oxirgi narxi bo'lmasa shu tushadi
@@ -52,6 +52,8 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
         id: o.id, label: `${o.orderNo} · ${dateRu(o.deliveryDate)} · ${o.customer.name} · ${restText}`, customerName: o.customer.name,
         orderNo: o.orderNo, date: isoDate(o.deliveryDate), restText, restShort,
         destination: o.site?.name || o.deliveryAddress || "", payGroup: payGroupOf(o),
+        // Ortish joyi — zayavkada (Yangi zayavka): beton — BRU, dona — brigada; TTN qoldig'i bor birinchi qatorniki
+        loadPlace: items.map(({ i }) => (i.product.unit === "m3" ? i.bru?.name : i.loadBrigade?.name)).find(Boolean) ?? "",
         lines: items.map(({ i, left: q }) => ({ productName: i.product.name, unit: i.product.unit, qty: String(q), price: String(i.nds ? withoutNds(Number(i.price)) : Number(i.price)), note: "" })),
       }];
     }),

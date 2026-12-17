@@ -1707,6 +1707,9 @@ model OrderItem {
   stockBrigadeId String?
   /// Beton (m³) qatori — qaysi BRU dan (Brigade.isBru); zayavkada majburiy, reys ochilganda Trip.bruId ga tushadi
   bruId          String?
+  /// Dona qatori — ortish joyi brigadasi (Yangi zayavkada majburiy): TTN «Ortish joyi»ga shu nom tushadi. Beton uchun — `bruId`.
+  /// Ishlab chiqarish va sklad mantiqiga ta'sir qilmaydi (u — `brigadeId`/topshiriqlar, `stockBrigadeId`).
+  loadBrigadeId  String?
 
   order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product      Product       @relation(fields: [productId], references: [id])
@@ -1714,6 +1717,7 @@ model OrderItem {
   block        SiteBlock?    @relation(fields: [blockId], references: [id])
   stockBrigade Brigade?      @relation("OrderItemStockBrigade", fields: [stockBrigadeId], references: [id], onDelete: SetNull)
   bru          Brigade?      @relation("OrderItemBru", fields: [bruId], references: [id], onDelete: SetNull)
+  loadBrigade  Brigade?      @relation("OrderItemLoad", fields: [loadBrigadeId], references: [id], onDelete: SetNull)
   /// Bir qatorni bir nechta brigadaga bo'lib berish mumkin: har biriga o'z miqdori (jami ≤ qator miqdori)
   tasks        BrigadeTask[]
 
@@ -1723,6 +1727,7 @@ model OrderItem {
   @@index([blockId])
   @@index([stockBrigadeId])
   @@index([bruId])
+  @@index([loadBrigadeId])
 }
 
 // ───────────────────────── Brigadalar va topshiriqlar ─────────────────────────
@@ -1767,6 +1772,7 @@ model Brigade {
   /// Kirim-Chiqimda «Hodimlar bilan hisob-kitob» — brigadaga chiqim
   cashTxs      CashTransaction[] @relation("CashTxBrigade")
   bruItems     OrderItem[]       @relation("OrderItemBru")
+  loadItems    OrderItem[]       @relation("OrderItemLoad")
   bruTrips     Trip[]            @relation("TripBru")
 }
 

@@ -290,7 +290,7 @@ export async function moveRest(id: string, targetId: string, qtys: Record<string
         const q = cut.get(s.id)!;
         const same = t.items.find((x) => x.productId === s.productId && Number(x.price) === Number(s.price) && x.nds === s.nds);
         if (same) await tx.orderItem.update({ where: { id: same.id }, data: { qtyM3: r3(Number(same.qtyM3) + q) } });
-        else createdIds.push((await tx.orderItem.create({ data: { orderId: targetId, productId: s.productId, qtyM3: q, price: s.price, nds: s.nds, bruId: s.bruId }, select: { id: true } })).id);
+        else createdIds.push((await tx.orderItem.create({ data: { orderId: targetId, productId: s.productId, qtyM3: q, price: s.price, nds: s.nds, bruId: s.bruId, loadBrigadeId: s.loadBrigadeId }, select: { id: true } })).id);
       }
       await tx.order.update({ where: { id: targetId }, data: { ttnDoneAt: null } });
       if (t.status !== "DRAFT") {

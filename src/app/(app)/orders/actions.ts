@@ -63,6 +63,8 @@ const schema = z.object({
   stockBrigade: z.array(z.string()).optional(),
   // Beton qatori qaysi BRU dan (dona qatorida bo'sh)
   bru: z.array(z.string()).optional(),
+  // Dona qatori — ortish joyi brigadasi (beton qatorida bo'sh)
+  load: z.array(z.string()).optional(),
 });
 
 /**
@@ -110,7 +112,7 @@ export async function createOrder(_prev: ActionState, fd: FormData): Promise<Act
         items: d.productId.map((productId, i) => {
           const nds = d.nds?.[i] === "1";
           const price = d.price[i]!;
-          return { productId, qtyM3: d.qtyM3[i]!, price: nds ? withNds(price) : price, nds, block: d.block?.[i] ?? null, stockBrigadeId: d.stockBrigade?.[i] || null, bruId: d.bru?.[i] || null };
+          return { productId, qtyM3: d.qtyM3[i]!, price: nds ? withNds(price) : price, nds, block: d.block?.[i] ?? null, stockBrigadeId: d.stockBrigade?.[i] || null, bruId: d.bru?.[i] || null, loadBrigadeId: d.load?.[i] || null };
         }).filter((i) => i.productId),
         needsPump: d.needsPump,
         needsDelivery: d.needsDelivery,
@@ -126,7 +128,7 @@ export async function createOrder(_prev: ActionState, fd: FormData): Promise<Act
         crmContactId: d.crmContactId ?? null,
       },
       s.userId,
-      { id: orderId, contractFile: saved ?? undefined, requireBru: true },
+      { id: orderId, contractFile: saved ?? undefined, requireBru: true, requireLoad: true },
     );
   } catch (e) {
     return { error: userError(e) };

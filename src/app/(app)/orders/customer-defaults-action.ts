@@ -26,7 +26,7 @@ export type CustomerDefaults = {
    * yozib o'tirmasin). Narx QQS'siz; bir xil mahsulot+blok+BRU qatorlari qo'shiladi. Brigada ombori ko'chirilmaydi —
    * u qoldiqqa bog'liq, har zayavkada yangidan tanlanadi.
    */
-  lastOrder: { items: { productId: string; qty: number; price: number; nds: boolean; block: string; bruId: string }[]; needsPump: boolean; needsDelivery: boolean } | null;
+  lastOrder: { items: { productId: string; qty: number; price: number; nds: boolean; block: string; bruId: string; loadBrigadeId: string }[]; needsPump: boolean; needsDelivery: boolean } | null;
 };
 
 export async function customerDefaults(customerId: string): Promise<CustomerDefaults | null> {
@@ -40,7 +40,7 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
       select: {
         orderNo: true, deliveryDate: true, note: true, needsPump: true, needsDelivery: true,
         site: { select: { id: true, isActive: true, contactName: true, contactPhone: true } },
-        items: { select: { productId: true, price: true, nds: true, qtyM3: true, bruId: true, block: { select: { name: true } } }, orderBy: { id: "asc" } },
+        items: { select: { productId: true, price: true, nds: true, qtyM3: true, bruId: true, loadBrigadeId: true, block: { select: { name: true } } }, orderBy: { id: "asc" } },
       },
     }),
   ]);
@@ -59,7 +59,7 @@ export async function customerDefaults(customerId: string): Promise<CustomerDefa
     const k = `${i.productId}|${i.block?.name ?? ""}|${i.bruId ?? ""}`;
     const prev = merged.get(k);
     if (prev) { prev.qty = Math.round((prev.qty + Number(i.qtyM3)) * 1000) / 1000; continue; }
-    merged.set(k, { productId: i.productId, qty: Number(i.qtyM3), price: i.nds ? withoutNds(Number(i.price)) : Number(i.price), nds: i.nds, block: i.block?.name ?? "", bruId: i.bruId ?? "" });
+    merged.set(k, { productId: i.productId, qty: Number(i.qtyM3), price: i.nds ? withoutNds(Number(i.price)) : Number(i.price), nds: i.nds, block: i.block?.name ?? "", bruId: i.bruId ?? "", loadBrigadeId: i.loadBrigadeId ?? "" });
   }
   return {
     lastOrder: last ? { items: [...merged.values()], needsPump: last.needsPump, needsDelivery: last.needsDelivery } : null,

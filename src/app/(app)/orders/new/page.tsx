@@ -9,7 +9,7 @@ import { brigadeStockFor } from "@/lib/brigade-stock-source";
 import { PageHeader, Tabs } from "@/components/ui";
 import { StockSnapshotCard } from "@/components/stock-snapshot";
 import { BLOCK_ORDER } from "@/lib/site-blocks";
-import { activeBrus } from "@/lib/brigades";
+import { activeBrus, activeLoadBrigades } from "@/lib/brigades";
 import { OrderForm, type CustomerOpt, type OrderPrefill, type ProductStock } from "../order-form";
 import { STOCK_ORDER_ROLES } from "@/lib/stock-orders";
 import { canDo, writeScripts } from "@/lib/permissions";
@@ -186,7 +186,7 @@ export default async function NewOrder({ searchParams }: { searchParams: Promise
       {/* Blanka keng (QQS ustunli jadval) — to'liq kenglikda; sklad qoldig'i pastda */}
       <div className="space-y-5">
         <div>
-          <OrderForm docHeader={<DocHeader />} managerName={s.fullName} brus={await activeBrus()} customers={opts} products={catalog.products} groups={catalog.groups} canCreateProduct={productCreateLevel(s.role)} stock={productStock} brigadeStock={brigadeStock} preselectCustomer={customer} preselectSite={siteParam} prefill={prefill} contractAccept={CONTRACT_ACCEPT} geoSearch={geoSearchEnabled()} newCustomerLimit={await defaultCreditLimit()} />
+          <OrderForm docHeader={<DocHeader />} managerName={s.fullName} brus={await activeBrus()} loadBrigades={await activeLoadBrigades()} customers={opts} products={catalog.products} groups={catalog.groups} canCreateProduct={productCreateLevel(s.role)} stock={productStock} brigadeStock={brigadeStock} preselectCustomer={customer} preselectSite={siteParam} prefill={prefill} contractAccept={CONTRACT_ACCEPT} geoSearch={geoSearchEnabled()} newCustomerLimit={await defaultCreditLimit()} />
         </div>
         <div>
           {/* Uzun jadval formani siqib qo'ymasligi uchun bo'limlar yig'iladi */}

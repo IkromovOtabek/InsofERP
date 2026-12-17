@@ -32,3 +32,35 @@ export async function applyBru(
   }
   return null;
 }
+
+/**
+ * Dona qatorining ortish joyi — brigada (`OrderItem.loadBrigadeId`; beton uchun ortish joyi — BRU, `applyBru`). Joyida to'g'rilaydi:
+ *   · beton (m³) qatorida — null;
+ *   · tanlangan brigada faol, BRU bo'lmagan brigada bo'lsin;
+ *   · `required` (Yangi zayavka formasi) — tanlanmagan dona qator saqlanmaydi; boshqa yo'llarda (mobil, import, Excel ko'rinish) ixtiyoriy.
+ */
+export async function applyLoadBrigade(
+  items: { productId: string; loadBrigadeId?: string | null }[],
+  opts: { required: boolean },
+): Promise<string | null> {
+  if (!items.length) return null;
+  const ids = [...new Set(items.map((i) => i.loadBrigadeId).filter((x): x is string => !!x))];
+  const [products, brigades] = await Promise.all([
+    db.product.findMany({ where: { id: { in: [...new Set(items.map((i) => i.productId))] } }, select: { id: true, unit: true, name: true } }),
+    ids.length ? db.brigade.findMany({ where: { id: { in: ids }, isActive: true, isBru: false }, select: { id: true } }) : [],
+  ]);
+  const prod = new Map(products.map((p) => [p.id, p]));
+  const ok = new Set(brigades.map((b) => b.id));
+  for (const i of items) {
+    const p = prod.get(i.productId);
+    if (!p) continue;
+    if (p.unit === "m3") { i.loadBrigadeId = null; continue; }
+    if (i.loadBrigadeId) {
+      if (!ok.has(i.loadBrigadeId)) return `${p.name}: tanlangan ortish joyi (brigada) topilmadi yoki nofaol — qayta tanlang`;
+      continue;
+    }
+    i.loadBrigadeId = null;
+    if (opts.required) return `${p.name}: ortish joyini (brigadani) tanlang — usiz zayavka saqlanmaydi`;
+  }
+  return null;
+}

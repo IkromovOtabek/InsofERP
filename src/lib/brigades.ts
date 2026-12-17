@@ -139,6 +139,10 @@ export async function saveBrigade(id: string | null, d: BrigadeData, userId: str
 export const activeBrus = () =>
   db.brigade.findMany({ where: { isActive: true, isBru: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
 
+/** Faol brigadalar (BRU emas) — Yangi zayavkada dona qatorining ortish joyi. */
+export const activeLoadBrigades = () =>
+  db.brigade.findMany({ where: { isActive: true, isBru: false }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+
 /** Brigadir tanlash ro'yxati uchun — faol brigadalar, brigadiri bilan. */
 export const activeBrigades = () =>
   db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, include: { leader: true } });

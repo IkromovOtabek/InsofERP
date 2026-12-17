@@ -18,7 +18,7 @@ import type { BrigadeStockMap } from "@/lib/brigade-stock-source";
 import { BrigadeSourceCell, BrigadeSourceToggle, SourceSplitEditor, partsSum, type SplitPart } from "./brigade-source";
 import { ndsOf } from "@/lib/nds";
 import { cn } from "@/lib/utils";
-import { BruSelect, type BruOpt } from "./bru-select";
+import { BruSelect, LoadSelect, type BruOpt } from "./bru-select";
 
 type Product = CatalogProduct;
 export type CustomerOpt = {
@@ -54,12 +54,13 @@ function defaultSite(c: CustomerOpt | null, siteId?: string): { address: string;
  * canMake — hozirgi xomashyo qoldig'i bilan retsept bo'yicha yana qancha ishlab chiqarish mumkin.
  */
 export type ProductStock = Record<string, { free: number; total: number; owned: number; canMake: number | null; by: string | null; kind: "piece" | "concrete" }>;
-const rowsSig = (rs: Row[]) => rs.map((r) => [r.productId, r.qtyM3, r.price, r.nds, r.bru, r.src, r.parts?.length ?? 0].join("|")).join(";");
+const rowsSig = (rs: Row[]) => rs.map((r) => [r.productId, r.qtyM3, r.price, r.nds, r.bru, r.load, r.src, r.parts?.length ?? 0].join("|")).join(";");
 /** `price` — kelishilgan narx (NDS'siz); `nds` — shu narxga NDS 12% qo'shilsinmi. */
 type Row = {
   key: number; productId: string; qtyM3: string; price: string; nds: boolean; /** Obyekt bloki nomi, "" — blokka bog'lanmagan */ block: string;
   /** «Brigadadan olish» belgilangan va qaysi brigada omboridan (dona mahsulot) */ src: boolean; srcId: string;
   /** Beton qatori — qaysi BRU dan (majburiy) */ bru: string;
+  /** Dona qatori — ortish joyi brigadasi (majburiy) */ load: string;
   /**
    * «Qayerdan chiqadi» taqsimoti (bo'sh — qator bitta manbadan): dona — brigada omborlari / umumiy, beton — BRU lar.
    * Saqlanganda har bo'lak alohida zayavka qatori; `qtyM3` — bo'laklar jami.
@@ -217,7 +218,7 @@ function StockNote({ st, need, unit }: { st?: ProductStock[string]; need: number
  * (rekvizitlar, mijoz bloki, QQS ustunli jadval, dastavka qatori, to'lov va bosh to'lov). Dizayn manbasi:
  * `docs/design/zayavka-shablonlar.html`; oldingi forma — `git tag zayavka-forma-eski`.
  */
-export function OrderForm({ customers, products, groups, canCreateProduct, stock, brigadeStock = {}, preselectCustomer, preselectSite, contractAccept, geoSearch, prefill, newCustomerLimit = 0, docHeader, managerName, brus = [] }: { customers: CustomerOpt[]; products: Product[]; groups: CatalogGroup[]; canCreateProduct: ProductCreate; stock: ProductStock; /** «Brigadadan olish»: mahsulot → brigada omborlari (erkin qoldiq bilan) */ brigadeStock?: BrigadeStockMap; cashAccounts?: CashAccountOpt[]; preselectCustomer?: string; /** Mijoz kartasidagi obyektdan ochilgan zayavka (`?site=`) */ preselectSite?: string; contractAccept: string; geoSearch: boolean; prefill?: OrderPrefill; /** Yangi mijozga standart kredit limiti (Sozlamalar → Limitlar) */ newCustomerLimit?: number; /** Blanka sarlavhasi: nom, rasm, rekvizitlar (serverda yig'iladi) */ docHeader?: ReactNode; /** Zayavkani ochayotgan xodim — «Menejer» */ managerName: string; /** Faol BRU lar — beton qatorida tanlanadi */ brus?: BruOpt[] }) {
+export function OrderForm({ customers, products, groups, canCreateProduct, stock, brigadeStock = {}, preselectCustomer, preselectSite, contractAccept, geoSearch, prefill, newCustomerLimit = 0, docHeader, managerName, brus = [], loadBrigades = [] }: { customers: CustomerOpt[]; products: Product[]; groups: CatalogGroup[]; canCreateProduct: ProductCreate; stock: ProductStock; /** «Brigadadan olish»: mahsulot → brigada omborlari (erkin qoldiq bilan) */ brigadeStock?: BrigadeStockMap; cashAccounts?: CashAccountOpt[]; preselectCustomer?: string; /** Mijoz kartasidagi obyektdan ochilgan zayavka (`?site=`) */ preselectSite?: string; contractAccept: string; geoSearch: boolean; prefill?: OrderPrefill; /** Yangi mijozga standart kredit limiti (Sozlamalar → Limitlar) */ newCustomerLimit?: number; /** Blanka sarlavhasi: nom, rasm, rekvizitlar (serverda yig'iladi) */ docHeader?: ReactNode; /** Zayavkani ochayotgan xodim — «Menejer» */ managerName: string; /** Faol BRU lar — beton qatorida tanlanadi */ brus?: BruOpt[]; /** Faol brigadalar (BRU emas) — dona qatorining ortish joyi */ loadBrigades?: BruOpt[] }) {
   const [state, action, pending] = useActionState(createOrder, undefined);
   const [mode, setMode] = useState<"existing" | "new">("existing");
   // "Yangi mijoz" telefoni ilovada ro'yxatdan o'tganmi — saqlanganda hisob o'zi ulanadi, sotuvchi buni oldindan ko'radi
@@ -266,7 +267,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
   // Arizadan kelgan mahsulot ro'yxatda bo'lsa — birinchi qator shu bilan to'ldiriladi
   const firstProduct = products.find((p) => p.id === prefill?.productId) ?? products[0];
   const defBru = brus.length === 1 ? brus[0]!.id : "";
-  const [rows, setRows] = useState<Row[]>([{ key: 1, productId: firstProduct?.id ?? "", qtyM3: firstProduct && firstProduct.id === prefill?.productId && prefill?.qty ? String(prefill.qty) : "", price: firstProduct?.price ?? "0", nds: false, block: "", src: false, srcId: "", bru: defBru }]);
+  const [rows, setRows] = useState<Row[]>([{ key: 1, productId: firstProduct?.id ?? "", qtyM3: firstProduct && firstProduct.id === prefill?.productId && prefill?.qty ? String(prefill.qty) : "", price: firstProduct?.price ?? "0", nds: false, block: "", src: false, srcId: "", bru: defBru, load: "" }]);
   const [pickFor, setPickFor] = useState<number | null>(null); // qaysi qator uchun spravochnik ochiq
   // Qatorlar mijozning oxirgi zayavkasidan to'ldirilgan bo'lsa — jadval tepasida izoh va «Tozalash»
   // Effekt ichida joriy qatorlarni ko'rish uchun (mijoz ma'lumoti kelganda forma hali bo'shmi)
@@ -276,7 +277,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
   const autoSig = useRef<string | null>(null);
   const [filledFrom, setFilledFrom] = useState<{ customerId: string; orderNo: string; date: string } | null>(null);
   const clearRows = () => {
-    setRows([{ key: Date.now(), productId: products[0]?.id ?? "", qtyM3: "", price: products[0]?.price ?? "0", nds: showVat, block: "", src: false, srcId: "", bru: defBru }]);
+    setRows([{ key: Date.now(), productId: products[0]?.id ?? "", qtyM3: "", price: products[0]?.price ?? "0", nds: showVat, block: "", src: false, srcId: "", bru: defBru, load: "" }]);
     setFilledFrom(null);
   };
 
@@ -304,7 +305,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
       if (fresh && d.last && lastItems.length) {
         const next: Row[] = lastItems.map((i, n) => ({
           key: Date.now() + n, productId: i.productId, qtyM3: String(i.qty), price: String(i.price), nds: i.nds, block: i.block,
-          src: false, srcId: "", bru: brus.some((b) => b.id === i.bruId) ? i.bruId : defBru, parts: null,
+          src: false, srcId: "", bru: brus.some((b) => b.id === i.bruId) ? i.bruId : defBru, load: loadBrigades.some((b) => b.id === i.loadBrigadeId) ? i.loadBrigadeId : "", parts: null,
         }));
         autoSig.current = rowsSig(next);
         setRows(next);
@@ -347,7 +348,10 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
   const onProduct = (key: number, productId: string) =>
     update(key, { productId, price: lastPriceOf(productId) ?? products.find((p) => p.id === productId)?.price ?? "0", src: false, srcId: "", parts: null });
   /** «Brigadadan olish»: yoqilganda erkin qoldig'i eng ko'p brigada tanlanadi */
-  const toggleSource = (r: Row, on: boolean) => update(r.key, { src: on, srcId: on ? (brigadeStock[r.productId]?.[0]?.brigadeId ?? "") : "" });
+  const toggleSource = (r: Row, on: boolean) => {
+    const srcId = on ? (brigadeStock[r.productId]?.[0]?.brigadeId ?? "") : "";
+    update(r.key, { src: on, srcId, ...(on && !r.load && loadBrigades.some((b) => b.id === srcId) ? { load: srcId } : {}) });
+  };
   /** Boshqa qatorlar shu mahsulotdan brigadalar bo'yicha olgani — katakdagi «erkin» shu ayirilib ko'rsatiladi */
   const takenFor = (r: Row) => {
     const t: Record<string, number> = {};
@@ -619,6 +623,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
                           <input type="hidden" name="block[]" value={r.block} />
                           <input type="hidden" name="stockBrigade[]" value={unit === "m³" ? "" : part ? part.src : r.src ? r.srcId : ""} />
                           <input type="hidden" name="bru[]" value={p && unit === "m³" ? (part ? part.src : r.bru) : ""} />
+                          <input type="hidden" name="load[]" value={p && unit !== "m³" ? r.load : ""} />
                           {part && <><input type="hidden" name="qtyM3[]" value={part.qty} /><input type="hidden" name="price[]" value={r.price} /></>}
                         </span>
                       ))}
@@ -626,6 +631,8 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
                       <ProductField products={products} value={r.productId} onPick={(id) => onProduct(r.key, id)} onOpenPicker={() => setPickFor(r.key)} hint={stockHint} />
                       <div className="mt-1"><StockNote st={stock[r.productId]} need={Number(r.qtyM3) || 0} unit={unit} /></div>
                       {/* Plita, ustun, blok… (beton emas): tayyorini brigada omboridan olish — belgilansa «Brigada omboridan» ustuni chiqadi */}
+                      {/* Dona mahsulot — ortish joyi (brigada), majburiy: TTN «Ortish joyi»ga shu tushadi */}
+                      {p && unit !== "m³" && <LoadSelect className="mt-1 w-56" brigades={loadBrigades} value={r.load} onChange={(id) => update(r.key, { load: id })} />}
                       {p && r.parts ? (
                         <SourceSplitEditor kind={unit === "m³" ? "concrete" : "piece"} unit={unit} parts={r.parts} brigades={brigadeStock[r.productId]} brus={brus} taken={takenFor(r)}
                           onChange={(parts) => setParts(r, unit === "m³", parts)} />
@@ -719,7 +726,7 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
                 <td className={cn(cell, "text-center font-serif italic")}>{rows.length + 2}</td>
                 <td className={cell} colSpan={cols - 1}>
                   <span className="flex flex-wrap items-center gap-x-5">
-                    <button type="button" onClick={() => setRows((rs) => [...rs, { key: Date.now(), productId: products[0]?.id ?? "", qtyM3: "", price: products[0]?.price ?? "0", nds: showVat, block: "", src: false, srcId: "", bru: defBru }])}
+                    <button type="button" onClick={() => setRows((rs) => [...rs, { key: Date.now(), productId: products[0]?.id ?? "", qtyM3: "", price: products[0]?.price ?? "0", nds: showVat, block: "", src: false, srcId: "", bru: defBru, load: "" }])}
                       className="inline-flex items-center gap-1 py-1 font-serif text-sm italic text-[#2f6fc9] hover:underline"><Plus size={14} /> mahsulot qo&apos;shish</button>
                     {/* Obyektda hali blok kiritilmagan bo'lsa ham — qatorlarni A, B… bloklarga bo'lish (yangi nom obyektga qo'shiladi) */}
                     {!showBlocks && (
