@@ -709,6 +709,7 @@ model Vehicle {
   services     VehicleService[]
   requests     MechanicRequest[]
   stockMoves   StockMove[]
+  cashTxs      CashTransaction[]
 }
 
 /// Texnik xizmat jurnali (mexanik): moy almashtirish, ta'mir, shina, ko'rik — keyingi xizmat muddati bilan
@@ -2673,8 +2674,11 @@ model CashTransaction {
   employeeId    String?
   brigadeId     String?
   teamId        String?
+  /// Transport chiqimi qaysi mashinaga (Hisob varag'ida shu mashina qatoriga yoziladi); bo'sh — «Mashina yo'q»
+  vehicleId     String?
 
   cashAccount CashAccount     @relation(fields: [cashAccountId], references: [id])
+  vehicle     Vehicle?        @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   employee    Employee?       @relation("CashTxEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
   brigade     Brigade?        @relation("CashTxBrigade", fields: [brigadeId], references: [id], onDelete: Restrict)
   team        Team?           @relation(fields: [teamId], references: [id], onDelete: Restrict)
@@ -2700,6 +2704,7 @@ model CashTransaction {
   @@index([employeeId])
   @@index([brigadeId])
   @@index([teamId])
+  @@index([vehicleId])
 }
 
 /// Xodim qarzi — oylikdan nasiya bilan ushlanadi: `startMonth` dan boshlab `months` oy, har oy `amount / months`

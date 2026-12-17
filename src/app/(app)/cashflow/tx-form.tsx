@@ -33,12 +33,14 @@ type Acc = Opt & { type?: CashMethod };
  * `staff` — «Hodimlar bilan hisob-kitob» chiqimida Yetkazuvchi o'rniga «Kimga»: barcha xodimlar, o'ng tomondagi «+» bilan
  * brigada va komandalar; xodim tanlansa — «Oylikdan nasiya bilan ushlash» (necha oy, qaysi oydan).
  */
-export function TxForm({ accounts, suppliers, customers = [], receipts = [], incomeCats, expenseCats, projects = [], loans = [], canPerekit = false, canAdd = false, canEditCat = false, canDeleteCat = false, lockedCats = [], clientToken = "", staff }: {
+export function TxForm({ accounts, suppliers, customers = [], receipts = [], incomeCats, expenseCats, projects = [], loans = [], canPerekit = false, canAdd = false, canEditCat = false, canDeleteCat = false, lockedCats = [], clientToken = "", staff, vehicles = [], transportCats = [] }: {
   accounts: Acc[]; suppliers: Opt[]; receipts?: { id: string; supplierId: string; label: string }[]; incomeCats: CategoryOption[]; expenseCats: CategoryOption[];
   /** Kirimda «Mijoz qarziga» — tanlansa pul shu mijoz qarzidan ayiriladi (`lib/receivables.ts`) */
   customers?: Opt[];
   projects?: Opt[]; loans?: LoanOpt[]; canPerekit?: boolean; canAdd?: boolean; canEditCat?: boolean; canDeleteCat?: boolean; lockedCats?: string[]; clientToken?: string;
   staff?: { employees: Opt[]; brigades: Opt[]; teams: Opt[]; month: string };
+  /** Transport chiqimida (`transportCats` — manba yoki sub manba) «Mashina»: Hisob varag'ida xarajat shu mashina qatoriga yoziladi */
+  vehicles?: Opt[]; transportCats?: string[];
 }) {
   const [state, action, pending] = useActionState(createCashTx, undefined);
   const formRef = useRef<HTMLFormElement>(null);
@@ -55,6 +57,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const [staffPick, setStaffPick] = useState("");
   const [groupMode, setGroupMode] = useState(false);
   const [debtOn, setDebtOn] = useState(false);
+  const [vehicleId, setVehicleId] = useState("");
   // «+» bilan qo'shilganlar — sahifa ma'lumoti yangilanguncha ham ro'yxatda tursin
   const [added, setAdded] = useState<{ cats: (CategoryOption & { type: "INCOME" | "EXPENSE" })[]; subs: Record<string, string[]>; projects: Opt[]; suppliers: Opt[]; loans: LoanOpt[] }>({ cats: [], subs: {}, projects: [], suppliers: [], loans: [] });
   const merge = <T,>(base: T[], extra: T[], key: (x: T) => string) => [...base, ...extra.filter((x) => !base.some((b) => key(b) === key(x)))];
@@ -69,7 +72,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
   // Perekit uchun bir martalik kalit: ikki marta bosilgan «Saqlash» ikkinchi o'tkazma ochmaydi; saqlangach yangilanadi
   const [token, setToken] = useState(clientToken);
-  useEffect(() => { if (state?.ok) { setFormKey((k) => k + 1); setCatNote(""); setSupplierId(""); setCustomerId(""); setCategory(""); setSub(""); setProjectId(""); setLoanId(""); setStaffPick(""); setGroupMode(false); setDebtOn(false); setToken(crypto.randomUUID()); } }, [state]);
+  useEffect(() => { if (state?.ok) { setFormKey((k) => k + 1); setCatNote(""); setSupplierId(""); setCustomerId(""); setCategory(""); setSub(""); setProjectId(""); setLoanId(""); setStaffPick(""); setGroupMode(false); setDebtOn(false); setVehicleId(""); setToken(crypto.randomUUID()); } }, [state]);
   const perekitOpt: CategoryOption = { name: PEREKIT_CATEGORY, needs: null, loanPart: null, subs: [] };
   const typeCats = merge(type === "INCOME" ? incomeCats : expenseCats, added.cats.filter((c) => c.type === type), (c) => c.name).map(fixCat).filter((c) => live(c.name));
   const cats = type === "EXPENSE" && canPerekit && accounts.length >= 2 ? [...typeCats, perekitOpt] : typeCats;
@@ -86,6 +89,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
     ? [...staff.brigades.map((b) => ({ id: `b:${b.id}`, name: `Brigada · ${b.name}` })), ...staff.teams.map((t) => ({ id: `t:${t.id}`, name: `Komanda · ${t.name}` }))]
     : staff.employees.map((e) => ({ id: `e:${e.id}`, name: e.name }));
   const toEmployee = staffPick.startsWith("e:");
+  const transportMode = type === "EXPENSE" && !perekit && !staffMode && vehicles.length > 0 && (transportCats.includes(cat) || (!!sub && transportCats.includes(sub)));
   // Sub manba har bir kirim/chiqimda majburiy (perekitdan tashqari); sub manbasi yo'q manbada «+» bilan qo'shiladi. Qoida serverda ham (`lib/cash-entry.ts`)
   const subNeeded = !perekit && !!cur;
   // Qalam / savatcha: tanlangan haqiqiy manba / sub manbada (perekitda emas). Tizim kategoriyasida faqat savatcha —
@@ -296,6 +300,11 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
             <SearchSelect name="customerId" value={customerId} onChange={setCustomerId} options={customers} placeholder="Mijozni yozib qidiring…" ariaLabel="Mijoz qarziga" />
           </Field>
         ) : null}
+        {transportMode && (
+          <Field label="Mashina" hint={vehicleId ? "Hisob varag'ida shu mashina qatoriga yoziladi" : "tanlanmasa — «Mashina yo'q» qatorida"}>
+            <SearchSelect name="vehicleId" value={vehicles.some((v) => v.id === vehicleId) ? vehicleId : ""} onChange={setVehicleId} options={vehicles} placeholder="Davlat raqamini yozib qidiring…" ariaLabel="Mashina" />
+          </Field>
+        )}
         {type === "EXPENSE" && !perekit && !staffMode && shownReceipts.length > 0 && (
           <Field label="Kirim hujjati" className="sm:col-span-2"
             help={<InfoButton title="Kirim hujjati">Tanlansa — shu kirimga to&apos;lov (qisman ham), qolgandan oshmaydi.</InfoButton>}>

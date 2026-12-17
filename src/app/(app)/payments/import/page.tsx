@@ -92,6 +92,7 @@ export default async function CashJournalImport() {
               { key: "who", label: "Kontragent", hint: "kimdan / kimga", synonyms: ["kontragent", "контрагент", "kimdan", "kimga", "кимдан", "кимга", "получател", "плательщ"] },
               { key: "customer", label: "Mijoz (qarziga)", hint: "bo'sh — Kontragent nomi mijozga mos kelsa o'zi bog'lanadi", synonyms: ["mijoz", "мижоз", "клиент", "qarzdor", "қарздор", "должник"] },
               { key: "supplier", label: "Yetkazuvchi", hint: "bo'sh — Kontragent nomi yetkazuvchiga mos kelsa o'zi bog'lanadi", synonyms: ["yetkazuvchi", "етказувчи", "ta'minotchi", "taminotchi", "таъминотчи", "поставщик"] },
+              { key: "vehicle", label: "Mashina", hint: "davlat raqami; faqat transport chiqimida", synonyms: ["mashina", "машина", "moshina", "texnika", "техника", "davlat raqami", "госномер", "гос номер", "авто"] },
               { key: "note", label: "Izoh", synonyms: ["izoh", "изох", "изоҳ", "примеч", "коммент", "назначен", "note"] },
             ]}
           >

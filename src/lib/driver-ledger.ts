@@ -27,7 +27,8 @@ export { driverPaySums, ledgerTotals, type DriverPaySum } from "@/lib/ledger-tot
  *  - `fuelCost` (Yoqilg'i puli) — dispetcher omboridan berilgan yoqilg'i (sklad qiymati) va kassa/jurnaldagi yoqilg'i chiqimi;
  *  - `extCost` (Kassa / jurnal) — kassadagi «Transport» chiqimi va Logistika moliyadagi mashinaga yozilmagan chiqim;
  *  - jurnaldagi «Transport xizmati» / «Boshqa kirim» — Usluga ustuniga (hisob turi bo'yicha naqd / perech.).
- * Mashinasi bor yozuv — o'sha mashina qatoriga, mashinasizi — «Mashina yo'q» varag'ida kunlik qatorga. Bu ustunlar varaqda
+ * Mashinasi bor yozuv (kassada «Mashina» tanlangan — `CashTransaction.vehicleId`) — o'sha mashina qatoriga, mashinasizi —
+ * «Mashina yo'q» varag'ida kunlik qatorga; mashinasiz kassa yoqilg'isi esa oy bo'yicha zapravkalarga taqsimlanadi (`fuelPool`). Bu ustunlar varaqda
  * tahrirlanmaydi (o'z joyida: kassa yoki Logistika moliya); yoqilg'i normasi (`fuelSum`) baribir faqat nazorat.
  *
  * Gaz qoldig'i — transport bo'yicha (bir mashinada bir necha haydovchi): `PAY_SINCE` dan beri zapravkalar − norma sarfi.
@@ -127,6 +128,48 @@ type Norms = { fuelType: string | null; fuelNormL100: unknown; idleNormPerHour: 
 const mainNorm = (v: Norms) => (v.fuelType === "DIESEL_METHANE" ? { fuelNormL100: v.gasNormPer100, idleNormPerHour: v.gasIdlePerHour } : v);
 const idleOf = (v: Norms) => Number(mainNorm(v).idleNormPerHour ?? 0);
 
+const isFuel = (text: string) => /yoqil|benzin|solyar|salyar|dizel|metan|propan|zapravk|ёқил|бензин|соляр|дизел|метан|пропан|заправк/i.test(text);
+
+/**
+ * Mashinasiz kassa yoqilg'isi (ulgurji solyarka, gaz zapravkaga oldindan to'lov — bitta mashinaniki emas) oy bo'yicha
+ * shu oydagi zapravkalar summasi ulushida mashinalarga taqsimlanadi (summa yo'q bo'lsa — litr ulushida). Dispetcher
+ * omboridan berilgan yoqilg'i o'z narxi bilan alohida, taqsimotga kirmaydi. Oyda zapravka bo'lmasa — «Mashina yo'q» da qoladi.
+ * Oy tugamaguncha ulush har kuni o'zgaradi (yangi zapravkalar qo'shiladi); oy jami kassadagi yoqilg'iga teng.
+ * Natija: zapravka id → ulush (faqat davrdagi zapravkalar) va taqsimlangan kassa yozuvlari (davrdagi).
+ */
+async function fuelPool(from: Date, to: Date, names: string[]): Promise<{ share: Map<string, number>; pooled: Set<string> }> {
+  const mFrom = new Date(from.getFullYear(), from.getMonth(), 1);
+  const last = new Date(to.getTime() - 1);
+  const mTo = new Date(last.getFullYear(), last.getMonth() + 1, 1);
+  const range = { gte: mFrom, lt: mTo };
+  const [cash, logs] = await Promise.all([
+    db.cashTransaction.findMany({
+      where: { cancelledAt: null, type: "EXPENSE", date: range, refType: null, vehicleId: null, OR: [{ category: { in: names } }, { subCategory: { in: names } }] },
+      select: { id: true, date: true, amount: true, category: true, subCategory: true, note: true },
+    }),
+    db.fuelLog.findMany({
+      where: { cancelledAt: null, date: range, OR: [{ station: null }, { station: { not: DISPATCH_WH_NAME } }] },
+      select: { id: true, date: true, amount: true, liters: true },
+    }),
+  ]);
+  const mk = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`;
+  const pool = new Map<string, number>();
+  const fuelCash = cash.filter((c) => isFuel(`${c.subCategory ?? c.category} ${c.note ?? ""}`));
+  for (const c of fuelCash) pool.set(mk(c.date), (pool.get(mk(c.date)) ?? 0) + Number(c.amount));
+  const w = new Map<string, { amount: number; liters: number }>();
+  for (const f of logs) { const x = w.get(mk(f.date)) ?? { amount: 0, liters: 0 }; x.amount += Number(f.amount ?? 0); x.liters += Number(f.liters); w.set(mk(f.date), x); }
+  const share = new Map<string, number>();
+  for (const f of logs) {
+    if (f.date < from || f.date >= to) continue;
+    const k = mk(f.date), p = pool.get(k), W = w.get(k);
+    if (!p || !W) continue;
+    const part = W.amount > 0 ? Number(f.amount ?? 0) / W.amount : W.liters > 0 ? Number(f.liters) / W.liters : 0;
+    if (part > 0) share.set(f.id, p * part);
+  }
+  const pooled = new Set(fuelCash.filter((c) => c.date >= from && c.date < to && ((w.get(mk(c.date))?.amount ?? 0) > 0 || (w.get(mk(c.date))?.liters ?? 0) > 0)).map((c) => c.id));
+  return { share, pooled };
+}
+
 /** Qatorni yig'ish uchun «o'rin»: vaqt bo'yicha tartib, zapravka va xarajat shunga biriktiriladi. */
 type Slot = { kind: LedgerKind; id: string; vehicleId: string; sortAt: number };
 
@@ -134,8 +177,9 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   // Gaz qoldig'i mashina bo'yicha — davrdagi shu mashinalarning hamma qatori kerak (haydovchi filtri keyin)
   const period = { gte: from, lt: to };
   const vf = opts.vehicleId ? { vehicleId: opts.vehicleId } : {};
-  // Kassa (mashinasiz) — filtrsiz yoki «Mashina yo'q» varag'ida; jurnal — mashina filtri bilan
-  const withLoose = !opts.vehicleId || opts.vehicleId === NO_VEHICLE;
+  // Kassa: mashinasi yozilgani — o'sha mashina varag'ida, mashinasizi — «Mashina yo'q» (yoqilg'isi zapravkalarga taqsimlanadi)
+  const cashVf = !opts.vehicleId ? {} : { vehicleId: opts.vehicleId === NO_VEHICLE ? null : opts.vehicleId };
+  const names = await transportCashNames();
   const [base, entries, fuelLogs, expenses, cashOut, ltx] = await Promise.all([
     payTrips({ status: "DELIVERED", deliveredAt: period, ...vf }, 5000),
     db.logisticsEntry.findMany({
@@ -154,10 +198,10 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       orderBy: { date: "asc" }, select: { id: true, vehicleId: true, tripId: true, entryId: true, date: true, kind: true, amount: true, note: true, trip: { select: { vehicleId: true } } },
     }),
     // Kassada to'g'ridan yozilgan transport chiqimi (hujjatga bog'lanmagan; mexanik so'rovi, logistika yozuvi — o'z joyida)
-    withLoose ? transportCashNames().then((names) => db.cashTransaction.findMany({
-      where: { cancelledAt: null, type: "EXPENSE", date: period, refType: null, OR: [{ category: { in: names } }, { subCategory: { in: names } }] },
-      orderBy: { date: "asc" }, select: { id: true, date: true, amount: true, category: true, subCategory: true, counterparty: true, note: true },
-    })) : Promise.resolve([]),
+    db.cashTransaction.findMany({
+      where: { cancelledAt: null, type: "EXPENSE", date: period, refType: null, ...cashVf, OR: [{ category: { in: names } }, { subCategory: { in: names } }] },
+      orderBy: { date: "asc" }, select: { id: true, date: true, amount: true, category: true, subCategory: true, counterparty: true, note: true, vehicleId: true },
+    }),
     // Logistika moliya: mashina xarajati yaratilmagan chiqim (haq to'lovi — Oylikda) va varaqqa tushmaydigan kirim
     db.logisticsTx.findMany({
       where: {
@@ -171,6 +215,8 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       select: { id: true, docNo: true, date: true, type: true, amount: true, category: true, counterparty: true, note: true, vehicleId: true, account: { select: { type: true } } },
     }),
   ]);
+  const pool = await fuelPool(from, to, names);
+  const cashLeft = cashOut.filter((c) => !pool.pooled.has(c.id));
   const tripIds = base.map((r) => r.id);
   const extra = tripIds.length ? await db.trip.findMany({
     where: { id: { in: tripIds } },
@@ -191,6 +237,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   const vehicleIds = [...new Set([
     ...extra.map((t) => t.vehicleId), ...entries.flatMap((e) => (e.vehicleId ? [e.vehicleId] : [])), ...fuelLogs.map((f) => f.vehicleId),
     ...expenses.map(expVehicle).filter((x): x is string => !!x), ...ltx.flatMap((t) => (t.vehicleId ? [t.vehicleId] : [])),
+    ...cashLeft.flatMap((c) => (c.vehicleId ? [c.vehicleId] : [])),
   ])];
 
   const [vehicles, openFuel, openTrips, openEntries, openSplit, prices] = await Promise.all([
@@ -218,7 +265,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
 
   // Mashinasiz xarajat (qatori yo'q): kassa, jurnal, transport xarajati
   const looseExp = (e: (typeof expenses)[number]) => !expVehicle(e) && !(e.entryId && entries.some((x) => x.id === e.entryId)) && !(e.tripId && extra.some((t) => t.id === e.tripId));
-  if (entries.some((e) => !e.vehicleId) || cashOut.length || ltx.some((t) => !t.vehicleId) || expenses.some(looseExp)) {
+  if (entries.some((e) => !e.vehicleId) || cashLeft.some((c) => !c.vehicleId) || ltx.some((t) => !t.vehicleId) || expenses.some(looseExp)) {
     vehicles.push({ id: NO_VEHICLE, plate: NO_VEHICLE_PLATE, fuelType: null, fuelNormL100: null, idleNormPerHour: null, gasNormPer100: null, gasIdlePerHour: null });
   }
   // Kartada yoqilg'i turi yo'q — qoldiq shu mashina zapravkalari turida (ko'prog'i)
@@ -267,7 +314,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   for (const e of expenses) { const vid = expVehicle(e); if (vid && !hasRows.has(vid)) costSlot(vid, e.date); }
   // Mashinasiz pul — har doim alohida kunlik «Mashinasiz xarajat» qatori (Realizatsiya/qo'lda qatorga aralashmasin)
   for (const e of expenses) if (looseExp(e)) costSlot(NO_VEHICLE, e.date);
-  for (const c of cashOut) costSlot(NO_VEHICLE, c.date);
+  for (const c of cashLeft) { if (c.vehicleId) { if (!hasRows.has(c.vehicleId)) costSlot(c.vehicleId, c.date); } else costSlot(NO_VEHICLE, c.date); }
   for (const t of ltx) { if (t.vehicleId) { if (!hasRows.has(t.vehicleId)) costSlot(t.vehicleId, t.date); } else costSlot(NO_VEHICLE, t.date); }
   slots.sort((a, b) => a.sortAt - b.sortAt);
   const slotIds = new Set(slots.map((s) => s.id));
@@ -303,10 +350,17 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     if (f.station !== DISPATCH_WH_NAME) continue;
     const id = target(f.vehicleId, f.tripId, f.entryId, f.date); if (id) out(id).fuel += Number(f.amount);
   }
-  const isFuel = (text: string) => /yoqil|benzin|solyar|salyar|dizel|metan|propan|zapravk|ёқил|бензин|соляр|дизел|метан|пропан|заправк/i.test(text);
+  // Mashinasiz kassa yoqilg'isining oy taqsimoti — zapravka qatoriga (`fuelPool`)
+  const poolOf = new Map<string, number>();
+  for (const f of fuelLogs) {
+    const a = pool.share.get(f.id); if (!a) continue;
+    const id = target(f.vehicleId, f.tripId, f.entryId, f.date); if (!id) continue;
+    out(id).fuel += a; poolOf.set(id, (poolOf.get(id) ?? 0) + a);
+  }
+  for (const [id, a] of poolOf) out(id).notes.push(`Kassa yoqilg'isi (oy bo'yicha zapravka ulushi): ${fmtNum(a, 0)}`);
   const looseId = (at: Date) => `${NO_VEHICLE}:${dayKey(at)}`;
-  for (const c of cashOut) {
-    const id = looseId(c.date);
+  for (const c of cashLeft) {
+    const id = c.vehicleId ? target(c.vehicleId, null, null, c.date) : looseId(c.date); if (!id) continue;
     const cat = c.subCategory ?? c.category, x = out(id), a = Number(c.amount);
     if (isFuel(`${cat} ${c.note ?? ""}`)) x.fuel += a; else x.ext += a;
     x.notes.push(`Kassa: ${[cat, c.counterparty, c.note].filter(Boolean).join(", ")} ${fmtNum(a, 0)}`);

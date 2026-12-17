@@ -30,6 +30,9 @@ export type CashEditOptions = {
   projects?: { id: string; name: string }[];
   /** Kredit / qarz tanlovi yonida «+» (`quickAddLoan`): `cashflow.create` yoki `moliya.loans` */
   canAddLoan?: boolean;
+  /** Transport chiqimida «Mashina» (`cashVehicleOptions`): manba yoki sub manba `transportCats` ichida bo'lsa chiqadi */
+  vehicles?: { id: string; name: string }[];
+  transportCats?: string[];
 };
 const Options = createContext<CashEditOptions | null>(null);
 export function CashEditProvider({ options, children }: { options: CashEditOptions; children: React.ReactNode }) {
@@ -46,6 +49,8 @@ export type CashEditEntry =
       customerId: string; customerName: string;
       /** Kredit yoki loyihaga bog'langan — bog'lanish tahrirda o'zgarmaydi */
       linked?: boolean;
+      /** Transport chiqimining mashinasi; `vehicleOk` — hujjatga bog'lanmagan yozuv (mashina tanlash mumkin) */
+      vehicleId?: string; vehicleName?: string; vehicleOk?: boolean;
       /** Hujjatga bog'langan / kredit yozuvida qulf ustunlar (`lib/cash-entry.ts` → `cashEntryLocks`) */
       lock: { type: boolean; amount: boolean; account: boolean; category: boolean; why: string | null };
     }
@@ -181,6 +186,11 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
   // Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi: shunday manbaga o'tilsa mijoz bog'lanishi olib tashlanadi
   const dropCust = (needLoan || needProject) && moved && !!entry.customerId;
   const showCust = custBase.length > 0 && !entry.lock.type && !dropCust && (type === "INCOME" || !!entry.customerId);
+  // Transport chiqimi — mashina (Hisob varag'ida shu mashina qatori); boshqa manbaga o'tilsa server mashinani o'zi oladi
+  const [vehicle, setVehicle] = useState(entry.vehicleId ?? "");
+  const tCats = o.transportCats ?? [];
+  const showVeh = !!entry.vehicleOk && !!o.vehicles?.length && type === "EXPENSE" && (tCats.includes(category) || (!!sub && tCats.includes(sub)));
+  const vehList = entry.vehicleId && !o.vehicles?.some((v) => v.id === entry.vehicleId) ? [{ id: entry.vehicleId, name: entry.vehicleName ?? "" }, ...(o.vehicles ?? [])] : o.vehicles ?? [];
 
   return (
     <EditModal title={`${entry.type === "INCOME" ? "Kirimni" : "Chiqimni"} tahrirlash`} action={action} onClose={onClose}
@@ -279,7 +289,12 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
             <SearchSelect name="customerId" options={custList} value={customer} onChange={setCustomer} placeholder="Mijozni yozib qidiring…" ariaLabel="Mijoz qarziga" />
           </Field>
         )}
-        <Field label="Izoh" className={showCust ? "sm:col-span-3" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} /></Field>
+        {showVeh && (
+          <Field label="Mashina" hint={vehicle ? "Hisob varag'ida shu mashina qatoriga" : "tanlanmasa — «Mashina yo'q» qatorida"}>
+            <SearchSelect name="vehicleId" options={vehList} value={vehicle} onChange={setVehicle} placeholder="Davlat raqami…" ariaLabel="Mashina" />
+          </Field>
+        )}
+        <Field label="Izoh" className={showCust ? "sm:col-span-3" : showVeh ? "sm:col-span-1" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} /></Field>
       </div>
       {dropCust && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv «{entry.customerName}» qarziga bog&apos;langan edi — {needLoan ? "kredit / qarz" : "loyiha"} manbasiga o&apos;tganda mijoz qarzidan olinadi.</p>}
       {!sameType && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv {type === "INCOME" ? "chiqimdan kirimga" : "kirimdan chiqimga"} o&apos;tkaziladi — {type === "INCOME" ? "kirim" : "chiqim"} manbasini tanlang. Hisob qoldig&apos;i shunga qarab o&apos;zgaradi.</p>}

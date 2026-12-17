@@ -19,6 +19,7 @@ import { cancelCashTx } from "./actions";
 import { cancelNote, cancellerNames } from "@/lib/cancelled";
 import { unpaidReceipts } from "@/lib/receipt-payables";
 import { categoryOptions } from "@/lib/fin-report/categories";
+import { cashVehicleOptions } from "@/lib/cash-entry";
 import { TransferForm } from "./transfer-form";
 import { cancelTransferAction } from "./transfer-actions";
 import { listTransfers, transferKind } from "@/lib/cash-transfer";
@@ -121,7 +122,9 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
     db.team.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]).then(([e, b, t]) => ({ employees: e.map((x) => ({ id: x.id, name: `${x.fullName} · ${x.position}` })), brigades: b, teams: t, month: isoDate(now).slice(0, 7) })) : undefined;
   const editCustomers = canDetail && canDo(s, "cashflow", "edit") ? activeCustomers : [];
-  const editOptions = { accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type })), income: incomeCats, expense: expenseCats, customers: editCustomers, canAddSub: canCreate || canDo(s, "moliya", "categories"), loans, projects, canAddLoan: canCreate || canDo(s, "moliya", "loans") };
+  // Transport chiqimidagi «Mashina» (yangi yozuv va tahrir) — Hisob varag'ida shu mashina qatoriga
+  const fleet = canCreate || (canDetail && canDo(s, "cashflow", "edit")) ? await cashVehicleOptions() : { vehicles: [], transportCats: [] };
+  const editOptions = { accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type })), income: incomeCats, expense: expenseCats, customers: editCustomers, canAddSub: canCreate || canDo(s, "moliya", "categories"), loans, projects, canAddLoan: canCreate || canDo(s, "moliya", "loans"), ...fleet };
   const supplyTxIds = new Set(supplyTx.map((x) => x.cashTxId));
 
   const rows: Row[] = [
@@ -212,7 +215,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
         {canCreate && (
           <Card className="lg:col-span-3">
             <h2 className="mb-3 font-semibold">Yangi kirim / chiqim</h2>
-            <TxForm accounts={accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))} canPerekit={canTransfer} canAdd={canCreate} canEditCat={canEditCat} canDeleteCat={canDeleteCat} lockedCats={systemCats.map((c) => c.name)} clientToken={crypto.randomUUID()} suppliers={suppliers} customers={activeCustomers} receipts={unpaid.map((r) => ({ id: r.id, supplierId: r.supplierId, label: `${r.docNo} · ${r.supplier} · qolgan ${money(r.left)}` }))} incomeCats={incomeCats} expenseCats={expenseCats} projects={projects} loans={loans} staff={staff} />
+            <TxForm accounts={accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))} canPerekit={canTransfer} canAdd={canCreate} canEditCat={canEditCat} canDeleteCat={canDeleteCat} lockedCats={systemCats.map((c) => c.name)} clientToken={crypto.randomUUID()} suppliers={suppliers} customers={activeCustomers} receipts={unpaid.map((r) => ({ id: r.id, supplierId: r.supplierId, label: `${r.docNo} · ${r.supplier} · qolgan ${money(r.left)}` }))} incomeCats={incomeCats} expenseCats={expenseCats} projects={projects} loans={loans} staff={staff} vehicles={fleet.vehicles} transportCats={fleet.transportCats} />
           </Card>
         )}
         <Card className="lg:col-span-2">

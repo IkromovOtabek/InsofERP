@@ -8,6 +8,7 @@ import { PEREKIT_CATEGORY } from "@/lib/cash-categories";
 import { MAX_AMOUNT } from "@/lib/action";
 import { loadCategoriesFor, makeResolver } from "@/lib/fin-report/categories";
 import { autoLink, loadPartyIndex } from "@/lib/counterparty-link";
+import { transportCashNames } from "@/lib/logistics-finance";
 
 /**
  * Qo'lda kirim/chiqim yozish — yagona joy: veb "Kirim-Chiqim" formasi ham (`cashflow/actions.ts`),
@@ -46,6 +47,8 @@ export type CashEntryInput = {
   employeeId?: string | null;
   brigadeId?: string | null;
   teamId?: string | null;
+  /** Transport chiqimi (manba / sub manba — «Transport» va PNL «Avtotransport»): qaysi mashinaga — Hisob varag'ida shu mashina qatoriga. */
+  vehicleId?: string | null;
   /** Xodimga chiqim — oylikdan nasiya bilan ushlash: necha oy va qaysi oydan ("YYYY-MM"). `EmployeeDebt` ochiladi. */
   debt?: { months: number; startMonth: string } | null;
   /** To'lov kalendaridagi «To'landi»: doimiy to'lovning bir oyi (`refId` = `<id>:YYYY-MM`) yoki bir martalik reja (`PlannedFlow`). */
@@ -147,8 +150,50 @@ async function staffLink(d: Pick<CashEntryInput, "type" | "employeeId" | "brigad
   return t ? { employeeId: null, brigadeId: null, teamId: t.id, name: t.name } : { error: "Komanda topilmadi yoki yopilgan" };
 }
 
+/**
+ * Kassa yozuvining mashinasi: faqat chiqimda va transport manbasi / sub manbasida (`transportCashNames`). Boshqa yozuvda
+ * mashina tanlangan bo'lsa — xato (jimgina tashlab yuborilmaydi). Bo'sh — «Mashina yo'q» (Hisob varag'i).
+ */
+export async function cashVehicleLink(d: { type: string; category: string; subCategory?: string | null; vehicleId?: string | null }): Promise<{ error: string } | { vehicleId: string | null }> {
+  if (!d.vehicleId) return { vehicleId: null };
+  const names = await transportCashNames();
+  if (d.type !== "EXPENSE" || !(names.includes(d.category) || (!!d.subCategory && names.includes(d.subCategory)))) return { error: "Mashina faqat transport chiqimiga yoziladi" };
+  const v = await db.vehicle.findUnique({ where: { id: d.vehicleId }, select: { id: true } });
+  return v ? { vehicleId: v.id } : { error: "Mashina topilmadi" };
+}
+
+/**
+ * Fayl / izohdagi davlat raqami → mashina: avval to'liq raqam (belgilarsiz, katta harf), keyin qisqasi — faqat bitta
+ * mashinaga mos kelsa. 3 raqam («648») — raqamning asosiy qismi bilan solishtiriladi (viloyat kodidan keyingi 3 raqam:
+ * «10 648 LBA» → 648), aks holda «100 ming» dagi 100 «10098WCA» ga tushib qolardi. 4+ belgi — raqam ichida qidiriladi.
+ * `undefined` — topilmadi, `null` — bir nechtasiga mos.
+ */
+export function vehicleMatcher(vehicles: { id: string; plate: string }[]) {
+  const key = (s: string) => s.toUpperCase().replace(/[^0-9A-ZА-ЯЁ]/g, "");
+  const list = vehicles.map((v) => { const k = key(v.plate); return { id: v.id, k, num: /^\d{2}(\d{3})[A-ZА-ЯЁ]{2,3}$/.exec(k)?.[1] ?? null }; }).filter((v) => v.k);
+  const one = (xs: { id: string }[]) => (xs.length === 1 ? xs[0]!.id : xs.length ? null : undefined);
+  return (raw: string | null | undefined): string | null | undefined => {
+    const k = key(raw ?? "");
+    if (!k) return undefined;
+    const exact = list.filter((v) => v.k === k);
+    if (exact.length) return one(exact);
+    if (/^\d{3}$/.test(k)) return one(list.filter((v) => (v.num ? v.num === k : v.k.includes(k))));
+    if (k.length < 4) return undefined;
+    return one(list.filter((v) => v.k.includes(k)));
+  };
+}
+
+/** Kassa formalaridagi «Mashina» tanlovi: faol mashinalar va transport manbalari (tanlov shu manbalarda chiqadi). */
+export async function cashVehicleOptions(): Promise<{ vehicles: { id: string; name: string }[]; transportCats: string[] }> {
+  const [vehicles, transportCats] = await Promise.all([
+    db.vehicle.findMany({ where: { isActive: true }, orderBy: { plate: "asc" }, select: { id: true, plate: true, brand: true, model: true } }),
+    transportCashNames(),
+  ]);
+  return { vehicles: vehicles.map((v) => ({ id: v.id, name: [v.plate, [v.brand, v.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ") })), transportCats };
+}
+
 export async function createCashEntry(input: CashEntryInput, userId: string): Promise<{ id?: string; error?: string }> {
-  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, debt, calendarRef, ...d } = { ...input, amount: r2(input.amount) };
+  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, vehicleId, debt, calendarRef, ...d } = { ...input, amount: r2(input.amount) };
   if (calendarRef && receiptId) return { error: "Kalendar to'lovi kirim hujjatiga bog'lanmaydi" };
   if (!(d.amount > 0)) return { error: "Summa 0 dan katta bo'lsin" };
   const staff = await staffLink({ type: d.type, employeeId, brigadeId, teamId, supplierId: d.supplierId, customerId, debt });
@@ -179,6 +224,8 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
     const miss = await subCategoryMissing(d.category);
     if (miss) return { error: miss };
   }
+  const veh = await cashVehicleLink({ type: d.type, category: links.data.category ?? d.category, subCategory: links.data.subCategory, vehicleId });
+  if ("error" in veh) return { error: veh.error };
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"cashtx:" + d.cashAccountId}))`;
     // Kirim hujjatiga bog'langan to'lov: kirim qulfi ostida qolgan summa tekshiriladi — "To'lash" tugmasi
@@ -215,7 +262,7 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
       data: {
         type: d.type, date: d.date, cashAccountId: d.cashAccountId, amount: d.amount, category: d.category,
         counterparty: d.counterparty ?? null, supplierId: d.supplierId ?? null, customerId: cust.customerId, note: d.note ?? null,
-        employeeId: staff.employeeId, brigadeId: staff.brigadeId, teamId: staff.teamId,
+        employeeId: staff.employeeId, brigadeId: staff.brigadeId, teamId: staff.teamId, vehicleId: veh.vehicleId,
         ...links.data, ...(link ?? {}), ...(calendarRef ?? {}), createdById: userId,
       },
     });
@@ -371,6 +418,8 @@ export type CashEntryEdit = {
   projectId?: string | null;
   /** Kassa / bank tahriri: sub manba majburiy (`subCategoryMissing`) */
   requireSub?: boolean;
+  /** Transport chiqimining mashinasi (`cashVehicleLink`); berilmasa (undefined) — o'zgarmaydi, null — olinadi */
+  vehicleId?: string | null;
 };
 
 const effect = (type: string, amount: number) => (type === "INCOME" ? amount : -amount);
@@ -422,9 +471,18 @@ export async function updateCashEntry(id: string, d: CashEntryEdit, userId: stri
   if (cust.customerId && t.refType) return { error: "Hujjatga bog'langan yozuv mijoz qarziga yozilmaydi" };
   // Bir pul ikki qarzda turmasin: kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi
   if (cust.customerId && (link.loanId || link.projectId)) return { error: "Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi — «Mijoz qarziga» maydonini tozalang" };
+  // Mashina: manba / tur transport chiqimidan boshqaga o'zgarsa — o'zi olinadi (eski mashina noto'g'ri qatorda qolmasin)
+  const newCat = links.data.category ?? d.category;
+  if (d.vehicleId && t.refType) return { error: "Hujjatga bog'langan yozuvga mashina yozilmaydi — mashina hujjatning o'zida" };
+  const wantVeh = d.vehicleId === undefined ? t.vehicleId : d.vehicleId;
+  let veh = await cashVehicleLink({ type, category: newCat, subCategory: links.data.subCategory, vehicleId: wantVeh });
+  if ("error" in veh) {
+    if (d.vehicleId) return { error: veh.error };
+    veh = { vehicleId: null };
+  }
   const data = {
-    type, date: d.date, cashAccountId: d.cashAccountId, amount, category: links.data.category ?? d.category, subCategory: links.data.subCategory,
-    counterparty: cust.counterparty, customerId: cust.customerId, note: d.note?.trim() || null, ...link,
+    type, date: d.date, cashAccountId: d.cashAccountId, amount, category: newCat, subCategory: links.data.subCategory,
+    counterparty: cust.counterparty, customerId: cust.customerId, note: d.note?.trim() || null, vehicleId: veh.vehicleId, ...link,
   };
   return db.$transaction(async (tx) => {
     for (const a of [...new Set([t.cashAccountId, d.cashAccountId])].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"cashtx:" + a}))`;
@@ -437,7 +495,7 @@ export async function updateCashEntry(id: string, d: CashEntryEdit, userId: stri
     // Nasiyali chiqim: summa o'zgarsa qarz ham; kirimga aylansa qarz bekor
     if (type !== "EXPENSE") await cancelDebtOf(tx, id, "Kassa yozuvi kirimga aylantirildi", userId);
     else if (Math.abs(amount - Number(cur.amount)) > 0.005) await tx.employeeDebt.updateMany({ where: { cashTxId: id, cancelledAt: null }, data: { amount } });
-    const before = { type: cur.type, date: cur.date, cashAccountId: cur.cashAccountId, amount: cur.amount, category: cur.category, subCategory: cur.subCategory, counterparty: cur.counterparty, customerId: cur.customerId, note: cur.note, ...(linkable ? { loanId: cur.loanId, projectId: cur.projectId, loanPart: cur.loanPart } : {}) };
+    const before = { type: cur.type, date: cur.date, cashAccountId: cur.cashAccountId, amount: cur.amount, category: cur.category, subCategory: cur.subCategory, counterparty: cur.counterparty, customerId: cur.customerId, note: cur.note, vehicleId: cur.vehicleId, ...(linkable ? { loanId: cur.loanId, projectId: cur.projectId, loanPart: cur.loanPart } : {}) };
     await audit(tx, userId, "UPDATE", "CashTransaction", id, before, data);
     return {};
   }).catch((e: Error) => { if (e instanceof CashError) return { error: e.message }; throw e; });

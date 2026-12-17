@@ -13,6 +13,7 @@ import { accountBalances } from "@/lib/payments";
 import { CashEditProvider } from "./cash-edit";
 import { KassaJournal, type KassaRow } from "./kassa-table";
 import { LastImportUndo } from "./import/recent";
+import { cashVehicleOptions } from "@/lib/cash-entry";
 
 type Account = { id: string; name: string; type: "CASH" | "BANK" };
 
@@ -186,9 +187,10 @@ export async function KassaJurnalTab({ accounts, sp, canEdit = false, canAddSub 
       // Kredit / loyiha manbasiga o'tkazishda — qaysi qarz, qaysi loyiha
       db.loan.findMany({ where: { cancelledAt: null, closedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }),
       db.project.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      cashVehicleOptions(),
     ]) : null,
   ]);
-  const editOptions = editCats ? { accounts, income: editCats[0], expense: editCats[1], customers: editCats[2], canAddSub, loans: editCats[3], projects: editCats[4], canAddLoan } : null;
+  const editOptions = editCats ? { accounts, income: editCats[0], expense: editCats[1], customers: editCats[2], canAddSub, loans: editCats[3], projects: editCats[4], canAddLoan, ...editCats[5] } : null;
 
   const base = (d: Date, c: Date) => ({ day: isoDate(d), at: opAt(d, c), ts: d.getTime(), cts: c.getTime() });
   // Perekitning ikkinchi oyog'i qaysi hisobda — jurnal jamisida tanlangan hisoblar ichidagi perekitni ajratish uchun

@@ -30,6 +30,8 @@ const schema = z.object({
   clientToken: zOpt,
   // «Hodimlar bilan hisob-kitob»: "e:<xodim>" | "b:<brigada>" | "t:<komanda>"; xodimga — nasiya (oy soni, boshlanadigan oy)
   staff: zOpt,
+  // Transport chiqimi — qaysi mashinaga (Hisob varag'ida shu mashina qatori); faqat transport manbasida
+  vehicleId: zOpt,
   debtOn: zOpt,
   debtMonths: zOpt,
   debtStart: zOpt,
@@ -63,6 +65,7 @@ export async function createCashTx(_prev: ActionState, fd: FormData): Promise<Ac
   if (who.employeeId) revalidatePath("/ish-haqi", "layout");
   if (who.teamId || who.brigadeId) revalidatePath("/otdel-kadr");
   if (r.data.customerId) revalidatePath("/bi-tahlil/mijozlar", "layout");
+  if (r.data.vehicleId) revalidatePath("/logistika", "layout");
   if (debt) return { ok: true, note: `Saqlandi. Qarz ${debt.months} oyga bo'lib oylikdan ushlanadi (Ish haqi → Xodim qarzlari)` };
   if (who.employeeId && r.data.type === "INCOME") return { ok: true, note: "Saqlandi. Ish haqi → Ushlanmalar → «Oylikdan qarz» dan shu oy ayiriladi" };
   if (who.employeeId) return { ok: true, note: "Saqlandi. Ish haqi → Ushlanmalar → «Oylikdan qarz» ga tushdi — oy yakunida oylikdan ushlanadi" };
@@ -90,6 +93,8 @@ const editSchema = z.object({
   // Kredit / loyiha manbasida — qaysi qarz / loyiha (boshqa manbadan shunday manbaga o'tilsa shart)
   loanId: zOpt,
   projectId: zOpt,
+  // Maydon yuborilmasa — mashina o'zgarmaydi; bo'sh — olinadi
+  vehicleId: z.string().trim().optional().transform((v) => (v === undefined ? undefined : v || null)),
   note: zOpt,
   sig: z.string().max(5000),
 });
@@ -102,6 +107,7 @@ export async function updateCashTx(id: string, _prev: ActionState, fd: FormData)
   const res = await updateCashEntry(id, { ...r.data, date: new Date(r.data.date), requireSub: true }, s.userId);
   if (res.error) return { error: res.error };
   revalidatePath("/cashflow"); revalidatePath("/payments"); revalidatePath("/"); revalidatePath("/moliya", "layout"); revalidatePath("/bi-tahlil/mijozlar", "layout");
+  if (r.data.vehicleId !== undefined) revalidatePath("/logistika", "layout");
   return { ok: true, note: "Saqlandi" };
 }
 

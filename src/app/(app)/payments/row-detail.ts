@@ -68,6 +68,7 @@ async function txDetail(id: string, s: Session): Promise<CashRowDetail | null> {
     include: {
       cashAccount: { select: { name: true, type: true } }, supplier: { select: { name: true } }, createdBy: { select: { fullName: true } },
       project: { select: { name: true } }, loan: { select: { name: true } }, customer: { select: { name: true } },
+      vehicle: { select: { plate: true } },
     },
   });
   if (!t) return null;
@@ -106,6 +107,7 @@ async function txDetail(id: string, s: Session): Promise<CashRowDetail | null> {
       ...field(inc ? "Mijoz qarziga (to'lov)" : "Mijozga qaytarildi", t.customer?.name, t.customerId ? `/customers/${t.customerId}` : undefined),
       ...field("Loyiha", t.project?.name),
       ...field("Kredit", t.loan?.name),
+      ...field("Mashina", t.vehicle?.plate),
       ...field("Hujjat", href ? "Hujjatni ochish →" : null, href),
       ...field("Izoh", t.note),
     ],
@@ -116,6 +118,7 @@ async function txDetail(id: string, s: Session): Promise<CashRowDetail | null> {
       kind: "tx", id: t.id, type: t.type as "INCOME" | "EXPENSE", date: isoDate(t.date), cashAccountId: t.cashAccountId, amount: Number(t.amount),
       category: t.category, subCategory: t.subCategory ?? "", counterparty: who ?? "", note: t.note ?? "", sig: cashEntrySig(t), lock: cashEntryLocks(t),
       customerId: t.customerId ?? "", customerName: t.customer?.name ?? "", linked: !!(t.loanId || t.projectId),
+      vehicleId: t.vehicleId ?? "", vehicleName: t.vehicle?.plate ?? "", vehicleOk: !t.refType,
     } : undefined,
     buttons: {
       edit: btn(canEdit, editBlock),

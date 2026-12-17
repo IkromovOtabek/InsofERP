@@ -11,6 +11,8 @@ import { insertTransfer } from "@/lib/cash-transfer";
 import { DDS_FIXED } from "@/lib/fin-report/sheet-lines";
 import { MAX_AMOUNT } from "@/lib/action";
 import { loadPartyIndex, findParty, autoLink } from "@/lib/counterparty-link";
+import { vehicleMatcher } from "@/lib/cash-entry";
+import { transportCashNames } from "@/lib/logistics-finance";
 import { matchKey, numMoney, parseDate, str, valueMapper, type ValueMaps } from "@/lib/excel";
 import { loadCategories, makeResolver, normCat, resetCategoryCache, type CatNode } from "@/lib/fin-report/categories";
 
@@ -52,6 +54,8 @@ type Fresh = {
   supplierId?: string | null;
   /** «Oylik hisobidan avans/qarz» — Kontragent/izohdagi ism xodimga aniq mos kelsa (`lib/hr/employee-match.ts`) */
   employeeId?: string | null;
+  /** «Mashina» ustuni (davlat raqami) — transport chiqimi shu mashinaga (Hisob varag'i) */
+  vehicleId?: string | null;
 };
 /**
  * Fayl qatori: oddiy kirim/chiqim (`data`) yoki o'tkazma oyog'i (`leg`). `altKeys` — jurnalda boshqacha yozilgan bo'lishi
@@ -76,12 +80,16 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
   if (!list.length) return { error: "Faylda qator yo'q" };
   if (list.length > CASH_IMPORT_MAX) return { error: `Bir martada ko'pi bilan ${CASH_IMPORT_MAX} qator — faylni bo'lib yuklang` };
 
-  const [accounts, cats, parties, staffIdx] = await Promise.all([
+  const needVeh = list.some((x) => str(x.vehicle) !== "");
+  const [accounts, cats, parties, staffIdx, fleet, transportNames] = await Promise.all([
     db.cashAccount.findMany({ where: { isActive: true }, select: { id: true, name: true, type: true, allowOverdraft: true } }),
     loadCategories(),
     loadPartyIndex(),
     loadEmployeeIndex(),
+    needVeh ? db.vehicle.findMany({ select: { id: true, plate: true } }) : Promise.resolve([]),
+    needVeh ? transportCashNames() : Promise.resolve([] as string[]),
   ]);
+  const vehicleOf = vehicleMatcher(fleet);
   const accById = new Map(accounts.map((a) => [a.id, a]));
   // Hisob nomi bo'yicha (kirill/lotin, belgilarsiz); bir xil nomli ikki hisob bo'lsa — nom yetmaydi, null
   const accByName = new Map<string, (typeof accounts)[number] | null>();
@@ -216,10 +224,20 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
     // Xodim bilan hisob-kitob (chiqim — berilgan, kirim — qaytargan): ism aniq mos kelsa xodimga bog'lanadi —
     // aks holda Ish haqi → Ushlanmalarga tushmay qoladi (2026-11 da 77 ta yozuv shunday qolgan edi)
     const emp = !cust && !sup && isStaffSettle(top.name, subName) ? matchEmployee(staffIdx, who, note) : null;
+    // «Mashina» ustuni — faqat transport chiqimida; raqam topilmasa yoki bir nechtasiga mos kelsa — xato (jimgina tashlanmaydi)
+    const vehRaw = cell("vehicle");
+    let vehicleId: string | null = null;
+    if (vehRaw) {
+      if (type !== "EXPENSE" || !(transportNames.includes(top.name) || (!!subName && transportNames.includes(subName)))) return fail(`Mashina («${vehRaw}») faqat transport chiqimiga yoziladi`);
+      const v = vehicleOf(vehRaw);
+      if (v === null) return fail(`«${vehRaw}» bir nechta mashinaga mos — to'liq davlat raqamini yozing`);
+      if (!v) return fail(`mashina topilmadi — «${vehRaw}» (Transport ro'yxatidagi davlat raqami bo'lsin)`);
+      vehicleId = v;
+    }
     const l = emp?.sure ? { customerId: null, supplierId: null } : link(top.name, top.pnlLine === "CUSTOMER_REFUND");
     parsed.push({
       no: i + 1, date, accountId: acc.id, key: rowKey(date, acc.id, sign, amount, top.name),
-      data: { date, type, cashAccountId: acc.id, amount, category: top.name, subCategory: subName, counterparty: named, note, customerId: l.customerId, supplierId: l.supplierId, employeeId: emp?.sure ? emp.id : null },
+      data: { date, type, cashAccountId: acc.id, amount, category: top.name, subCategory: subName, counterparty: named, note, customerId: l.customerId, supplierId: l.supplierId, employeeId: emp?.sure ? emp.id : null, vehicleId },
     });
   });
   if (errors.length) return { error: `${errors.slice(0, 5).join("; ")}${errors.length > 5 ? `; yana ${errors.length - 5} ta qatorda xato` : ""}. Faylni tuzatib qayta yuklang — hech narsa yozilmadi` };
