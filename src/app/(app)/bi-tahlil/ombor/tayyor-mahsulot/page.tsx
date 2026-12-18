@@ -44,16 +44,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     const now = new Date();
     const today = ymOf(now) === ym ? now.getDate() : null;
     const { detail, summary } = await bruSalesMonth(ym);
+    const days = new Date(y, m, 0).getDate();
+    const label = MONTHS[m - 1].toLowerCase();
+    const end = summary?.valid ? summary.throughDay : days;
     return (
       <BiPage title="Ombor" info="Betonlar: har BRU qaysi kuni qancha beton (m³) sotgani, marka bo'yicha. Manba — Logistika → Realizatsiya qatorlari («Ortilgan joy» = BRU nomi yoki Brigadalar kartasidagi «Boshqa nomlari»; TTN «Realizatsiyaga yozish» ham shu yerga tushadi) va zayavkada BRU tanlangan reyslar (TTN yozilgan yoki yetkazilgan). Bir jo'natma ikki marta sanalmaydi." tab="stock" range={range} period={false}>
         {tabs}
         <MonthBar base={BASE} month={ym} keep={{ kor: "beton" }} />
-        {summary && <>
-          <BruSalesSummary summary={summary} month={ym} />
-          <h2 className="mb-2 font-semibold">TTN va reyslar bo‘yicha kunlik tafsilotlar</h2>
-          <p className="mb-2 text-sm text-slate-600">Kunlik jadvalda «{summary.loadPlace}» alohida ko‘rsatiladi. BRU ulushlari faqat yuqoridagi davr hisobida qo‘llanadi.</p>
+        {summary && <BruSalesSummary summary={summary} month={ym} />}
+        {summary?.valid && <>
+          <h2 className="mb-2 font-semibold">1–{end}-{label} · Kunlik sotuvlar</h2>
+          <p className="mb-2 text-sm text-slate-600">BRU ko‘rsatilmagan hajm har bir kun va beton markasi bo‘yicha yuqoridagi ulushlarga mutanosib taqsimlandi. Asl TTNlar o‘zgarmadi.</p>
         </>}
-        <BetonView brus={detail} days={new Date(y, m, 0).getDate()} today={today} />
+        <BetonView brus={detail} last={end} today={today} />
+        {summary?.valid && end < days && (summary.total.next > 0 || summary.total.later > 0) && <>
+          <h2 className="mb-2 mt-6 font-semibold">{end + 1}{summary.total.later > 0 && `–${days}`}-{label} · Kunlik sotuvlar</h2>
+          <BetonView brus={detail} first={end + 1} last={summary.total.later > 0 ? days : end + 1} today={today} />
+        </>}
       </BiPage>
     );
   }

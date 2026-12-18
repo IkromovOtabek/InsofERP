@@ -3,7 +3,7 @@ import { fmtNum } from "@/lib/format";
 import { MONTHS_UZ } from "@/lib/bi/plans";
 import type { BruSalesReport } from "@/lib/bru-sales";
 
-/** Davr ulushlari kunlik TTN tafsilotlariga qo'shilmaydi. */
+/** Kunlik jadvaldagi taqsimlangan hajmlarni davr bo'yicha ko'rsatish. */
 export function BruSalesSummary({ summary, month }: { summary: NonNullable<BruSalesReport["summary"]>; month: string }) {
   const { throughDay, loadPlace, valid, expected, actual, rows, total } = summary;
   const [year, m] = month.split("-").map(Number);

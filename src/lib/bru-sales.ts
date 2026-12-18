@@ -23,10 +23,40 @@ type Share = { brigadeId: string; qty: number; throughDay: number; loadPlace: st
 const COMMON = "source:common";
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-/** TTN kesimi o'zgarmaydi. Umumiy joy ulushlari faqat manba bilan teng bo'lsa davr jamiga o'tadi. */
-export function bruPeriodSummary(brus: BruSales[], common: BruSalesRow[], shares: Share[], days: number) {
-  if (!shares.length) return null;
-  const { throughDay, loadPlace } = shares[0];
+/** Kun × marka hajmini qolgan ulushlarga mutanosib bo'lamiz. Yaxlitlash qoldig'i
+ * eng katta kasrga beriladi. Har bir katak ham, har bir BRU jami ham aniq saqlanadi.
+ * Bu faqat hisobot hisob-kitobi, alohida TTN uchun BRU belgilanmaydi. */
+function distribute(cells: { row: BruSalesRow; day: number; qty: number }[], shares: Share[],
+  add: (id: string, product: { id: string; name: string }, day: number, qty: number) => void) {
+  const quantities = [...shares, ...cells].map((x) => Math.round(x.qty * 1000));
+  const unit = quantities.every((n) => n % 100 === 0) ? 100 : quantities.every((n) => n % 10 === 0) ? 10 : 1;
+  const units = (qty: number) => Math.round(qty * 1000) / unit;
+  const left = shares.map((s) => ({ id: s.brigadeId, qty: units(s.qty) }));
+  let remaining = left.reduce((sum, s) => sum + s.qty, 0);
+  // Baza qatorlarining kelish tartibiga bog'liq bo'lmasin. Katta hajmlarni oxirida bo'lamiz.
+  cells.sort((a, b) => a.qty - b.qty || a.day - b.day || a.row.productId.localeCompare(b.row.productId));
+  for (const { row, day, qty } of cells) {
+    const count = units(qty);
+    const parts = left.map((s) => {
+      const exact = count * s.qty / remaining;
+      return { s, value: Math.floor(exact), fraction: exact % 1 };
+    }).sort((a, b) => b.fraction - a.fraction);
+    const extra = count - parts.reduce((sum, p) => sum + p.value, 0);
+    for (const [i, { s, value }] of parts.entries()) {
+      const allocated = value + (i < extra ? 1 : 0);
+      s.qty -= allocated;
+      if (allocated) add(s.id, { id: row.productId, name: row.name }, day, allocated * unit / 1000);
+    }
+    remaining -= count;
+    row.byDay.delete(day);
+  }
+}
+
+/** Jamlanma va kunlik jadval ayni qatorlardan hisoblanadi. */
+function bruPeriodSummary(brus: BruSales[], shares: Share[], allocation: {
+  throughDay: number; loadPlace: string; valid: boolean; expected: number; actual: number;
+}) {
+  const { throughDay, valid } = allocation;
   const split = (rows: BruSalesRow[]) => {
     let period = 0, next = 0, later = 0;
     for (const row of rows) for (const [day, qty] of row.byDay) {
@@ -36,27 +66,16 @@ export function bruPeriodSummary(brus: BruSales[], common: BruSalesRow[], shares
     }
     return { period: round(period), next: round(next), later: round(later) };
   };
-  const source = split(common);
   const byBru = new Map(shares.map((s) => [s.brigadeId, s.qty]));
-  const expected = round(shares.reduce((n, s) => n + s.qty, 0));
-  const valid = throughDay >= 1 && throughDay <= days && !!nameKey(loadPlace) &&
-    shares.length === byBru.size && shares.every((s) => s.throughDay === throughDay && s.qty > 0 &&
-      s.loadPlace === loadPlace && brus.some((b) => b.id === s.brigadeId)) && expected === source.period;
-  const rows = brus.map((b) => {
-    const direct = split(b.rows);
-    const share = valid ? byBru.get(b.id) ?? 0 : 0;
-    return { id: b.id, name: b.name, ...direct, period: round(direct.period + share), share };
-  });
-  if ((!valid && source.period) || source.next || source.later) {
-    rows.push({ id: COMMON, name: loadPlace + " (taqsimlanmagan)", ...source, period: valid ? 0 : source.period, share: 0 });
-  }
-  const total = split([...brus.flatMap((b) => b.rows), ...common]);
-  return { throughDay, loadPlace, valid, expected, actual: source.period, rows, total };
+  const rows = brus.map((b) => ({
+    id: b.id, name: b.name, ...split(b.rows), share: valid ? byBru.get(b.id) ?? 0 : 0,
+  }));
+  return { ...allocation, rows, total: split(brus.flatMap((b) => b.rows)) };
 }
 
 export type BruSalesReport = {
   detail: BruSales[];
-  summary: ReturnType<typeof bruPeriodSummary>;
+  summary: ReturnType<typeof bruPeriodSummary> | null;
 };
 
 const tripDay = (t: { status: string; deliveredAt: Date | null; loadedAt: Date | null; plannedAt: Date | null; createdAt: Date }) =>
@@ -84,12 +103,11 @@ export async function bruSalesMonth(month: string, client: Prisma.TransactionCli
   const shares = allocations.map((s) => ({ ...s, qty: Number(s.qty) }));
   const sharedPlace = shares.length ? nameKey(shares[0].loadPlace) : "";
   const out = new Map<string, Map<string, BruSalesRow>>();
-  const add = (bruId: string, p: { id: string; name: string }, date: Date, q: number) => {
+  const add = (bruId: string, p: { id: string; name: string }, day: number, q: number) => {
     if (!(q > 0)) return;
     const rows = out.get(bruId) ?? new Map<string, BruSalesRow>();
     const r = rows.get(p.id) ?? { productId: p.id, name: p.name, byDay: new Map<number, number>() };
-    const day = date.getDate();
-    r.byDay.set(day, Math.round(((r.byDay.get(day) ?? 0) + q) * 1000) / 1000);
+    r.byDay.set(day, round((r.byDay.get(day) ?? 0) + q));
     rows.set(p.id, r); out.set(bruId, rows);
   };
   const resolve = bruResolver(brus);
@@ -106,7 +124,7 @@ export async function bruSalesMonth(month: string, client: Prisma.TransactionCli
     if (!bru) continue;
     // Katalogda yo'q nom — o'z nomi bilan alohida qator
     const p = (e.productId && prodById.get(e.productId)) || prodByName.get(productNameKey(e.productName)) || { id: `n:${productNameKey(e.productName)}`, name: e.productName };
-    add(bru, p, e.date, Number(e.qty));
+    add(bru, p, e.date.getDate(), Number(e.qty));
     const k = ttnKey(e.ttn);
     if (k) typed.push({ bru, ttn: k, day: dayStart(e.date), qty: Number(e.qty) });
   }
@@ -133,15 +151,31 @@ export async function bruSalesMonth(month: string, client: Prisma.TransactionCli
     if (!p || !at) continue;
     const q = tripCoveredQty(t), ks = [ttnKey(t.ttn), ttnKey(t.deliveryNoteNo)].filter(Boolean), d = dayStart(at);
     if (typed.some((x) => (x.bru === t.bruId || x.bru === COMMON) && ks.includes(x.ttn) && Math.abs(x.day - d) <= 86_400_000 && Math.abs(x.qty - q) < 0.0005)) continue;
-    add(t.bruId!, p, at, q);
+    add(t.bruId!, p, at.getDate(), q);
+  }
+  const common = [...(out.get(COMMON)?.values() ?? [])];
+  let allocation = null;
+  if (shares.length) {
+    const { throughDay, loadPlace } = shares[0];
+    const cells = common.flatMap((row) => [...row.byDay]
+      .filter(([day]) => day <= throughDay).map(([day, qty]) => ({ row, day, qty })));
+    const actual = round(cells.reduce((n, c) => n + c.qty, 0));
+    const expected = round(shares.reduce((n, s) => n + s.qty, 0));
+    const valid = throughDay >= 1 && throughDay <= new Date(y, m, 0).getDate() && !!sharedPlace &&
+      shares.length === new Set(shares.map((s) => s.brigadeId)).size &&
+      shares.every((s) => s.throughDay === throughDay && s.qty > 0 && s.loadPlace === loadPlace &&
+        brus.some((b) => b.id === s.brigadeId)) && expected === actual;
+    if (valid) distribute(cells, shares, add);
+    allocation = { throughDay, loadPlace, valid, expected, actual };
   }
   // Faol BRU — doim ko'rinadi; nofaol — faqat shu oyda sotuvi bo'lsa
   const detail = brus.filter((b) => b.isActive || out.has(b.id) || shares.some((s) => s.brigadeId === b.id)).map((b) => ({
     id: b.id, name: b.name, isActive: b.isActive,
     rows: [...(out.get(b.id)?.values() ?? [])].sort((a, c) => a.name.localeCompare(c.name, "ru", { numeric: true })),
   }));
-  const common = [...(out.get(COMMON)?.values() ?? [])];
-  const summary = bruPeriodSummary(detail, common, shares, new Date(y, m, 0).getDate());
-  if (summary && common.length) detail.push({ id: COMMON, name: summary.loadPlace + " (umumiy)", isActive: true, rows: common });
+  // Tasdiqlanmagan yoki davrdan keyingi hajmni yo'qotmaymiz.
+  const unassigned = common.filter((row) => row.byDay.size);
+  if (unassigned.length) detail.push({ id: COMMON, name: "Taqsimlanmagan", isActive: true, rows: unassigned });
+  const summary = allocation ? bruPeriodSummary(detail, shares, allocation) : null;
   return { detail, summary };
 }
