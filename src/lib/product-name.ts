@@ -20,6 +20,10 @@ export function normalizeProductName(name: string): string {
 /** Takror kaliti: normallashgan nom, katta-kichik harf, bo'shliq va belgilarsiz («PK 59-12-8» = «ПК 59-12-8» = «pk59128»). */
 export const productNameKey = (name: string) => flatName(normalizeProductName(name));
 
+/** TTNda beton markalari va katalogning Beton guruhini boshqa m³ yuklardan ajratamiz. */
+export const isConcreteLoad = (name: string, group?: string | null) =>
+  group?.trim().toLowerCase() === "beton" || guessProductGroup(name) === "Beton";
+
 /** Mahsulot (asosiy nomi yoki boshqa nomlaridan biri) shu kalitga mos keladimi. */
 export const productMatchesKey = (p: { name: string; aliases?: string[] | null }, key: string) =>
   !!key && (productNameKey(p.name) === key || (p.aliases ?? []).some((a) => productNameKey(a) === key));

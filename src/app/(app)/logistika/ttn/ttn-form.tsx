@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
 import { Plus, Send, Trash2 } from "lucide-react";
 import { saveWaybillAction, ttnLastPricesAction } from "./actions";
-import { productNameKey } from "@/lib/product-name";
+import { isConcreteLoad, productNameKey } from "@/lib/product-name";
 import { Button, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { dateRu, fmtNum, fmtTiyin, isoDate } from "@/lib/format";
 import { NDS_RATE } from "@/lib/nds";
@@ -17,7 +17,7 @@ export type TtnValues = {
 };
 export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; /** Zayavkadagi ortish joyi: BRU yoki brigada nomi */ loadPlace: string; lines: TtnLine[] };
 export type TtnOptions = {
-  customers: string[]; products: { name: string; unit: string; price: number }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
+  customers: string[]; products: { name: string; unit: string; price: number; group: string }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; bruNames: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
 };
 
@@ -76,6 +76,8 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
   const vat = v.payGroup === "BANK" ? NDS_RATE : 0;
   const calc = v.lines.map((l) => { const sum = r3(toNum(l.qty) * toNum(l.price)); const t = r3(sum * vat); return { sum, vat: t, total: r3(sum + t) }; });
   const filled = v.lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0);
+  const concrete = !readOnly && filled.some((l) => isConcreteLoad(l.productName, productOf.get(l.productName.trim().toLowerCase())?.group));
+  const loadPlace = concrete && !options.bruNames.includes(v.loadPlace) ? "" : v.loadPlace;
   const units = [...new Set(filled.map((l) => l.unit))];
   /** Jami har birlik bo'yicha: «12 m³ · 30 dona» */
   const qtyBy = units.map((u) => `${fmtNum(r3(filled.filter((l) => l.unit === u).reduce((s, l) => s + toNum(l.qty), 0)), 3)} ${unitShort(u)}`);
@@ -88,7 +90,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
     setV((p) => ({
       ...p, orderId, customerName: o.customerName, // Spravka nomi mijozga ergashadi; faqat qo'lda boshqa nom yozilgan bo'lsa saqlanadi
       refName: !p.refName.trim() || p.refName.trim() === p.customerName.trim() ? o.customerName : p.refName, destination: o.destination || p.destination,
-      loadPlace: o.loadPlace || p.loadPlace, payGroup: o.payGroup, lines: pad(o.lines),
+      loadPlace: o.loadPlace, payGroup: o.payGroup, lines: pad(o.lines),
     }));
   };
   const pickVehicle = (plate: string) => {
@@ -102,9 +104,14 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
 
   const submit = (intent: "save" | "post") => (e: React.MouseEvent) => {
     e.preventDefault();
+    if (concrete && !loadPlace) {
+      e.currentTarget.closest("form")?.reportValidity();
+      return;
+    }
     const fd = new FormData();
     const { lines, ...head } = v;
     for (const [k, val] of Object.entries(head)) fd.set(k, val);
+    fd.set("loadPlace", loadPlace);
     fd.set("lines", JSON.stringify(lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0).map((l) => ({ ...l, qty: l.qty || "0", price: l.price || "0" }))));
     fd.set("intent", intent);
     if (token) fd.set("clientToken", token);
@@ -118,7 +125,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
       <datalist id="ttn-products">{options.products.map((x) => <option key={x.name} value={x.name} />)}</datalist>
       <datalist id="ttn-vehicles">{options.vehicles.map((x) => <option key={x} value={x} />)}</datalist>
       <datalist id="ttn-drivers">{options.drivers.map((x) => <option key={x.id} value={x.name} />)}</datalist>
-      <datalist id="ttn-load">{options.loadPlaces.map((x) => <option key={x} value={x} />)}</datalist>
+      {!concrete && <datalist id="ttn-load">{options.loadPlaces.map((x) => <option key={x} value={x} />)}</datalist>}
       <datalist id="ttn-dest">{options.destinations.map((x) => <option key={x} value={x} />)}</datalist>
       <datalist id="ttn-sellers">{options.sellers.map((x) => <option key={x} value={x} />)}</datalist>
 
@@ -135,7 +142,14 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
           <div className="space-y-2">
             <Row label="Sana:"><input type="date" value={v.date} onChange={(e) => set("date", e.target.value)} disabled={dis} className={cn(cell, "w-44")} /></Row>
             <Row label="Kimga:"><input list="ttn-customers" value={v.customerName} onChange={(e) => set("customerName", e.target.value)} disabled={dis} className={cell} /></Row>
-            <Row label="Ortish joyi:"><input list="ttn-load" value={v.loadPlace} onChange={(e) => set("loadPlace", e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Ortish joyi:">
+              {concrete ? (
+                <Select required value={loadPlace} onChange={(e) => set("loadPlace", e.target.value)} disabled={dis} className={cell}>
+                  <option value="" disabled>{options.bruNames.length ? "BRU tanlang" : "Faol BRU yo‘q"}</option>
+                  {options.bruNames.map((name) => <option key={name} value={name}>{name}</option>)}
+                </Select>
+              ) : <input list="ttn-load" value={v.loadPlace} onChange={(e) => set("loadPlace", e.target.value)} disabled={dis} className={cell} />}
+            </Row>
             <Row label="Tushirish joyi:"><input list="ttn-dest" value={v.destination} onChange={(e) => set("destination", e.target.value)} disabled={dis} className={cell} /></Row>
             <Row label="Avtomashina:"><input list="ttn-vehicles" value={v.vehicle} onChange={(e) => pickVehicle(e.target.value)} disabled={dis} className={cell} /></Row>
             <Row label="Haydovchi:"><input list="ttn-drivers" value={v.driverName} onChange={(e) => pickDriver(e.target.value)} disabled={dis} className={cell} /></Row>

@@ -167,7 +167,7 @@ export async function deleteBrigade(id: string, userId: string): Promise<{ error
 
 /** Faol BRU lar (zayavkada beton qatori, reysda BRU tanlovi). */
 export const activeBrus = () =>
-  db.brigade.findMany({ where: { isActive: true, isBru: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  db.brigade.findMany({ where: { isActive: true, isBru: true, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } });
 
 /** Faol brigadalar (BRU emas) — Yangi zayavkada dona qatorining ortish joyi. */
 export const activeLoadBrigades = () =>

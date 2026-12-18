@@ -93,8 +93,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
     undistributedMaterials(),
     // BRU kartasida topshiriq yo'q — ochiq zayavkadagi beton markalari (m³, yuklangani, qoldiq)
     brigadeProducts(),
-    showSales && !archive ? db.bruSalesShare.findFirst({ where: { month }, select: { month: true } })
-      .then((share) => share ? bruSalesMonth(month) : null) : null,
+    showSales && !archive ? bruSalesMonth(month) : null,
   ]);
   const archived = allBrigades.filter((b) => b.archivedAt && !b.isActive);
   const brigades = archive ? archived : allBrigades.filter((b) => !b.archivedAt || b.isActive);
@@ -124,9 +123,9 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
           ]} />
         </Card>
       )}
-      {sales?.summary && (
+      {sales && (sales.summary || sales.detail.some((b) => b.rows.length)) && (
         <div className="mb-5">
-          <BruSalesSummary month={month} summary={sales.summary} />
+          <BruSalesSummary month={month} report={sales} />
           <Link href={`${salesPath}?oy=${month}&kor=beton`} className="inline-flex items-center gap-1 text-sm text-sky-700 hover:underline">Kunlik sotuvlar <ArrowRight size={14} /></Link>
         </div>
       )}

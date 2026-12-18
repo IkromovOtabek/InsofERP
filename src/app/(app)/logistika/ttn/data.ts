@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { activeBrus } from "@/lib/brigades";
+import { isConcreteLoad, productNameKey } from "@/lib/product-name";
 import { realizationOptions } from "@/lib/realization-log";
 import { PAY_GROUPS, payGroupOf } from "@/lib/order-day-sheet";
 import { driverPositionNames } from "@/lib/positions";
@@ -10,7 +12,7 @@ import type { TtnOptions } from "./ttn-form";
 /** TTN formasi ro'yxatlari: realizatsiya takliflari + haydovchilar (mashinasi bilan) + ochiq zayavkalar (to'ldirish uchun). */
 export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keepOrderId?: string | null }): Promise<TtnOptions> {
   const keep = opts?.keepOrderId ?? null;
-  const [base, employees, driverNames, orders, catalog] = await Promise.all([
+  const [base, employees, driverNames, orders, catalog, brus] = await Promise.all([
     realizationOptions(),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, vehicle: { select: { plate: true } }, mainOfVehicles: { select: { plate: true }, take: 1 } } }),
     driverPositionNames(),
@@ -24,7 +26,10 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
     }),
     // Katalog narxi (QQS'siz) — mahsulot tanlanganda, mijozning oxirgi narxi bo'lmasa shu tushadi
     db.product.findMany({ where: { isActive: true }, select: { name: true, price: true } }),
+    activeBrus(),
   ]);
+  const bruNames = brus.map((b) => b.name);
+  const groups = new Map(base.products.map((p) => [productNameKey(p.name), p.group]));
   // Zayavka qatorlaridan shu zayavkaga yozilgan TTN miqdori ayiriladi — ro'yxatda va to'ldirishda faqat qoldiq
   const rest = await ttnOrderRest(orders.map((o) => ({ id: o.id, items: o.items.map((i) => ({ productName: i.product.name, qty: Number(i.qtyM3) })) })), opts?.excludeWaybillId);
   const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
@@ -33,14 +38,20 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
   const drivers = employees.filter((e) => names.has(e.position.trim().toLowerCase()))
     .map((e) => ({ id: e.id, name: e.fullName, plate: e.mainOfVehicles[0]?.plate ?? e.vehicle?.plate ?? null }));
   return {
-    customers: base.customers, products: base.products.map((p) => ({ name: p.name, unit: p.unit, price: catPrice.get(p.name.toLowerCase()) ?? 0 })), sellers: base.sellers,
-    vehicles: base.vehicles, loadPlaces: base.loadPlaces, destinations: base.destinations, drivers,
+    customers: base.customers, products: base.products.map((p) => ({ ...p, price: catPrice.get(p.name.toLowerCase()) ?? 0 })), sellers: base.sellers,
+    vehicles: base.vehicles, loadPlaces: base.loadPlaces, bruNames, destinations: base.destinations, drivers,
     pays: PAY_GROUPS.map((g) => ({ key: g.key, label: g.label })),
     orders: orders.flatMap((o) => {
       const left = rest.get(o.id) ?? [];
       const items = o.items.map((i, n) => ({ i, left: left[n] ?? Number(i.qtyM3) })).filter((x) => x.left > 0.0005);
       // To'liq TTN yozilgan zayavka ro'yxatdan chiqadi (tahrirdagi yuk xatining o'z zayavkasi bundan mustasno)
       if (!items.length && o.id !== keep) return [];
+      // Bir yuk xatida bitta ortish joyi bor. Turli BRUlar bo'lsa dispetcher tanlaydi.
+      const concrete = items.filter(({ i }) => isConcreteLoad(i.product.name, groups.get(productNameKey(i.product.name))));
+      const source = concrete[0]?.i.bru?.name;
+      const loadPlace = concrete.length
+        ? source && bruNames.includes(source) && concrete.every(({ i }) => i.bru?.name === source) ? source : ""
+        : items.map(({ i }) => (i.product.unit === "m3" ? i.bru?.name : i.loadBrigade?.name)).find(Boolean) ?? "";
       const byUnit = new Map<string, { left: number; all: number }>();
       o.items.forEach((i, n) => {
         const u = unitShort(i.product.unit); const c = byUnit.get(u) ?? { left: 0, all: 0 };
@@ -52,8 +63,7 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
         id: o.id, label: `${o.orderNo} · ${dateRu(o.deliveryDate)} · ${o.customer.name} · ${restText}`, customerName: o.customer.name,
         orderNo: o.orderNo, date: isoDate(o.deliveryDate), restText, restShort,
         destination: o.site?.name || o.deliveryAddress || "", payGroup: payGroupOf(o),
-        // Ortish joyi — zayavkada (Yangi zayavka): beton — BRU, dona — brigada; TTN qoldig'i bor birinchi qatorniki
-        loadPlace: items.map(({ i }) => (i.product.unit === "m3" ? i.bru?.name : i.loadBrigade?.name)).find(Boolean) ?? "",
+        loadPlace,
         lines: items.map(({ i, left: q }) => ({ productName: i.product.name, unit: i.product.unit, qty: String(q), price: String(i.nds ? withoutNds(Number(i.price)) : Number(i.price)), note: "" })),
       }];
     }),

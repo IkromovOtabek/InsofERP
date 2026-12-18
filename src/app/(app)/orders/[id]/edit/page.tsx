@@ -13,6 +13,7 @@ import { isEditable } from "@/lib/orders";
 import { BLOCK_ORDER } from "@/lib/site-blocks";
 import { OrderEditForm, type OrderEditData } from "./edit-form";
 import { brigadeStockFor } from "@/lib/brigade-stock-source";
+import { activeBrus } from "@/lib/brigades";
 
 /**
  * Ochilgan zayavkani tahrirlash — ishlab chiqarish boshlanguncha (qoralama, bloklangan, tasdiqlangan; zames va reys yo'q).
@@ -42,8 +43,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
     isStock ? [] : db.site.findMany({ where: { customerId: o.customerId, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, address: true, lat: true, lng: true, blocks: { where: { isActive: true }, orderBy: BLOCK_ORDER, select: { name: true } } } }),
     // «Brigadadan olish» — shu zayavkaning o'z bandi erkin qoldiqdan ayirilmaydi
     isStock ? {} : brigadeStockFor(undefined, id, o.items.filter((i) => i.stockBrigadeId).map((i) => ({ productId: i.productId, brigadeId: i.stockBrigadeId! }))),
-    // Faol BRU lar + qatorda saqlangan (nofaol bo'lib qolgan) BRU — tanlov jimgina bo'shab qolmasin
-    db.brigade.findMany({ where: { isBru: true, OR: [{ isActive: true }, { id: { in: o.items.map((i) => i.bruId).filter((x): x is string => !!x) } }] }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    isStock ? [] : activeBrus(),
   ]);
   // Arxivlangan mahsulot qatorda qolgan bo'lsa ham ro'yxatda ko'rinsin
   const products = [...catalog.products];

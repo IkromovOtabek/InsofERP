@@ -681,7 +681,7 @@ export async function orderEdit(id: string, input: EditOrderInput, userId: strin
   if (isStock) for (const i of items) if (i.stockBrigadeId !== undefined) i.stockBrigadeId = null;
   const srcErr = await checkStockSources(db, items);
   if (srcErr) return { changed: false, error: srcErr };
-  const bruErr = await applyBru(items, { required: true, editing: true, keep: new Set(o.items.map((i) => i.bruId).filter((x): x is string => !!x)) });
+  const bruErr = await applyBru(items, { required: true, editing: true, keep: old });
   if (bruErr) return { changed: false, error: bruErr };
   // Brigadaga berilgan qator: o'chmaydi, mahsuloti almashmaydi, soni berilgan/bajarilganidan kam bo'lmaydi
   for (const prev of o.items) {

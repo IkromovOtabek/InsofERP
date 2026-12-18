@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { activeBrus } from "@/lib/brigades";
 
 /**
  * Zayavkaning beton (m³) qatori qaysi BRU dan (Brigade.isBru) — `OrderItem.bruId`. Qator ro'yxatini joyida to'g'rilaydi:
@@ -8,13 +9,13 @@ import { db } from "@/lib/db";
  * `bruId: undefined` tahrirda — forma yubormagan, qator BRU si o'zgarmaydi. Xato matni o'zbekcha, aks holda null.
  */
 export async function applyBru(
-  items: { productId: string; bruId?: string | null }[],
-  opts: { required: boolean; editing?: boolean; keep?: Set<string> },
+  items: { id?: string | null; productId: string; bruId?: string | null }[],
+  opts: { required: boolean; editing?: boolean; keep?: ReadonlyMap<string, { productId: string; bruId: string | null }> },
 ): Promise<string | null> {
   if (!items.length) return null;
   const [products, brus] = await Promise.all([
     db.product.findMany({ where: { id: { in: [...new Set(items.map((i) => i.productId))] } }, select: { id: true, unit: true, name: true } }),
-    db.brigade.findMany({ where: { isBru: true, isActive: true }, select: { id: true } }),
+    activeBrus(),
   ]);
   const prod = new Map(products.map((p) => [p.id, p]));
   const active = new Set(brus.map((b) => b.id));
@@ -24,7 +25,8 @@ export async function applyBru(
     if (p.unit !== "m3") { if (i.bruId !== undefined || !opts.editing) i.bruId = null; continue; }
     if (opts.editing && i.bruId === undefined) continue;
     if (i.bruId) {
-      if (!active.has(i.bruId) && !opts.keep?.has(i.bruId)) return `${p.name}: tanlangan BRU topilmadi yoki nofaol — qayta tanlang`;
+      const prev = i.id ? opts.keep?.get(i.id) : undefined;
+      if (!active.has(i.bruId) && !(prev?.bruId === i.bruId && prev.productId === i.productId)) return `${p.name}: tanlangan BRU topilmadi yoki nofaol — qayta tanlang`;
       continue;
     }
     if (opts.required && active.size > 1) return `${p.name}: beton qaysi BRU dan olinishini tanlang`;

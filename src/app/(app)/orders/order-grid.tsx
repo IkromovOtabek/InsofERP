@@ -499,7 +499,7 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
   };
 
   /** Beton qatorining BRU si: tanlangani, bo'lmasa yagona BRU */
-  const bruOf = (r: Row) => r.bru || (brus.length === 1 ? brus[0]!.id : "");
+  const bruOf = (r: Row) => brus.some((b) => b.id === r.bru) ? r.bru : brus.length === 1 ? brus[0]!.id : "";
 
   /** Qatorning sanasi — serverga va guruhlashga */
   const dayOf = (r: Row) => parseDay(r.date, date);
@@ -920,14 +920,14 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
         <Popover anchor={pop.el} onClose={closePop} width={pop.kind === "customer" ? 380 : pop.kind === "time" ? 300 : pop.kind === "src" || pop.kind === "bru" ? 320 : 260}>
           {pop.kind === "bru" ? (
             <div className="space-y-1 p-1">
-              <div className="text-[12px] font-semibold text-slate-800">Beton qaysi BRU dan?</div>
+              <div className="text-[12px] font-semibold text-slate-800">Ortish joyi (BRU)</div>
               {brus.map((b) => (
                 <button key={b.id} type="button" onClick={() => { patchRow(pop.sec, pop.key, () => ({ bru: b.id })); closePop(); }}
                   className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sky-50", bruOf(popRow) === b.id && "bg-sky-50 font-semibold text-sky-800")}>
                   <Factory size={14} className="text-slate-400" /> {b.name}
                 </button>
               ))}
-              <p className="px-2 text-[11px] leading-snug text-slate-500">Reysga o&apos;zi tushadi; yetkazilgan m³ shu BRU varag&apos;iga (Ish haqi) yoziladi.</p>
+              <p className="px-2 text-[11px] leading-snug text-slate-500">Tanlangan BRU reys va yuk xatida ko‘rsatiladi.</p>
               {brus.length > 1 && productOf(popRow) && (
                 <SplitLauncher key={popRow.key} kind="concrete" unit={productOf(popRow)!.unit} qty={popRow.qty} src={bruOf(popRow)} brigades={undefined} brus={brus} taken={{}}
                   onApply={(parts) => { splitRow(pop.sec, pop.key, parts, true); closePop(); }} />

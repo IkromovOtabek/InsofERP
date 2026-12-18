@@ -7,7 +7,8 @@ import { notifyShortSales, saleWarnText } from "@/lib/realization-stock";
 import { dayField } from "@/lib/logistics-admin";
 import { entryNds, withoutNds } from "@/lib/nds";
 import { customerNameKey } from "@/lib/customer-name";
-import { productNameKey } from "@/lib/product-name";
+import { isConcreteLoad, productNameKey } from "@/lib/product-name";
+import { activeBrus } from "@/lib/brigades";
 import { fmtNum } from "@/lib/format";
 
 /**
@@ -124,6 +125,13 @@ const headerData = (d: WaybillInput) => ({
 });
 const lineData = (d: WaybillInput) => d.lines.map((l, i) => ({ pos: i + 1, productName: l.productName, unit: l.unit, qty: r3(l.qty), price: r3(l.price ?? 0), note: l.note }));
 
+async function checkLoadPlace(place: string | null, lines: { productName: string; groupName?: string | null }[]) {
+  if (!lines.some((l) => isConcreteLoad(l.productName, l.groupName))) return null;
+  const brus = await activeBrus();
+  if (!brus.length) return "«Komanda va brigadalar»da faol BRU yo‘q";
+  return brus.some((b) => b.name === place) ? null : "Beton uchun «Ortish joyi»dan faol BRUni tanlang";
+}
+
 /** Yangi yuk xati yoki qoralamani saqlash. Yozilgan (POSTED) yuk xati avval «Tahrirga qaytarish» bilan ochiladi. */
 export async function saveWaybill(id: string | null, d: WaybillInput, userId: string): Promise<Result> {
   if (d.date!.getTime() > Date.now() + 86_400_000) return { error: "Sana kelajakda bo'lmasin" };
@@ -134,6 +142,8 @@ export async function saveWaybill(id: string | null, d: WaybillInput, userId: st
     const dup = await db.waybill.findUnique({ where: { clientToken: d.clientToken }, select: { id: true } });
     if (dup) return { ok: true, id: dup.id };
   }
+  const loadError = await checkLoadPlace(d.loadPlace, d.lines);
+  if (loadError) return { error: loadError };
   try {
     return await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"waybill-no"}))`;
@@ -182,6 +192,8 @@ export async function postWaybill(id: string, userId: string): Promise<Result> {
   }));
   const prep = await prepareEntries(inputs);
   if ("error" in prep) return { error: prep.error };
+  const loadError = await checkLoadPlace(w.loadPlace, prep.rows);
+  if (loadError) return { error: loadError };
   const r = await db.$transaction(async (tx) => {
     const u = await tx.waybill.updateMany({ where: { id, status: "DRAFT", updatedAt: w.updatedAt }, data: { status: "POSTED", postedAt: new Date(), postedById: userId } });
     if (u.count !== 1) return null;

@@ -42,7 +42,7 @@ const num = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(
 export function OrderEditForm({ data, products, groups, canCreateProduct, sites, geoSearch, brigadeStock = {}, brus = [] }: {
   data: OrderEditData; products: CatalogProduct[]; groups: CatalogGroup[]; canCreateProduct: ProductCreate; sites: SitePlace[]; geoSearch: boolean;
   /** «Brigadadan olish»: mahsulot → brigada omborlari (shu zayavkaning o'z bandi hisobga olinmagan) */ brigadeStock?: BrigadeStockMap;
-  /** BRU lar (beton qatori) — faollari + qatorlarda saqlangani */ brus?: BruOpt[];
+  /** Tanlash uchun faqat faol BRUlar. */ brus?: BruOpt[];
 }) {
   const [state, action, pending] = useActionState(editOrder.bind(null, data.id), undefined);
   const isStock = data.kind === "STOCK";
@@ -61,7 +61,11 @@ export function OrderEditForm({ data, products, groups, canCreateProduct, sites,
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const productOf = (id: string) => products.find((p) => p.id === id);
-  const onProduct = (key: string, productId: string) => update(key, { productId, price: productOf(productId)?.price ?? "0", src: false, srcId: "" });
+  const onProduct = (key: string, productId: string) => {
+    const prev = rows.find((r) => r.key === key);
+    const bru = prev && (prev.productId === productId || brus.some((b) => b.id === prev.bru)) ? prev.bru : brus.length === 1 ? brus[0]!.id : "";
+    update(key, { productId, price: productOf(productId)?.price ?? "0", src: false, srcId: "", bru });
+  };
   // «Brigadadan olish»: yoqilganda erkini ko'p brigada; boshqa qatorlar olgani katakda ayiriladi; yetmasa — qatorni bo'lish
   const toggleSource = (r: Row, on: boolean) => update(r.key, { src: on, srcId: on ? (brigadeStock[r.productId]?.[0]?.brigadeId ?? "") : "" });
   const takenFor = (r: Row) => {
@@ -177,7 +181,7 @@ export function OrderEditForm({ data, products, groups, canCreateProduct, sites,
                       {/* 10 tadan 3 tasi — bir brigadadan, 7 tasi — boshqasidan; beton — bir nechta BRU dan */}
                       {p && (p.unit === "m³" ? brus.length > 1 : !!brigadeStock[r.productId]?.length) && (
                         <SplitLauncher key={`${r.key}|${r.productId}`} kind={p.unit === "m³" ? "concrete" : "piece"} unit={p.unit} qty={r.qty}
-                          src={p.unit === "m³" ? r.bru : r.src ? r.srcId : ""} brigades={brigadeStock[r.productId]} brus={brus} taken={takenFor(r)}
+                          src={p.unit === "m³" ? brus.find((b) => b.id === r.bru)?.id ?? "" : r.src ? r.srcId : ""} brigades={brigadeStock[r.productId]} brus={brus} taken={takenFor(r)}
                           minFirst={r.locked ? r.min : 0} onApply={(parts) => applySplit(r.key, parts, p.unit === "m³")} />
                       )}
                     </span>
