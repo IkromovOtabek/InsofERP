@@ -144,7 +144,7 @@ export async function deleteBrigade(id: string, userId: string): Promise<{ error
   const b = await db.brigade.findUnique({ where: { id }, include: { _count: { select: {
     items: true, stockItems: true, tasks: true, moves: true, stockMoves: true, ownedMoves: true, defects: true, sheetHours: true,
     sheetOutputs: true, sheetMonths: true, issues: true, autoReceipts: true, cashTxs: true, bruItems: true, loadItems: true, bruTrips: true,
-    members: true, extraMembers: true,
+    members: true, extraMembers: true, salesShares: true,
   } } } });
   if (!b) return { error: "Brigada topilmadi" };
   const c = b._count;
@@ -152,6 +152,7 @@ export async function deleteBrigade(id: string, userId: string): Promise<{ error
     [c.items + c.stockItems + c.bruItems + c.loadItems, "zayavka qatori"], [c.tasks, "topshiriq"], [c.bruTrips, "reys"],
     [c.stockMoves + c.ownedMoves + c.moves + c.issues + c.autoReceipts, "sklad yozuvi"], [c.defects, "brak"],
     [c.sheetHours + c.sheetOutputs + c.sheetMonths, "tabel yozuvi"], [c.cashTxs, "kassa yozuvi"],
+    [c.salesShares, "BRU sotuv taqsimoti"],
   ];
   const has = used.filter(([n]) => n > 0).map(([n, t]) => `${n} ta ${t}`);
   if (has.length) return { error: `«${b.name}» o'chirilmaydi — tarixi bor (${has.join(", ")}). Ishlatilmasin desangiz «Nofaol qilish»ni bosing` };

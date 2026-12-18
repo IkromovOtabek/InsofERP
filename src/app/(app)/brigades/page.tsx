@@ -13,7 +13,9 @@ import { BrigadeProductsView } from "./brigade-products";
 import { BrigadePayView, BrigadeDefectsView } from "./pay-view";
 import { BrigadeStaffView } from "./staff-view";
 import { productionStaff } from "@/lib/production-staff";
-import { ROLE_LABELS } from "@/lib/nav";
+import { pathAllowed, ROLE_LABELS } from "@/lib/nav";
+import { bruSalesMonth } from "@/lib/bru-sales";
+import { BruSalesSummary } from "@/components/bru-sales-summary";
 import { Badge, Card, LinkButton, PageHeader, Progress, Tabs } from "@/components/ui";
 import { RowForm } from "@/components/row-form";
 import { deleteBrigade, saveBrigade, toggleBrigade } from "./actions";
@@ -27,7 +29,7 @@ const TURI: [string, string][] = [["", "Brigada (ishlab chiqarish)"], ["bru", "B
 /** Ish haqi → Tabel: brigada varag'ida oy fondi a'zolarga qanday bo'linadi */
 const BOLISH: [string, string][] = [["soat", "Soat bo'yicha (sdelka)"], ["teng", "A'zolarga teng (oklad + ulush)"]];
 
-export default async function BrigadesPage({ searchParams }: { searchParams: Promise<{ tab?: string; oy?: string; brigada?: string }> }) {
+export default async function BrigadesPage({ searchParams }: { searchParams: Promise<{ tab?: string; oy?: string; brigada?: string; arxiv?: string }> }) {
   const s = await requireRoles(["SUPERVISOR", "PRODUCTION", "HR", "SALES"], { module: "tasks" });
   const sp = await searchParams;
   // Server `saveBrigade` / `toggleBrigade` bilan bir xil qoida (`tasks` → `brigade`) — direktor bergan ruxsat ham hisobga olinadi
@@ -79,7 +81,10 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const [brigades, employees, stocks, undistributed, work] = await Promise.all([
+  const salesPath = "/bi-tahlil/ombor/tayyor-mahsulot";
+  const showSales = pathAllowed(salesPath, s.role, s.perms);
+  const archive = sp.arxiv === "1";
+  const [allBrigades, employees, stocks, undistributed, work, sales] = await Promise.all([
     // Brigadirning login roli ham kerak: topshiriq ECO ilovasiga faqat BRIGADIER logini bor brigadirga tushadi
     db.brigade.findMany({ orderBy: [{ isActive: "desc" }, { name: "asc" }], include: { leader: { include: { user: { select: { role: true, isActive: true } } } }, tasks: { where: { status: { in: ["NEW", "IN_PROGRESS"] } } }, _count: { select: { members: { where: { isActive: true } }, extraMembers: { where: { isActive: true } } } } } }),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
@@ -88,7 +93,11 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
     undistributedMaterials(),
     // BRU kartasida topshiriq yo'q — ochiq zayavkadagi beton markalari (m³, yuklangani, qoldiq)
     brigadeProducts(),
+    showSales && !archive ? db.bruSalesShare.findFirst({ where: { month }, select: { month: true } })
+      .then((share) => share ? bruSalesMonth(month) : null) : null,
   ]);
+  const archived = allBrigades.filter((b) => b.archivedAt && !b.isActive);
+  const brigades = archive ? archived : allBrigades.filter((b) => !b.archivedAt || b.isActive);
   const bruRows = new Map(work.filter((w) => w.isBru).map((w) => [w.id, w.rows]));
   const stockOf = new Map(stocks.map((x) => [x.id, x]));
   const leaderOptions: [string, string][] = [["", "—"], ...employees.map((e) => [e.id, `${e.fullName} · ${e.position}`] as [string, string])];
@@ -102,7 +111,7 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
         subtitle={undistributed.count > 0 ? `Kelgan mahsulotlardan ${undistributed.count} tasi hali taqsimlanmagan: ${undistributed.names.slice(0, 5).join(", ")}.` : undefined}
         action={<LinkButton href="/stock?tab=brigades" variant="secondary"><Boxes size={16} /> Xomashyo taqsimlash</LinkButton>} />
       {tabs}
-      {canEdit && (
+      {canEdit && !archive && (
         <Card className="mb-6">
           <h2 className="mb-3 font-semibold">Yangi brigada</h2>
           <RowForm action={saveBrigade.bind(null, null)} mode="create" cols={5} submit="Qo'shish" fields={[
@@ -114,6 +123,19 @@ export default async function BrigadesPage({ searchParams }: { searchParams: Pro
             { name: "note", label: "Izoh" },
           ]} />
         </Card>
+      )}
+      {sales?.summary && (
+        <div className="mb-5">
+          <BruSalesSummary month={month} summary={sales.summary} />
+          <Link href={`${salesPath}?oy=${month}&kor=beton`} className="inline-flex items-center gap-1 text-sm text-sky-700 hover:underline">Kunlik sotuvlar <ArrowRight size={14} /></Link>
+        </div>
+      )}
+      {(archived.length > 0 || archive) && (
+        <div className="mb-3 flex justify-end">
+          <Link href={archive ? "/brigades" : "/brigades?arxiv=1"} className="text-sm text-slate-600 hover:underline">
+            {archive ? "Brigadalarga qaytish" : `Arxiv (${archived.length})`}
+          </Link>
+        </div>
       )}
       {brigades.length === 0 ? <Card className="text-sm text-slate-500">Brigadalar yo&apos;q</Card> : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

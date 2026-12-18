@@ -22,6 +22,7 @@ import { notifyAfter } from "@/lib/notify";
 import { syncOrderDeliveryTx } from "@/lib/logistics-finance";
 import { syncRealizationLedgerTx } from "@/lib/logistics-entry";
 import { ttnKey } from "@/lib/ttn-key";
+import { nameKey } from "@/lib/hr/name-key";
 
 /**
  * Logistika → «Realizatsiya» (dispetcher): jo'natmalar reestri — Google varag'idagi ustunlar bilan
@@ -229,12 +230,16 @@ export async function realizationOptions(): Promise<LogOptions> {
     db.user.findMany({ where: { isActive: true, role: "SALES" }, orderBy: { fullName: "asc" }, select: { fullName: true } }),
     db.vehicle.findMany({ orderBy: { plate: "asc" }, select: { plate: true } }),
     db.companySettings.findUnique({ where: { id: "main" }, select: { bruNames: true } }),
-    db.brigade.findMany({ where: { isBru: true, isActive: true }, orderBy: { name: "asc" }, select: { name: true } }),
+    db.brigade.findMany({ where: { isBru: true }, orderBy: { name: "asc" }, select: { name: true, isActive: true, archivedAt: true, aliases: true } }),
     db.warehouse.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } }),
     db.realizationEntry.findMany({ where: { cancelledAt: null }, orderBy: { createdAt: "desc" }, take: 500, select: { seller: true, loadPlace: true, destination: true, groupName: true } }),
     db.realizationNote.findMany({ orderBy: { updatedAt: "desc" }, take: 500, select: { loadPlace: true, destination: true } }),
   ]);
   const rootName = rootGroupName(groups);
+  // Eski TTN dagi ortish joyi saqlanadi, yangi jo'natmada faol nomi taklif qilinadi.
+  const active = brus.filter((b) => b.isActive);
+  const oldNames = new Set([...brus.filter((b) => b.archivedAt).map((b) => b.name), ...active.flatMap((b) => b.aliases)].map(nameKey));
+  const previous = uniq([...(settings?.bruNames ?? []), ...notes.map((n) => n.loadPlace), ...entries.map((e) => e.loadPlace)]);
   return {
     pays: PAY_GROUPS,
     customers: uniq(customers.map((c) => c.name)),
@@ -242,7 +247,7 @@ export async function realizationOptions(): Promise<LogOptions> {
     groups: uniq([...groups.filter((g) => !g.parentId).map((g) => g.name), ...entries.map((e) => e.groupName), "Boshqa"]),
     sellers: uniq([...sellers.map((u) => u.fullName), ...entries.map((e) => e.seller)]),
     vehicles: uniq(vehicles.map((v) => v.plate)),
-    loadPlaces: uniq([...brus.map((b) => b.name), ...(settings?.bruNames ?? []), ...warehouses.map((w) => w.name), ...notes.map((n) => n.loadPlace), ...entries.map((e) => e.loadPlace)]),
+    loadPlaces: uniq([...active.map((b) => b.name), ...warehouses.map((w) => w.name), ...previous.filter((p) => !oldNames.has(nameKey(p)))]),
     destinations: uniq([...notes.map((n) => n.destination), ...entries.map((e) => e.destination)]).slice(0, 300),
   };
 }

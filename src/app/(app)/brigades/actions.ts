@@ -49,9 +49,9 @@ export async function toggleBrigade(id: string): Promise<ActionState> {
   }
   // Shartli yangilash: shu payt boshqa joyda o'zgargan bo'lsa ikki marta almashmasin
   const changed = await db.$transaction(async (tx) => {
-    const r = await tx.brigade.updateMany({ where: { id, isActive: b.isActive }, data: { isActive: !b.isActive } });
+    const r = await tx.brigade.updateMany({ where: { id, isActive: b.isActive }, data: { isActive: !b.isActive, archivedAt: null } });
     if (r.count !== 1) return false;
-    await audit(tx, s.userId, "UPDATE", "Brigade", id, { isActive: b.isActive }, { isActive: !b.isActive });
+    await audit(tx, s.userId, "UPDATE", "Brigade", id, { isActive: b.isActive, archivedAt: b.archivedAt }, { isActive: !b.isActive, archivedAt: null });
     return true;
   });
   if (!changed) return { error: "Brigada holati shu payt boshqa joyda o'zgardi — sahifani yangilang" };

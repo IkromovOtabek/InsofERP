@@ -770,8 +770,8 @@ export async function runMobileAction(user: MobileUser, action: string, rawId: s
       const b = await db.brigade.findUnique({ where: { id } });
       if (!b) fail("Brigada topilmadi", 404);
       await db.$transaction(async (tx) => {
-        await tx.brigade.update({ where: { id }, data: { isActive: !b!.isActive } });
-        await audit(tx, user.id, "UPDATE", "Brigade", id, { isActive: b!.isActive }, { isActive: !b!.isActive });
+        await tx.brigade.update({ where: { id, isActive: b!.isActive }, data: { isActive: !b!.isActive, archivedAt: null } });
+        await audit(tx, user.id, "UPDATE", "Brigade", id, { isActive: b!.isActive, archivedAt: b!.archivedAt }, { isActive: !b!.isActive, archivedAt: null });
       });
       return { ok: true, message: b!.isActive ? "Brigada yopildi" : "Brigada qayta ochildi" };
     }

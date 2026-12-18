@@ -1739,6 +1739,8 @@ model Brigade {
   phone      String?
   note       String?
   isActive   Boolean  @default(true)
+  /// Arxivdagi nofaol karta ro'yxatda alohida ochiladi. Tabel va hujjatlar saqlanadi.
+  archivedAt DateTime?
   /// Excel varag'i nomlari (normallashgan, `lib/hr/tabel.ts` nameKey) — tabel importida shu brigadaga tushadi
   aliases    String[] @default([])
   /// BRU (beton qorishma uzeli): ishlab chiqarish topshirig'iga tushmaydi; zayavkada beton qatori shu BRU dan olinadi,
@@ -1774,6 +1776,21 @@ model Brigade {
   bruItems     OrderItem[]       @relation("OrderItemBru")
   loadItems    OrderItem[]       @relation("OrderItemLoad")
   bruTrips     Trip[]            @relation("TripBru")
+  salesShares  BruSalesShare[]
+}
+
+/// Umumiy ortish joyidan sotilgan betonning BRU bo'yicha tasdiqlangan ulushi.
+/// Oy boshidan throughDay gacha. TTN, kunlik chiqim va tabelga yozilmaydi.
+model BruSalesShare {
+  month      String
+  throughDay Int
+  loadPlace  String
+  brigadeId  String
+  qty        Decimal @db.Decimal(18, 3)
+  brigade    Brigade @relation(fields: [brigadeId], references: [id], onDelete: Restrict)
+
+  @@id([month, brigadeId])
+  @@index([brigadeId])
 }
 
 /// Komanda (masalan, svarshiklar) — ishlab chiqarish brigadasidan alohida: topshiriq/ombor yo'q, faqat tarkib va

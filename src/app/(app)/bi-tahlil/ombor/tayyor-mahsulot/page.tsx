@@ -11,6 +11,7 @@ import { isoDate } from "@/lib/format";
 import { Tabs } from "@/components/ui";
 import { YardExcel } from "@/app/(app)/stock/products/new/yard-excel";
 import { bruSalesMonth } from "@/lib/bru-sales";
+import { BruSalesSummary } from "@/components/bru-sales-summary";
 import { MonthBar } from "../../month-bar";
 import { BetonView } from "./beton-view";
 
@@ -42,11 +43,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     const [y, m] = ym.split("-").map(Number) as [number, number];
     const now = new Date();
     const today = ymOf(now) === ym ? now.getDate() : null;
+    const { detail, summary } = await bruSalesMonth(ym);
     return (
       <BiPage title="Ombor" info="Betonlar: har BRU qaysi kuni qancha beton (m³) sotgani, marka bo'yicha. Manba — Logistika → Realizatsiya qatorlari («Ortilgan joy» = BRU nomi yoki Brigadalar kartasidagi «Boshqa nomlari»; TTN «Realizatsiyaga yozish» ham shu yerga tushadi) va zayavkada BRU tanlangan reyslar (TTN yozilgan yoki yetkazilgan). Bir jo'natma ikki marta sanalmaydi." tab="stock" range={range} period={false}>
         {tabs}
         <MonthBar base={BASE} month={ym} keep={{ kor: "beton" }} />
-        <BetonView brus={await bruSalesMonth(ym)} days={new Date(y, m, 0).getDate()} today={today} />
+        {summary && <>
+          <BruSalesSummary summary={summary} month={ym} />
+          <h2 className="mb-2 font-semibold">TTN va reyslar bo‘yicha kunlik tafsilotlar</h2>
+          <p className="mb-2 text-sm text-slate-600">Kunlik jadvalda «{summary.loadPlace}» alohida ko‘rsatiladi. BRU ulushlari faqat yuqoridagi davr hisobida qo‘llanadi.</p>
+        </>}
+        <BetonView brus={detail} days={new Date(y, m, 0).getDate()} today={today} />
       </BiPage>
     );
   }
