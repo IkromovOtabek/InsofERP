@@ -73,6 +73,7 @@ export async function lookupPhoneAction(raw: string): Promise<{ id: string; name
 
 export type WrapResult = { id: string; label: string; group: string; nextRule: string; defaultDays: number | null };
 export type WrapData = {
+  restricted?: boolean;
   customer: {
     id: string; name: string; status: string | null; blocked: string | null;
     owner: string | null; region: string | null; contactPerson: string | null; next: string | null; lastNote: string | null; lastAt: string | null; orders: number;
@@ -91,10 +92,10 @@ export async function callWrapData(raw: string): Promise<WrapData> {
   // Kiruvchi/chiquvchi oyna uchun mijozning asosiy ma'lumotlari (blokdagi mijoz ham to'liq ko'rinadi)
   // Boshqa xodimning mijozi (faqat o'z mijozlarini ko'radigan xodimga) — ma'lumoti ko'rsatilmaydi
   if (dup && !(await canSeeClient(s, dup.id))) {
-    const { canDo } = await import("@/lib/permissions");
     return {
+      restricted: true,
       customer: { id: dup.id, name: "Boshqa xodimning mijozi", status: null, blocked: null, owner: null, region: null, contactPerson: null, next: null, lastNote: null, lastAt: null, orders: 0 },
-      results, canClient: canDo(s, "crm", "client"), canTask: canDo(s, "crm", "task"),
+      results: [], canClient: false, canTask: false,
     };
   }
   const cust = dup ? await db.customer.findUnique({

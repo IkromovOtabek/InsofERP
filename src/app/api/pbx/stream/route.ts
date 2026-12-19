@@ -24,10 +24,19 @@ export async function GET(req: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(ctl) {
       let closed = false, last = "", timer: ReturnType<typeof setTimeout> | undefined;
+      let ringTimer: ReturnType<typeof setTimeout> | undefined;
+      let revision = 0;
       const write = (t: string) => { if (!closed) { try { ctl.enqueue(enc.encode(t)); } catch { cleanup(); } } };
       const push = async () => {
         try {
-          const json = JSON.stringify(await liveCalls(userId, ownOnly));
+          const current = ++revision;
+          let next = Infinity;
+          const calls = await liveCalls(userId, ownOnly, (ms) => { next = Math.min(next, ms); });
+          if (closed || current !== revision) return;
+          // 10 soniya o'tganda PBX yangi webhook yubormasligi mumkin. Avval holatni qayta o'qiymiz.
+          clearTimeout(ringTimer);
+          if (Number.isFinite(next)) ringTimer = setTimeout(push, next);
+          const json = JSON.stringify(calls);
           if (json !== last) { last = json; write(`data: ${json}\n\n`); }
         } catch { /* baza vaqtincha javob bermasa — keyingi safar */ }
       };
@@ -39,7 +48,7 @@ export async function GET(req: Request) {
       cleanup = () => {
         if (closed) return;
         closed = true;
-        clearInterval(beat); clearInterval(poll); clearTimeout(timer);
+        clearInterval(beat); clearInterval(poll); clearTimeout(timer); clearTimeout(ringTimer);
         pbxBus.off("change", onChange);
         try { ctl.close(); } catch { /* allaqachon yopilgan */ }
       };

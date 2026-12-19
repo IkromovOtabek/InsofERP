@@ -130,7 +130,7 @@ model User {
   /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi).
   /// Bir nechta xodimda bir xil bo'lishi mumkin (umumiy telefon) — qo'ng'iroq egasi `CrmCallIntent` bo'yicha aniqlanadi
   pbxExt                 String?
-  /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat egasining brauzeriga beriladi
+  /// onlinePBX ichki raqamining paroli (brauzer telefoni, Verto) — AES-GCM bilan shifrlangan (`lib/pbx/secret.ts`); faqat ERP serverida ishlatiladi
   pbxSecret              String?
   /// Modul bo'yicha qo'shimcha ruxsat (direktor beradi): { "modul": "view" | "write" }. Rol ustiga qo'shiladi/cheklaydi.
   perms                  Json?

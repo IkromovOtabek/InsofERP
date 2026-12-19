@@ -6,6 +6,8 @@ import { findDuplicates } from "@/lib/crm/clients";
 import { pbxConfig } from "./onlinepbx";
 import { ingestCall, type ParsedCall } from "./sync";
 import { pbxChanged } from "./bus";
+import { lineOperators } from "./routing";
+import { ringWaitMs } from "./signaling";
 
 /**
  * onlinePBX webhooklari (kabinet → Интеграция → Webhooks, manzil `/api/crm/pbx?k=<kalit>`) — qo'ng'iroq jonli holati.
@@ -88,7 +90,7 @@ async function applyHook(h: PbxHook): Promise<"ok" | "skip"> {
     if (ex.state === "ENDED") return "skip";
     // Operator aniqlansa (jiringlayotgan / ko'targan) — qatorga yoziladi; TALKING dan RINGING ga qaytmaydi
     await db.crmCall.updateMany({
-      where: { id: ex.id, state: { not: "ENDED" } },
+      where: { id: ex.id, state: state === "TALKING" ? { not: "ENDED" } : "RINGING" },
       data: { ...(ext ? { ext, userId: user?.id ?? null } : {}), ...(state === "TALKING" || ex.state !== "TALKING" ? { state } : {}) },
     });
     return "ok";
@@ -114,13 +116,14 @@ export type LiveCall = {
 };
 
 /**
- * Hozir davom etayotgan qo'ng'iroqlar (oyna uchun): kiruvchilar — hamma operatorga (kim ko'tarsa), chiquvchilar — faqat o'ziniki.
+ * Hozir davom etayotgan qo'ng'iroqlar (oyna uchun): kiruvchilar avval mijoz mas'uliga, chiquvchilar faqat o'ziniki.
  * 30 daqiqadan eski «osilib qolgan» qatorlar ko'rsatilmaydi (sinxron ularni yakunlaydi).
  */
-export async function liveCalls(userId: string, ownOnly = false): Promise<LiveCall[]> {
+export async function liveCalls(userId: string, ownOnly = false, wakeAfter?: (ms: number) => void): Promise<LiveCall[]> {
   const me = await db.user.findUnique({ where: { id: userId }, select: { pbxExt: true } });
   // Ichki raqam bir nechta xodimda bo'lsa (umumiy telefon) — chiquvchi faqat o'zi boshlagani
-  const sharedExt = !!me?.pbxExt && (await db.user.count({ where: { pbxExt: me.pbxExt, isActive: true } })) > 1;
+  const operators = me?.pbxExt ? await lineOperators(me.pbxExt) : [];
+  const sharedExt = operators.length > 1;
   const rows = await db.crmCall.findMany({
     where: {
       state: { in: ["RINGING", "TALKING"] }, startedAt: { gte: new Date(Date.now() - 30 * 60_000) },
@@ -137,7 +140,17 @@ export async function liveCalls(userId: string, ownOnly = false): Promise<LiveCa
       },
     },
   });
-  return rows.map((r) => ({
+  const now = Date.now();
+  return rows.filter((r) => {
+    if (r.direction !== "IN") return true;
+    if (r.state === "TALKING") return sharedExt ? r.userId === userId : !ownOnly || r.userId === userId;
+    if (!me?.pbxExt || (r.ext && me.pbxExt !== r.ext)) return false;
+    const owner = r.customer?.ownerId;
+    if (!owner || !sharedExt || !operators.includes(owner)) return true;
+    const wait = ringWaitMs(owner, userId, r.startedAt.getTime(), now);
+    if (wait > 0) wakeAfter?.(wait);
+    return wait === 0;
+  }).map((r) => ({
     uuid: r.uuid, direction: r.direction === "OUT" ? "OUT" : "IN", state: r.state === "TALKING" ? "TALKING" : "RINGING",
     phone: r.phone, ext: r.ext, mine: r.userId === userId || (!sharedExt && !!me?.pbxExt && r.ext === me.pbxExt), startedAt: r.startedAt.toISOString(),
     // Faqat o'z mijozlarini ko'radigan xodimga boshqa xodimning mijozi ma'lumoti ko'rsatilmaydi

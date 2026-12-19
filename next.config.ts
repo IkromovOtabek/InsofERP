@@ -7,7 +7,7 @@ const isProd = process.env.NODE_ENV === "production";
  * dev'da HMR uchun 'unsafe-eval' va ws:. Asosiy foydasi: begona sahifaga joylash (frame-ancestors),
  * plugin/obyekt (object-src), <base> almashtirish va formani chetga yuborish (form-action) yopiladi.
  * Tashqi manbalar: Leaflet (cdnjs), xarita plitkalari (Yandex/OSM — img), Google shriftlari next/font orqali o'zimizda.
- * onlinePBX: brauzer telefoni `wss://<domen>.onpbx.ru:8082` (Verto), qo'ng'iroq yozuvi — onlinePBX'ning https mp3 havolasi (media).
+ * onlinePBX bilan server ulanadi. Brauzerda qo'ng'iroq yozuvi uchun https mp3 havolasi (media).
  */
 const cspWith = (formAction: string) => [
   "default-src 'self'",
@@ -16,7 +16,7 @@ const cspWith = (formAction: string) => [
   "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data: https:",
-  `connect-src 'self' https: wss://*.onpbx.ru:*${isProd ? "" : " ws: wss:"}`,
+  `connect-src 'self' https:${isProd ? "" : " ws: wss:"}`,
   "worker-src 'self' blob:",
   "frame-src 'self'",
   "frame-ancestors 'self'",
@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false, // "X-Powered-By: Next.js" — texnologiyani oshkor qilmaymiz
   // Serverdagi Face ID vektori (`lib/face-descriptor.ts`): bundle qilinmaydi — tfjs WASM fayli va face-api modellari
   // node_modules'dagi joyidan o'qiladi
-  serverExternalPackages: ["@vladmandic/face-api", "@tensorflow/tfjs", "@tensorflow/tfjs-backend-wasm"],
+  serverExternalPackages: ["ws", "@vladmandic/face-api", "@tensorflow/tfjs", "@tensorflow/tfjs-backend-wasm"],
   experimental: {
     serverActions: { bodySizeLimit: "16mb" }, // imzolangan shartnoma fayli (15 MB gacha) server action orqali yuklanadi
     // Middleware so'rov tanasini sukut bo'yicha 10 MB da kesadi — 10–15 MB fayl server action'ga

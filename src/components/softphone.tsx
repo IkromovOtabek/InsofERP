@@ -57,7 +57,7 @@ export function Softphone() {
   }, [num]);
   const ringer = useRinger();
 
-  useEffect(() => { void phone.start(); }, []);
+  useEffect(() => { phone.start(); return () => phone.stop(); }, []);
 
   // Kompyuter ekranidagi kartochka (service worker bildirishnomasi): ERP oynasi orqada bo'lsa ham «Javob berish» / «Rad etish»
   const [perm, setPerm] = useState<NotificationPermission | "none">("none");
@@ -179,8 +179,8 @@ export function Softphone() {
           <div className="w-[min(18rem,calc(100vw-2rem))] max-h-[calc(100vh-8rem)] overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" role="dialog" aria-label="Telefon">
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-500">
               <span className={cn("h-2 w-2 rounded-full", dot)} />
-              <span className="min-w-0 flex-1 truncate">{statusText}</span>
-              {(st.status === "error" || st.status === "kicked") && (
+              <span className="min-w-0 flex-1 break-words" role="status">{statusText}</span>
+              {st.status === "error" && (
                 <button type="button" onClick={() => phone.reconnect()} className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-slate-900"><RotateCw size={12} /> Qayta ulash</button>
               )}
               <button type="button" aria-label="Yopish" onClick={() => setOpen(false)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X size={15} /></button>
@@ -296,7 +296,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
   const ringing = In && call.state === "ringing";
   const active = call.state === "active";
   const who = data?.customer?.name ?? call.name ?? fmtNum(call.number);
-  const label = ringing ? "Kiruvchi qo'ng'iroq" : active ? (call.held ? "Kutishda" : "Gaplashilmoqda") : call.state === "early" ? "Jiringlayapti…" : "Chaqirilmoqda…";
+  const label = ringing ? (call.backup ? "Mas'ul 10 soniyada javob bermadi" : "Kiruvchi qo'ng'iroq") : active ? (call.held ? "Kutishda" : "Gaplashilmoqda") : call.state === "early" ? "Jiringlayapti…" : "Chaqirilmoqda…";
   const round = "flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-slate-200 transition hover:bg-slate-100 disabled:opacity-40";
   return (
     <div className={cn("rounded-xl border bg-white p-3 shadow-xl ring-1", data?.customer?.blocked ? "border-red-300 ring-red-200" : In ? "border-emerald-200 ring-emerald-100" : "border-blue-200 ring-blue-100")} role="status" aria-live="polite">
@@ -317,7 +317,7 @@ function CallCard({ call, onDrag }: { call: PhoneCall; onDrag: (e: React.Pointer
           <span><b>BLOKDAGI MIJOZ</b> · {data.customer.blocked}</span>
         </div>
       )}
-      {data?.customer && <CustomerInfo c={data.customer} />}
+      {data?.customer && !data.restricted && <CustomerInfo c={data.customer} />}
       {data && !data.customer && <div className="mt-1.5 pl-[3.25rem] text-[12px] text-slate-500">Bazada yo&apos;q — yangi raqam</div>}
 
       {ringing ? (
@@ -458,7 +458,7 @@ function WrapUp({ call }: { call: PhoneCall }) {
   // bo'lmasa — oldindan tanlanadi. Darhol (3 soniyadan kam) uzilgan qo'ng'iroq hisobga olinmaydi.
   const [auto, setAuto] = useState<"idle" | "saving" | "done">("idle");
   useEffect(() => {
-    if (!data || resultId || call.answeredAt || call.direction !== "out") return;
+    if (!data || data.restricted || resultId || call.answeredAt || call.direction !== "out") return;
     const na = data.results.find((r) => r.label.startsWith("Telefon ko'tarmadi"));
     if (!na) return;
     pick(na.id);
@@ -576,7 +576,9 @@ function WrapUp({ call }: { call: PhoneCall }) {
       </div>
 
       {call.answeredAt && <div className="mt-2"><CallRecord number={call.number} /></div>}
-      {!data ? <p className="mt-3 text-sm text-slate-500">Yuklanmoqda…</p> : (
+      {!data ? <p className="mt-3 text-sm text-slate-500">Yuklanmoqda…</p> : data.restricted ? (
+        <p className="mt-3 text-sm text-slate-600">Bu mijoz boshqa xodimga biriktirilgan. Kartaga o&apos;zgartirish kiritish huquqingiz yo&apos;q.</p>
+      ) : (
         <div className="mt-3 grid gap-3">
           {!data.customer && (
             data.canClient

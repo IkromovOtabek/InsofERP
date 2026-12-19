@@ -59,14 +59,21 @@ kompaniya raqamini (78 555 57 55) ko'radi. amoCRM'dagi onlinePBX integratsiyasi 
 - Audiozapis faqat `crm.records` huquqi bilan (sukut — Ish boshqaruvchi + direktor): jurnal, qo'ng'iroq sahifasi, mijoz kartasi
   va `/api/pbx/record/<uuid>`.
 
-## Brauzer telefoni (2026-11-30)
+## Brauzer telefoni va umumiy ichki raqam
 
-- amoCRM'dagi onlinePBX vidjeti kabi: FreeSWITCH **Verto** (JSON-RPC WebSocket) `wss://<domen>:8082` + WebRTC ovoz —
-  `src/lib/pbx/phone.ts` (kutubxonasiz). Login `<ichki>@<domen>`, parol — onlinePBX → Настройка АТС → Входящие →
-  Пользователи → raqam → «Пароль». Boshqa manzil bo'lsa: `ONLINEPBX_WEBRTC_HOST`, `ONLINEPBX_WEBRTC_PORT`.
-- Parol: CRM → Sozlamalar → Telefoniya, ichki raqam yonida. `User.pbxSecret` (AES-GCM, `lib/pbx/secret.ts`),
-  faqat egasiga `/api/pbx/phone`. Noto'g'ri parolda server `-32001 Authentication Failure` qaytaradi — qayta urinilmaydi.
-- UI `components/softphone.tsx`: pastki o'ngda telefon + klaviatura; o'ng tepada Javob berish / Rad etish, gaplashuvda
-  mikrofon, kutish (verto.modify), DTMF (verto.info), tugatish; tugagach natija oynasi (`saveCallResultAction`).
-- Softfon ulangan bo'lsa barcha «Qo'ng'iroq» tugmalari undan foydalanadi; ulanmagan bo'lsa eski usul (call/now → ilova).
-- Chiquvchi raqam onlinePBX chiquvchi qoidasidan (hozir 998785555755).
+- Brauzer ERP bilan HTTPS orqali ishlaydi. `/api/pbx/phone` kiruvchi hodisalarni SSE bilan yuboradi va
+  suhbat amallarini POST orqali qabul qiladi. ERP serveri onlinePBX bilan Verto orqali ulanadi
+  (`wss://<host>:8082`). Tarmoqda bu ulanish ERP serveridan ochiq bo'lishi kerak.
+  Ovoz to'g'ridan to'g'ri brauzer orqali WebRTC bilan uzatiladi.
+- Har korxona uchun bitta Node jarayonida har ichki raqamga bitta sessiya ishlaydi
+  (`src/lib/pbx/line.ts`). Xodimning CRM qo'ng'iroq huquqi va ichki raqami tekshiriladi.
+  WebRTC paroli onlinePBX API'dan olinadi. Zaxira parol CRM → Sozlamalar → Telefoniya bo'limida
+  saqlanadi. Parol brauzerga uzatilmaydi. Kirish rad etilsa, «Qayta ulash»ni bosing.
+- Raqam mijozning asosiy yoki qo'shimcha telefoniga mos kelsa va mas'uli shu ichki raqamda faol
+  operator bo'lsa, birinchi 10 soniyada faqat u chaqiriladi. Mijoz kutayotgan bo'lsa, keyin boshqa
+  operatorlarda ham jiringlaydi. Raqam bazada yo'q yoki shu liniyada mas'ul bo'lmasa, hammaga darhol chiqadi.
+- Birinchi javobni onlinePBX tasdiqlagach boshqa oynalar yopiladi. Bir operator rad etsa, qolganlar
+  javob berishi mumkin. Suhbat ko'targan xodimga yoziladi. Mijoz egasi va karta ruxsatlari o'zgarmaydi.
+- Mijoz kartochkasi va jurnalidagi «Qo'ng'iroq» tugmalari ulangan brauzer telefonidan foydalanadi.
+  Ulanishda xato chiqsa, eski usul (call/now → ilova) ham ishlaydi.
+- Lokal tekshiruv uchun `npx tsx scripts/qa/pbx-line.mts` ishlating. Test mahalliy WebSocket serverida o'tadi.

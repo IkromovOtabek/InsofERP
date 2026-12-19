@@ -5,8 +5,7 @@ import { pbx, pbxConfig } from "./onlinepbx";
 /**
  * Brauzer telefoni (onlinePBX WebRTC — FreeSWITCH Verto). Ulanish ma'lumoti onlinePBX API'dan olinadi:
  * `user/get.json` `{ num, fields: "num,webrtc" }` → `webrtc: { host: "pbxNNN.onpbx.ru:8082", user: "102", password }`
- * (SIP parolidan farqli, amoCRM vidjeti ham shuni ishlatadi). Login — `<user>@<domen>`. Parol xodimga hech qayerda ko'rinmaydi:
- * faqat egasining brauzeriga `/api/pbx/phone` orqali beriladi. API ishlamasa — sozlamada qo'lda kiritilgan parol (eski usul).
+ * (SIP parolidan farqli, amoCRM vidjeti ham shuni ishlatadi). Login — `<user>@<domen>`. Parol faqat serverda qoladi. API ishlamasa — sozlamada qo'lda kiritilgan parol (eski usul).
  */
 const vault = makeVault("insof-pbx", "pbx-webrtc-secret-v1");
 export const sealPbxSecret = vault.seal;
@@ -28,7 +27,7 @@ async function webrtcFor(ext: string): Promise<Wrtc | null> {
     const w = u?.webrtc;
     if (w?.host && w.user && w.password) v = { host: String(w.host), user: String(w.user), password: String(w.password) };
   } catch { /* API vaqtincha ishlamasa — qo'lda kiritilgan parol */ }
-  cache.set(ext, { at: Date.now(), v });
+  if (v) cache.set(ext, { at: Date.now(), v });
   return v;
 }
 
@@ -38,13 +37,13 @@ export async function phoneCreds(userId: string): Promise<PhoneCreds | null> {
   const u = await db.user.findUnique({ where: { id: userId }, select: { pbxExt: true, pbxSecret: true, fullName: true } });
   if (!u?.pbxExt) return null;
   const w = await webrtcFor(u.pbxExt);
-  if (w) {
-    const host = (process.env.ONLINEPBX_WEBRTC_HOST ?? "").trim() || (w.host.includes(":") ? w.host : `${w.host}:8082`);
-    return { url: `wss://${host}`, login: `${w.user}@${cfg.domain}`, password: w.password, ext: u.pbxExt, domain: cfg.domain, name: u.fullName };
-  }
-  const password = vault.unseal(u.pbxSecret);
-  if (!password) return null;
-  const host = (process.env.ONLINEPBX_WEBRTC_HOST ?? "").trim() || cfg.domain;
-  const port = Number(process.env.ONLINEPBX_WEBRTC_PORT ?? "") || 8082;
-  return { url: `wss://${host}:${port}`, login: `${u.pbxExt}@${cfg.domain}`, password, ext: u.pbxExt, domain: cfg.domain, name: u.fullName };
+  const password = w?.password || vault.unseal(u.pbxSecret);
+  if (!password) throw new Error("Ichki raqam uchun ulanish ma'lumoti olinmadi");
+  const override = (process.env.ONLINEPBX_WEBRTC_HOST ?? "").trim();
+  const host = override || w?.host || cfg.domain;
+  // API javobidan olingan host faqat onlinePBX domenida bo'lishi mumkin.
+  if (!override && !/^[a-z0-9-]+\.onpbx\.ru(:\d{1,5})?$/i.test(host)) throw new Error("onlinePBX manzili noto'g'ri");
+  const url = new URL(`wss://${host}`);
+  if (!host.includes(":")) url.port = (process.env.ONLINEPBX_WEBRTC_PORT ?? "").trim() || "8082";
+  return { url: url.href, login: `${w?.user ?? u.pbxExt}@${cfg.domain}`, password, ext: u.pbxExt, domain: cfg.domain, name: u.fullName };
 }
