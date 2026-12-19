@@ -22,6 +22,7 @@ type Reply = { error?: { code?: number; message?: string } };
 type Packet = Reply & { id?: number; method?: string; params?: Record<string, unknown> };
 
 const disconnected = "Telefon serveri bilan aloqa uzildi";
+const NO_REPLY = "onlinePBX javob bermadi";
 const taken = "Qo'ng'iroq tugagan yoki boshqa xodim javob berdi";
 
 /**
@@ -55,11 +56,17 @@ export class PbxLine {
     });
     ws.on("error", () => this.close("onlinePBX bilan aloqa o'rnatilmadi"));
     ws.on("close", () => this.close(disconnected));
-    ws.on("pong", () => { this.alive = true; });
+    // WebSocket ping kadrini onlinePBX ~10 s dan keyin ulanishni uzib javob beradi (1006), shuning uchun
+    // jonlilik Verto so'rovi bilan tekshiriladi: har qanday javob (xato ham) — ulanish tirik.
     this.heartbeat = setInterval(() => {
       if (!this.alive) return this.close(disconnected);
-      if (ws.readyState === WebSocket.OPEN) { this.alive = false; ws.ping(); }
-    }, 20_000);
+      if (!this.ready || ws.readyState !== WebSocket.OPEN) return;
+      this.alive = false;
+      this.rpc("echo", {}).then(
+        () => { this.alive = true; },
+        (e: Error) => { if (e.message !== disconnected && e.message !== NO_REPLY) this.alive = true; },
+      );
+    }, 25_000);
   }
 
   join(peer: Peer) {
@@ -99,7 +106,7 @@ export class PbxLine {
       const id = ++this.seq;
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        fail(new Error("onlinePBX javob bermadi"));
+        fail(new Error(NO_REPLY));
       }, 12_000);
       this.pending.set(id, (reply) => {
         clearTimeout(timer);
