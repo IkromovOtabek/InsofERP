@@ -8,6 +8,7 @@ import { control, tenantDb, tenantDbUrl, DB_NAME_RE } from "./db";
 import { passwordProblem } from "../password-policy";
 import { deriveTenantSsoKey } from "./token";
 import { isTestMode } from "../test-mode";
+import { DEFAULT_PLAN, planTenantData } from "./plans";
 import type { Tenant } from "@/generated/control";
 
 const run = promisify(execFile);
@@ -193,7 +194,8 @@ export async function provisionTenant(input: NewTenantInput): Promise<ProvisionR
   const dbName = dbNameFor(input.slug);
   const tenant = await control.tenant.create({
     data: {
-      slug: input.slug, name: input.name.trim(), domain: input.domain || null, plan: input.plan || "standard",
+      slug: input.slug, name: input.name.trim(), domain: input.domain || null, plan: input.plan || DEFAULT_PLAN,
+      ...planTenantData(input.plan || DEFAULT_PLAN),
       contactName: input.contactName || null, contactPhone: input.contactPhone || null, note: input.note || null,
       ecoApiUrl: input.ecoApiUrl || null, port, dbName, internalUrl: `http://127.0.0.1:${port}`,
       directorLogin: input.director.login, status: "PROVISIONING",

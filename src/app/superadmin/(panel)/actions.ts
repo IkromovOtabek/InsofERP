@@ -11,7 +11,8 @@ import { collectAll, collectStats } from "@/lib/control/stats";
 import { passwordProblem } from "@/lib/password-policy";
 import { clientIp } from "@/lib/login-guard";
 import { verifyAdminReauth } from "@/lib/control/reauth";
-import { billingState, resumedMark } from "@/lib/control/billing";
+import { billingState, resumedMark, syncTenantPlatform } from "@/lib/control/billing";
+import { DEFAULT_PLAN, planDef, planTenantData } from "@/lib/control/plans";
 import { isAdminRole, ROLE_LABEL } from "@/lib/control/roles";
 import type { ActionState } from "@/lib/action";
 
@@ -33,12 +34,14 @@ export async function createTenantAction(_prev: ActionState, fd: FormData): Prom
   try {
     const r = await provisionTenant({
       slug: str(fd, "slug").toLowerCase(), name: str(fd, "name"), domain: opt(fd, "domain")?.toLowerCase() ?? null,
-      plan: str(fd, "plan") || "standard", contactName: opt(fd, "contactName"), contactPhone: opt(fd, "contactPhone"),
+      plan: str(fd, "plan") || DEFAULT_PLAN, contactName: opt(fd, "contactName"), contactPhone: opt(fd, "contactPhone"),
       note: opt(fd, "note"), ecoApiUrl: opt(fd, "ecoApiUrl"),
       director: { fullName: str(fd, "directorName"), login: str(fd, "directorLogin"), password: String(fd.get("directorPassword") ?? "") },
     });
     slug = r.tenant.slug;
-    await logEvent(a.id, "TENANT_CREATE", r.tenant.id, { slug, name: r.tenant.name, port: r.tenant.port, db: r.tenant.dbName, director: r.tenant.directorLogin, envFile: r.envFile });
+    await logEvent(a.id, "TENANT_CREATE", r.tenant.id, { slug, name: r.tenant.name, port: r.tenant.port, db: r.tenant.dbName, director: r.tenant.directorLogin, envFile: r.envFile, plan: r.tenant.plan, modulesOff: r.tenant.modulesOff, userLimit: r.tenant.userLimit });
+    // Tarif modullari va foydalanuvchi chegarasi korxona bazasiga — birinchi kirishdanoq amal qilsin
+    await syncTenantPlatform(r.tenant).catch((e) => console.error("[tarif] korxonaga yozilmadi:", (e as Error).message));
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -53,17 +56,33 @@ export async function updateTenantAction(slug: string, _prev: ActionState, fd: F
   const t = await tenantBySlug(slug);
   const domain = opt(fd, "domain")?.toLowerCase() ?? null;
   if (domain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return { error: "Domen noto'g'ri" };
+  const plan = str(fd, "plan") || t.plan;
+  // Tarif almashsa va «standartlarni qo'llash» belgilangan bo'lsa — narx, foydalanuvchi chegarasi va modullar tarifdan
+  const applyPlan = plan !== t.plan && fd.get("applyPlan") === "on" && !!planDef(plan);
   const data = {
-    name: str(fd, "name") || t.name, domain, plan: str(fd, "plan") || t.plan,
+    name: str(fd, "name") || t.name, domain, plan,
     contactName: opt(fd, "contactName"), contactPhone: opt(fd, "contactPhone"), note: opt(fd, "note"), ecoApiUrl: opt(fd, "ecoApiUrl"),
+    ...(applyPlan ? planTenantData(plan) : {}),
   };
+  let updated;
   try {
-    await control.tenant.update({ where: { id: t.id }, data });
+    updated = await control.tenant.update({ where: { id: t.id }, data });
   } catch (e) {
     return { error: String(e).includes("Unique") ? "Bu domen boshqa korxonaga ulangan" : (e as Error).message };
   }
-  await logEvent(a.id, "TENANT_UPDATE", t.id, { before: { name: t.name, domain: t.domain, plan: t.plan, ecoApiUrl: t.ecoApiUrl }, after: data });
+  await logEvent(a.id, "TENANT_UPDATE", t.id, {
+    before: { name: t.name, domain: t.domain, plan: t.plan, ecoApiUrl: t.ecoApiUrl, ...(applyPlan ? { monthlyFee: t.monthlyFee?.toString() ?? null, userLimit: t.userLimit, modulesOff: t.modulesOff } : {}) },
+    after: data,
+  });
   revalidatePath(`/superadmin/korxonalar/${slug}`);
+  if (applyPlan) {
+    revalidatePath("/superadmin");
+    try {
+      await syncTenantPlatform(updated);
+    } catch (e) {
+      return { error: `Panelda saqlandi, lekin korxona bazasiga yozilmadi (soatlik tekshiruv qayta urinadi): ${(e as Error).message.split("\n")[0].slice(0, 200)}` };
+    }
+  }
   return { ok: true };
 }
 

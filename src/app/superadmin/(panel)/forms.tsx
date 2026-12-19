@@ -2,10 +2,12 @@
 
 import { useActionState, useState } from "react";
 import { Check, ExternalLink, KeyRound, Plus, Save, ShieldOff, UserPlus } from "lucide-react";
-import { Button, Field, FormError, Input, PasswordInput, Select, Textarea } from "@/components/ui";
+import { Button, Checkbox, Field, FormError, Input, PasswordInput, Select, Textarea } from "@/components/ui";
 import { PASSWORD_HINT } from "@/lib/password-policy";
 import { ADMIN_ROLES, ROLE_LABEL } from "@/lib/control/roles";
 import type { HelpTopicId } from "@/lib/control/help-content";
+import { DEFAULT_PLAN, planDef, planOptions } from "@/lib/control/plans";
+import { fmtNum } from "@/lib/format";
 import { HelpButton } from "./_help/help";
 
 /** Forma maydoni yorlig'i + «?» */
@@ -15,11 +17,18 @@ import {
   ssoAction, suspendTenantAction, updateTenantAction,
 } from "./actions";
 
-const PLANS: [string, string][] = [["standard", "Standart"], ["pro", "Pro"], ["trial", "Sinov (trial)"]];
+/** Tarif tanlovi ostidagi izoh: narx, chegara va tarkib. */
+function planHint(key: string): string | undefined {
+  const p = planDef(key);
+  if (!p) return "Eski belgi — standartlari yo'q";
+  const price = p.monthly === null ? "to'lovsiz" : `${fmtNum(p.monthly)} so'm/oy · yillik ${fmtNum(p.yearly ?? 0)}`;
+  return `${price} · ${p.userLimit ? `${p.userLimit} foydalanuvchi` : "cheksiz foydalanuvchi"} · ${p.summary}`;
+}
 
 export function NewTenantForm({ baseDomain }: { baseDomain: string | null }) {
   const [state, action, pending] = useActionState(createTenantAction, undefined);
   const [slug, setSlug] = useState("");
+  const [plan, setPlan] = useState(DEFAULT_PLAN);
   return (
     <form action={action} className="space-y-5">
       <fieldset className="grid gap-3 sm:grid-cols-2">
@@ -31,7 +40,7 @@ export function NewTenantForm({ baseDomain }: { baseDomain: string | null }) {
         <Field label="Domen" help={<HelpButton topic="form:domain" />} hint="DNS shu serverga yo'naltirilgan bo'lsin">
           <Input name="domain" key={slug} defaultValue={baseDomain && slug ? `${slug}.${baseDomain}` : ""} placeholder="sharq.insof.uz" />
         </Field>
-        <Field label="Tarif" help={<HelpButton topic="form:plan" />}><Select name="plan" defaultValue="standard">{PLANS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+        <Field label="Tarif" help={<HelpButton topic="form:plan" />} hint={planHint(plan)}><Select name="plan" value={plan} onChange={(e) => setPlan(e.target.value)}>{planOptions().map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
         <Field label="Mas'ul shaxs"><Input name="contactName" /></Field>
         <Field label="Telefon"><Input name="contactPhone" placeholder="+998 90 123 45 67" /></Field>
         <Field label="ECO API manzili" help={<HelpButton topic="form:eco" />} hint="ixtiyoriy — monitoring /v1/health ni tekshiradi"><Input name="ecoApiUrl" placeholder="https://eco.insof.uz" /></Field>
@@ -54,11 +63,15 @@ type TenantEditable = { slug: string; name: string; domain: string | null; plan:
 
 export function EditTenantForm({ t }: { t: TenantEditable }) {
   const [state, action, pending] = useActionState(updateTenantAction.bind(null, t.slug), undefined);
+  const [plan, setPlan] = useState(t.plan);
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2">
       <Field label="Nomi"><Input name="name" defaultValue={t.name} /></Field>
       <Field label="Domen" help={<HelpButton topic="form:domain" />}><Input name="domain" defaultValue={t.domain ?? ""} /></Field>
-      <Field label="Tarif"><Select name="plan" defaultValue={t.plan}>{PLANS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+      <Field label="Tarif" help={<HelpButton topic="form:plan" />} hint={planHint(plan)}>
+        <Select name="plan" value={plan} onChange={(e) => setPlan(e.target.value)}>{planOptions(t.plan).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        {plan !== t.plan && planDef(plan) && <Checkbox name="applyPlan" defaultChecked className="mt-2" label="Tarif standartlarini qo'llash: oylik narx, foydalanuvchi chegarasi, modullar" />}
+      </Field>
       <Field label="ECO API" help={<HelpButton topic="form:eco" />}><Input name="ecoApiUrl" defaultValue={t.ecoApiUrl ?? ""} /></Field>
       <Field label="Mas'ul shaxs"><Input name="contactName" defaultValue={t.contactName ?? ""} /></Field>
       <Field label="Telefon"><Input name="contactPhone" defaultValue={t.contactPhone ?? ""} /></Field>

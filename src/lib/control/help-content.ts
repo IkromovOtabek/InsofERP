@@ -719,7 +719,7 @@ const BASE = {
   },
   "form:plan": {
     title: "Tarif", group: "korxona",
-    what: "Standart, Pro yoki Sinov (trial) — hisob-kitob va hisobot uchun belgi. Hozircha imkoniyatlarni cheklamaydi.",
+    what: "Start, Biznes, Korporativ yoki Sinov (14 kun). Tarif tanlanganda korxonaga oylik narx, foydalanuvchi chegarasi va o'chiq modullar qo'yiladi; keyin ularni «Tarif tarkibi» va «Obuna» bo'limida qo'lda o'zgartirish mumkin. Mikser soni — shartnoma sharti, tizim cheklamaydi. Standart va Pro — eski belgilar, standartlari yo'q.",
   },
   "form:eco": {
     title: "ECO API manzili", group: "korxona",

@@ -21,7 +21,7 @@ import { setSuspended } from "./provision";
 
 export const SOON_DAYS = 3;
 export const PAYMENT_METHODS: Record<string, string> = { otkazma: "Bank o'tkazmasi", naqd: "Naqd", karta: "Karta" };
-export const PLAN_LABEL: Record<string, string> = { standard: "Standart", pro: "Pro", trial: "Sinov (trial)" };
+export { PLAN_LABEL } from "./plans";
 
 /* ───────── Sana (faqat kun) ───────── */
 
