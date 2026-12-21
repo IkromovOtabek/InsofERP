@@ -10,9 +10,8 @@ import { yardMonth } from "@/lib/yard-month";
 import { isoDate } from "@/lib/format";
 import { Tabs } from "@/components/ui";
 import { YardExcel } from "@/app/(app)/stock/products/new/yard-excel";
-import { bruSalesMonth } from "@/lib/bru-sales";
-import { BruSalesSummary } from "@/components/bru-sales-summary";
-import { MonthBar } from "../../month-bar";
+import { parseDayRange } from "../../month-bar";
+import { BetonView } from "./beton-view";
 
 export const dynamic = "force-dynamic";
 
@@ -39,12 +38,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     ]} />
   );
   if (beton) {
-    const report = await bruSalesMonth(ym);
     return (
-      <BiPage title="Ombor" info="Betonlar: har BRU qaysi kuni qancha beton (m³) sotgani, marka bo'yicha. Manba — Logistika → Realizatsiya qatorlari («Ortilgan joy» = BRU nomi yoki Brigadalar kartasidagi «Boshqa nomlari»; TTN «Realizatsiyaga yozish» ham shu yerga tushadi) va zayavkada BRU tanlangan reyslar (TTN yozilgan yoki yetkazilgan). Bir jo'natma ikki marta sanalmaydi." tab="stock" range={range} period={false}>
+      <BiPage title="Ombor" info="Betonlar: har BRU kartasida tanlangan davrda sotilgan beton (m³) va asosiy markalar. Davr — «Sanadan / Sanagacha» yoki «Oylar» qatoridan bitta oy. Bitta oy ichida jadval kunlar bo'yicha, bir necha oyda — oylar bo'yicha. Manba — Logistika → Realizatsiya qatorlari («Ortilgan joy» = BRU nomi yoki Brigadalar kartasidagi «Boshqa nomlari»; TTN «Realizatsiyaga yozish» ham shu yerga tushadi) va zayavkada BRU tanlangan reyslar (TTN yozilgan yoki yetkazilgan). Bir jo'natma ikki marta sanalmaydi." tab="stock" range={range} period={false}>
         {tabs}
-        <MonthBar base={BASE} month={ym} keep={{ kor: "beton" }} />
-        <BruSalesSummary report={report} month={ym} withProducts />
+        <BetonView base={BASE} range={parseDayRange(sp)} />
       </BiPage>
     );
   }
