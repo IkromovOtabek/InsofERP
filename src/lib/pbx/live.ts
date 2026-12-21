@@ -6,7 +6,7 @@ import { findDuplicates } from "@/lib/crm/clients";
 import { pbxConfig } from "./onlinepbx";
 import { ingestCall, type ParsedCall } from "./sync";
 import { pbxChanged } from "./bus";
-import { lineOperators } from "./routing";
+import { lineOperators, recentCaller } from "./routing";
 import { ringWaitMs } from "./signaling";
 
 /**
@@ -140,12 +140,19 @@ export async function liveCalls(userId: string, ownOnly = false, wakeAfter?: (ms
       },
     },
   });
+  // Qayta qo'ng'iroq avval mijozga yaqinda qo'ng'iroq qilgan operatorga (`incomingOwner` bilan bir xil)
+  const callers = new Map<string, string | null>();
+  if (sharedExt) {
+    for (const r of rows) {
+      if (r.direction === "IN" && r.state === "RINGING") callers.set(r.uuid, await recentCaller(r.phone, operators, r.startedAt.getTime()));
+    }
+  }
   const now = Date.now();
   return rows.filter((r) => {
     if (r.direction !== "IN") return true;
     if (r.state === "TALKING") return sharedExt ? r.userId === userId : !ownOnly || r.userId === userId;
     if (!me?.pbxExt || (r.ext && me.pbxExt !== r.ext)) return false;
-    const owner = r.customer?.ownerId;
+    const owner = callers.get(r.uuid) ?? r.customer?.ownerId;
     if (!owner || !sharedExt || !operators.includes(owner)) return true;
     const wait = ringWaitMs(owner, userId, r.startedAt.getTime(), now);
     if (wait > 0) wakeAfter?.(wait);
