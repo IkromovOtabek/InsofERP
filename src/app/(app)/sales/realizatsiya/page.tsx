@@ -8,12 +8,12 @@ import { canDo } from "@/lib/permissions";
 import { dateRu, fmtJami, fmtNum, fmtTiyin, isoDate, opAt } from "@/lib/format";
 import { LINE_CELLS, SOURCE_LINE_CELLS, SOURCE_NOTE_CELLS, realizationLog, realizationOptions, type AutoCell, type LogRow, type LogSource } from "@/lib/realization-log";
 import { PAY_GROUPS, type PayGroupKey } from "@/lib/order-day-sheet";
-import { Button, Callout, Input, LinkButton, PageHeader, Select, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, StatCard, Tabs } from "@/components/ui";
-import { ExcelButton } from "@/app/(app)/logistika/excel-button";
+import { Button, Callout, Input, LinkButton, PageHeader, Select, SheetTd, SheetTr, StatCard, Tabs } from "@/components/ui";
 import { DateRangeBar } from "@/components/date-range-bar";
 import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
 import { deleteRealizationAction } from "./actions";
 import { CellEdit, EntryButton, NoteButton, OptionsProvider, type CellList } from "./forms";
+import { RealizationSheet, type RealCol, type RealRow } from "./realization-sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -104,22 +104,21 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
   // Sarlavhalar qisqa, to'liq nomi `title` da; Excel eksportida to'liq nomlar qoladi.
   const clip = (text: string | null | undefined, width: string, node?: React.ReactNode) =>
     <span className={cn("block truncate", width)} title={text ?? undefined}>{node ?? text}</span>;
-  const sheet = (
-    <Sheet lang="uz" maxHeight="75vh" className="[&_td]:px-1 [&_td]:py-0.5 [&_td]:leading-5 [&_th]:px-1 [&_th]:py-1">
-      <SheetHead>
-        <tr>
-          <SheetTh tone="green">Sana</SheetTh><SheetTh tone="green" title="To'lov turi">To&apos;lov</SheetTh><SheetTh tone="green">Sotuvchi</SheetTh>
-          <SheetTh tone="green">Xaridor</SheetTh><SheetTh tone="green">Mahsulot</SheetTh><SheetTh tone="green" title="TTN №">TTN</SheetTh>
-          <SheetTh tone="green" title="Mashina (raqami)">Mashina</SheetTh><SheetTh tone="green" title="O'lchov birligi">Birlik</SheetTh><SheetTh tone="green" right>Miqdor</SheetTh>
-          <SheetTh tone="green" right title="Narx (QQSsiz)">Narx</SheetTh><SheetTh tone="yellow" right title="Dostavka (so'm)">Dost.</SheetTh><SheetTh tone="green" right title="Summa (QQSsiz)">Summa</SheetTh>
-          <SheetTh tone="green" right title="QQS 12%">QQS</SheetTh><SheetTh tone="green" right title="Jami (QQS bilan)">Jami</SheetTh><SheetTh tone="green">Guruh</SheetTh><SheetTh tone="green" title="Ortilgan joy (BSU / Sklad)">Ortilgan</SheetTh>
-          <SheetTh tone="green" title="Boradigan manzil">Manzil</SheetTh><SheetTh tone="green" title="Izoh (TTN, mashina, telefon)">Izoh</SheetTh><SheetTh tone="green" title="Xaridor (spravka nomi)">Spravka</SheetTh>
-          {(canAuto || canManual) && <SheetTh tone="green"><span className="sr-only">Amal</span></SheetTh>}
-        </tr>
-      </SheetHead>
-      <tbody>
-        {rows.length === 0 && <SheetTr><SheetTd colSpan={20} center muted className="py-8">Bu davrda jo&apos;natma yo&apos;q</SheetTd></SheetTr>}
-        {rows.map((r) => {
+  const COLS: RealCol[] = [
+    { key: "date", title: "Sana", short: "Sana", kind: "date" }, { key: "pay", title: "To'lov turi", short: "To'lov", kind: "text" },
+    { key: "seller", title: "Sotuvchi", short: "Sotuvchi", kind: "text" }, { key: "customer", title: "Xaridor", short: "Xaridor", kind: "text" },
+    { key: "product", title: "Mahsulot", short: "Mahsulot", kind: "text" }, { key: "ttn", title: "TTN №", short: "TTN", kind: "text" },
+    { key: "vehicle", title: "Mashina (raqami)", short: "Mashina", kind: "text" }, { key: "unit", title: "O'lchov birligi", short: "Birlik", kind: "text" },
+    { key: "qty", title: "Miqdor", short: "Miqdor", kind: "num", right: true }, { key: "price", title: "Narx (QQSsiz)", short: "Narx", kind: "num", right: true, frac: 3 },
+    { key: "delivery", title: "Dostavka (so'm)", short: "Dost.", kind: "num", right: true, frac: 3, tone: "yellow" },
+    { key: "net", title: "Summa (QQSsiz)", short: "Summa", kind: "num", right: true, frac: 3 }, { key: "vat", title: "QQS 12%", short: "QQS", kind: "num", right: true, frac: 3 },
+    { key: "total", title: "Jami (QQS bilan)", short: "Jami", kind: "num", right: true, frac: 3 }, { key: "group", title: "Guruh", short: "Guruh", kind: "text" },
+    { key: "loadPlace", title: "Ortilgan joy (BSU / Sklad)", short: "Ortilgan", kind: "text" }, { key: "destination", title: "Boradigan manzil", short: "Manzil", kind: "text" },
+    { key: "note", title: "Izoh (TTN, mashina, telefon)", short: "Izoh", kind: "text" }, { key: "refName", title: "Xaridor (spravka nomi)", short: "Spravka", kind: "text" },
+  ];
+  /** Filtr qiymati: son — 3 xonagacha yaxlitlangan matn, 0 — bo'sh katak */
+  const fv = (v: number) => (Math.abs(v) < 0.0005 ? "" : String(Number(v.toFixed(3))));
+  const realRows: RealRow[] = rows.map((r, i) => {
           const auto = r.source === "AUTO";
           // Reysdan qatorda to'ldirilmagan maydon — taklif, kulrang
           const hint = (k: "loadPlace" | "destination" | "note" | "refName") => auto && !r.filled?.[k] && "text-slate-400";
@@ -144,7 +143,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
                 : node
               : edit(field, label, field === "refName" && r.refName === r.customer ? "" : r[field], node, { list, placeholder: field === "refName" ? r.customer : undefined });
           const ttnNode = r.tripId && tripLink ? <Link href={`/trips/${r.tripId}`} className="font-medium hover:underline">{r.ttn}</Link> : r.ttn;
-          return (
+          const node = (
             <SheetTr key={r.key} className={cn(!auto && "bg-amber-50/40")}>
               {/* Qo'lda qator — chap chetida sariq chiziq (alohida yozuv qatorni balandlatmasin) */}
               <SheetTd className={cn("whitespace-nowrap tabular", !auto && "shadow-[inset_3px_0_0_var(--color-amber-400)]")}>
@@ -201,24 +200,17 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
               )}
             </SheetTr>
           );
-        })}
-      </tbody>
-      {rows.length > 0 && (
-        <SheetFoot>
-          <tr>
-            <SheetTd colSpan={8}>Jami: {rows.length} qator</SheetTd>
-            <SheetTd right className="whitespace-normal">{qtyText}</SheetTd>
-            <SheetTd />
-            <SheetTd right>{fmtJami(sum((r) => r.delivery))}</SheetTd>
-            <SheetTd right>{fmtJami(sum((r) => r.net))}</SheetTd>
-            <SheetTd right>{fmtJami(sum((r) => r.vat))}</SheetTd>
-            <SheetTd right>{fmtJami(sum((r) => r.total))}</SheetTd>
-            <SheetTd colSpan={canAuto || canManual ? 6 : 5} />
-          </tr>
-        </SheetFoot>
-      )}
-    </Sheet>
-  );
+    return {
+      key: r.key, node,
+      v: {
+        date: isoDate(r.date), pay: r.payLabel, seller: r.seller ?? "", customer: r.customer ?? "", product: r.product ?? "", ttn: r.ttn ?? "",
+        vehicle: r.vehicle ?? "", unit: r.unit ?? "", qty: fv(r.qty), price: fv(r.price), delivery: fv(r.delivery), net: fv(r.net), vat: fv(r.vat),
+        total: fv(r.total), group: r.group ?? "", loadPlace: r.loadPlace ?? "", destination: r.destination ?? "", note: r.note ?? "", refName: r.refName ?? "",
+      },
+      qty: r.qty, unit: r.unit, delivery: r.delivery, net: r.net, vat: r.vat, total: r.total, tripId: r.tripId ?? null, excel: excelRows[i]!,
+    };
+  });
+  const sheet = <RealizationSheet cols={COLS} rows={realRows} actionCol={canAuto || canManual} file={`Realizatsiya ${period}`} />;
 
   // `data-wide` — qobiqning 1400px cheklovi olinadi, varaq ekranning ikki yoniga yoyiladi
   const body = (
@@ -240,7 +232,6 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
           <div className="flex flex-wrap items-center gap-2">
             {canManual && <ExcelImportOnly module="sales" win="realizatsiya"><LinkButton href="/sales/realizatsiya/import" variant="secondary"><FileSpreadsheet size={16} /> Excel&apos;dan import</LinkButton></ExcelImportOnly>}
             {canManual && <EntryButton clientToken={randomUUID()} />}
-            <ExcelButton file={`Realizatsiya ${period}`} sheets={[{ name: "Realizatsiya", rows: excelRows }]} />
           </div>
         )}
       />
