@@ -15,7 +15,10 @@ import { db } from "@/lib/db";
 import { addProductStockLines } from "@/lib/product-stock";
 import { taskProgress } from "@/lib/tasks";
 import { tripLoaded, tripDelivered } from "@/lib/trips";
-import { addProductDefect, deleteProductDefect } from "@/lib/defects";
+import { addProductDefect, addProductDefectLines, deleteProductDefect, reduceProductDefects } from "@/lib/defects";
+import { yardMonth } from "@/lib/yard-month";
+import { brigadeDefectSums, monthRange } from "@/lib/brigade-pay";
+import { brigadeSheet } from "@/lib/hr/brigade-sheet";
 import { brigadeProducts, ownerOverview, ownerTurnover, splitByOwners, transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
 import { defaultWarehouse } from "@/lib/warehouse";
 
@@ -144,6 +147,41 @@ async function main() {
   check("ustunlar: brigadalar, oxirida umumiy hovli", tv.columns.at(-1)?.owner === null && [A.id, B.id, C.id].every((id) => tv.columns.some((c) => c.owner === id)), tv.columns.map((c) => c.name));
   const old = await ownerTurnover({ from: new Date("2000-01-01T00:00:00"), to: from });
   check("davrdan oldin — plita qatori yo'q", !old.rows.some((x) => x.productId === plita.id), old.rows.length);
+
+  section("9. Kiritish bilan birga brak — hovlida yaroqlisi qoladi, summasi oylikdan ushlanadi");
+  const D = await db.brigade.create({ data: { name: `QA D-brigada ${tag}` } });
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const { from: mFrom, to: mTo } = monthRange(ym);
+  const cell = async () => (await yardMonth(ym, wh.id)).blocks.find((b) => b.brigadeId === D.id)?.rows.find((x) => x.productId === plita.id)?.days[now.getDate() - 1];
+  const held = async () => (await brigadeDefectSums(mFrom, mTo, [D.id])).get(D.id)?.sum ?? 0;
+  const line = { productId: plita.id, qty: 10, brigadeId: D.id };
+  r = await addProductStockLines({ warehouseId: wh.id, lines: [{ ...line, brak: 11, reason: "Boshqa" }] }, actor);
+  check("brak ishlab chiqarilganidan ko'p — rad", "error" in r && /ko'p bo'lolmaydi/.test(r.error), r);
+  r = await addProductStockLines({ warehouseId: wh.id, lines: [{ ...line, brak: 2 }] }, actor);
+  check("sababsiz brak — rad, hech narsa yozilmadi", "error" in r && !(await cell())?.in, r);
+  const bt = `qa-bo-brak-${tag}-0000001`;
+  r = await addProductStockLines({ warehouseId: wh.id, lines: [{ ...line, brak: 2, reason: "Boshqa" }], clientToken: bt }, actor);
+  let c = await cell();
+  check("10 dona, shundan 2 brak → qoldiq 8", "ok" in r && c?.in === 10 && c.brak === 2 && c.out === 2 && c.close === 8, { r, c });
+  r = await addProductStockLines({ warehouseId: wh.id, lines: [{ ...line, brak: 2, reason: "Boshqa" }], clientToken: bt }, actor);
+  check("takror yuborilsa brak ikkinchi marta yozilmaydi", "ok" in r && r.dup && (await held()) === 200_000, await held());
+  check("brigada varag'ida (vedomost manbasi) ham 200 000 ushlanadi", (await brigadeSheet(ym, D.id))?.brakAuto === 200_000);
+  let e = await addProductDefectLines({ date: now, warehouseId: wh.id, lines: [{ productId: plita.id, qty: 9, reason: "Boshqa", brigadeId: D.id }] }, U);
+  check("katak: brigada omboridan ko'p — rad", "error" in e, e);
+  e = await addProductDefectLines({ date: now, warehouseId: wh.id, lines: [{ productId: plita.id, qty: 3, reason: "Boshqa", brigadeId: D.id }] }, U);
+  c = await cell();
+  check("katak: yana 3 brak → 5, qoldiq 5, ushlanma 500 000", "ok" in e && c?.brak === 5 && c.close === 5 && (await held()) === 500_000, { e, c });
+  const red = { warehouseId: wh.id, productId: plita.id, brigadeId: D.id, day: now };
+  const other = await reduceProductDefects({ ...red, qty: 1 }, { userId: "boshqa", role: "WAREHOUSE" });
+  check("birovning brakini kamaytirib bo'lmaydi", "error" in other && (await held()) === 500_000, other);
+  const less = await reduceProductDefects({ ...red, qty: 4 }, { userId: U, role: "WAREHOUSE" });
+  c = await cell();
+  check("5 → 1: bitta yozuv o'chdi, ikkinchisi kamaydi; qoldiq 9, ushlanma 100 000", "ok" in less && c?.brak === 1 && c.close === 9 && (await held()) === 100_000, { less, c });
+  const last = await db.productDefect.findFirst({ where: { brigadeId: D.id }, select: { id: true } });
+  await deleteProductDefect(last!.id, { userId: U, role: "DIRECTOR" });
+  c = await cell();
+  check("qisman kamaytirilgan brak o'chirilsa faqat qolgani qaytadi (qoldiq 10)", c?.close === 10 && (await held()) === 0, c);
 
   done();
 }

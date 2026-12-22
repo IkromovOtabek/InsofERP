@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
 import { parseForm, zDec, zStr, zOpt, MAX_AMOUNT, type ActionState } from "@/lib/action";
 import { addProductStockLines, stockDay } from "@/lib/product-stock";
-import { addProductDefectLines } from "@/lib/defects";
+import { addProductDefectLines, reduceProductDefects } from "@/lib/defects";
 import { transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
 import { reduceManualOutput, reduceManualOutputLines } from "@/lib/yard-moves";
 
@@ -18,6 +18,9 @@ const schema = z.object({
   qty: z.array(z.coerce.number({ message: "Miqdor raqam bo'lsin" }).int("Miqdor butun son bo'lsin").positive("Miqdor 0 dan katta bo'lsin").max(MAX_AMOUNT, "Qiymat juda katta")),
   // Har qator qaysi brigada omboriga; bo'sh — umumiy hovli (`lib/brigade-products.ts`)
   brigadeId: z.array(z.string()).optional(),
+  // Miqdor ichidan nechtasi brak (bo'sh — yo'q) va sababi
+  brak: z.array(z.string()).default([]),
+  reason: z.array(z.string()).default([]),
   note: zOpt,
 });
 
@@ -33,7 +36,8 @@ export async function addStock(_prev: ActionState, fd: FormData): Promise<Action
   const raw = fd.get("clientToken");
   // Brigada majburiy tanlanadi (formada); «umumiy» — umumiy hovli, ombor belgisiz
   if (d.brigadeId && d.brigadeId.some((b) => !b)) return { error: "Har qatorda qaysi brigadaga ekanini tanlang (yoki «Umumiy hovli»)" };
-  const lines = d.productId.map((productId, i) => { const b = d.brigadeId?.[i]; return { productId, qty: d.qty[i] ?? 0, brigadeId: b && b !== "umumiy" ? b : null }; });
+  const lines = d.productId.map((productId, i) => { const b = d.brigadeId?.[i]; return { productId, qty: d.qty[i] ?? 0, brigadeId: b && b !== "umumiy" ? b : null, brak: Number((d.brak[i] ?? "").replace(/\s/g, "") || 0), reason: d.reason[i] ?? "" }; });
+  if (lines.some((l) => !Number.isInteger(l.brak) || l.brak < 0)) return { error: "Brak soni butun son bo'lsin" };
   const res = await addProductStockLines({ lines, warehouseId: d.warehouseId, date: d.date, note: d.note, clientToken: typeof raw === "string" ? raw : null }, { userId: s.userId, role: s.role });
   if ("error" in res) return { error: res.error };
   revalidatePath("/stock");
@@ -43,7 +47,9 @@ export async function addStock(_prev: ActionState, fd: FormData): Promise<Action
   // Xomashyo sarfi natijasi: skladdan avtomatik berilgani / skladda ham yetmagani (brigada qoldig'i minusda)
   const cut = (xs: string[]) => (xs.length ? encodeURIComponent(xs.join("; ").slice(0, 600)) : "");
   const sarf = `${res.issued.length ? `&berildi=${cut(res.issued)}` : ""}${res.deficit.length ? `&yetmadi=${cut(res.deficit)}` : ""}`;
-  redirect(`/stock?tab=capacity&qoshildi=${new Set(d.productId).size}&jami=${total}${res.dup ? "&takror=1" : ""}${sarf}`);
+  const brak = lines.reduce((a, l) => a + l.brak, 0);
+  const brakQ = brak && !res.dup ? `&brak=${brak}${res.noPrice.length ? `&narxsiz=${cut(res.noPrice)}` : ""}` : "";
+  redirect(`/stock?tab=capacity&qoshildi=${new Set(d.productId).size}&jami=${total}${res.dup ? "&takror=1" : ""}${sarf}${brakQ}`);
 }
 
 const gridSchema = z.object({
@@ -109,6 +115,37 @@ export async function reduceStockGrid(input: z.input<typeof reduceSchema>): Prom
   revalidatePath("/stock");
   revalidatePath(`/stock/products/${r.data.productId}`);
   return { ok: true, note: `Kamaytirildi: −${res.removed} dona` };
+}
+
+const brakCellSchema = reduceSchema.extend({
+  /** Farq: musbat — yangi brak, manfiy — kamaytirish */
+  qty: z.number().int("Brak soni butun son bo'lsin").refine((v) => v !== 0 && Math.abs(v) <= MAX_AMOUNT, "Miqdor noto'g'ri"),
+  reason: z.string().trim().min(1, "Brak sababini tanlang"),
+});
+
+/**
+ * «Excel ko'rinish»: «Brak» katagi. Oshgani — yangi brak yozuvi (shu brigada omboridan chiqadi, oyligidan ushlanadi),
+ * kamaygani — yozuv kamayadi yoki o'chadi. Qoidasi `lib/defects.ts` da.
+ */
+export async function setBrakCell(input: z.input<typeof brakCellSchema>): Promise<ActionState> {
+  const s = await requireAction("stock", "products");
+  const r = brakCellSchema.safeParse(input);
+  if (!r.success) return { error: r.error.issues[0]?.message ?? "Ma'lumot noto'g'ri" };
+  const { warehouseId, productId, brigadeId, qty, reason } = r.data;
+  const date = stockDay(r.data.date);
+  if ("error" in date) return date;
+  let note: string | undefined;
+  if (qty > 0) {
+    const res = await addProductDefectLines({ date, warehouseId, lines: [{ productId, brigadeId, qty, reason }] }, s.userId);
+    if ("error" in res) return { error: res.error };
+    if (res.noPrice.length) note = "mahsulot narxi kiritilmagan, oylikdan ushlanadigan summa 0";
+  } else {
+    const res = await reduceProductDefects({ warehouseId, productId, brigadeId, day: date, qty: -qty }, s);
+    if ("error" in res) return { error: res.error };
+  }
+  revalidatePath("/stock");
+  revalidatePath(`/stock/products/${productId}`);
+  return { ok: true, note };
 }
 
 const reduceFormSchema = z.object({

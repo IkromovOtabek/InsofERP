@@ -4,9 +4,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, Loader2, Plus } from "lucide-react";
-import { addStockGrid, reduceStockGrid } from "../actions";
+import { addStockGrid, reduceStockGrid, setBrakCell } from "../actions";
 import { ProductPicker, type CatalogGroup, type CatalogProduct } from "@/components/product-picker";
-import { SheetTd, SheetTh } from "@/components/ui";
+import { Select, SheetTd, SheetTh } from "@/components/ui";
 import type { ProductCreate } from "@/lib/catalog";
 import type { YardCell, YardMonthBlock, YardMonthRow } from "@/lib/yard-month";
 import { fmtNum } from "@/lib/format";
@@ -17,21 +17,27 @@ const n3 = (v: number) => fmtNum(v, 3);
 /** Nol — bo'sh (Excel'dagidek), qoldiq esa 0 ham ko'rinadi */
 const blank = (v: number) => (Math.abs(v) < 0.0005 ? "" : n3(v));
 const key = (b: string, p: string, d: number) => `${b}|${p}|${d}`;
+/** «Brak» katagi kaliti — «Ishlab ch.» kalitiga qo'shimcha */
+const BRAK = "|brak";
+const zero = (): YardCell => ({ in: 0, out: 0, brak: 0, close: 0 });
 /** Yopishqoq chap ustunlar: № va mahsulot nomi */
 const STICKY_NO = "sticky left-0 z-[5] w-10 min-w-10 bg-white";
 // Tor ekranda kun ustunlariga joy qolsin: nom 11rem, oy jami ustunlari 4rem dan (2026-12-12: bugungi kun «Dekabr» ostida qolib ketardi)
 const STICKY_NAME = "sticky left-10 z-[5] w-44 min-w-44 max-w-44 bg-white text-left";
-/** O'ngga yopishqoq oy jami (Ishlab ch. / Chiqim / Qoldiq): har ustun 4.5rem, chap chegarasi qalin */
-const MONTH_COL = ["sticky right-32 z-[5] w-16 min-w-16 max-w-16 border-l-2 border-l-slate-300", "sticky right-16 z-[5] w-16 min-w-16 max-w-16", "sticky right-0 z-[5] w-16 min-w-16 max-w-16"];
+/** O'ngga yopishqoq oy jami (Ishlab ch. / Brak / Chiqim / Qoldiq): har ustun 4rem, chap chegarasi qalin; Brak — faqat kiritishda */
+const MONTH_IN = "z-[5] w-16 min-w-16 max-w-16 border-l-2 border-l-slate-300";
+const MONTH_BRAK = "sticky right-32 z-[5] w-16 min-w-16 max-w-16";
+const MONTH_COL = ["sticky right-32 " + MONTH_IN, "sticky right-16 z-[5] w-16 min-w-16 max-w-16", "sticky right-0 z-[5] w-16 min-w-16 max-w-16"];
 
 type Shown = { row: YardMonthRow; days: YardCell[]; month: YardCell };
 
 /**
  * «Mahsulot 12» varag'i ko'rinishi: brigada bloklari × oyning har kuni (Ishlab ch. / Chiqim / Qoldiq), oy jami, tannarx va sotuv summasi.
  * Ochiq kunlardagi (bugun va o'tgan 31 kun) «Ishlab ch.» katagi tahrirlanadi: yangi son eskisidan ko'p bo'lsa farqi brigada omboriga kirim
- * bo'ladi (oddiy formadagi kabi — xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). Kamaytirish bu yerda yo'q.
+ * bo'ladi (oddiy formadagi kabi — xomashyo retsept bo'yicha sarflanadi, brigada varag'iga tushadi). «Brak» katagi (faqat kiritishda) —
+ * brigada omboridan chiqadi va oyligidan ushlanadi; ko'rish rejimida brak «Chiqim» ichida, Excel varag'idagidek.
  */
-export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products = [], groups = [], canCreateProduct = false, showPrices, canReduce, readOnly = false }: {
+export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, today, minDate, warehouses, warehouseId, products = [], groups = [], canCreateProduct = false, showPrices, canReduce, reasons = [], readOnly = false }: {
   ym: string; monthLabel: string; prevHref: string; nextHref: string | null;
   days: number; blocks: YardMonthBlock[];
   /** YYYY-MM-DD: tahrir oynasi */
@@ -42,6 +48,8 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   showPrices: boolean;
   /** «Ishlab ch.»ni kamaytirish / 0 qilish / bo'shatish (`stock.yard_edit`, sukut: direktor) */
   canReduce: boolean;
+  /** Brak sabablari (kiritish rejimi) */
+  reasons?: string[];
   /** Faqat ko'rish (Tahlil → Ombor → Tayyor mahsulot): katak yozilmaydi, mahsulot qo'shilmaydi, bo'sh qatorlar sukut bo'yicha yashirin */
   readOnly?: boolean;
 }) {
@@ -60,6 +68,10 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   const [q, setQ] = useState("");
   const [hideEmpty, setHideEmpty] = useState(readOnly);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Yangi yoziladigan brak kataklari sababi */
+  const [reason, setReason] = useState(reasons[0] ?? "");
+  const withBrak = !readOnly;
+  const cols = withBrak ? 4 : 3;
   const box = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -82,10 +94,10 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     el.scrollLeft = Math.max(0, th.offsetLeft - left - Math.max(0, free - th.offsetWidth - 8));
   }, [ym]);
 
-  /** Serverdagi (sahifa bilan kelgan) «Ishlab ch.» qiymati */
+  /** Serverdagi (sahifa bilan kelgan) «Ishlab ch.» / «Brak» qiymati */
   const propIn = (k: string) => {
-    const [bid, pid, d] = k.split("|");
-    return blocks.find((b) => (b.brigadeId ?? "") === bid)?.rows.find((r) => r.productId === pid)?.days[Number(d) - 1]?.in ?? 0;
+    const [bid, pid, d, brak] = k.split("|");
+    return blocks.find((b) => (b.brigadeId ?? "") === bid)?.rows.find((r) => r.productId === pid)?.days[Number(d) - 1]?.[brak ? "brak" : "in"] ?? 0;
   };
   const baseOf = (k: string, fromProp: number) => saved[k] ?? fromProp;
 
@@ -110,23 +122,27 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   /** Tahrir hisobga olingan qator: Ishlab ch. kiritilgan son bo'yicha, qoldiq qayta yig'iladi */
   const shown = (bid: string, row: YardMonthRow): Shown => {
     let bal = row.open;
-    const month: YardCell = { in: 0, out: 0, close: 0 };
-    const out = row.days.map((c, i) => {
-      const k = key(bid, row.productId, i + 1);
-      const base = baseOf(k, c.in);
+    const month = zero();
+    const val = (k: string, fromProp: number) => {
+      const base = baseOf(k, fromProp);
       const raw = edits[k];
       const v = raw === undefined || raw.trim() === "" ? base : Number(raw);
-      const inn = Number.isFinite(v) ? v : base;
-      bal = Math.round((bal + inn - c.out) * 1000) / 1000;
-      month.in += inn; month.out += c.out;
-      return { in: inn, out: c.out, close: bal };
+      return Number.isFinite(v) ? v : base;
+    };
+    const out = row.days.map((c, i) => {
+      const k = key(bid, row.productId, i + 1);
+      const inn = val(k, c.in), brak = val(k + BRAK, c.brak);
+      const out = c.out - c.brak + brak;
+      bal = Math.round((bal + inn - out) * 1000) / 1000;
+      month.in += inn; month.out += out; month.brak += brak;
+      return { in: inn, out, brak, close: bal };
     });
     month.close = bal;
     return { row, days: out, month };
   };
   const emptyRow = (productId: string): YardMonthRow => {
     const p = byId.get(productId);
-    return { productId, name: p?.name ?? "Mahsulot", open: 0, days: dayList.map(() => ({ in: 0, out: 0, close: 0 })), month: { in: 0, out: 0, close: 0 }, cost: null, price: Number(p?.price ?? 0) };
+    return { productId, name: p?.name ?? "Mahsulot", open: 0, days: dayList.map(zero), month: zero(), cost: null, price: Number(p?.price ?? 0) };
   };
   const blockRows = (b: YardMonthBlock): Shown[] => {
     const bid = b.brigadeId ?? "";
@@ -135,8 +151,8 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     return rows.map((r) => shown(bid, r));
   };
   const sumRows = (rows: Shown[]) => ({
-    days: dayList.map((_, i) => rows.reduce((a, r) => ({ in: a.in + r.days[i]!.in, out: a.out + r.days[i]!.out, close: a.close + r.days[i]!.close }), { in: 0, out: 0, close: 0 })),
-    month: rows.reduce((a, r) => ({ in: a.in + r.month.in, out: a.out + r.month.out, close: a.close + r.month.close }), { in: 0, out: 0, close: 0 }),
+    days: dayList.map((_, i) => rows.reduce((a, r) => ({ in: a.in + r.days[i]!.in, out: a.out + r.days[i]!.out, brak: a.brak + r.days[i]!.brak, close: a.close + r.days[i]!.close }), zero())),
+    month: rows.reduce((a, r) => ({ in: a.in + r.month.in, out: a.out + r.month.out, brak: a.brak + r.month.brak, close: a.close + r.month.close }), zero()),
     cost: rows.reduce((a, r) => a + r.month.close * (r.row.cost ?? 0), 0),
     sale: rows.reduce((a, r) => a + r.month.close * r.row.price, 0),
   });
@@ -151,15 +167,16 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
   const commit = (k: string) => {
     const raw = edits[k];
     if (raw === undefined) return;
-    const [bid, pid, d] = k.split("|") as [string, string, string];
+    const [bid, pid, d, isBrak] = k.split("|") as [string, string, string, string?];
+    const may = canReduce || !!isBrak; // brakni kamaytirish huquqi yozuv bo'yicha — serverda
     const base = savedNow.current[k] ?? propIn(k);
-    const at = `${pad(Number(d))}.${ym.slice(5)} · ${byId.get(pid)?.name ?? "Mahsulot"}`;
-    if (raw.trim() === "" && (base === 0 || !canReduce)) { dropEdit(k); if (base !== 0) setMsg({ ok: false, text: `${at}: katakni bo'shatib bo'lmaydi — kamaytirish direktorda` }); return; }
+    const at = `${pad(Number(d))}.${ym.slice(5)} · ${byId.get(pid)?.name ?? "Mahsulot"}${isBrak ? " · brak" : ""}`;
+    if (raw.trim() === "" && (base === 0 || !may)) { dropEdit(k); if (base !== 0) setMsg({ ok: false, text: `${at}: katakni bo'shatib bo'lmaydi — kamaytirish direktorda` }); return; }
     // Bo'sh katak — 0 (direktor kirimni butunlay olib tashlaydi)
     const num = raw.trim() === "" ? 0 : Number(raw);
     if (num === base) { if (!(k in savedNow.current)) dropEdit(k); return; }
     if (!Number.isInteger(num) || num < 0) { dropEdit(k); setMsg({ ok: false, text: `${at}: butun son yozing` }); return; }
-    if (num < base && !canReduce) { dropEdit(k); markCell(k, "err"); setMsg({ ok: false, text: `${at}: ${n3(base)} dan kamaytirib bo'lmaydi — kamaytirish direktorda` }); return; }
+    if (num < base && !may) { dropEdit(k); markCell(k, "err"); setMsg({ ok: false, text: `${at}: ${n3(base)} dan kamaytirib bo'lmaydi — kamaytirish direktorda` }); return; }
     const prev = savedNow.current[k];
     savedNow.current[k] = num;
     setSaved({ ...savedNow.current });
@@ -168,12 +185,15 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     setMsg(null);
     const line = { date: iso(Number(d)), productId: pid, brigadeId: bid, qty: num - base };
     queue.current = queue.current.then(async () => {
-      let err: string | null = null;
+      let err: string | null = null, extraNote = "";
       try {
-        const r = line.qty < 0
+        const r = isBrak
+          ? await setBrakCell({ warehouseId, ...line, reason })
+          : line.qty < 0
           ? await reduceStockGrid({ warehouseId, date: line.date, productId: pid, brigadeId: bid, qty: -line.qty })
           : await addStockGrid({ warehouseId, clientToken: crypto.randomUUID(), lines: [line] });
         if (r?.error) err = r.error;
+        else if (isBrak && r?.note) extraNote = ` (${r.note})`;
       } catch { err = "Aloqa uzildi — qayta yozing"; }
       if (err) {
         if (prev === undefined) delete savedNow.current[k]; else savedNow.current[k] = prev;
@@ -183,7 +203,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
         setMsg({ ok: false, text: `${at}: ${err}` });
       } else {
         markCell(k, null);
-        setMsg({ ok: true, text: `Saqlandi: ${at} — ${line.qty > 0 ? "+" : "−"}${Math.abs(line.qty)} dona` });
+        setMsg({ ok: true, text: `Saqlandi: ${at} — ${line.qty > 0 ? "+" : "−"}${Math.abs(line.qty)} dona${extraNote}` });
       }
       setBusy((n) => n - 1);
       router.refresh();
@@ -198,7 +218,7 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     // Pastda katak bo'lmasa ham Enter saqlaydi (keyin blur ham chaqiradi — `savedNow` tufayli ikkinchi marta yozilmaydi)
     const k = e.currentTarget.dataset.k;
     if (k) commit(k);
-    const list = [...(box.current?.querySelectorAll<HTMLInputElement>(`input[data-day="${e.currentTarget.dataset.day}"]`) ?? [])];
+    const list = [...(box.current?.querySelectorAll<HTMLInputElement>(`input[data-day="${e.currentTarget.dataset.day}"][data-f="${e.currentTarget.dataset.f}"]`) ?? [])];
     list[list.indexOf(e.currentTarget) + dir]?.focus();
   };
 
@@ -209,8 +229,20 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     (!needle || r.row.name.toLowerCase().includes(needle)) &&
     (!hideEmpty || Math.abs(r.row.open) > 0.0005 || r.days.some((c) => Math.abs(c.in) > 0.0005 || Math.abs(c.out) > 0.0005));
   const priceCols = showPrices ? 4 : 0;
-  const width = 2 + days * 3 + 3 + priceCols;
+  const width = 2 + days * cols + cols + priceCols;
 
+  /** Tahrirlanadigan katak: «Ishlab ch.» (yashil) yoki «Brak» (qizil) */
+  const input = (k: string, d: number, base: number, brak = false) => (
+    <td className={cn("ui-std px-1 py-0.5", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
+      <input inputMode="numeric" data-day={d} data-f={brak ? "brak" : "in"} data-k={k} aria-label={`${pad(d)}.${ym.slice(5)} ${brak ? "brak" : "ishlab chiqarildi"}`}
+        className={cn("h-6 cursor-text rounded-md px-1.5 text-right outline-none ring-1 ring-inset focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400", brak ? "w-12 bg-red-50/60 text-red-600 ring-red-200 hover:ring-red-400" : "w-16 bg-emerald-50/60 text-emerald-700 ring-emerald-200 hover:ring-emerald-400")}
+        value={edits[k] ?? (baseOf(k, base) ? String(baseOf(k, base)) : "")}
+        onFocus={(e) => { e.currentTarget.select(); if (cellSt[k] === "err") markCell(k, null); }}
+        onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setEdits((s) => ({ ...s, [k]: v })); }}
+        onBlur={() => commit(k)}
+        onKeyDown={move} />
+    </td>
+  );
   const cells = (c: YardCell[], strong = false, edit?: { bid: string; pid: string; base: YardCell[] }) => c.map((x, i) => {
     const d = i + 1;
     const tone = d === todayDay ? "yellow" : undefined;
@@ -218,27 +250,21 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
     return (
       <Fragment key={d}>
         {edit && editable(d) ? (
-          <td className={cn("ui-std px-1 py-0.5", d === todayDay && "bg-amber-50", cellSt[k] === "saving" && "bg-sky-100", cellSt[k] === "err" && "bg-red-100")}>
-            <input inputMode="numeric" data-day={d} data-k={k} aria-label={`${pad(d)}.${ym.slice(5)} ishlab chiqarildi`}
-              className="h-6 w-16 cursor-text rounded-md bg-emerald-50/60 px-1.5 text-right text-emerald-700 outline-none ring-1 ring-inset ring-emerald-200 hover:ring-emerald-400 focus:bg-white focus:text-slate-900 focus:ring-2 focus:ring-brand-400"
-              value={edits[k] ?? (baseOf(k, edit.base[i]!.in) ? String(baseOf(k, edit.base[i]!.in)) : "")}
-              onFocus={(e) => { e.currentTarget.select(); if (cellSt[k] === "err") markCell(k, null); }}
-              onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ""); setEdits((s) => ({ ...s, [k]: v })); }}
-              onBlur={() => commit(k)}
-              onKeyDown={move} />
-          </td>
+          input(k, d, edit.base[i]!.in)
         ) : (
           edit ? (
             // Brigada qatori, lekin bu kun yopiq: sabab sichqoncha ustida
             <td className="ui-std text-right whitespace-nowrap text-emerald-700" {...(tone ? { "data-t": tone } : null)} title={iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"}>{blank(x.in)}</td>
           ) : <SheetTd right tone={tone} strong={strong} className="text-emerald-700">{blank(x.in)}</SheetTd>
         )}
-        <SheetTd right tone={tone} strong={strong} className="text-red-600">{blank(x.out)}</SheetTd>
+        {withBrak && (edit && editable(d) ? input(k + BRAK, d, edit.base[i]!.brak, true) : <SheetTd right tone={tone} strong={strong} className="text-red-600">{blank(x.brak)}</SheetTd>)}
+        <SheetTd right tone={tone} strong={strong} className="text-red-600">{blank(withBrak ? x.out - x.brak : x.out)}</SheetTd>
         <SheetTd right tone={tone} strong>{n3(x.close)}</SheetTd>
       </Fragment>
     );
   });
   // Narx ustunlari kunlardan keyin, oy jami esa eng oxirida — o'ng chetga yopishib turadi
+  const monthIn = withBrak ? "sticky right-48 " + MONTH_IN : MONTH_COL[0]!;
   const tail = (m: YardCell, cost: number | null, price: number | null, costSum: number, saleSum: number, strong = false) => (
     <>
       {showPrices && <>
@@ -247,8 +273,9 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
         <SheetTd right>{price ? fmtNum(price) : ""}</SheetTd>
         <SheetTd right strong={strong}>{blank(saleSum)}</SheetTd>
       </>}
-      <SheetTd right tone="blue" strong={strong} className={cn(MONTH_COL[0], "text-emerald-700")}>{blank(m.in)}</SheetTd>
-      <SheetTd right tone="blue" strong={strong} className={cn(MONTH_COL[1], "text-red-600")}>{blank(m.out)}</SheetTd>
+      <SheetTd right tone="blue" strong={strong} className={cn(monthIn, "text-emerald-700")}>{blank(m.in)}</SheetTd>
+      {withBrak && <SheetTd right tone="blue" strong={strong} className={cn(MONTH_BRAK, "text-red-600")}>{blank(m.brak)}</SheetTd>}
+      <SheetTd right tone="blue" strong={strong} className={cn(MONTH_COL[1], "text-red-600")}>{blank(withBrak ? m.out - m.brak : m.out)}</SheetTd>
       <SheetTd right tone="blue" strong className={MONTH_COL[2]}>{n3(m.close)}</SheetTd>
     </>
   );
@@ -267,12 +294,17 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
           <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-4 w-4 accent-brand-500" />
           Bo&apos;sh qatorlarni yashirish
         </label>
+        {withBrak && (
+          <label className="flex items-center gap-1.5 text-sm text-slate-600">Brak sababi
+            <Select value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 w-48">{reasons.map((x) => <option key={x} value={x}>{x}</option>)}</Select>
+          </label>
+        )}
         {warehouses.length > 1 && (
           <div className="flex flex-wrap gap-1">
             {warehouses.map((w) => <Link key={w.id} href={w.href} className={cn("rounded-full border px-3 py-1.5 text-sm", w.id === warehouseId ? "border-brand-400 bg-brand-50 font-semibold text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{w.name}</Link>)}
           </div>
         )}
-        {!readOnly && <div role="status" className={cn("ml-auto flex items-center gap-1.5 text-sm", busy ? "text-sky-700" : msg?.ok === false ? "text-red-600" : "text-emerald-700")}>
+        {!readOnly && <div role="status" className={cn("ml-auto flex min-w-48 flex-1 items-center justify-end gap-1.5 text-right text-sm", busy ? "text-sky-700" : msg?.ok === false ? "text-red-600" : "text-emerald-700")}>
           {busy ? <><Loader2 size={15} className="animate-spin" /> Saqlanmoqda…</> : msg ? <>{msg.ok && <Check size={15} />} {msg.text}</> : <span className="text-slate-500">Katakka son yozing — o&apos;zi saqlanadi</span>}
         </div>}
       </div>
@@ -283,14 +315,14 @@ export function YardExcel({ ym, monthLabel, prevHref, nextHref, days, blocks, to
             <tr>
               <SheetTh rowSpan={2} className={cn(STICKY_NO, "z-20 bg-slate-50")}>№</SheetTh>
               <SheetTh rowSpan={2} className={cn(STICKY_NAME, "z-20 bg-slate-50")}>Nomi mahsulot</SheetTh>
-              {dayList.map((d) => <th key={d} colSpan={3} {...(d === todayDay ? { "data-today": "" } : {})} title={readOnly || editable(d) ? undefined : iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
+              {dayList.map((d) => <th key={d} colSpan={cols} {...(d === todayDay ? { "data-today": "" } : {})} title={readOnly || editable(d) ? undefined : iso(d) > today ? "Kelajak kun — hali kiritib bo'lmaydi" : "31 kundan eski — kiritib bo'lmaydi"} className={cn("border-r border-b border-slate-200 px-2 py-1.5 text-center text-[12.5px] font-semibold whitespace-nowrap", d === todayDay ? "bg-amber-100 text-amber-900" : "bg-slate-50 text-slate-600")}>{pad(d)}.{ym.slice(5)}.{ym.slice(0, 4)}</th>)}
               {showPrices && <><SheetTh rowSpan={2}>Tannarx</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh><SheetTh rowSpan={2}>Sotuv narxi</SheetTh><SheetTh rowSpan={2}>Summa</SheetTh></>}
-              <SheetTh colSpan={3} tone="blue" className="sticky right-0 z-20 border-l-2 border-l-slate-300" title="Oy jami — avtomatik, kiritilmaydi">{monthLabel.split(" ")[0]}</SheetTh>
+              <SheetTh colSpan={cols} tone="blue" className="sticky right-0 z-20 border-l-2 border-l-slate-300" title="Oy jami — avtomatik, kiritilmaydi">{monthLabel.split(" ")[0]}</SheetTh>
             </tr>
             <tr>
               {[...dayList, 0].map((d) => (
                 <Fragment key={d}>
-                  {["Ishlab ch.", "Chiqim", "Qoldiq"].map((t, i) => <SheetTh key={t} tone={d === 0 ? "blue" : d === todayDay ? "yellow" : "head"} className={cn("px-1.5 py-1 text-[11.5px]", d === 0 && cn(MONTH_COL[i], "z-20"))}>{t}</SheetTh>)}
+                  {([["Ishlab ch.", monthIn], ...(withBrak ? [["Brak", MONTH_BRAK]] : []), ["Chiqim", MONTH_COL[1]], ["Qoldiq", MONTH_COL[2]]] as [string, string][]).map(([t, col]) => <SheetTh key={t} tone={d === 0 ? "blue" : d === todayDay ? "yellow" : "head"} className={cn("px-1.5 py-1 text-[11.5px]", d === 0 && cn(col, "z-20"))}>{t}</SheetTh>)}
                 </Fragment>
               ))}
             </tr>

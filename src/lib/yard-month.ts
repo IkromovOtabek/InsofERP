@@ -14,7 +14,8 @@ import { brigadeLabel } from "./issue-target";
  * Faol brigadada barcha faol dona mahsulot qatori bor (harakatsiz — nol); umumiy hovli va nofaol brigada — faqat harakati borlari.
  * Tanlangan sklad bo'yicha; kun chegarasi server vaqti (Asia/Tashkent), boshqa sklad hisobotlari kabi.
  */
-export type YardCell = { in: number; out: number; close: number };
+/** `brak` — `out` ning brak qismi (kiritish varag'ida alohida ustun) */
+export type YardCell = { in: number; out: number; brak: number; close: number };
 export type YardMonthRow = { productId: string; name: string; open: number; days: YardCell[]; month: YardCell; cost: number | null; price: number };
 /** `brigadeId` null — umumiy hovli (brigadasiz) */
 export type YardMonthBlock = { brigadeId: string | null; name: string; rows: YardMonthRow[] };
@@ -31,7 +32,7 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
   const dona = { productId: { not: null }, product: { unit: { not: "m3" } }, warehouseId } as const;
   const [opening, moves, products, brigades] = await Promise.all([
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: from } }, _sum: { qty: true } }),
-    db.stockMove.findMany({ where: { ...dona, date: { gte: from, lt: to } }, select: { date: true, qty: true, type: true, refId: true, productId: true, ownerBrigadeId: true } }),
+    db.stockMove.findMany({ where: { ...dona, date: { gte: from, lt: to } }, select: { date: true, qty: true, type: true, refType: true, refId: true, productId: true, ownerBrigadeId: true } }),
     db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, price: true, isActive: true } }),
     db.brigade.findMany({ where: { OR: [{ isActive: true, isBru: false }, { ownedMoves: { some: { warehouseId, productId: { not: null } } } }] }, select: { id: true, name: true, isActive: true, isBru: true, leader: { select: { fullName: true } } } }),
   ]);
@@ -46,7 +47,7 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
     if (!m) { m = new Map(); byOwner.set(k, m); }
     let r = m.get(p.id);
     if (!r) {
-      r = { productId: p.id, name: p.name, open: 0, days: Array.from({ length: days }, () => ({ in: 0, out: 0, close: 0 })), month: { in: 0, out: 0, close: 0 }, cost: costs?.get(p.id) ?? null, price: Number(p.price) };
+      r = { productId: p.id, name: p.name, open: 0, days: Array.from({ length: days }, () => ({ in: 0, out: 0, brak: 0, close: 0 })), month: { in: 0, out: 0, brak: 0, close: 0 }, cost: costs?.get(p.id) ?? null, price: Number(p.price) };
       m.set(p.id, r);
     }
     return r;
@@ -67,6 +68,7 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
     const made = mv.type === "PRODUCTION_OUTPUT" || (q > 0 && mv.type === "ADJUSTMENT" && mv.refId === MANUAL_OUTPUT_REF);
     if (made) c.in = r3(c.in + q);
     else c.out = r3(c.out - q);
+    if (mv.refType === "ProductDefect") c.brak = r3(c.brak - q);
   }
   // Excel'dagidek: har faol brigadada barcha faol tayyor mahsulot qatori (harakati bo'lmasa ham — nol bilan, son kiritish uchun)
   const active = products.filter((p) => p.isActive);
@@ -78,6 +80,7 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
       c.close = bal;
       r.month.in = r3(r.month.in + c.in);
       r.month.out = r3(r.month.out + c.out);
+      r.month.brak = r3(r.month.brak + c.brak);
     }
     r.month.close = bal;
   }

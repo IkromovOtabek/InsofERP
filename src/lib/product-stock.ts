@@ -2,6 +2,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { lockStock } from "./stock-lock";
 import { consumeForManual } from "./brigade-stock";
+import { noPriceNames, writeDefect } from "./defects";
 import { MAX_AMOUNT } from "./action";
 import { isoDate } from "./format";
 import { ISSUE_BACK_DAYS } from "./stock-issue";
@@ -57,12 +58,13 @@ export async function addProductStock(
  * Bir nechta mahsulotni bitta formada (Sklad → Tayyor mahsulot qo'shish): bir sklad, bir sana, bir izoh; hammasi bitta
  * tranzaksiyada — biror qator xato bo'lsa hech biri yozilmaydi. Har qator — qaysi brigada omboriga (bo'sh — umumiy hovli,
  * `lib/brigade-products.ts`); bitta mahsulot bir necha brigadaga bo'linadi. Bir mahsulot bir brigadaga ikki qatorda
- * bo'lsa — miqdori qo'shiladi. Bir martalik kalit birinchi harakatga yoziladi — takror yuborilgan forma butunlay `dup` bo'ladi.
+ * bo'lsa — miqdori qo'shiladi. `brak` — ishlab chiqarilgan `qty` ichidan nechtasi brak: to'liq soni kirim bo'ladi, brak shu
+ * tranzaksiyaning o'zida hisobdan chiqadi va brigada oyligidan ushlanadi (`lib/defects.ts`). Bir martalik kalit birinchi harakatga yoziladi — takror yuborilgan forma butunlay `dup` bo'ladi.
  */
 export async function addProductStockLines(
-  input: { lines: { productId: string; qty: number; brigadeId?: string | null }[]; warehouseId: string; note?: string | null; clientToken?: string | null; date?: string | null },
+  input: { lines: { productId: string; qty: number; brigadeId?: string | null; brak?: number; reason?: string | null }[]; warehouseId: string; note?: string | null; clientToken?: string | null; date?: string | null },
   actor: { userId: string; role: Role },
-): Promise<{ ok: true; dup: boolean; count: number; issued: string[]; deficit: string[] } | { error: string }> {
+): Promise<{ ok: true; dup: boolean; count: number; issued: string[]; deficit: string[]; noPrice: string[] } | { error: string }> {
   if (!input.warehouseId) return { error: "Sklad tanlanmagan" };
   if (!input.lines.length) return { error: "Kamida bitta mahsulot qatori kerak" };
   if (input.lines.length > MAX_LINES) return { error: `Bir yo'la ${MAX_LINES} qatordan ko'p bo'lmasin` };
@@ -72,6 +74,11 @@ export async function addProductStockLines(
     if (!Number.isInteger(l.qty)) return { error: `${at}Miqdor butun son bo'lsin` };
     if (!(l.qty > 0)) return { error: `${at}Miqdor 0 dan katta bo'lsin` };
     if (l.qty > MAX_AMOUNT) return { error: `${at}Qiymat juda katta` };
+    if (l.brak) {
+      if (!Number.isInteger(l.brak) || l.brak < 0) return { error: `${at}Brak soni butun son bo'lsin` };
+      if (l.brak > l.qty) return { error: `${at}Brak (${l.brak}) ishlab chiqarilganidan (${l.qty}) ko'p bo'lolmaydi` };
+      if (!l.reason?.trim()) return { error: `${at}Brak sababini tanlang` };
+    }
   }
   // Kalit: mahsulot|brigada (bo'sh — umumiy hovli)
   const merged = new Map<string, { productId: string; brigadeId: string | null; qty: number }>();
@@ -89,7 +96,7 @@ export async function addProductStockLines(
   if ("error" in date) return date;
   const brigadeIds = [...new Set([...merged.values()].map((m) => m.brigadeId).filter((x): x is string => !!x))];
   const [products, wh, brigades] = await Promise.all([
-    db.product.findMany({ where: { id: { in: [...perProduct.keys()] } }, select: { id: true, code: true, name: true, unit: true } }),
+    db.product.findMany({ where: { id: { in: [...perProduct.keys()] } }, select: { id: true, code: true, name: true, unit: true, price: true } }),
     db.warehouse.findFirst({ where: { id: input.warehouseId, isActive: true }, select: { id: true } }),
     brigadeIds.length ? db.brigade.findMany({ where: { id: { in: brigadeIds }, isActive: true }, select: { id: true, name: true } }) : [],
   ]);
@@ -117,11 +124,17 @@ export async function addProductStockLines(
       await audit(tx, actor.userId, "CREATE", "StockMove", m.id, undefined, { product: p.code, qty, brigade: brigadeId ? brigadeName.get(brigadeId) : null, note, date, consumed: used?.rows ?? 0 });
       first = false;
     }
+    for (const l of input.lines) {
+      if (!l.brak) continue;
+      const r = await writeDefect(tx, { productId: l.productId, qty: l.brak, reason: l.reason!.trim(), brigadeId: l.brigadeId || null, note, date }, byId.get(l.productId)!, actor.userId, { warehouseId: wh.id, check: false });
+      if ("error" in r) throw new Error(r.error);
+    }
     return { issued, deficit };
   }).catch((e: Error) => {
     if (clientToken && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return "dup" as const;
     throw e;
   });
-  if (res === "dup") return { ok: true, dup: true, count: merged.size, issued: [], deficit: [] };
-  return { ok: true, dup: false, count: merged.size, ...res };
+  if (res === "dup") return { ok: true, dup: true, count: merged.size, issued: [], deficit: [], noPrice: [] };
+  const noPrice = noPriceNames(products.filter((p) => input.lines.some((l) => l.brak && l.brigadeId && l.productId === p.id)));
+  return { ok: true, dup: false, count: merged.size, ...res, noPrice };
 }
