@@ -173,6 +173,8 @@ export const NAV: NavItem[] = [
   // Oy yopish: bo'lim × oy jadvali. Yopish — `moliya.period_close` (buxgalteriya), ochish — `moliya.period_reopen` (direktor beradi).
   // Ruxsat berilgan boshqa xodimga ham ochiladi (perms tugma rejimi `@oyyopish`)
   { href: "/moliya/oy-yopish", label: "Oy yopish",     roles: ["ACCOUNTING", "FINANCE"], group: "Moliya" },
+  // Bank (perechisleniye) operatsiyalarining 1C navbati va moslash — `lib/onec`; yozish `moliya.onec` (buxgalteriya)
+  { href: "/moliya/1c",   label: "1C",                 roles: ["ACCOUNTING", "FINANCE"], group: "Moliya" },
   // Tizimga o'tish sanasidagi qoldiqlar (mijoz/yetkazuvchi qarzi, kassa, tayyor mahsulot) — kiritish direktor va buxgalteriya;
   // Finance ko'radi va yetkazuvchining boshlang'ich qarzini to'laydi ("Yetkazuvchiga to'lash" huquqi — shu sahifada).
   // /settings ostida bo'lsa ham alohida band: eng uzun prefiks qoidasi bo'yicha shu rollarga ochiq, qolgan sozlamalar yopiq.

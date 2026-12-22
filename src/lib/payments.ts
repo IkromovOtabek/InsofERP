@@ -193,6 +193,7 @@ export async function linkPaymentToInvoice(paymentId: string, invoiceId: string,
           customerId: p.customerId, orderId: p.orderId, cashAccountId: p.cashAccountId, amount: rest, date: p.date,
           note: [p.note, `qoldiq — ${inv.invoiceNo} ga bog'langandan ortgan`].filter(Boolean).join(" · "),
           createdById: p.createdById,
+          splitFromId: p.splitFromId ?? p.id, // bankda bitta tushum — 1C ga bitta hujjat bo'lib ketadi
         },
       });
       await audit(tx, userId, "CREATE", "Payment", q.id, undefined, { ...q, splitFrom: p.id });

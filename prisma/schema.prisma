@@ -3164,6 +3164,8 @@ model Payment {
   createdAt     DateTime @default(now())
   /// Pulni kim qabul qildi/kiritdi (kassir, buxgalter; eski yozuvlarda bo'sh)
   createdById   String?
+  /// Schyotga bog'lashda bo'lingan to'lovning asl qatori (`linkPaymentToInvoice`): bankdagi bitta tushum 1C ga bitta hujjat bo'lib ketadi
+  splitFromId   String?
 
   customer    Customer       @relation(fields: [customerId], references: [id])
   createdBy   User?          @relation("PaymentCreatedBy", fields: [createdById], references: [id])
@@ -6003,4 +6005,80 @@ model FmsDevice {
 
   @@index([accountId])
   @@index([vehicleId])
+}
+
+/// 1C ga bank (perechisleniye) operatsiyalarini uzatish sozlamasi — bitta qator (`lib/onec`)
+model OneCConfig {
+  id        String    @id @default("main")
+  enabled   Boolean   @default(false)
+  /// Shu sanadan boshlab yozuvlar navbatga tushadi; oldingilari 1C da allaqachon bor deb hisoblanadi
+  startDate DateTime?
+  syncedAt  DateTime?
+  updatedAt DateTime  @updatedAt
+}
+
+/// Moslash: ERP hisobi / manbasi → 1C hisobi va moddasi.
+/// key: "acc:<CashAccount.id>" | "cat:<CashCategory.id>" | "pay" (mijoz to'lovi) | "transfer" (hisoblararo o'tkazma)
+model OneCMap {
+  key       String   @id
+  /// 1C buxgalteriya hisobi: bank uchun 5110, qolganida — korrespondent hisob (4010, 6010…)
+  account   String
+  /// Bank uchun — hisob raqami (1C dagi bilan bir xil), qolganida — pul oqimi moddasi nomi
+  name      String?
+  /// Kontragent (INN bilan) shart — bo'lmasa hujjat yuborilmaydi
+  needParty Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+enum OneCSource {
+  PAYMENT
+  CASH_TX
+}
+
+enum OneCStatus {
+  BLOCKED // to'ldirish kerak (`problems`)
+  READY // navbatda
+  SENT // 1C da bor
+  ERROR // 1C qabul qilmadi
+  SKIPPED // buxgalter chetga qo'ydi — yuborilmaydi
+}
+
+enum OneCOp {
+  CREATE
+  UPDATE // yuborilgandan keyin ERP'da o'zgargan
+  CANCEL // yuborilgandan keyin ERP'da bekor qilingan / o'chirilgan
+}
+
+/// 1C navbati: har bank operatsiyasiga bitta qator. Manba bilan solishtirib yangilanadi (`lib/onec/sync.ts`).
+model OneCDoc {
+  id         String     @id @default(cuid())
+  source     OneCSource
+  sourceId   String
+  status     OneCStatus
+  op         OneCOp     @default(CREATE)
+  income     Boolean
+  date       DateTime
+  amount     Decimal    @db.Decimal(18, 2)
+  /// ERP'dagi holat (hisob, manba, kontragent, izoh) — ro'yxatda ko'rsatish uchun
+  facts      Json
+  /// 1C ga ketadigan tayyor hujjat (moslashdan keyin); to'ldirilmagan bo'lsa bo'sh obyekt
+  payload    Json       @default("{}")
+  problems   String[]   @default([])
+  /// ERP'dagi hozirgi holat xeshi va 1C dagi holat xeshi — farq qilsa qayta yuboriladi
+  factHash   String
+  sentHash   String?
+  /// Qatorning o'zi o'zgarganini bilish uchun (bekorga yozilmasin)
+  stateSig   String
+  /// Buxgalter «1C da bor» deb belgilagan (tizim yubormagan)
+  manual     Boolean    @default(false)
+  remoteRef  String?
+  sentAt     DateTime?
+  attempts   Int        @default(0)
+  lastError  String?
+  skipReason String?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@unique([source, sourceId])
+  @@index([status, date])
 }

@@ -139,6 +139,7 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "kategoriyalar", label: "Kassa kategoriyalari", paths: ["/moliya/kategoriyalar"], actions: ["categories"] },
     { key: "reja", label: "To'lov rejasi va kalendar", paths: ["/moliya/tolov-rejasi", "/moliya/kalendar"], actions: ["plan"] },
     { key: "oyyopish", label: "Oy yopish", paths: ["/moliya/oy-yopish"], actions: ["period_close", "period_reopen"] },
+    { key: "onec", label: "1C", paths: ["/moliya/1c"], actions: ["onec"] },
     { key: "tannarx", label: "Tannarx sozlamalari (Tahlil oynasida)", actions: ["cost"] },
   ],
   employees: [

@@ -20,6 +20,7 @@ export async function register() {
   startNazoratWatch(isTestMode());
   startDataHealthWatch(isTestMode());
   startStaffRatingWatch(isTestMode());
+  startOneCWatch(isTestMode());
   if (!isTestMode()) return;
   try {
     assertSafeTestEnv();
@@ -125,5 +126,15 @@ function startStaffRatingWatch(test: boolean) {
   if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
   if (process.env.NEXT_RUNTIME === "nodejs") {
     void import("./lib/bi/staff").then((m) => m.startStaffRatingWatch()).catch((e) => console.error("[staff-rating] ishga tushmadi", e));
+  }
+}
+
+/** 1C navbati (`lib/onec/sync.ts`): bank operatsiyalari bilan solishtirish, tashqariga so'rov yo'q. `ONEC_WATCH=off` — o'chirish. */
+function startOneCWatch(test: boolean) {
+  if (process.env.INSOF_MODE === "control" || process.env.NEXT_PHASE === "phase-production-build") return;
+  const flag = (process.env.ONEC_WATCH ?? "").trim().toLowerCase();
+  if (flag === "off" || (test && flag !== "on")) return;
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./lib/onec/sync").then((m) => m.startOneCWatch()).catch((e) => console.error("[onec] ishga tushmadi", e));
   }
 }

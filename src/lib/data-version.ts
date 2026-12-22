@@ -16,14 +16,21 @@ import { db } from "./db";
  */
 const NOISE = [
   "VisitLog", "InputMemory", "Notification", "TripPosition", "MobileDevice", "TelegramLinkCode",
+  "FmsAccount", "FmsDevice", // GPS qurilmalar joyi har 30 soniyada — xaritaning o'z so'rovi bor
   "PasswordResetCode", "SmsLog", "SmmVideoJob", "CompanySettings", "_prisma_migrations",
+  "OneCConfig", // har 5 daqiqalik solishtirish belgisi (`syncedAt`)
   "StaffRating", // har soatlik xodimlar bahosi — hamma sahifani yangilamasin (Xodimlar sahifasi o'zi yangilanadi)
 ];
 
+/** Telefoniya jadvallari: qo'ng'iroq davomida bir necha marta yoziladi — faqat qo'ng'iroq ko'rsatadigan CRM sahifalari uchun. */
+const CALLS = ["CrmCall", "CrmCallIntent"];
+
+/** «asosiy.qo'ng'iroqlar» — `LiveRefresh` CRM'dan tashqarida faqat birinchi qismga qaraydi (`versionFor`). */
 export async function dataVersion(): Promise<string> {
-  const [r] = await db.$queryRaw<{ v: bigint | null }[]>`
-    SELECT SUM(n_tup_ins + n_tup_del + CASE WHEN relname = 'Trip' THEN 0 ELSE n_tup_upd END) AS v
+  const [r] = await db.$queryRaw<{ v: bigint | null; c: bigint | null }[]>`
+    SELECT SUM(n_tup_ins + n_tup_del + CASE WHEN relname = 'Trip' THEN 0 ELSE n_tup_upd END) FILTER (WHERE relname::text <> ALL(${CALLS}::text[])) AS v,
+           SUM(n_tup_ins + n_tup_del + n_tup_upd) FILTER (WHERE relname::text = ANY(${CALLS}::text[])) AS c
     FROM pg_stat_user_tables
     WHERE schemaname = current_schema() AND relname::text <> ALL(${NOISE}::text[])`;
-  return String(r?.v ?? 0);
+  return `${r?.v ?? 0}.${r?.c ?? 0}`;
 }
