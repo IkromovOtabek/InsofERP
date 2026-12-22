@@ -100,7 +100,7 @@ export function DialPad({ pbx }: { pbx: boolean }) {
           onChange={(e) => { setPhone(e.target.value); lookup(e.target.value); }} aria-label="Telefon raqami" aria-invalid={state?.field === "phone"} className="text-base" />
         <Button type="submit" disabled={pending || !phone.trim()}><Phone size={15} /> {pending ? "Ulanmoqda…" : "Qo'ng'iroq"}</Button>
       </div>
-      {found && <p className="text-sm text-slate-600">Bazada: <Link href={`/crm/mijozlar/${found.id}`} className="font-medium text-slate-900 underline">{found.name}</Link></p>}
+      {found && <p className="text-sm text-slate-600">Bazada: <Link href={`/crm/mijozlar/${found.id}`} prefetch={false} className="font-medium text-slate-900 underline">{found.name}</Link></p>}
       {found === null && <p className="text-sm text-slate-500">Bazada yo&apos;q — <Link href={`/crm/mijozlar/new?phone=${encodeURIComponent(phone)}`} className="font-medium text-slate-900 underline">mijoz yaratish</Link></p>}
       {state?.ok && <p role="status" className="text-sm text-emerald-700">{state.note}</p>}
       <FormError error={localErr ?? state?.error} />

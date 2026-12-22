@@ -108,7 +108,7 @@ export function VehicleActivity({ r, period, base, plate, tripsClosed, ordersOpe
                 <Td className="whitespace-nowrap text-sm tabular">{dateTime(t.date)}</Td>
                 <Td><TripLink id={t.id} noteNo={t.noteNo} plain={tripsClosed} /></Td>
                 <Td className="text-sm">
-                  {ordersOpen ? <Link href={`/orders/${t.orderId}`} className="font-medium tabular hover:underline">{t.orderNo}</Link> : <span className="font-medium tabular">{t.orderNo}</span>}
+                  {ordersOpen ? <Link href={`/orders/${t.orderId}`} prefetch={false} className="font-medium tabular hover:underline">{t.orderNo}</Link> : <span className="font-medium tabular">{t.orderNo}</span>}
                   <div className="text-xs text-slate-500">{t.customer}</div>
                 </Td>
                 <Td className="max-w-xs truncate text-sm">{t.place}</Td>

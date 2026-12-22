@@ -333,7 +333,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
       })()}
 
       <Card className="mt-5">
-        <CardHeader title="Yetkazish" icon={MapPin} action={<Link href={`/orders/${t.orderId}`} className="text-sm text-slate-500 hover:text-slate-900">Zayavkaga o'tish →</Link>} />
+        <CardHeader title="Yetkazish" icon={MapPin} action={<Link href={`/orders/${t.orderId}`} prefetch={false} className="text-sm text-slate-500 hover:text-slate-900">Zayavkaga o'tish →</Link>} />
         <DL items={[
           ...(t.bru ? [{ k: "BRU", v: t.bru }] : []),
           ...(t.driverReason ? [{ k: "Boshqa haydovchi sababi", v: `${t.driver.fullName} — ${t.driverReason}` }] : []),

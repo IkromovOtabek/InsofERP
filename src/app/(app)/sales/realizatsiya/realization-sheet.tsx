@@ -1,21 +1,31 @@
 "use client";
 
-import { Fragment, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { FilterX } from "lucide-react";
 import { fmtJami, fmtNum, fmtTiyin } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button, ColumnFilter, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, type FilterOption, type SheetTone, type SortDir } from "@/components/ui";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
+import { RealizationRow, dmy, type RealCan, type RealRow } from "./realization-row";
 
 export type RealColKind = "date" | "num" | "text";
 /** Ustun: `title` — filtr oynasidagi to'liq nomi, `short` — sarlavhadagi qisqa nomi, `frac` — son ustunining kasr xonasi. */
 export type RealCol = { key: string; title: string; short: string; kind: RealColKind; tone?: SheetTone; right?: boolean; frac?: number };
-/** Qator: `v` — har ustunning filtr qiymati (sana — YYYY-MM-DD, son — matn, bo'sh — ""), `node` — serverda chizilgan qator. */
-export type RealRow = {
-  key: string; v: Record<string, string>; node: React.ReactNode;
-  qty: number; unit: string; delivery: number; net: number; vat: number; total: number; tripId: string | null;
-  excel: Record<string, string | number | null>;
+/** Filtr qiymati (sana — YYYY-MM-DD, son — 3 xonagacha yaxlitlangan matn, 0 va bo'sh — ""). */
+const val = (r: RealRow, key: string, pays: RealCan["pays"]): string => {
+  if (key === "date") return r.iso;
+  if (key === "pay") return pays[r.pay];
+  const v = r[key as keyof RealRow];
+  return typeof v === "number" ? (Math.abs(v) < 0.0005 ? "" : String(Number(v.toFixed(3)))) : typeof v === "string" ? v : "";
 };
+/** Excel — varaqdagi ustunlar tartibida, to'liq nomlar bilan. */
+const excelOf = (r: RealRow, pays: RealCan["pays"]): Record<string, string | number | null> => ({
+  "Sana": dmy(r.iso), "To'lov turi": pays[r.pay], "Sotuvchi": r.seller, "Xaridor": r.customer, "Mahsulot": r.product,
+  "TTN №": r.ttn, "Mashina (raqami)": r.vehicle, "O'lchov": r.unit, "Miqdor": r.qty, "Narx (QQSsiz)": r.price, "Dostavka (so'm)": r.delivery || null,
+  "Summa (QQSsiz)": r.net, "QQS 12%": r.vat || null, "Jami": r.total, "Guruh": r.group, "Ortilgan joy (BSU / Sklad)": r.loadPlace,
+  "Boradigan manzil": r.destination, "Izoh (TTN, mashina, telefon)": r.note, "Xaridor (spravka nomi)": r.refName,
+  "Manba": r.auto ? "Reysdan" : "Qo'lda",
+});
 
 /** Birdan chiziladigan qatorlar: har qatorda ~19 katak va qalamcha — butun oy birdan chizilsa brauzer qotardi. */
 const CHUNK = 100;
@@ -35,17 +45,19 @@ const optCmp = (c: RealCol) => (a: FilterOption, b: FilterOption) =>
 
 /**
  * Realizatsiya varag'i — har ustun sarlavhasida Excel kabi filtr va saralash (`ColumnFilter`), brauzerda.
- * Qatorlar serverda chiziladi (katak qalamchalari bilan), bu yerda faqat filtrlanadi/tartiblanadi; jami qatori va
+ * Serverdan ixcham ma'lumot keladi, qatorni `RealizationRow` chizadi (faqat ekrandagi qismi); filtr, jami qatori va
  * Excel yuklamasi ko'rinib turgan (filtrdan o'tgan) qatorlar bo'yicha.
  */
-export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCol[]; rows: RealRow[]; actionCol: boolean; file: string }) {
+export function RealizationSheet({ cols, rows, can, file }: { cols: RealCol[]; rows: RealRow[]; can: RealCan; file: string }) {
+  const actionCol = can.auto || can.manual;
+  const pays = can.pays;
   const [filters, setFilters] = useState<Record<string, Set<string>>>({});
   const [sort, setSort] = useState<{ key: string; dir: SortDir } | null>(null);
   const [limit, setLimit] = useState(CHUNK);
   const colOf = useMemo(() => new Map(cols.map((c) => [c.key, c])), [cols]);
 
   const passes = useCallback((r: RealRow, except?: string) =>
-    Object.entries(filters).every(([k, set]) => k === except || set.has(r.v[k] ?? "")), [filters]);
+    Object.entries(filters).every(([k, set]) => k === except || set.has(val(r, k, pays))), [filters, pays]);
 
   const shown = useMemo(() => {
     const list = rows.filter((r) => passes(r));
@@ -53,16 +65,16 @@ export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCo
     if (!c || !sort) return list; // sukut — serverdagi tartib (yangi kun tepada)
     const dir = sort.dir === "asc" ? 1 : -1;
     const cmp = (a: RealRow, b: RealRow) => {
-      const x = a.v[c.key] ?? "", y = b.v[c.key] ?? "";
+      const x = val(a, c.key, pays), y = val(b, c.key, pays);
       return c.kind === "num" ? (Number(x) || 0) - (Number(y) || 0) : x.localeCompare(y, "uz", { numeric: true });
     };
     return list.map((r, i) => ({ r, i })).sort((a, b) => dir * cmp(a.r, b.r) || a.i - b.i).map((x) => x.r);
-  }, [rows, passes, sort, colOf]);
+  }, [rows, passes, sort, colOf, pays]);
 
   const filtered = Object.keys(filters).length > 0;
   const optionsFor = (c: RealCol) => () => {
     const m = new Map<string, number>();
-    for (const r of rows) if (passes(r, c.key)) { const v = r.v[c.key] ?? ""; m.set(v, (m.get(v) ?? 0) + 1); }
+    for (const r of rows) if (passes(r, c.key)) { const v = val(r, c.key, pays); m.set(v, (m.get(v) ?? 0) + 1); }
     return [...m].map(([value, count]) => ({ value, label: optLabel(c, value), count })).sort(optCmp(c));
   };
   const setFilter = (k: string, v: Set<string> | null) => setFilters((f) => { const n = { ...f }; if (v) n[k] = v; else delete n[k]; return n; });
@@ -87,7 +99,7 @@ export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCo
             </>
           )}
         </div>
-        <ExcelButton file={file} load={async () => [{ name: "Realizatsiya", rows: shown.map((r) => r.excel) }]} />
+        <ExcelButton file={file} load={async () => [{ name: "Realizatsiya", rows: shown.map((r) => excelOf(r, pays)) }]} />
       </div>
       <Sheet lang="uz" maxHeight="75vh" className="[&_td]:px-1 [&_td]:py-0.5 [&_td]:leading-5 [&_th]:px-1 [&_th]:py-1">
         <SheetHead>
@@ -111,7 +123,7 @@ export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCo
           {shown.length === 0 && (
             <SheetTr><SheetTd colSpan={colCount} center muted className="py-8">{rows.length ? "Filtrga mos qator yo'q" : "Bu davrda jo'natma yo'q"}</SheetTd></SheetTr>
           )}
-          {shown.slice(0, limit).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+          {shown.slice(0, limit).map((r) => <RealizationRow key={r.key} r={r} can={can} />)}
           {shown.length > limit && (
             <SheetTr><SheetTd colSpan={colCount} center className="py-2">
               <span className="inline-flex flex-wrap items-center gap-2">

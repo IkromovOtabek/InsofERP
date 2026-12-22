@@ -65,7 +65,7 @@ export function ClientForm({ id, values, sources, clientTypes, users, manager, c
               <li key={x.id} className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{x.name}</span>
                 <span className="text-xs">({x.by === "inn" ? T.field.inn : T.field.phone}{x.inCrm ? "" : ` · ${T.clients.notCrm}`})</span>
-                <Link href={`/crm/mijozlar/${x.id}`} className="inline-flex items-center gap-1 font-medium underline">{T.form.dupOpen} <ExternalLink size={13} /></Link>
+                <Link href={`/crm/mijozlar/${x.id}`} prefetch={false} className="inline-flex items-center gap-1 font-medium underline">{T.form.dupOpen} <ExternalLink size={13} /></Link>
               </li>
             ))}
           </ul>

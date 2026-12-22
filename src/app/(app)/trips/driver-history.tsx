@@ -136,7 +136,7 @@ export async function DriverTrips({ driverId }: { driverId: string }) {
             {trips.length === 0 && <Empty text="Bu haydovchida hali reys yo'q" />}
             {trips.map((t) => (
               <Tr key={t.id}>
-                <Td><Link href={`/trips/${t.id}`} className="font-medium hover:underline">{t.deliveryNoteNo}</Link></Td>
+                <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium hover:underline">{t.deliveryNoteNo}</Link></Td>
                 <Td>{dateTime(t.createdAt)}</Td>
                 <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td>
                 <Td>{t.vehicle.plate}</Td>

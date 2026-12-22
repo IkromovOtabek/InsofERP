@@ -230,7 +230,7 @@ export function ChargeRow({ row, month, canEdit, showTenant }: { row: ChargeRowD
   return (
     <SheetTr className={cn(!row.isActive && "opacity-60")}>
       <SheetTd strong className="sticky left-0 z-[1] max-w-72 whitespace-normal bg-white">
-        <Link href={`/arenda/dokon/${row.shopId}`} className="hover:underline">{row.name}</Link>
+        <Link href={`/arenda/dokon/${row.shopId}`} prefetch={false} className="hover:underline">{row.name}</Link>
         {(showTenant || row.former) && row.tenantName && <span className="block text-xs font-normal text-slate-500">{row.tenantName}{row.former ? " · sobiq ijarachi" : ""}</span>}
         {daily && <span className="block text-xs font-normal text-slate-500">kunlik · {row.days ?? "?"} kun × {fmtNum(row.bankRate + row.cashRate)}</span>}
       </SheetTd>

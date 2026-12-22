@@ -232,7 +232,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 </div>
                 {m.active ? (
                   <div className="mt-3 text-sm">
-                    <Link href={`/trips/${m.active.id}`} className="font-medium hover:underline">{m.active.noteNo}</Link> · {m.active.qtyM3} m³
+                    <Link href={`/trips/${m.active.id}`} prefetch={false} className="font-medium hover:underline">{m.active.noteNo}</Link> · {m.active.qtyM3} m³
                     <div className="mt-0.5 truncate text-slate-500"><CustomerName name={m.active.customer} blacklisted={marks.black.has(m.active.customerId)} contracted={marks.contract.has(m.active.customerId)} short /></div>
                     <div className="truncate text-slate-500">{m.active.driver}</div>
                   </div>
@@ -254,7 +254,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {trips.length === 0 && <Empty text="Bugun reys yo'q" icon={Truck} />}
               {trips.map((t) => (
                 <Tr key={t.id}>
-                  <Td><Link href={`/trips/${t.id}`} className="hover:underline">{t.deliveryNoteNo}</Link></Td>
+                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="hover:underline">{t.deliveryNoteNo}</Link></Td>
                   <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></Td><Td className="tabular">{t.vehicle.plate}</Td><Td right>{qty(t.qtyM3)}</Td><Td><TripStatusBadge status={t.status} /></Td>
                 </Tr>
               ))}

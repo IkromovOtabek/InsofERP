@@ -151,7 +151,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             return (
               <Tr key={o.id} className={first && g.length > 1 ? "[&>td]:border-t-2 [&>td]:border-t-slate-200" : ""}>
                 {bulk && <Td><input type="checkbox" form={ORDERS_BULK_FORM} name="ids" value={o.id} aria-label={`${o.orderNo} — belgilash`} className="h-4 w-4 accent-slate-900" /></Td>}
-                <Td className="whitespace-nowrap"><Link href={`/orders/${o.id}`} className="font-medium hover:underline">{enteredDay}</Link>{enteredTime && <div className="text-xs text-slate-500">{enteredTime}</div>}</Td>
+                <Td className="whitespace-nowrap"><Link href={`/orders/${o.id}`} prefetch={false} className="font-medium hover:underline">{enteredDay}</Link>{enteredTime && <div className="text-xs text-slate-500">{enteredTime}</div>}</Td>
                 <Td className="whitespace-nowrap">{o.dateUnknown ? <span className="text-amber-700">Sana aniq emas</span> : <>{date(o.deliveryDate)}{o.deliveryTime && <div className="text-xs text-slate-500">{o.deliveryTime}</div>}</>}</Td>
                 <Td>
                   {o.kind === "STOCK" ? (

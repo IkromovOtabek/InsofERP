@@ -133,7 +133,7 @@ export default async function PulQabulPage({ searchParams }: { searchParams: Pro
               <Tr key={r.id} className={cn(r.overdue && "bg-red-50/60", isOpenRow && !r.overdue && "bg-brand-50/60")}>
                 <Td><Link href={isOpenRow ? href(tab) : href(tab, r.id)} className="font-medium hover:underline">{r.docNo}</Link></Td>
                 <Td>
-                  {canOrders ? <Link href={`/orders/${r.order.id}`} className="font-medium hover:underline">{r.order.products || "Zayavka"}</Link> : <span className="font-medium">{r.order.products || "—"}</span>}
+                  {canOrders ? <Link href={`/orders/${r.order.id}`} prefetch={false} className="font-medium hover:underline">{r.order.products || "Zayavka"}</Link> : <span className="font-medium">{r.order.products || "—"}</span>}
                   <div className="text-xs text-slate-500">summa {money(r.order.total)}</div>
                 </Td>
                 <Td>

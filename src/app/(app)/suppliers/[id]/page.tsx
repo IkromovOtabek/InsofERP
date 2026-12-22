@@ -87,7 +87,7 @@ export default async function SupplierCard({ params }: { params: Promise<{ id: s
             <tbody>
               {ledger.unpaid.map((r) => (
                 <Tr key={r.id}>
-                  <Td><Link href={`/receipts/${r.id}`} className="font-medium hover:underline">{r.docNo}</Link></Td>
+                  <Td><Link href={`/receipts/${r.id}`} prefetch={false} className="font-medium hover:underline">{r.docNo}</Link></Td>
                   <Td>{date(r.date)}</Td><Td right>{r.lines}</Td><Td right className="font-semibold text-red-600">{money(r.left)}{r.paid > 0.005 && <span className="block text-xs font-normal text-slate-500">jami {money(r.total)}, to&apos;langan {money(r.paid)}</span>}</Td>
                 </Tr>
               ))}
@@ -130,7 +130,7 @@ export default async function SupplierCard({ params }: { params: Promise<{ id: s
               {receipts.length === 0 && <tr><td colSpan={4} className="px-4 py-6 text-center text-sm text-slate-500">Kirim yo&apos;q</td></tr>}
               {receipts.map((r) => (
                 <Tr key={r.id}>
-                  <Td><Link href={`/receipts/${r.id}`} className="font-medium hover:underline">{r.docNo}</Link></Td>
+                  <Td><Link href={`/receipts/${r.id}`} prefetch={false} className="font-medium hover:underline">{r.docNo}</Link></Td>
                   <Td className="whitespace-nowrap">{opAt(r.date, r.createdAt)}</Td>
                   <Td>{r.warehouse.name}</Td>
                   <Td right>{money(receiptTotal(r.items))}</Td>

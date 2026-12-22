@@ -49,7 +49,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
               const phase = tripPhase(t);
               return (
                 <Tr key={t.id} className={t.status === "CANCELLED" ? "opacity-50" : ""}>
-                  <Td><Link href={`/trips/${t.id}`} className="font-medium tabular hover:underline">{t.deliveryNoteNo}</Link>{t.ttn && <div className="text-xs text-slate-500 tabular">TTN {t.ttn}</div>}</Td>
+                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium tabular hover:underline">{t.deliveryNoteNo}</Link>{t.ttn && <div className="text-xs text-slate-500 tabular">TTN {t.ttn}</div>}</Td>
                   <Td><div className="text-sm">{t.order.customer.name}</div><div className="max-w-[14rem] truncate text-xs text-slate-500">{t.order.deliveryAddress}</div></Td>
                   <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td className="text-sm">{p?.name ?? "—"}</Td>
@@ -61,7 +61,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                   <Td>{t.status === "DELIVERED" ? (t.ecoStatus === "COMPLETED" ? <Badge color="green">imzo (ilova)</Badge> : <Badge color="green">qabul qilindi</Badge>) : <PhaseBadge phase={phase} />}</Td>
                   <Td>
                     <div className="flex gap-2 text-slate-500">
-                      <Link href={`/trips/${t.id}/print`} title="Chop etish" className="hover:text-slate-900"><Printer size={15} /></Link>
+                      <Link href={`/trips/${t.id}/print`} prefetch={false} title="Chop etish" className="hover:text-slate-900"><Printer size={15} /></Link>
                       <Link href={`/verify/${encodeURIComponent(t.deliveryNoteNo)}${t.verifyToken ? `?k=${t.verifyToken}` : ""}`} title="QR tekshiruv sahifasi" className="hover:text-slate-900"><QrCode size={15} /></Link>
                     </div>
                   </Td>

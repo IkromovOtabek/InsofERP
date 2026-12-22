@@ -152,7 +152,7 @@ export default async function ProductionOverviewPage({ searchParams }: { searchP
               {o.tasks.lateList.length === 0 && <Empty text="Muddati o'tgan topshiriq yo'q" icon={AlarmClock} />}
               {o.tasks.lateList.map((t) => (
                 <Tr key={t.id}>
-                  <Td><Link href={`/orders/${t.order.id}`} className="font-medium hover:underline">{t.taskNo}</Link><div className="text-xs text-slate-400">{t.order.orderNo}</div></Td>
+                  <Td><Link href={`/orders/${t.order.id}`} prefetch={false} className="font-medium hover:underline">{t.taskNo}</Link><div className="text-xs text-slate-400">{t.order.orderNo}</div></Td>
                   <Td>{t.brigade.name}</Td>
                   <Td>{t.orderItem.product.name}</Td>
                   <Td right className="font-semibold">{qty(t.left)} {unitLabel(t.orderItem.product.unit)}</Td>

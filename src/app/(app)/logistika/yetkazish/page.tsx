@@ -71,7 +71,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
               const short = Number(t.qtyM3) - a > 0.001;
               return (
                 <Tr key={t.id}>
-                  <Td><Link href={`/trips/${t.id}`} className="font-medium tabular hover:underline">{t.deliveryNoteNo}</Link></Td>
+                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium tabular hover:underline">{t.deliveryNoteNo}</Link></Td>
                   <Td className="text-sm">{t.order.customer.name}</Td>
                   <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td right className="tabular">{qty(t.qtyM3)}</Td>

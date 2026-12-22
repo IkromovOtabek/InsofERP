@@ -89,7 +89,7 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
               <input type="checkbox" aria-label={`Belgilash: ${k.title}`} checked={on} onChange={() => toggle(k.id)} className="h-4 w-4 shrink-0 accent-slate-900" />
               <div className="grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 xl:grid-cols-[3rem_minmax(0,2fr)_9.5rem_minmax(0,1fr)_8rem_6.5rem]">
                 <span className="text-[13px] font-semibold tabular text-slate-700">{k.time}</span>
-                <Link href={`/crm/callcenter/${k.id}`} className="flex min-w-0 items-center gap-2 hover:underline">
+                <Link href={`/crm/callcenter/${k.id}`} prefetch={false} className="flex min-w-0 items-center gap-2 hover:underline">
                   <ClientAvatar className="mr-1" />
                   <Icon size={16} className={cn("shrink-0", k.bad ? "text-red-500" : k.direction === "OUT" ? "text-blue-600" : "text-emerald-600")} />
                   <span className="min-w-0">
@@ -102,7 +102,7 @@ export function CallsTable({ rows, pbx, canWrite, canTask, manager, users, myId 
                 <span className={cn("hidden truncate text-[13px] xl:block", k.bad ? "text-red-600" : "text-slate-600")}>{k.outcome}</span>
                 <div className="flex shrink-0 items-center justify-end gap-1.5">
                   {canWrite && k.customerId && k.needContact && (
-                    <Link href={`/crm/mijozlar/${k.customerId}/aloqa?back=bugun`} aria-label={`Aloqa yozish: ${k.customerName}`} title="Aloqa yozish"
+                    <Link href={`/crm/mijozlar/${k.customerId}/aloqa?back=bugun`} prefetch={false} aria-label={`Aloqa yozish: ${k.customerName}`} title="Aloqa yozish"
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
                       <MessageCircle size={16} />
                     </Link>

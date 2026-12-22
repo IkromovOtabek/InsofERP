@@ -35,7 +35,7 @@ function OrderChip({ o, unit, today, link }: { o: Gap["orders"][number]; unit: s
   const title = `${o.customer} — ${qty(o.qty)} ${unit}${late ? " (muddati o'tgan)" : ""}`;
   const cls = "flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12.5px]";
   return link
-    ? <Link href={`/orders/${o.id}`} title={title} className={`${cls} transition hover:border-slate-300 hover:bg-slate-50`}>{body}</Link>
+    ? <Link href={`/orders/${o.id}`} prefetch={false} title={title} className={`${cls} transition hover:border-slate-300 hover:bg-slate-50`}>{body}</Link>
     : <div title={title} className={cls}>{body}</div>;
 }
 

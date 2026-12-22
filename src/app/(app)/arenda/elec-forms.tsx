@@ -32,7 +32,7 @@ export function ElecRow({ row, no, month, canEdit, kwhPrice, markup }: { row: El
   useEffect(() => { if (state?.ok) setEdit(false); }, [state]);
   const leftTone = row.left > 0.005 ? "text-red-600" : row.left < -0.005 ? "text-emerald-700" : "text-slate-400";
   const who = <>
-    <Link href={`/arenda/dokon/${row.shopId}`} className="hover:underline">{row.name}</Link>
+    <Link href={`/arenda/dokon/${row.shopId}`} prefetch={false} className="hover:underline">{row.name}</Link>
     {row.tenantName && <span className="block text-xs font-normal text-slate-500">{row.tenantName}{row.former ? " · sobiq ijarachi" : ""}</span>}
   </>;
 

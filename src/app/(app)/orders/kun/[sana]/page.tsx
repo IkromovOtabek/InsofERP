@@ -129,7 +129,7 @@ function GroupSheet({ g, flags, balances }: { g: DaySheetGroup; flags: Map<strin
           return (
             <SheetTr key={`${r.orderId}-${i}`}>
               <SheetTd>{same ? "" : <>
-                <Link href={`/orders/${r.orderId}`} className="font-medium text-slate-900 hover:underline">{r.customer}</Link>
+                <Link href={`/orders/${r.orderId}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{r.customer}</Link>
                 {/* Qalam va «Bekor qilish» — ustun tor: bekor qilish so'rovi katak ichida qatorlanadi */}
                 {flags.has(r.orderId) && <div className="mt-0.5 [&_input]:w-full"><OrderRowActions id={r.orderId} edit={flags.get(r.orderId)!.edit} cancel={flags.get(r.orderId)!.cancel} subject={`Zayavka (${r.customer})`} /></div>}
               </>}</SheetTd>

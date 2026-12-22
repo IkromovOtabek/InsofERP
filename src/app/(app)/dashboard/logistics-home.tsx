@@ -49,7 +49,7 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
           {orders.map((o) => (
             <div key={o.id} className="flex items-center gap-2 py-1.5">
               <div className="w-54 shrink-0 truncate pr-2 text-xs">
-                <Link href={`/orders/${o.id}`} className="font-medium text-slate-900 hover:underline">{o.customer}</Link>
+                <Link href={`/orders/${o.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{o.customer}</Link>
                 <div className="flex items-center gap-1 text-[11px] text-slate-500">
                   {o.deliveryTime ?? "soat yo'q"} · {qty(o.delivered)}/{qty(o.total)} {unitShort(o.unit)}
                   {o.isUrgent && <span className="font-semibold text-red-600">· shoshilinch</span>}
@@ -72,7 +72,7 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
                   const b = t.deliveredAt ?? (isToday && ["LOADED", "ON_ROAD"].includes(t.status) ? now : new Date(a.getTime() + 45 * 60000));
                   const l = pos(a), w = Math.max(1.2, pos(b) - l);
                   return (
-                    <Link key={t.id} href={`/trips/${t.id}`} title={`${t.noteNo} · ${t.plate} · ${t.driver}`}
+                    <Link key={t.id} href={`/trips/${t.id}`} prefetch={false} title={`${t.noteNo} · ${t.plate} · ${t.driver}`}
                       className={`absolute top-1 h-4 rounded ${COLOR[t.phase] ?? "bg-slate-300"} ${t.level === "crit" ? "ring-2 ring-red-500" : t.level === "warn" ? "ring-2 ring-amber-400" : ""}`}
                       style={{ left: `${l}%`, width: `${w}%` }} />
                   );
@@ -235,7 +235,7 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
             <ul className="space-y-2 text-sm">
               {d.pumps.map((p) => (
                 <li key={p.orderId} className="flex items-center justify-between gap-2">
-                  <Link href={`/orders/${p.orderId}`} className="font-medium hover:underline">{p.customer}</Link>
+                  <Link href={`/orders/${p.orderId}`} prefetch={false} className="font-medium hover:underline">{p.customer}</Link>
                   <span className="tabular text-slate-600">{p.time ?? "—"}</span>
                 </li>
               ))}

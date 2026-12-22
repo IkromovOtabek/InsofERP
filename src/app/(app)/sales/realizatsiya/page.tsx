@@ -1,20 +1,18 @@
 import { ExcelImportOnly } from "@/components/excel-export";
 import Link from "next/link";
 import { randomUUID } from "crypto";
-import { FileSpreadsheet, PenLine, Receipt, Search, Trash2, Truck, Wallet } from "lucide-react";
+import { FileSpreadsheet, PenLine, Receipt, Search, Truck, Wallet } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
-import { dateRu, fmtJami, fmtNum, fmtTiyin, isoDate, opAt } from "@/lib/format";
-import { LINE_CELLS, SOURCE_LINE_CELLS, SOURCE_NOTE_CELLS, realizationLog, realizationOptions, type AutoCell, type LogRow, type LogSource } from "@/lib/realization-log";
+import { dateRu, fmtJami, fmtNum, isoDate, opAt } from "@/lib/format";
+import { LINE_CELLS, SOURCE_LINE_CELLS, SOURCE_NOTE_CELLS, realizationLog, realizationOptions, type LogRow, type LogSource } from "@/lib/realization-log";
 import { PAY_GROUPS, type PayGroupKey } from "@/lib/order-day-sheet";
-import { Button, Callout, Input, LinkButton, PageHeader, Select, SheetTd, SheetTr, StatCard, Tabs } from "@/components/ui";
+import { Button, Callout, Input, LinkButton, PageHeader, Select, StatCard, Tabs } from "@/components/ui";
 import { DateRangeBar } from "@/components/date-range-bar";
-import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
-import { deleteRealizationAction } from "./actions";
-import { CellEdit, EntryButton, NoteButton, OptionsProvider, type CellList } from "./forms";
-import { RealizationSheet, type RealCol, type RealRow } from "./realization-sheet";
-import { cn } from "@/lib/utils";
+import { EntryButton, OptionsProvider } from "./forms";
+import { RealizationSheet, type RealCol } from "./realization-sheet";
+import type { RealCan, RealRow } from "./realization-row";
 
 /**
  * Sotuv → «Realizatsiya» (2026-11-14 Logistikadan ko'chdi; eski Sotuv reestri o'rniga): jo'natmalar reestri Google varag'idagi
@@ -24,16 +22,9 @@ import { cn } from "@/lib/utils";
  */
 type SP = { from?: string; to?: string; tur?: string; guruh?: string; manba?: string; joy?: string; q?: string; import?: string };
 
-const PAY_COLOR: Record<PayGroupKey, string> = { BANK: "text-blue-700", CASH: "text-emerald-700", DEBT: "text-red-700" };
-/** Varaqda qisqa (to'liq nomi — ustiga olib borilsa) */
-const PAY_SHORT: Record<PayGroupKey, string> = { BANK: "Perech.", CASH: "Naqd", DEBT: "Qarz" };
 const SOURCES: { key: LogSource; label: string }[] = [{ key: "AUTO", label: "Reysdan" }, { key: "MANUAL", label: "Qo'lda" }];
 const NO_PLACE = "—";
 
-/** Summa 3 xonali kasr bilan («1 000 000.000»), nol — bo'sh katak */
-const n0 = (v: number) => (v ? fmtTiyin(v) : "");
-/** «Jami» ustuni va jami qatori — kasrsiz («4 200 000») */
-const nj = (v: number) => (v ? fmtJami(v) : "");
 /** Varaqda kun.oy (yil — davr sarlavhasida, to'liq sana — ustiga olib borilsa) */
 const dayMonth = (d: Date) => dateRu(d).slice(0, 5);
 const nq = (v: number) => fmtNum(v, 3);
@@ -51,8 +42,6 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
   const canManual = canDo(s, "logistika", "real_manual");
   // Reysdan qatordagi tahrir zayavka/reysning o'ziga yoziladi (xaridor, sana, to'lov turi, mashina, mahsulot, miqdor, narx, dastavka)
   const canSource = canDo(s, "logistika", "real_source");
-  const SOURCE = new Set<string>([...SOURCE_NOTE_CELLS, ...SOURCE_LINE_CELLS]);
-  const autoOk = (field: string) => canAuto || (canSource && SOURCE.has(field));
   // TTN reysning o'zida — reys ochuvchi yoki reestrni yurituvchi dispetcher yozadi
   const canTtn = canAuto || canDo(s, "trips", "create");
   const [log, options] = await Promise.all([realizationLog(from, to), canAuto || canSource || canManual || canTtn ? realizationOptions() : null]);
@@ -91,19 +80,8 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
   // Excel importdan qaytganda: «qo'shildi-o'tkazib yuborildi[-o'lchovi nomidan qo'yilgan[-yangi mahsulot[-yangi mijoz]]]»
   const imported = /^(\d+)-(\d+)(?:-(\d+))?(?:-(\d+))?(?:-(\d+))?$/.exec(sp.import ?? "");
 
-  // Excel — varaqdagi ustunlar tartibida
-  const excelRows = rows.map((r) => ({
-    "Sana": dateRu(r.date), "To'lov turi": r.payLabel, "Sotuvchi": r.seller, "Xaridor": r.customer, "Mahsulot": r.product,
-    "TTN №": r.ttn, "Mashina (raqami)": r.vehicle, "O'lchov": r.unit, "Miqdor": r.qty, "Narx (QQSsiz)": r.price, "Dostavka (so'm)": r.delivery || null,
-    "Summa (QQSsiz)": r.net, "QQS 12%": r.vat || null, "Jami": r.total, "Guruh": r.group, "Ortilgan joy (BSU / Sklad)": r.loadPlace,
-    "Boradigan manzil": r.destination, "Izoh (TTN, mashina, telefon)": r.note, "Xaridor (spravka nomi)": r.refName,
-    "Manba": r.source === "MANUAL" ? "Qo'lda" : "Reysdan",
-  }));
-
   // Ixcham varaq: ustun mazmun kengligida, uzun matn bir qatorda kesiladi (to'liq matni — ustiga olib borilsa).
   // Sarlavhalar qisqa, to'liq nomi `title` da; Excel eksportida to'liq nomlar qoladi.
-  const clip = (text: string | null | undefined, width: string, node?: React.ReactNode) =>
-    <span className={cn("block truncate", width)} title={text ?? undefined}>{node ?? text}</span>;
   const COLS: RealCol[] = [
     { key: "date", title: "Sana", short: "Sana", kind: "date" }, { key: "pay", title: "To'lov turi", short: "To'lov", kind: "text" },
     { key: "seller", title: "Sotuvchi", short: "Sotuvchi", kind: "text" }, { key: "customer", title: "Xaridor", short: "Xaridor", kind: "text" },
@@ -116,101 +94,25 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
     { key: "loadPlace", title: "Ortilgan joy (BSU / Sklad)", short: "Ortilgan", kind: "text" }, { key: "destination", title: "Boradigan manzil", short: "Manzil", kind: "text" },
     { key: "note", title: "Izoh (TTN, mashina, telefon)", short: "Izoh", kind: "text" }, { key: "refName", title: "Xaridor (spravka nomi)", short: "Spravka", kind: "text" },
   ];
-  /** Filtr qiymati: son — 3 xonagacha yaxlitlangan matn, 0 — bo'sh katak */
-  const fv = (v: number) => (Math.abs(v) < 0.0005 ? "" : String(Number(v.toFixed(3))));
-  const realRows: RealRow[] = rows.map((r, i) => {
-          const auto = r.source === "AUTO";
-          // Reysdan qatorda to'ldirilmagan maydon — taklif, kulrang
-          const hint = (k: "loadPlace" | "destination" | "note" | "refName") => auto && !r.filled?.[k] && "text-slate-400";
-          // Har katakda qalamcha: qo'lda qatorda hamma ustun; reysdan qatorda xaridordan boshqasi — faqat reestrda tuzatiladi
-          // (reys bo'yicha «a:», mahsulot qatori bo'yicha «l:»), bo'shatilsa zayavkadagi qiymat qaytadi
-          const manual = !auto && canManual ? `m:${r.ref}` : null;
-          const target = (field: string) => manual ?? (auto && autoOk(field) && r.line ? ((LINE_CELLS as readonly string[]).includes(field) ? `l:${r.line}` : `a:${r.ref}`) : null);
-          type Opt = { kind?: "text" | "number" | "date" | "pay" | "unit"; list?: CellList; placeholder?: string; right?: boolean };
-          const edit = (field: string, label: string, value: string, node: React.ReactNode, o: Opt = {}) => {
-            const t = target(field);
-            if (!t) return node;
-            // Tuzatilgan qiymat — sariq nuqtali tagchiziq, ustida asl qiymat
-            const was = r.orig[field as AutoCell];
-            const shown = was === undefined ? node : <span title={`Tuzatilgan. Zayavkada: ${was}`} className="underline decoration-amber-500 decoration-dotted decoration-2 underline-offset-2">{node}</span>;
-            return <CellEdit target={t} field={field} label={label} value={value} {...(was !== undefined && (!o.kind || o.kind === "number") ? { placeholder: was } : {})} {...o}>{shown}</CellEdit>;
-          };
-          // Ortilgan joy, manzil, izoh, spravka nomi: reysdan — bo'sh qoldirilsa taklif qaytadi
-          const extra = (field: "loadPlace" | "destination" | "note" | "refName", label: string, node: React.ReactNode, list?: CellList) =>
-            auto
-              ? canAuto && r.filled && r.suggest
-                ? <CellEdit target={`a:${r.ref}`} field={field} label={label} value={r.filled[field] ?? ""} placeholder={r.suggest[field] ?? ""} list={list}>{node}</CellEdit>
-                : node
-              : edit(field, label, field === "refName" && r.refName === r.customer ? "" : r[field], node, { list, placeholder: field === "refName" ? r.customer : undefined });
-          const ttnNode = r.tripId && tripLink ? <Link href={`/trips/${r.tripId}`} prefetch={false} className="font-medium hover:underline">{r.ttn}</Link> : r.ttn;
-          const node = (
-            <SheetTr key={r.key} className={cn(!auto && "bg-amber-50/40")}>
-              {/* Qo'lda qator — chap chetida sariq chiziq (alohida yozuv qatorni balandlatmasin) */}
-              <SheetTd className={cn("whitespace-nowrap tabular", !auto && "shadow-[inset_3px_0_0_var(--color-amber-400)]")}>
-                <span title={`${dateRu(r.date)}${auto ? "" : " · qo'lda kiritilgan qator"}`}>{edit("date", "Sana", isoDate(r.date), opAt(r.date, r.at, dayMonth), { kind: "date" })}</span>
-              </SheetTd>
-              <SheetTd className={cn("font-medium whitespace-nowrap", PAY_COLOR[r.pay])}>{edit("payGroup", "To'lov turi", r.pay, <span title={r.payLabel}>{PAY_SHORT[r.pay]}</span>, { kind: "pay" })}</SheetTd>
-              <SheetTd>{edit("seller", "Sotuvchi", r.seller, clip(r.seller, "max-w-24"), { list: "sellers" })}</SheetTd>
-              {/* Xaridor reysdan qatorda — zayavkaning mijozi («zayavka va reysni tahrirlash» huquqi bilan almashtiriladi) */}
-              <SheetTd className="font-medium text-slate-900">{auto
-                ? (() => {
-                  const node = clip(r.customer, "max-w-36", orderLink && r.orderId ? <Link href={`/orders/${r.orderId}`} prefetch={false} className="hover:underline">{r.customer}</Link> : undefined);
-                  return canSource ? <CellEdit target={`a:${r.ref}`} field="customerName" label="Xaridor" value={r.customer} list="customers">{node}</CellEdit> : node;
-                })()
-                // Qo'lda/Excel qator — mijoz kartasi nomi; Excel'da boshqacha yozilgani sichqoncha ustida
-                : edit("customerName", "Xaridor", r.customer, clip(r.typedName ? `${r.customer} — Excel'da «${r.typedName}»` : r.customer, "max-w-36", r.customer), { list: "customers" })}</SheetTd>
-              <SheetTd>{edit("productName", "Mahsulot", r.product, clip(r.product, "max-w-28"), { list: "products" })}</SheetTd>
-              <SheetTd className="whitespace-nowrap tabular">
-                {auto && r.tripId
-                  ? canTtn
-                    ? <CellEdit target={`t:${r.tripId}`} field="ttn" label="TTN" value={r.tripTtn ?? ""} placeholder={r.ttn ?? ""}>{ttnNode}</CellEdit>
-                    : ttnNode
-                  : edit("ttn", "TTN", r.ttn ?? "", r.ttn)}
-              </SheetTd>
-              <SheetTd className="whitespace-nowrap tabular">{edit("vehicle", "Mashina", r.vehicle ?? "", clip(r.vehicle, "max-w-24"), { list: "vehicles" })}</SheetTd>
-              <SheetTd className="whitespace-nowrap">{edit("unit", "O'lchov", r.unitKey, r.unit, { kind: "unit" })}</SheetTd>
-              <SheetTd right strong>{edit("qty", "Miqdor", String(r.qty), nq(r.qty), { kind: "number", right: true })}</SheetTd>
-              <SheetTd right>{edit("price", "Narx", r.price ? String(r.price) : "", n0(r.price), { kind: "number", right: true })}</SheetTd>
-              <SheetTd right tone="yellow">{edit("delivery", "Dostavka", r.delivery ? String(r.delivery) : "", n0(r.delivery), { kind: "number", right: true })}</SheetTd>
-              <SheetTd right>{n0(r.net)}</SheetTd>
-              <SheetTd right muted={!r.vat}>{r.vat ? n0(r.vat) : "—"}</SheetTd>
-              <SheetTd right strong>{nj(r.total)}</SheetTd>
-              <SheetTd>{edit("groupName", "Guruh", r.group, clip(r.group, "max-w-24"), { list: "groups" })}</SheetTd>
-              <SheetTd className={cn(hint("loadPlace"))}>{extra("loadPlace", "Ortilgan joy", clip(r.loadPlace, "max-w-20"), "loadPlaces")}</SheetTd>
-              <SheetTd className={cn(hint("destination"))}>{extra("destination", "Boradigan manzil", clip(r.destination, "max-w-32"), "destinations")}</SheetTd>
-              <SheetTd className={cn(hint("note"))}>{extra("note", "Izoh", clip(r.note, "max-w-32"))}</SheetTd>
-              <SheetTd className={cn(hint("refName"))}>{extra("refName", "Spravka nomi", clip(r.refName, "max-w-28"))}</SheetTd>
-              {(canAuto || canManual) && (
-                <SheetTd className="whitespace-nowrap">
-                  {auto && canAuto && r.filled && r.suggest && (
-                    <NoteButton refKey={r.ref} title={`TTN ${r.ttn ?? "—"} · ${r.customer}`} filled={r.filled} suggest={r.suggest} />
-                  )}
-                  {!auto && canManual && (
-                    <span className="inline-flex items-center gap-0.5">
-                      <EntryButton entry={{
-                        id: r.ref, date: isoDate(r.date), payGroup: r.pay, seller: r.seller, customerName: r.customer, productName: r.product, groupName: r.group,
-                        unit: r.unitKey, ttn: r.ttn ?? "", vehicle: r.vehicle ?? "", qty: r.qty, price: r.price, delivery: r.delivery,
-                        loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName === r.customer ? "" : r.refName,
-                      }} />
-                      <ConfirmButton action={deleteRealizationAction.bind(null, r.ref)} reason="optional" label="" title="O'chirish" icon={<Trash2 size={14} />}
-                        question={`${dateRu(r.date)} · ${r.customer} · ${r.product} qatori o'chirilsinmi? Debitorka va Tahlil'dan ham chiqadi`} okText="O'chirildi" className="h-6 px-1 text-red-600" />
-                    </span>
-                  )}
-                </SheetTd>
-              )}
-            </SheetTr>
-          );
+  // Bo'sh maydon yuborilmaydi (`undefined`) — minglab qatorda hajm shundan ham kichrayadi
+  const realRows: RealRow[] = rows.map((r) => {
+    const auto = r.source === "AUTO";
     return {
-      key: r.key, node,
-      v: {
-        date: isoDate(r.date), pay: r.payLabel, seller: r.seller ?? "", customer: r.customer ?? "", product: r.product ?? "", ttn: r.ttn ?? "",
-        vehicle: r.vehicle ?? "", unit: r.unit ?? "", qty: fv(r.qty), price: fv(r.price), delivery: fv(r.delivery), net: fv(r.net), vat: fv(r.vat),
-        total: fv(r.total), group: r.group ?? "", loadPlace: r.loadPlace ?? "", destination: r.destination ?? "", note: r.note ?? "", refName: r.refName ?? "",
-      },
-      qty: r.qty, unit: r.unit, delivery: r.delivery, net: r.net, vat: r.vat, total: r.total, tripId: r.tripId ?? null, excel: excelRows[i]!,
+      key: r.key, ref: r.ref, auto, iso: isoDate(r.date), when: opAt(r.date, r.at, dayMonth),
+      pay: r.pay, seller: r.seller, customer: r.customer, typedName: r.typedName || undefined, product: r.product, group: r.group,
+      ttn: r.ttn, tripTtn: r.tripTtn || undefined, vehicle: r.vehicle, unitKey: r.unitKey, unit: r.unit,
+      qty: r.qty, price: r.price, delivery: r.delivery, net: r.net, vat: r.vat, total: r.total,
+      loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName,
+      orderId: r.orderId ?? undefined, tripId: r.tripId ?? undefined, line: r.line ?? undefined,
+      filled: r.filled ?? undefined, suggest: (canAuto && r.suggest) || undefined, orig: Object.keys(r.orig).length ? r.orig : undefined,
     };
   });
-  const sheet = <RealizationSheet cols={COLS} rows={realRows} actionCol={canAuto || canManual} file={`Realizatsiya ${period}`} />;
+  const can: RealCan = {
+    auto: canAuto, manual: canManual, ttn: canTtn, sourceRow: canSource, orderLink, tripLink,
+    source: canSource ? [...SOURCE_NOTE_CELLS, ...SOURCE_LINE_CELLS] : [], line: [...LINE_CELLS],
+    pays: Object.fromEntries(PAY_GROUPS.map((g) => [g.key, g.label])) as RealCan["pays"],
+  };
+  const sheet = <RealizationSheet cols={COLS} rows={realRows} can={can} file={`Realizatsiya ${period}`} />;
 
   // `data-wide` — qobiqning 1400px cheklovi olinadi, varaq ekranning ikki yoniga yoyiladi
   const body = (

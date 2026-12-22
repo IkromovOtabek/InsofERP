@@ -193,7 +193,7 @@ export function CalendarView({ cells, capacity, capacityPcs, canEdit }: { cells:
                 <tbody>
                   {open.list.map((o) => (
                     <tr key={o.id} className="border-t border-slate-200/70">
-                      <td className="px-2 py-1.5">{o.urgent && <Zap size={11} className="mr-1 inline text-red-600" />}<Link href={`/orders/${o.id}`} className="font-medium text-slate-900 hover:underline">{o.customer}</Link></td>
+                      <td className="px-2 py-1.5">{o.urgent && <Zap size={11} className="mr-1 inline text-red-600" />}<Link href={`/orders/${o.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{o.customer}</Link></td>
                       <td className="px-2 py-1.5 text-slate-600">{o.time ?? "—"}</td>
                       <td className="px-2 py-1.5 text-right tabular whitespace-nowrap">{o.vol}</td>
                       <td className="px-2 py-1.5 text-right tabular whitespace-nowrap">{money(o.sum)}</td>

@@ -118,7 +118,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
             <CardHeader title="Mijoz" />
             {call.customer ? (
               <div className="grid gap-2 text-sm">
-                <Link href={`/crm/mijozlar/${call.customer.id}`} className="font-semibold text-slate-900 hover:underline">{call.customer.name}</Link>
+                <Link href={`/crm/mijozlar/${call.customer.id}`} prefetch={false} className="font-semibold text-slate-900 hover:underline">{call.customer.name}</Link>
                 <div className="flex flex-wrap items-center gap-2 text-slate-500">
                   {call.customer.crmStatus && <Badge color={STATUS_COLOR[call.customer.crmStatus]}>{STATUS_LABEL[call.customer.crmStatus]}</Badge>}
                   {call.customer.owner && <span>Mas&apos;ul: {call.customer.owner.fullName}</span>}
@@ -149,7 +149,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               const OI = o.direction === "MISSED" ? PhoneMissed : o.direction === "OUT" ? PhoneOutgoing : PhoneIncoming;
               return (
                 <li key={o.id}>
-                  <Link href={`/crm/callcenter/${o.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
+                  <Link href={`/crm/callcenter/${o.id}`} prefetch={false} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
                     <OI size={15} className={o.direction === "MISSED" || (o.direction === "OUT" && o.talkSec === 0) ? "text-red-600" : "text-emerald-700"} />
                     <span className="text-slate-900">{DIR_LABEL[o.direction] ?? o.direction}</span>
                     <span className="text-slate-500">{tzDateTime(o.startedAt)}</span>

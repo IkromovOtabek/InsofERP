@@ -61,7 +61,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="w-full">
       <PageHeader title={d.name} back={{ href: `/crm/sdelkalar?v=${d.pipelineId}`, label: d.pipeline.name }}
-        subtitle={<Link href={`/crm/mijozlar/${d.customerId}`} className="inline-flex items-center gap-1 hover:underline">{d.customer.name} <ExternalLink size={12} /></Link>}
+        subtitle={<Link href={`/crm/mijozlar/${d.customerId}`} prefetch={false} className="inline-flex items-center gap-1 hover:underline">{d.customer.name} <ExternalLink size={12} /></Link>}
         action={canDo(s, "crm", "deal_delete") ? <DeleteDeal dealId={d.id} name={d.name} backHref={`/crm/sdelkalar?v=${d.pipelineId}`} /> : undefined} />
       <div className="-mt-4 mb-4 flex flex-wrap items-center gap-2">
         <Badge color={stageColor(d.stage.color)}>{d.stage.name}</Badge>
@@ -83,7 +83,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
           <Card>
             <CardHeader title="Ma'lumotlar" />
             <DL items={[
-              { k: "Mijoz", v: <Link href={`/crm/mijozlar/${d.customerId}`} className="font-medium text-slate-900 hover:underline">{d.customer.name}</Link> },
+              { k: "Mijoz", v: <Link href={`/crm/mijozlar/${d.customerId}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{d.customer.name}</Link> },
               { k: "Telefon", v: d.customer.phone ? formatPhone(d.customer.phone) : "—" },
               { k: "Mas'ul", v: d.owner?.fullName ?? "—" },
               { k: "Mahsulot", v: [d.product?.label, d.quantity != null ? qty(d.quantity) : null].filter(Boolean).join(" · ") || "—" },

@@ -267,7 +267,7 @@ async function DebtorsTab({ canShops, canCreate }: { canShops: boolean; canCreat
             <tbody>
               {debtors.map((d) => (
                 <Tr key={d.leaseId} className={d.former ? "bg-slate-50/70" : undefined}>
-                  <Td><Link href={`/arenda/dokon/${d.id}`} className="font-medium text-slate-800 hover:underline">{d.name}</Link><span className="block text-xs text-slate-500">{d.location}</span>{d.former && <Badge color="slate">sobiq ijarachi{d.endedAt ? ` · ${date(d.endedAt)} gacha` : ""}</Badge>}</Td>
+                  <Td><Link href={`/arenda/dokon/${d.id}`} prefetch={false} className="font-medium text-slate-800 hover:underline">{d.name}</Link><span className="block text-xs text-slate-500">{d.location}</span>{d.former && <Badge color="slate">sobiq ijarachi{d.endedAt ? ` · ${date(d.endedAt)} gacha` : ""}</Badge>}</Td>
                   <Td className="text-sm">{d.tenantName ?? <span className="text-slate-400">—</span>}{d.phone && <a href={`tel:${d.phone}`} className="block text-xs text-brand-700 hover:underline">{formatPhone(d.phone)}</a>}</Td>
                   <Td className="text-xs">{d.unpaid.length ? <>{d.unpaid.length} oy<span className="block text-slate-500">{d.unpaid.slice(0, 3).map((m) => m.label).join(", ")}{d.unpaid.length > 3 ? "…" : ""}</span></> : <span className="text-slate-500">oldingi qoldiq</span>}</Td>
                   <Td right className={d.debt > 1 ? "font-semibold text-red-600" : "text-slate-400"}>{d.debt > 1 ? fmtNum(d.debt) : "–"}</Td>
@@ -277,10 +277,10 @@ async function DebtorsTab({ canShops, canCreate }: { canShops: boolean; canCreat
                   <Td className="text-xs text-slate-600">{d.lastReminder ? <>{date(d.lastReminder.at)}{!d.lastReminder.ok && <span className="block text-red-600">yetmadi</span>}</> : "—"}</Td>
                   <Td>
                     {d.former
-                      ? <Link href={`/arenda/dokon/${d.id}#oldingi`} className="text-xs font-medium text-brand-700 hover:underline">To&apos;lov qabul qilish</Link>
+                      ? <Link href={`/arenda/dokon/${d.id}#oldingi`} prefetch={false} className="text-xs font-medium text-brand-700 hover:underline">To&apos;lov qabul qilish</Link>
                       : d.linked && canCreate
                         ? <ActionButton action={sendRentReminderNow.bind(null, d.id)} variant="secondary" className="h-8 px-3 text-xs"><Send size={13} /> Eslatma</ActionButton>
-                        : <Link href={`/arenda/dokon/${d.id}`} className="text-xs font-medium text-brand-700 hover:underline">Matn / QR</Link>}
+                        : <Link href={`/arenda/dokon/${d.id}`} prefetch={false} className="text-xs font-medium text-brand-700 hover:underline">Matn / QR</Link>}
                   </Td>
                 </Tr>
               ))}
@@ -447,7 +447,7 @@ async function ShopsTab({ mode, shops: all, month, editId, holat: holatParam, ca
                   <Tr key={x.id} className={x.isActive ? undefined : "bg-amber-50/40"}>
                     <Td className="text-slate-600">{x.location}</Td>
                     <Td>
-                      <Link href={`/arenda/dokon/${x.id}`} className="font-medium text-slate-800 hover:underline">{x.name}</Link>
+                      <Link href={`/arenda/dokon/${x.id}`} prefetch={false} className="font-medium text-slate-800 hover:underline">{x.name}</Link>
                       {(x.tenantName || x.phone) && <span className="block text-xs text-slate-500">{x.tenantName}{x.tenantName && x.phone ? " · " : ""}{x.phone && <a href={`tel:${x.phone}`} className="text-brand-700 hover:underline">{formatPhone(x.phone)}</a>}</span>}
                       {x.area && <span className="block text-xs text-slate-500">{fmtNum(Number(x.area), 2)} m²{rentPerM2(x) ? ` · 1 m² — ${fmtNum(rentPerM2(x)!)}` : ""}</span>}
                       {x.isActive && !x.phone && <span className="block text-xs text-red-600">telefon kiritilmagan</span>}
@@ -474,7 +474,7 @@ async function ShopsTab({ mode, shops: all, month, editId, holat: holatParam, ca
                           <Link href={href({ tab: "dokonlar", edit: x.id })} aria-label={`${x.name} — tahrirlash`} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={14} /></Link>
                           {x.isActive
                             ? <ConfirmButton action={toggleRentShop.bind(null, x.id)} label="Bo'shatish" question={`«${x.name}» bugungi sana bilan bo'shatilsinmi? Shartnoma yopiladi, qarzi bo'lsa ijarachi «sobiq» bo'lib qoladi.`} okText="Bo'shatildi" className="text-xs text-slate-500 hover:text-red-600" />
-                            : <Link href={`/arenda/dokon/${x.id}#shartnoma`} className="text-xs font-medium text-brand-700 hover:underline">Ijaraga berish</Link>}
+                            : <Link href={`/arenda/dokon/${x.id}#shartnoma`} prefetch={false} className="text-xs font-medium text-brand-700 hover:underline">Ijaraga berish</Link>}
                         </div>
                       )}
                     </Td>

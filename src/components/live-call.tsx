@@ -243,15 +243,15 @@ export function LiveCall() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   {c.customer ? (
                     <>
-                      <Link href={`/crm/mijozlar/${c.customer.id}`} className="rounded-lg bg-slate-900 px-3 py-1.5 text-[13px] font-medium text-white">Kartani ochish</Link>
-                      <Link href={`/crm/mijozlar/${c.customer.id}/aloqa`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-medium text-slate-700">Aloqa yozish</Link>
+                      <Link href={`/crm/mijozlar/${c.customer.id}`} prefetch={false} className="rounded-lg bg-slate-900 px-3 py-1.5 text-[13px] font-medium text-white">Kartani ochish</Link>
+                      <Link href={`/crm/mijozlar/${c.customer.id}/aloqa`} prefetch={false} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[13px] font-medium text-slate-700">Aloqa yozish</Link>
                     </>
                   ) : c.phone ? (
                     <Link href={`/crm/mijozlar/new?phone=${encodeURIComponent(c.phone)}`} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[13px] font-medium text-white">
                       <UserPlus size={14} /> Mijoz yaratish
                     </Link>
                   ) : null}
-                  <Link href={`/crm/callcenter/${c.uuid}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700" title="Qo'ng'iroq sahifasi">
+                  <Link href={`/crm/callcenter/${c.uuid}`} prefetch={false} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700" title="Qo'ng'iroq sahifasi">
                     <FileText size={14} /> Batafsil
                   </Link>
                 </div>

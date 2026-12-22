@@ -255,7 +255,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             {arrivals.map((a) => (
               <li key={a.id}>
                 <Link href={`/taminot/${a.id}`} className="font-medium underline">{a.docNo}</Link>
-                {" · "}{a.items.length} qator{a.receipt ? <> · kirim <Link href={`/receipts/${a.receipt.id}`} className="underline">{a.receipt.docNo}</Link></> : null}
+                {" · "}{a.items.length} qator{a.receipt ? <> · kirim <Link href={`/receipts/${a.receipt.id}`} prefetch={false} className="underline">{a.receipt.docNo}</Link></> : null}
                 {" · "}{money(a.items.reduce((x, i) => x + Number(i.factQty ?? i.qty) * Number(i.factPrice ?? i.price), 0))}
               </li>
             ))}

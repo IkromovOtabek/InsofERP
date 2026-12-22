@@ -419,7 +419,7 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
           <ul className="mt-1 space-y-0.5">
             {waiting.map((w) => (
               <li key={w.id}>
-                <Link href={`/orders/${w.id}`} className="font-medium hover:underline">{w.customer}</Link> · {w.date} —{" "}
+                <Link href={`/orders/${w.id}`} prefetch={false} className="font-medium hover:underline">{w.customer}</Link> · {w.date} —{" "}
                 {w.hasTasks ? `${w.inProduction} ${w.unit} ishlab chiqarilmoqda` : "brigada tayinlanmagan"}
               </li>
             ))}

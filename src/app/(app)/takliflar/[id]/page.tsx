@@ -90,7 +90,7 @@ export default async function OfferPage({ params, searchParams }: { params: Prom
               { k: "INN", v: o.clientInn ?? "—" },
               { k: "Obyekt", v: o.objectName ?? "—" },
               { k: "Muddat", v: o.deadline ?? "—" },
-              ...(o.order ? [{ k: "Zayavka", v: <Link href={`/orders/${o.order.id}`} className="hover:underline">{date(o.order.deliveryDate)}</Link> }] : []),
+              ...(o.order ? [{ k: "Zayavka", v: <Link href={`/orders/${o.order.id}`} prefetch={false} className="hover:underline">{date(o.order.deliveryDate)}</Link> }] : []),
               ...(o.lead ? [{ k: "Sayt arizasi", v: isModuleOff("leads") ? o.lead.name : <Link href="/leads" className="inline-flex items-center gap-1 hover:underline"><Inbox size={13} /> {o.lead.name}</Link> }] : []),
               ...(o.note ? [{ k: "Ichki izoh", v: o.note }] : []),
             ]} />

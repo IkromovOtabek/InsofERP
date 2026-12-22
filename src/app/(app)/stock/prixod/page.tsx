@@ -108,7 +108,7 @@ export default async function PrixodPage({ searchParams }: { searchParams: Promi
 
       {saved && (
         <Callout tone="success" title="Kirim saqlandi">
-          {"Hujjat "}{savedRec && canOpen ? <Link href={`/receipts/${savedRec.id}`} className="font-semibold underline">{savedRec.docNo}</Link> : <b>{saved}</b>}{" — "}{"skladdagi qoldiq oshdi."}
+          {"Hujjat "}{savedRec && canOpen ? <Link href={`/receipts/${savedRec.id}`} prefetch={false} className="font-semibold underline">{savedRec.docNo}</Link> : <b>{saved}</b>}{" — "}{"skladdagi qoldiq oshdi."}
           {savedRec && canDistribute && <div className="mt-2"><LinkButton href={`/stock?tab=brigades&receipt=${savedRec.id}`} variant="secondary" size="sm"><HardHat size={15} /> Brigadalarga taqsimlash</LinkButton></div>}
         </Callout>
       )}
@@ -217,13 +217,13 @@ function Row({ r, canOpen, canEdit }: { r: PrixodRow; canOpen: boolean; canEdit:
   return (
     <SheetTr className={cn("group", r.cancelled && "[&>td]:text-slate-400 [&>td]:line-through", r.storno && "[&>td]:text-red-700")}>
       <SheetTd tone={tone} className="whitespace-nowrap">
-        {canOpen ? <Link href={`/receipts/${r.receiptId}`} title={`${r.docNo} hujjatini ochish`} className="font-medium hover:underline">{opAt(r.date, r.createdAt, dateRu)}</Link> : <span className="font-medium">{opAt(r.date, r.createdAt, dateRu)}</span>}
+        {canOpen ? <Link href={`/receipts/${r.receiptId}`} prefetch={false} title={`${r.docNo} hujjatini ochish`} className="font-medium hover:underline">{opAt(r.date, r.createdAt, dateRu)}</Link> : <span className="font-medium">{opAt(r.date, r.createdAt, dateRu)}</span>}
         {r.storno
           ? <span className="ml-1.5 text-[11px] font-semibold">{`Bekor qilish ${r.docNo}`}</span>
           : <span className="ml-1.5 text-[11px] text-slate-400">{r.docNo}</span>}
         {r.cancelled && <span className="ml-1.5" title="Kirim bekor qilingan"><Badge color="red" dot={false}>bekor qilingan</Badge></span>}
         {canEdit && !r.cancelled && !r.storno && (
-          <Link href={`/receipts/${r.receiptId}?tahrir=1#rekvizit`} title={`${r.docNo}: rekvizitlarni tahrirlash (TTN, manzil, izoh…)`} aria-label={`${r.docNo} rekvizitlarini tahrirlash`}
+          <Link href={`/receipts/${r.receiptId}?tahrir=1#rekvizit`} prefetch={false} title={`${r.docNo}: rekvizitlarni tahrirlash (TTN, manzil, izoh…)`} aria-label={`${r.docNo} rekvizitlarini tahrirlash`}
             className="ml-1 inline-flex h-6 w-6 items-center justify-center rounded-md align-middle text-slate-400 hover:bg-slate-100 hover:text-slate-900">
             <Pencil size={13} />
           </Link>

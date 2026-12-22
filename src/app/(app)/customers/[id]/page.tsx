@@ -95,7 +95,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               {c.orders.length === 0 && <Empty text="Zayavkalar yo'q" icon={ClipboardList} />}
               {c.orders.map((o) => (
                 <Tr key={o.id}>
-                  <Td><Link href={`/orders/${o.id}`} className="hover:underline">{date(o.deliveryDate)}</Link></Td>
+                  <Td><Link href={`/orders/${o.id}`} prefetch={false} className="hover:underline">{date(o.deliveryDate)}</Link></Td>
                   <Td right>{money(orderTotal(o))}</Td>
                   <Td><OrderStatusBadge status={o.status} /></Td>
                 </Tr>
@@ -129,7 +129,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                   const left = Number(i.amount) - paid;
                   return (
                     <Tr key={i.id}>
-                      <Td>{i.order ? <Link href={`/orders/${i.order.id}`} className="hover:underline">{i.invoiceNo}</Link> : i.invoiceNo}</Td>
+                      <Td>{i.order ? <Link href={`/orders/${i.order.id}`} prefetch={false} className="hover:underline">{i.invoiceNo}</Link> : i.invoiceNo}</Td>
                       <Td className="whitespace-nowrap">{opAt(i.date, i.createdAt)}</Td>
                       <Td right className="whitespace-nowrap">{money(i.amount)}</Td>
                       <Td right className={`whitespace-nowrap ${left > 0.005 && i.status !== "CANCELLED" ? "text-red-600" : "text-slate-400"}`}>{i.status === "CANCELLED" ? "—" : money(left)}</Td>

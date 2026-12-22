@@ -69,7 +69,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 {waiting.map((o) => (
                   <Tr key={o.id}>
                     <Td>{date(o.deliveryDate)}</Td>
-                    <Td><Link href={`/orders/${o.id}`} className="font-medium text-brand-700 hover:underline">{o.orderNo}</Link></Td>
+                    <Td><Link href={`/orders/${o.id}`} prefetch={false} className="font-medium text-brand-700 hover:underline">{o.orderNo}</Link></Td>
                     <Td>{o.customer}</Td>
                     <Td right className="font-semibold">{o.restText}</Td>
                     <Td>{o.autoCarry && <Badge color="blue">avto ko&apos;chadi</Badge>}</Td>
@@ -110,10 +110,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   <Tr key={l.id}>
                     <Td className="whitespace-nowrap">{dateTime(l.createdAt)}</Td>
                     <Td><Badge color={l.action === "CANCEL" ? "red" : l.action === "MOVE" ? "blue" : "amber"}>{REST_ACTION_LABEL[l.action]}</Badge></Td>
-                    <Td><Link href={`/orders/${l.order.id}`} className="text-brand-700 hover:underline">{l.order.orderNo}</Link></Td>
+                    <Td><Link href={`/orders/${l.order.id}`} prefetch={false} className="text-brand-700 hover:underline">{l.order.orderNo}</Link></Td>
                     <Td>{l.order.customer.name}</Td>
                     <Td right>{l.restText}</Td>
-                    <Td>{l.toDate ? `${l.fromDate ? date(l.fromDate) : "—"} → ${date(l.toDate)}` : l.targetOrder ? <Link href={`/orders/${l.targetOrder.id}`} className="hover:underline">{l.targetOrder.orderNo}</Link> : ""}</Td>
+                    <Td>{l.toDate ? `${l.fromDate ? date(l.fromDate) : "—"} → ${date(l.toDate)}` : l.targetOrder ? <Link href={`/orders/${l.targetOrder.id}`} prefetch={false} className="hover:underline">{l.targetOrder.orderNo}</Link> : ""}</Td>
                     <Td>{l.reason ?? ""}</Td>
                     <Td>{l.userId ? (users.get(l.userId) ?? "—") : "Avtomatik"}</Td>
                   </Tr>

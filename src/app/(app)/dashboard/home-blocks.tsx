@@ -72,7 +72,7 @@ async function CrmDue({ s, b }: { s: Session; b: HomeBlockDef }) {
               return (
                 <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
                   <ClientAvatar />
-                  <Link href={`/crm/mijozlar/${r.id}`} className="min-w-0 flex-1 hover:underline">
+                  <Link href={`/crm/mijozlar/${r.id}`} prefetch={false} className="min-w-0 flex-1 hover:underline">
                     <span className="block truncate font-medium text-slate-900">{r.name}</span>
                     <span className="block truncate text-[13px] text-slate-500">
                       {[r.phone ? formatPhone(r.phone) : null, r.bucket === "overdue" ? T.today.overdueAt(shortIso(r.next, today)) : T.today.today, r.lastLabel].filter(Boolean).join(" · ")}
@@ -104,7 +104,7 @@ async function CrmTasks({ s, b }: { s: Session; b: HomeBlockDef }) {
           <ul className="divide-y divide-slate-100">
             {tasks.map((t) => (
               <li key={t.id}>
-                <Link href={`/crm/mijozlar/${t.customer.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
+                <Link href={`/crm/mijozlar/${t.customer.id}`} prefetch={false} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                   <ListTodo size={18} className="shrink-0 text-slate-400" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-slate-900">{t.customer.name} · {t.text}</span>

@@ -85,7 +85,7 @@ async function Queue({ userId, pbx, scope }: { userId: string; pbx: boolean; sco
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {r.customer
-                        ? <Link href={`/crm/mijozlar/${r.customer.id}`} className="truncate font-medium text-slate-900 hover:underline">{r.customer.name}</Link>
+                        ? <Link href={`/crm/mijozlar/${r.customer.id}`} prefetch={false} className="truncate font-medium text-slate-900 hover:underline">{r.customer.name}</Link>
                         : <span className="font-medium text-slate-900">{r.phone ? formatPhone(r.phone) : "Raqam yashirin"}</span>}
                       {r.count > 1 && <Badge color="red">{r.count} marta</Badge>}
                       {r.takenBy && <Badge color={mine ? "green" : "slate"}>{mine ? "Sizda" : r.takenBy.name}</Badge>}
@@ -100,7 +100,7 @@ async function Queue({ userId, pbx, scope }: { userId: string; pbx: boolean; sco
                       ? <CallButton customerId={r.customer.id} tel={telLink(r.phone)} pbx={pbx && !!r.phone} variant="round" label={`Qo'ng'iroq: ${r.customer.name}`} />
                       : r.phone && <CallNumber phone={r.phone} pbx={pbx} />}
                     {!r.customer && r.phone && <Link href={`/crm/mijozlar/new?phone=${encodeURIComponent(r.phone)}`} className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Mijoz yaratish</Link>}
-                    {r.customer && <Link href={`/crm/mijozlar/${r.customer.id}/aloqa?back=${encodeURIComponent("/crm/callcenter")}`} className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Aloqa yozish</Link>}
+                    {r.customer && <Link href={`/crm/mijozlar/${r.customer.id}/aloqa?back=${encodeURIComponent("/crm/callcenter")}`} prefetch={false} className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Aloqa yozish</Link>}
                     <QueueButtons ids={r.ids} takenByMe={mine} takenByOther={r.takenBy && !mine ? r.takenBy.name : null} />
                   </div>
                 </li>
@@ -167,7 +167,7 @@ async function Journal({ sp, q, manager, userId, pbx, records, scope }: { sp: SP
             const live = r.state !== "ENDED";
             return (
               <Tr key={r.id}>
-                <Td className="whitespace-nowrap"><Link href={`/crm/callcenter/${r.id}`} className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{tzDateTime(r.startedAt)}</Link></Td>
+                <Td className="whitespace-nowrap"><Link href={`/crm/callcenter/${r.id}`} prefetch={false} className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{tzDateTime(r.startedAt)}</Link></Td>
                 <Td className="whitespace-nowrap">
                   <span className={cn("inline-flex items-center gap-1.5", r.direction === "MISSED" || (r.direction === "OUT" && r.talkSec === 0 && !live) ? "text-red-600" : "text-emerald-700")}>
                     <Icon size={15} /> {live ? "Davom etmoqda" : r.direction === "MISSED" ? "O'tkazib yuborilgan" : r.direction === "OUT" ? "Chiquvchi" : "Kiruvchi"}
@@ -175,7 +175,7 @@ async function Journal({ sp, q, manager, userId, pbx, records, scope }: { sp: SP
                   {r.direction === "MISSED" && <div className="text-xs text-slate-500">{r.handledAt ? `hal qilindi ${tzTime(r.handledAt)}${r.handledBy ? ` · ${r.handledBy.fullName}` : ""}` : "navbatda"}</div>}
                 </Td>
                 <Td>
-                  {r.customer ? <Link href={`/crm/mijozlar/${r.customer.id}`} className="font-medium text-slate-900 hover:underline">{r.customer.name}</Link> : <span className="text-slate-500">Bazada yo&apos;q</span>}
+                  {r.customer ? <Link href={`/crm/mijozlar/${r.customer.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{r.customer.name}</Link> : <span className="text-slate-500">Bazada yo&apos;q</span>}
                   <div className="text-xs text-slate-500">{r.phone ? formatPhone(r.phone) : "—"}</div>
                 </Td>
                 <Td className="whitespace-nowrap">{r.user?.fullName ?? (r.ext ? `ichki ${r.ext}` : "—")}</Td>
@@ -186,7 +186,7 @@ async function Journal({ sp, q, manager, userId, pbx, records, scope }: { sp: SP
                     {r.phone && (r.customer
                       ? <CallButton customerId={r.customer.id} tel={telLink(r.phone)} pbx={pbx} variant="round" label={`Qo'ng'iroq: ${r.customer.name}`} />
                       : <CallNumber phone={r.phone} pbx={pbx} label="Qayta" />)}
-                    {r.customer && !r.contactId && <Link href={`/crm/mijozlar/${r.customer.id}/aloqa?back=${encodeURIComponent("/crm/callcenter?tab=jurnal")}`} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Aloqa yozish</Link>}
+                    {r.customer && !r.contactId && <Link href={`/crm/mijozlar/${r.customer.id}/aloqa?back=${encodeURIComponent("/crm/callcenter?tab=jurnal")}`} prefetch={false} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Aloqa yozish</Link>}
                     {!r.customer && r.phone && <Link href={`/crm/mijozlar/new?phone=${encodeURIComponent(r.phone)}`} className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50">Mijoz yaratish</Link>}
                   </div>
                 </Td>

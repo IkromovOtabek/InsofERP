@@ -47,7 +47,7 @@ export default async function AvtoPartsPage() {
                   : <span className="inline-flex items-center gap-1.5 text-violet-700"><PackagePlus size={15} aria-hidden /> Ro&apos;yxatga qo&apos;shildi</span>}</Td>
                 <Td right className="tabular">{f.qty != null ? `${fmtNum(f.qty, 3)} ${unitLabel(f.unit)}` : "—"}</Td>
                 <Td>{f.supplier ?? "—"}</Td>
-                <Td>{f.receiptId ? <Link href={`/receipts/${f.receiptId}`} className="hover:underline">{f.docNo}</Link> : "—"}</Td>
+                <Td>{f.receiptId ? <Link href={`/receipts/${f.receiptId}`} prefetch={false} className="hover:underline">{f.docNo}</Link> : "—"}</Td>
               </Tr>
             ))}
           </tbody>

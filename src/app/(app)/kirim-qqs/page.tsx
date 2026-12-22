@@ -91,7 +91,7 @@ export default async function InputVatPage({ searchParams }: { searchParams: Pro
             {d.docs.length === 0 && <Empty text="Davrda kirim yo'q" icon={Receipt} />}
             {d.docs.slice(0, 300).map((r) => (
               <Tr key={r.id}>
-                <Td><Link href={`/receipts/${r.id}`} className="font-medium hover:underline">{r.docNo}</Link></Td>
+                <Td><Link href={`/receipts/${r.id}`} prefetch={false} className="font-medium hover:underline">{r.docNo}</Link></Td>
                 <Td>{date(r.date)}</Td>
                 <Td>{r.supplier}{r.inn ? <span className="text-xs text-slate-400"> · {r.inn}</span> : null}</Td>
                 <Td right>{money(r.base)}</Td>

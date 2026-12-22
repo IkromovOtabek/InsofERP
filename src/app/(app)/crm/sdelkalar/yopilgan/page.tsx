@@ -47,8 +47,8 @@ export default async function ClosedDeals({ searchParams }: { searchParams: Prom
           {rows.map((r) => (
             <Tr key={r.id}>
               <Td>{r.closedAt ? date(r.closedAt) : "—"}</Td>
-              <Td><Link href={`/crm/sdelkalar/${r.id}`} className="font-medium text-slate-900 hover:underline">{r.name}</Link></Td>
-              <Td><Link href={`/crm/mijozlar/${r.customer.id}`} className="hover:underline">{r.customer.name}</Link></Td>
+              <Td><Link href={`/crm/sdelkalar/${r.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{r.name}</Link></Td>
+              <Td><Link href={`/crm/mijozlar/${r.customer.id}`} prefetch={false} className="hover:underline">{r.customer.name}</Link></Td>
               <Td right>{Number(r.amount) ? money(r.amount) : "—"}</Td>
               {!won && <Td>{r.lossReason?.label ?? "—"}{r.lossNote ? <span className="block text-xs text-slate-500">{r.lossNote}</span> : null}</Td>}
               <Td>{r.owner?.fullName ?? "—"}</Td>

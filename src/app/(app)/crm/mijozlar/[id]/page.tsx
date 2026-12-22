@@ -110,7 +110,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
             <CallButton customerId={id} tel={tel} pbx={pbx && !!tel} variant="big" label={T.card.call} />
             {tg ? <a href={tg} target="_blank" rel="noopener noreferrer" className={cn(bigBtn, "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100")}><Send size={20} />{T.card.telegram}</a>
               : <span className={cn(bigBtn, "border-slate-200 text-slate-300")}><Send size={20} />{T.card.telegram}</span>}
-            {canContact ? <Link href={`/crm/mijozlar/${id}/aloqa`} className={cn(bigBtn, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}><MessageCircle size={20} />{T.card.writeContact}</Link>
+            {canContact ? <Link href={`/crm/mijozlar/${id}/aloqa`} prefetch={false} className={cn(bigBtn, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}><MessageCircle size={20} />{T.card.writeContact}</Link>
               : <span className={cn(bigBtn, "border-slate-200 text-slate-300")}><MessageCircle size={20} />{T.card.writeContact}</span>}
             {canOrder ? <Link href={`/orders/new?customer=${id}`} className={cn(bigBtn, "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100")}><ClipboardPlus size={20} />{T.card.order}</Link>
               : <span className={cn(bigBtn, "border-slate-200 text-slate-300")}><ClipboardPlus size={20} />{T.card.order}</span>}
@@ -123,7 +123,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
               <ul className="divide-y divide-slate-100">
                 {deals.map((d) => (
                   <li key={d.id}>
-                    <Link href={`/crm/sdelkalar/${d.id}`} className={cn("flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-slate-50", d.closedAt && "opacity-70")}>
+                    <Link href={`/crm/sdelkalar/${d.id}`} prefetch={false} className={cn("flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-slate-50", d.closedAt && "opacity-70")}>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
                         <span className="text-xs text-slate-500">{[d.pipeline.name, d.owner?.fullName].filter(Boolean).join(" · ")}</span>
@@ -197,7 +197,7 @@ export default async function CrmClientCard({ params, searchParams }: { params: 
               <ul className="divide-y divide-slate-100">
                 {c.orders.map((o) => (
                   <li key={o.id}>
-                    <Link href={`/orders/${o.id}`} className="flex min-h-14 items-center justify-between gap-3 py-2 hover:bg-slate-50">
+                    <Link href={`/orders/${o.id}`} prefetch={false} className="flex min-h-14 items-center justify-between gap-3 py-2 hover:bg-slate-50">
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-slate-900">№{o.orderNo}{o.crmContactId && <span className="ml-1.5 text-xs font-normal text-emerald-700">· CRM</span>}</div>
                         <div className="text-xs text-slate-500">{date(o.date)} · {orderStage(o.status, o._count.trips)}</div>
@@ -273,7 +273,7 @@ function FeedRow({ f, records, manager }: { f: FeedItem; records: boolean; manag
         {dot(bad ? "bg-red-400" : "bg-emerald-500")}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Icon size={15} className={bad ? "text-red-600" : "text-emerald-600"} />
-          <Link href={`/crm/callcenter/${f.id}`} className="font-medium text-slate-900 hover:underline">{DIR_LABEL[f.d.direction] ?? "Qo'ng'iroq"}</Link>
+          <Link href={`/crm/callcenter/${f.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">{DIR_LABEL[f.d.direction] ?? "Qo'ng'iroq"}</Link>
           <span className="ml-auto tabular text-slate-700">{f.d.state !== "ENDED" ? "davom etmoqda" : f.d.talkSec > 0 ? mmss(f.d.talkSec) : "javob bo'lmadi"}</span>
         </div>
         {meta([when, f.d.user, f.d.ext ? `ichki ${f.d.ext}` : null])}
@@ -330,7 +330,7 @@ function FeedRow({ f, records, manager }: { f: FeedItem; records: boolean; manag
         {dot("bg-amber-500")}
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <ClipboardList size={15} className="text-amber-700" />
-          <Link href={`/orders/${f.id}`} className="font-medium text-slate-900 hover:underline">Zayavka №{f.d.orderNo}</Link>
+          <Link href={`/orders/${f.id}`} prefetch={false} className="font-medium text-slate-900 hover:underline">Zayavka №{f.d.orderNo}</Link>
           <OrderStatusBadge status={f.d.status as Parameters<typeof OrderStatusBadge>[0]["status"]} />
           <span className="ml-auto tabular text-slate-700">{money(f.d.total)}</span>
         </div>

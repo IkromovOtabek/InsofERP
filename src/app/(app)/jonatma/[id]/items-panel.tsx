@@ -83,7 +83,7 @@ export function ItemsPanel({ shipmentId, items, canAccept }: { shipmentId: strin
                 <Td right>{fmtNum((i.acceptedQty ?? i.qty) * i.price)}</Td>
                 <Td>
                   <Badge color={ST[i.status].color}>{ST[i.status].label}</Badge>
-                  {i.receipt && <div className="mt-1 text-xs"><Link href={`/receipts/${i.receipt.id}`} className="underline">{i.receipt.docNo}</Link></div>}
+                  {i.receipt && <div className="mt-1 text-xs"><Link href={`/receipts/${i.receipt.id}`} prefetch={false} className="underline">{i.receipt.docNo}</Link></div>}
                   {i.rejectReason && <div className="mt-1 max-w-48 text-xs text-red-600">{i.rejectReason}</div>}
                   {i.decidedBy && <div className="text-xs text-slate-400">{i.decidedBy} · {i.decidedAt}</div>}
                 </Td>

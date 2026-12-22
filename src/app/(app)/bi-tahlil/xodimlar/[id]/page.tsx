@@ -118,7 +118,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <tbody>
                 {f.operator.calls.map((c) => (
                   <Tr key={c.id}>
-                    <Td className="whitespace-nowrap text-slate-500"><Link href={`/crm/callcenter/${c.id}`} className="hover:underline">{dateTime(new Date(c.at))}</Link></Td>
+                    <Td className="whitespace-nowrap text-slate-500"><Link href={`/crm/callcenter/${c.id}`} prefetch={false} className="hover:underline">{dateTime(new Date(c.at))}</Link></Td>
                     <Td><span className="inline-flex items-center gap-1 font-semibold tabular"><ScoreIcon score={c.score} size={16} />{c.score}</span></Td>
                     <Td className="text-[12px] leading-snug text-slate-600">{c.summary}</Td>
                   </Tr>

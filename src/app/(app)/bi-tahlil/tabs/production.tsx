@@ -127,7 +127,7 @@ export async function ProductionTab({ range, sp }: { range: Range; sp: SP }) {
             <thead><tr><Th>Topshiriq</Th><Th>Brigada</Th><Th>Mahsulot</Th><Th right>Qoldiq</Th><Th right>Kechikdi</Th></tr></thead>
             <tbody>
               {d.tasks.lateList.length === 0 && <Empty text="Muddati o'tgan topshiriq yo'q" icon={ClipboardList} />}
-              {d.tasks.lateList.map((t) => <Tr key={t.id}><Td><Link href={`/orders/${t.orderId}`} className="hover:underline">{t.taskNo}</Link><div className="text-xs text-slate-400">{t.customer}</div></Td><Td>{t.brigade}</Td><Td className="text-xs">{t.product}</Td><Td right>{qty(t.left)} {t.unit}</Td><Td right className="font-semibold text-red-600">{t.days} kun</Td></Tr>)}
+              {d.tasks.lateList.map((t) => <Tr key={t.id}><Td><Link href={`/orders/${t.orderId}`} prefetch={false} className="hover:underline">{t.taskNo}</Link><div className="text-xs text-slate-400">{t.customer}</div></Td><Td>{t.brigade}</Td><Td className="text-xs">{t.product}</Td><Td right>{qty(t.left)} {t.unit}</Td><Td right className="font-semibold text-red-600">{t.days} kun</Td></Tr>)}
             </tbody>
           </Table>
         </Panel>

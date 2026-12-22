@@ -88,10 +88,13 @@ async function cashJournal({ tab, from, to, acc, cat, method }: JournalFilter): 
   ].filter((r) => (tab === "all" || r.kind === tab || (r.kind === "TRANSFER" && (tab === "EXPENSE" ? r.sign !== 1 : tab === "INCOME" && r.sign === 1))) && (!cat || r.category === cat || r.category.endsWith(`· ${cat}`)) && (!method || r.method === method)).sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
+/** «To'lanmagan kirimlar»da avval shuncha qator chiziladi. */
+const UNPAID_LIMIT = 20;
+
 const KIND_LABEL: Record<Row["kind"], string> = { INCOME: "Kirim", EXPENSE: "Chiqim", TRANSFER: "Perekit" };
 
 /** Kirim-Chiqim: mijoz to'lovlari (Payment) + boshqa kirimlar va barcha chiqimlar (CashTransaction) bitta jurnalda. */
-export default async function CashflowPage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; account?: string; category?: string; method?: string; sahifa?: string }> }) {
+export default async function CashflowPage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; account?: string; category?: string; method?: string; sahifa?: string; qarzlar?: string }> }) {
   // Yozish formasi modul ruxsati bilan: direktor faqat ko'rishni bergan xodimga chiqmaydi
   const s = await requireRoles(["CASHIER", "ACCOUNTING", "FINANCE"], { module: "cashflow" });
   const canCreate = canDo(s, "cashflow", "create");
@@ -173,6 +176,11 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   const qs = (t: string) => `/cashflow?tab=${t}&from=${isoDate(from)}&to=${isoDate(to)}${acc ? `&account=${acc}` : ""}${cat ? `&category=${encodeURIComponent(cat)}` : ""}${method ? `&method=${method}` : ""}`;
 
   const pg = pageOf(sp.sahifa, rows.length);
+  // Bitta ro'yxat hamma formaga: har qatorga yangi massiv berilsa, brauzerga ham har safar qayta yuboriladi
+  const accOpts = accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }));
+  // To'lanmagan kirimlar (har qatorda to'lov formasi) — avval birinchi qismi, qolgani havola bilan
+  const allUnpaid = sp.qarzlar === "hammasi" || unpaid.length <= UNPAID_LIMIT + 5;
+  const unpaidShown = allUnpaid ? unpaid : unpaid.slice(0, UNPAID_LIMIT);
   // Excel — barcha qatorlar (faqat ko'rinib turgan sahifa emas): tugma bosilganda shu filtr bilan qayta o'qiladi
   async function loadExcel() {
     "use server";
@@ -226,20 +234,25 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
               </InfoButton></>}
             intro={<p className="mb-3 text-sm text-slate-500">Qolgan jami {money(unpaid.reduce((x, r) => x + r.left, 0))}</p>}
             head={<tr><Th>Sana</Th><Th>Kirim</Th><Th>Yetkazuvchi</Th><Th right>Summa</Th><Th></Th></tr>}>
-              {unpaid.map((r) => (
+              {unpaidShown.map((r) => (
                 <Tr key={r.id}>
                   <Td>{date(r.date)}</Td>
-                  <Td><Link href={`/receipts/${r.id}`} className="font-medium text-slate-800 hover:underline">{r.docNo} →</Link> <span className="text-xs text-slate-500">{r.lines} qator</span></Td>
+                  <Td><Link href={`/receipts/${r.id}`} prefetch={false} className="font-medium text-slate-800 hover:underline">{r.docNo} →</Link> <span className="text-xs text-slate-500">{r.lines} qator</span></Td>
                   <Td>{r.supplier}</Td>
                   <Td right className="font-medium">{money(r.left)}{r.paid > 0.005 && <span className="block text-xs font-normal text-slate-500">jami {money(r.total)}, to&apos;langan {money(r.paid)}</span>}</Td>
                   <Td>
                     {canPay ? (
-                      <PayReceiptForm receiptId={r.id} left={r.left} accounts={accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))} />
+                      <PayReceiptForm receiptId={r.id} left={r.left} accounts={accOpts} />
                     ) : <span className="text-xs text-slate-500">Moliya to&apos;laydi</span>}
                   </Td>
                 </Tr>
               ))}
           </CollapsibleRows>
+          {!allUnpaid && (
+            <Link href={`${qs(tab)}&qarzlar=hammasi`} prefetch={false} scroll={false} className="mt-3 block rounded-lg border border-slate-200 bg-white p-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Yana {unpaid.length - UNPAID_LIMIT} ta to&apos;lanmagan kirim
+            </Link>
+          )}
         </Card>
       )}
 
@@ -256,7 +269,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
         {canCreate && (
           <Card className="lg:col-span-3">
             <h2 className="mb-3 font-semibold">Yangi kirim / chiqim</h2>
-            <TxForm accounts={accounts.map((a) => ({ id: a.id, name: a.name, type: a.type }))} canPerekit={canTransfer} canAdd={canCreate} canEditCat={canEditCat} canDeleteCat={canDeleteCat} lockedCats={systemCats.map((c) => c.name)} clientToken={crypto.randomUUID()} suppliers={suppliers} customers={activeCustomers} receipts={unpaid.map((r) => ({ id: r.id, supplierId: r.supplierId, label: `${r.docNo} · ${r.supplier} · qolgan ${money(r.left)}` }))} incomeCats={incomeCats} expenseCats={expenseCats} projects={projects} loans={loans} staff={staff} vehicles={fleet.vehicles} transportCats={fleet.transportCats} />
+            <TxForm accounts={accOpts} canPerekit={canTransfer} canAdd={canCreate} canEditCat={canEditCat} canDeleteCat={canDeleteCat} lockedCats={systemCats.map((c) => c.name)} clientToken={crypto.randomUUID()} suppliers={suppliers} customers={activeCustomers} receipts={unpaid.map((r) => ({ id: r.id, supplierId: r.supplierId, label: `${r.docNo} · ${r.supplier} · qolgan ${money(r.left)}` }))} incomeCats={incomeCats} expenseCats={expenseCats} projects={projects} loans={loans} staff={staff} vehicles={fleet.vehicles} transportCats={fleet.transportCats} />
           </Card>
         )}
         <Card className="lg:col-span-2">

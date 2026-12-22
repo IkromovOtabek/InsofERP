@@ -551,7 +551,7 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
         {x.payLock && <p className="font-medium text-amber-700">{x.payLock} — haq summasi, to&apos;lov turi{entry ? ", haydovchi va oy" : ""} o&apos;zgarmaydi; qolgan ustunlar tuzatiladi.</p>}
         {trip && !ctx?.canPay && <p>Reys haqini dispetcher qo&apos;yadi.</p>}
         {entry && x.approved && !x.payLock && <p>Haq tasdiqlangan: summa, to&apos;lov turi, haydovchi yoki oy o&apos;zgarsa — ish boshqaruvchi qayta tasdiqlaydi.</p>}
-        {trip && <p>Sana, haydovchi, tushirish joyi, yuk va kirim — reys va zayavkadan keladi. <Link href={`/trips/${x.id}`} className="font-medium text-slate-700 hover:underline">Reys kartasi</Link></p>}
+        {trip && <p>Sana, haydovchi, tushirish joyi, yuk va kirim — reys va zayavkadan keladi. <Link href={`/trips/${x.id}`} prefetch={false} className="font-medium text-slate-700 hover:underline">Reys kartasi</Link></p>}
         <p>Baraban sarfi, sarf, qoldiq, yoqilg&apos;i summasi, jami xarajat va foyda saqlagach o&apos;zi qayta hisoblanadi. Avvalgi qiymatlar jurnalda (AuditLog) qoladi.</p>
       </div>
       <FormError error={state?.error} />

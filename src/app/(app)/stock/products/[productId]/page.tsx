@@ -57,7 +57,7 @@ export default async function StockProductDetail({ params }: { params: Promise<{
           <tbody>
             {d.owners.map((o) => (
               <Tr key={o.orderId}>
-                <Td className="whitespace-nowrap"><Link href={`/orders/${o.orderId}`} className="hover:underline">{o.customer}</Link></Td>
+                <Td className="whitespace-nowrap"><Link href={`/orders/${o.orderId}`} prefetch={false} className="hover:underline">{o.customer}</Link></Td>
                 <Td>{o.phone ?? "—"}</Td><Td>{date(o.deliveryDate)}</Td>
                 <Td right>{qty(o.qty)}</Td><Td right className="text-slate-500">{qty(o.shipped)}</Td>
                 <Td right className="font-semibold text-blue-700">{qty(o.reserved)}</Td>
@@ -110,7 +110,7 @@ export default async function StockProductDetail({ params }: { params: Promise<{
             <thead><tr><Th>№</Th><Th>Sana</Th><Th right>Miqdor</Th><Th>Zayavka</Th><Th>Kim</Th></tr></thead>
             <tbody>
               {d.batches.length === 0 && <Empty text="Hali ishlab chiqarilmagan" icon={Factory} />}
-              {d.batches.map((b) => <Tr key={b.id}><Td><Link href={`/production/${b.id}`} className="hover:underline">{b.batchNo}</Link>{b.cancelledAt && <> <Badge color="red">Bekor qilingan</Badge></>}</Td><Td className="whitespace-nowrap">{opAt(b.date, b.createdAt)}</Td><Td right>{qty(b.qtyM3)}</Td><Td>{b.order ? <Link href={`/orders/${b.order.id}`} className="hover:underline">{b.order.customer.name}</Link> : <span className="text-slate-400">sklad uchun</span>}</Td><Td>{b.createdBy.fullName}</Td></Tr>)}
+              {d.batches.map((b) => <Tr key={b.id}><Td><Link href={`/production/${b.id}`} prefetch={false} className="hover:underline">{b.batchNo}</Link>{b.cancelledAt && <> <Badge color="red">Bekor qilingan</Badge></>}</Td><Td className="whitespace-nowrap">{opAt(b.date, b.createdAt)}</Td><Td right>{qty(b.qtyM3)}</Td><Td>{b.order ? <Link href={`/orders/${b.order.id}`} prefetch={false} className="hover:underline">{b.order.customer.name}</Link> : <span className="text-slate-400">sklad uchun</span>}</Td><Td>{b.createdBy.fullName}</Td></Tr>)}
             </tbody>
           </table></div>
         </Card>

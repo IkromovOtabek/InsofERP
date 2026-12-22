@@ -242,7 +242,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {o.onCredit && o.status !== "CANCELLED" && (
         <Callout tone={o.guaranteeAt ? "success" : "warning"} title={o.guaranteeAt ? `Kafolat xati qabul qilingan · ${dateTime(o.guaranteeAt)}` : guarantee ? "Zayavka qarzga saqlandi — kafolat xatini chop eting" : "Kafolat xati hali olinmagan"}>
           <div className="flex flex-wrap items-center gap-3">
-            <span>Qarzga beriladigan mahsulot uchun mijoz kafolat xatini to&apos;ldirib, imzo va muhr qo&apos;yadi. <Link href={`/orders/${id}/guarantee`} className="underline">Xatni ochish / chop etish</Link></span>
+            <span>Qarzga beriladigan mahsulot uchun mijoz kafolat xatini to&apos;ldirib, imzo va muhr qo&apos;yadi. <Link href={`/orders/${id}/guarantee`} prefetch={false} className="underline">Xatni ochish / chop etish</Link></span>
             {can("contract") && <form action={toggleGuarantee.bind(null, id)}><Button variant={o.guaranteeAt ? "ghost" : "secondary"} className="h-8 text-xs">{o.guaranteeAt ? "Belgini olib tashlash" : "Imzolangan xat qabul qilindi"}</Button></form>}
           </div>
         </Callout>
@@ -462,7 +462,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <thead><tr><Th>№</Th><Th>Sana</Th><Th>Smena</Th><Th right>Miqdor</Th></tr></thead>
             <tbody>
               {o.batches.length === 0 && <Empty text="Hali zames yo'q" icon={Factory} />}
-              {o.batches.map((b) => <Tr key={b.id}><Td><Link href={`/production/${b.id}`} className="hover:underline">{b.batchNo}</Link></Td><Td className="whitespace-nowrap">{opAt(b.date, b.createdAt)}</Td><Td>{b.shift}</Td><Td right className="whitespace-nowrap">{qty(b.qtyM3)} {unitLabel(b.product.unit)}</Td></Tr>)}
+              {o.batches.map((b) => <Tr key={b.id}><Td><Link href={`/production/${b.id}`} prefetch={false} className="hover:underline">{b.batchNo}</Link></Td><Td className="whitespace-nowrap">{opAt(b.date, b.createdAt)}</Td><Td>{b.shift}</Td><Td right className="whitespace-nowrap">{qty(b.qtyM3)} {unitLabel(b.product.unit)}</Td></Tr>)}
             </tbody>
           </table>
           </div>
@@ -483,7 +483,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <thead><tr><Th>Nakladnoy</Th><Th>Mikser</Th><Th>Haydovchi</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
             <tbody>
               {o.trips.length === 0 && <Empty text="Hali reys yo'q" icon={Truck} />}
-              {o.trips.map((t) => <Tr key={t.id}><Td><Link href={`/trips/${t.id}`} className="hover:underline">{t.deliveryNoteNo}</Link></Td><Td className="tabular">{t.vehicle.plate}</Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{qty(t.qtyM3)}{orderUnit ? ` ${unitLabel(orderUnit)}` : ""}</Td><Td><TripStatusBadge status={t.status} /></Td></Tr>)}
+              {o.trips.map((t) => <Tr key={t.id}><Td><Link href={`/trips/${t.id}`} prefetch={false} className="hover:underline">{t.deliveryNoteNo}</Link></Td><Td className="tabular">{t.vehicle.plate}</Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{qty(t.qtyM3)}{orderUnit ? ` ${unitLabel(orderUnit)}` : ""}</Td><Td><TripStatusBadge status={t.status} /></Td></Tr>)}
             </tbody>
           </table>
           </div>

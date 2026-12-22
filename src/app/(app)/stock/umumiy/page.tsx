@@ -261,7 +261,7 @@ export default async function StockOverviewPage({ searchParams }: { searchParams
                 {receipts.length === 0 && <Empty text="Davrda kirim yo'q" icon={PackageX} />}
                 {receipts.map((r) => (
                   <Tr key={r.id} className={r.cancelledAt ? "text-slate-400 line-through" : undefined}>
-                    <Td>{seeReceiptDoc ? <Link href={`/receipts/${r.id}`} className="font-medium hover:underline">{r.docNo}</Link> : <span className="font-medium">{r.docNo}</span>}</Td>
+                    <Td>{seeReceiptDoc ? <Link href={`/receipts/${r.id}`} prefetch={false} className="font-medium hover:underline">{r.docNo}</Link> : <span className="font-medium">{r.docNo}</span>}</Td>
                     <Td className="whitespace-nowrap">{date(r.date)}</Td>
                     <Td>{r.supplier.name}</Td>
                     <Td>{r.warehouse.name}</Td>

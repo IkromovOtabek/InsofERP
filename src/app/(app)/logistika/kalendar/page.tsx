@@ -128,7 +128,7 @@ export default async function DispatchCalendar({ searchParams }: { searchParams:
               const left = ((minOf(p) - H0 * 60) / ((H1 - H0) * 60)) * 100;
               return (
                 <div key={o.id} className="mt-1 flex items-center">
-                  <div className="w-40 shrink-0 truncate pr-2 text-xs"><Link href={`/orders/${o.id}`} className="font-medium hover:underline">{o.customer.name}</Link></div>
+                  <div className="w-40 shrink-0 truncate pr-2 text-xs"><Link href={`/orders/${o.id}`} prefetch={false} className="font-medium hover:underline">{o.customer.name}</Link></div>
                   <div className="relative h-6 flex-1 rounded bg-slate-50">
                     <Link href={l.remaining > 0.001 ? `/trips/new?orderId=${o.id}` : `/orders/${o.id}`}
                       className={`absolute top-0.5 flex h-5 items-center whitespace-nowrap rounded px-1.5 text-[11px] font-medium ${l.remaining > 0.001 ? "border border-dashed border-red-400 bg-red-50 text-red-800" : "bg-emerald-100 text-emerald-800"}`}
@@ -146,7 +146,7 @@ export default async function DispatchCalendar({ searchParams }: { searchParams:
                 <div className="w-40 shrink-0 truncate pr-2 text-xs"><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link> <span className="text-slate-500">{VEHICLE_TYPE[v.type]}{v.status === "REPAIR" ? " · ta'mirda" : ""}</span></div>
                 <div className={`relative h-6 flex-1 rounded ${v.status === "REPAIR" ? "bg-red-50" : "bg-slate-50"}`}>
                   {spans.map((sp) => (
-                    <Link key={sp.id} href={`/trips/${sp.id}`} title={sp.label}
+                    <Link key={sp.id} href={`/trips/${sp.id}`} prefetch={false} title={sp.label}
                       className={`absolute top-1 h-4 rounded ${PH[sp.phase] ?? "bg-slate-300"}`}
                       style={{ left: `${((sp.a - H0 * 60) / ((H1 - H0) * 60)) * 100}%`, width: `${Math.max(1, ((sp.b - sp.a) / ((H1 - H0) * 60)) * 100)}%` }} />
                   ))}

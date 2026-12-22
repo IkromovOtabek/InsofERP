@@ -186,7 +186,7 @@ ECO_WEBHOOK_SECRET="…"`}</pre>
                 const st = t.ecoStatus ? ECO_STATUS[t.ecoStatus as keyof typeof ECO_STATUS] : null;
                 return (
                   <Tr key={t.id}>
-                    <Td>{tripsClosed ? <span className="font-medium">{t.deliveryNoteNo}</span> : <Link href={`/trips/${t.id}`} className="font-medium hover:underline">{t.deliveryNoteNo}</Link>}<div className="text-xs text-slate-500"><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></div></Td>
+                    <Td>{tripsClosed ? <span className="font-medium">{t.deliveryNoteNo}</span> : <Link href={`/trips/${t.id}`} prefetch={false} className="font-medium hover:underline">{t.deliveryNoteNo}</Link>}<div className="text-xs text-slate-500"><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></div></Td>
                     <Td>{t.driver.fullName}</Td>
                     <Td><TripStatusBadge status={t.status} /></Td>
                     <Td>{st ? <Badge color={st.color}>{st.label}</Badge> : <span className="text-xs text-slate-400">yuborilmagan</span>}</Td>

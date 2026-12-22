@@ -76,7 +76,7 @@ export function RangeForm({ base, from, to, hidden = {} }: { base: string; from:
 /** `plain` — reys sahifasi foydalanuvchiga yopiq (dispetcher): raqam havolasiz chiqadi. */
 export function TripLink({ id, noteNo, plain }: { id: string; noteNo: string; plain?: boolean }) {
   if (plain) return <span className="font-medium tabular">{noteNo}</span>;
-  return <Link href={`/trips/${id}`} className="font-medium tabular hover:underline">{noteNo}</Link>;
+  return <Link href={`/trips/${id}`} prefetch={false} className="font-medium tabular hover:underline">{noteNo}</Link>;
 }
 
 /** Hajm yozuvi: beton m³, dona mahsulot o'z birligida. */

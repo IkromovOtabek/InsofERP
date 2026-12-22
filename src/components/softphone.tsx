@@ -371,7 +371,7 @@ function CustomerInfo({ c }: { c: NonNullable<WrapData["customer"]> }) {
     <div className="mt-2 grid gap-1 rounded-lg bg-slate-50 px-2.5 py-2 text-[12px]">
       <div className="flex flex-wrap items-center gap-2">
         {c.status && <Badge color={STATUS_COLOR[c.status as CrmClientStatus]}>{STATUS_LABEL[c.status as CrmClientStatus]}</Badge>}
-        <Link href={`/crm/mijozlar/${c.id}`} className="ml-auto font-medium text-slate-700 underline">Kartani ochish</Link>
+        <Link href={`/crm/mijozlar/${c.id}`} prefetch={false} className="ml-auto font-medium text-slate-700 underline">Kartani ochish</Link>
       </div>
       {rows.filter(([, v]) => v).map(([k, v]) => (
         <div key={k} className="flex gap-2"><span className="w-24 shrink-0 text-slate-500">{k}</span><span className="line-clamp-2 min-w-0 text-slate-800">{v}</span></div>
@@ -514,7 +514,7 @@ function WrapUp({ call }: { call: PhoneCall }) {
             <div className="font-medium text-slate-900">Mijoz javob bermadi · {data.customer.name}</div>
             <div className="text-[13px] text-slate-500">{auto === "saving" ? "Aloqa yozilmoqda…" : `«${res?.label ?? "Telefon ko'tarmadi"}» yozildi${next ? `, keyingi aloqa ${next.split("-").reverse().join(".")}` : ""}`}</div>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px]">
-              <Link href={`/crm/mijozlar/${data.customer.id}`} className="font-medium text-slate-700 underline">Kartani ochish</Link>
+              <Link href={`/crm/mijozlar/${data.customer.id}`} prefetch={false} className="font-medium text-slate-700 underline">Kartani ochish</Link>
               {data.canTask && !taskFor && !taskNote && (
                 <button type="button" onClick={() => { holdRef.current = true; setTaskFor(data.customer!.id); }} className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">
                   <ListTodo size={14} /> Vazifa qo&apos;yish

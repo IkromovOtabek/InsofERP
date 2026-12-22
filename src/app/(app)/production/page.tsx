@@ -120,13 +120,13 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
               description={selected.kind === "STOCK"
                 ? `Zaxiraga · tayyor bo'lish muddati ${date(selected.deliveryDate)}${selected.note ? ` · ${selected.note}` : ""}`
                 : `Yetkazish ${selected.dateUnknown ? "sanasi aniq emas" : deliveryAt(selected.deliveryDate, selected.deliveryTime)} · ${selected.deliveryAddress}`}
-              action={<span className="inline-flex items-center gap-2">{marks.black.has(selected.customerId) && <BlacklistMark />}{marks.contract.has(selected.customerId) && <ContractMark />}{selected.isUrgent && <Badge color="red"><Zap size={11} /> Zarur</Badge>}{selected.kind === "STOCK" ? <Badge color="slate"><Boxes size={11} /> Sklad zaxirasi</Badge> : !selected.needsDelivery && <Badge color="slate"><Truck size={11} /> O&apos;zi oladi</Badge>}<Link href={`/orders/${selected.id}`} className="text-sm text-slate-500 hover:text-slate-900">Zayavka</Link><Link href={filter.key !== "open" ? `/production?tab=${filter.key}` : "/production"} className="text-sm text-slate-500 hover:text-slate-900">Yopish</Link></span>}
+              action={<span className="inline-flex items-center gap-2">{marks.black.has(selected.customerId) && <BlacklistMark />}{marks.contract.has(selected.customerId) && <ContractMark />}{selected.isUrgent && <Badge color="red"><Zap size={11} /> Zarur</Badge>}{selected.kind === "STOCK" ? <Badge color="slate"><Boxes size={11} /> Sklad zaxirasi</Badge> : !selected.needsDelivery && <Badge color="slate"><Truck size={11} /> O&apos;zi oladi</Badge>}<Link href={`/orders/${selected.id}`} prefetch={false} className="text-sm text-slate-500 hover:text-slate-900">Zayavka</Link><Link href={filter.key !== "open" ? `/production?tab=${filter.key}` : "/production"} className="text-sm text-slate-500 hover:text-slate-900">Yopish</Link></span>}
             />
           </div>
           {brigades.length === 0 && <p className="px-5 pb-3 text-sm text-red-600">Brigadalar yo&apos;q — avval <Link href="/brigades" className="underline">Brigadalar</Link> sahifasida qo&apos;shing.</p>}
           {/* Qoralama zayavka ishlab chiqarishga berilmaydi — avval sotuv tasdiqlaydi (server ham rad etadi) */}
           {selected.status === "DRAFT" && <p className="px-5 pb-5 text-sm text-amber-700">{selected.kind === "STOCK"
-            ? <>Sklad zayavkasi hali qabul qilinmagan (qoralama). <Link href={`/orders/${selected.id}`} className="font-medium underline">Zayavka</Link> sahifasida «Qabul qilish» bosilgach brigada tayinlanadi.</>
+            ? <>Sklad zayavkasi hali qabul qilinmagan (qoralama). <Link href={`/orders/${selected.id}`} prefetch={false} className="font-medium underline">Zayavka</Link> sahifasida «Qabul qilish» bosilgach brigada tayinlanadi.</>
             : <>Zayavka hali tasdiqlanmagan (qoralama). Sotuv bo&apos;limi qabul qilgach brigada tayinlanadi.</>}</p>}
           {selected.status !== "DRAFT" && <AssignForm orderId={selected.id} brigades={bOpts} capacity={capacity}
             focus={focusItem}
@@ -149,9 +149,9 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
           {batches.length === 0 && <Empty text="Zameslar yo'q" />}
           {batches.map((b) => (
             <Tr key={b.id}>
-              <Td><Link href={`/production/${b.id}`} className="font-medium hover:underline">{b.batchNo}</Link>{b.cancelledAt && <> <Badge color="red">Bekor qilingan</Badge></>}</Td>
+              <Td><Link href={`/production/${b.id}`} prefetch={false} className="font-medium hover:underline">{b.batchNo}</Link>{b.cancelledAt && <> <Badge color="red">Bekor qilingan</Badge></>}</Td>
               <Td className="whitespace-nowrap">{opAt(b.date, b.createdAt)}</Td><Td>{b.shift}</Td><Td>{b.product.name}</Td><Td right>{qty(b.qtyM3)} <span className="text-slate-400">{unitLabel(b.product.unit)}</span></Td>
-              <Td>{b.order ? <span className="inline-flex items-center gap-1.5"><Link href={`/orders/${b.order.id}`} className="hover:underline">{b.order.customer.name}</Link>{marks.black.has(b.order.customerId) && <BlacklistMark short />}{marks.contract.has(b.order.customerId) && <ContractMark short />}</span> : <span className="text-slate-400">—</span>}</Td>
+              <Td>{b.order ? <span className="inline-flex items-center gap-1.5"><Link href={`/orders/${b.order.id}`} prefetch={false} className="hover:underline">{b.order.customer.name}</Link>{marks.black.has(b.order.customerId) && <BlacklistMark short />}{marks.contract.has(b.order.customerId) && <ContractMark short />}</span> : <span className="text-slate-400">—</span>}</Td>
               <Td>{b.createdBy.fullName}</Td>
             </Tr>
           ))}

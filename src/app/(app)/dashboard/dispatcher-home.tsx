@@ -89,7 +89,7 @@ export async function DispatcherHome() {
                 <Tr key={i.id}>
                   <Td><Link href={`/logistika/transport/${i.trip.vehicle.id}`} className="font-medium tabular hover:underline">{i.trip.vehicle.plate}</Link></Td>
                   <Td className="text-sm"><Badge color="red">{ISSUE_KIND[i.kind]}</Badge>{i.note && <div className="mt-0.5 text-xs text-slate-600">{i.note}</div>}</Td>
-                  <Td className="text-sm">{i.trip.driver.fullName} · <Link href={`/trips/${i.trip.id}`} className="tabular hover:underline">{i.trip.deliveryNoteNo}</Link></Td>
+                  <Td className="text-sm">{i.trip.driver.fullName} · <Link href={`/trips/${i.trip.id}`} prefetch={false} className="tabular hover:underline">{i.trip.deliveryNoteNo}</Link></Td>
                   <Td className="text-sm tabular">{dateTime(i.createdAt)}</Td>
                 </Tr>
               ))}

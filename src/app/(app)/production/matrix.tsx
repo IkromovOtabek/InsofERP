@@ -213,7 +213,7 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
                   const r = readyOf(o), dateCls = cn("text-[11px] font-medium", isLate(o, today) ? "text-red-700" : "text-slate-600");
                   return (
                     <SheetTh key={o.key} tone={READY_TONE[r]} className={cn(WRAP, "px-1 align-bottom")} title={`${[o.customer, o.block && o.site, o.block].filter(Boolean).join(" · ")} · ${o.dateUnknown ? "sana aniq emas" : date(new Date(o.deliveryDate))} · ${READY_LABEL[r]} · ${ASSIGN_LABEL[o.assign].toLowerCase()}`}>
-                      <Link href={`/orders/${o.id}`} className="block text-[12px] leading-tight hover:underline">{o.customer}</Link>
+                      <Link href={`/orders/${o.id}`} prefetch={false} className="block text-[12px] leading-tight hover:underline">{o.customer}</Link>
                       {/* Blokli ustun: bir xil obyekt nomi, ostida o'z bloki */}
                       {o.block && <>
                         {o.site && <span className="mt-0.5 block text-[10.5px] leading-tight font-medium text-slate-600">{o.site}</span>}
@@ -370,7 +370,7 @@ function Board({ orders, filters, tab, data, sel, net, today, canMove, onClear, 
                   <div key={o.id} className={cn("flex flex-col gap-2 rounded-lg border bg-white p-2.5 shadow-xs", o.soon && s !== "ready" ? "border-red-200" : "border-slate-200")}>
                     <div className="flex flex-col gap-1">
                       <div className="min-w-0">
-                        <Link href={`/orders/${o.id}`} className="block truncate font-semibold text-slate-900 hover:underline" title={o.customer}>{o.customer}</Link>
+                        <Link href={`/orders/${o.id}`} prefetch={false} className="block truncate font-semibold text-slate-900 hover:underline" title={o.customer}>{o.customer}</Link>
                         {o.site && o.items.some((it) => it.block) && <div className="truncate text-xs font-medium text-slate-600" title={o.site}>{o.site}</div>}
                         <div className={cn("flex flex-wrap gap-x-1.5 text-xs", o.soon && s !== "ready" ? "font-medium text-red-700" : "text-slate-500")}>
                           {canMove && o.movable ? <DateMove o={o} name={o.customer} label={when} /> : <span className="whitespace-nowrap">{when}</span>}

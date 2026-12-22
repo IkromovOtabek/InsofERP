@@ -128,7 +128,7 @@ export default async function AmoPage({ searchParams }: { searchParams: Promise<
                     <Badge color={STATE[d.state].color}>{STATE[d.state].label}</Badge>
                     {d.orders.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
-                        {d.orders.map((o) => <Link key={o.id} href={`/orders/${o.id}`} className="hover:underline">{`Zayavka ${date(o.deliveryDate)}`}</Link>)}
+                        {d.orders.map((o) => <Link key={o.id} href={`/orders/${o.id}`} prefetch={false} className="hover:underline">{`Zayavka ${date(o.deliveryDate)}`}</Link>)}
                       </div>
                     )}
                     {(d.state === "PUSHING" ? d.pushError : d.syncError) && <div className="mt-1 max-w-64 text-xs text-red-600">{d.state === "PUSHING" ? d.pushError : d.syncError}</div>}

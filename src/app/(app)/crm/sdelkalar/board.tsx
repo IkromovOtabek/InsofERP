@@ -105,7 +105,7 @@ export function DealBoard({ columns, canMove, reasons, wonStageId, lostStageId, 
                     </label>
                     <span className="shrink-0 tabular text-slate-400">{tzDateTime(d.updatedAt)}</span>
                   </div>
-                  <Link href={`/crm/sdelkalar/${d.id}`} className="mt-0.5 block text-sm font-medium text-blue-700 hover:underline">{d.name}</Link>
+                  <Link href={`/crm/sdelkalar/${d.id}`} prefetch={false} className="mt-0.5 block text-sm font-medium text-blue-700 hover:underline">{d.name}</Link>
                   {d.phone && <div className="text-[12px] tabular text-slate-600">{formatPhone(d.phone)}</div>}
                   {d.tags.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">

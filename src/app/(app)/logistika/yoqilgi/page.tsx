@@ -96,7 +96,7 @@ export default async function FuelPage({ searchParams }: { searchParams: Promise
               {logs.map((f) => (
                 <Tr key={f.id} className={f.cancelledAt ? "bg-slate-50/60 text-slate-400" : undefined}>
                   <Td className="text-sm tabular"><span className="whitespace-nowrap">{opAt(f.date, f.createdAt)}</span><div className="text-xs text-slate-500">{FUEL_TYPE[f.fuelType]}{f.station ? ` · ${f.station}` : ""}</div>{f.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{cancelNote(f, names)}</div></div>}</Td>
-                  <Td className="text-sm"><span className="tabular">{f.vehicle.plate}</span><div className="text-xs text-slate-500">{f.driver?.fullName ?? ""}{f.trip ? <> · <Link href={`/trips/${f.trip.id}`} className="hover:underline">{f.trip.deliveryNoteNo}</Link></> : null}</div></Td>
+                  <Td className="text-sm"><span className="tabular">{f.vehicle.plate}</span><div className="text-xs text-slate-500">{f.driver?.fullName ?? ""}{f.trip ? <> · <Link href={`/trips/${f.trip.id}`} prefetch={false} className="hover:underline">{f.trip.deliveryNoteNo}</Link></> : null}</div></Td>
                   <Td right className="tabular">{fmtNum(Number(f.liters), 1)}</Td>
                   <Td right className="tabular">{fmtNum(Number(f.pricePerL), 0)}</Td>
                   <Td right className={`tabular ${f.cancelledAt ? "line-through" : ""}`}>{money(Number(f.amount))}</Td>

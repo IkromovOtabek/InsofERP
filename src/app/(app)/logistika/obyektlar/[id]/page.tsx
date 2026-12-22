@@ -55,7 +55,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
           <tbody>
             {s.orders.length === 0 && <Empty text="Zayavka yo'q" />}
             {s.orders.map((o) => { const l = orderLogistics(o); return (
-              <Tr key={o.id}><Td><Link href={`/orders/${o.id}`} className="font-medium tabular hover:underline">{deliveryAt(o.deliveryDate, o.deliveryTime)}</Link></Td><Td className="text-sm">{o.items.map((i) => i.product.name).join(", ")}</Td><Td right className="tabular">{qty(l.total)}</Td><Td><OrderLogiBadge status={l.status} late={l.late} problem={l.problem} /></Td></Tr>
+              <Tr key={o.id}><Td><Link href={`/orders/${o.id}`} prefetch={false} className="font-medium tabular hover:underline">{deliveryAt(o.deliveryDate, o.deliveryTime)}</Link></Td><Td className="text-sm">{o.items.map((i) => i.product.name).join(", ")}</Td><Td right className="tabular">{qty(l.total)}</Td><Td><OrderLogiBadge status={l.status} late={l.late} problem={l.problem} /></Td></Tr>
             ); })}
           </tbody>
         </Table>

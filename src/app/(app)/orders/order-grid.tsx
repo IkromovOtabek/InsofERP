@@ -591,7 +591,7 @@ export function OrderGrid({ day, existing, orderCount, customers, products, scri
     switch (col.calc ?? col.f) {
       case "customer": return (
         <div className="flex items-center justify-between gap-1.5">
-          <Link href={`/orders/${x.orderId}`} className="min-w-0 truncate font-medium text-slate-900 underline-offset-2 hover:text-sky-700 hover:underline">{x.customer}</Link>
+          <Link href={`/orders/${x.orderId}`} prefetch={false} className="min-w-0 truncate font-medium text-slate-900 underline-offset-2 hover:text-sky-700 hover:underline">{x.customer}</Link>
           {x.first && <OrderStatusBadge status={x.status} />}
           {x.first && rowFlags[x.orderId] && <OrderRowActions id={x.orderId} edit={rowFlags[x.orderId].edit} cancel={rowFlags[x.orderId].cancel} subject={`Zayavka (${x.customer})`} className="shrink-0" />}
         </div>

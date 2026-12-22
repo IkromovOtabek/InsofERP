@@ -349,7 +349,7 @@ export function ZayavkaTable({ orders, empty, orderHref }: { orders: SlOrder[]; 
         {orders.map((o) => (
           <Tr key={o.id} className="align-top">
             <Td className="min-w-44">
-              {orderHref ? <Link href={`/orders/${o.id}`} className="font-semibold text-slate-900 hover:underline">{o.customer}</Link> : <div className="font-semibold text-slate-900">{o.customer}</div>}
+              {orderHref ? <Link href={`/orders/${o.id}`} prefetch={false} className="font-semibold text-slate-900 hover:underline">{o.customer}</Link> : <div className="font-semibold text-slate-900">{o.customer}</div>}
               <div className="text-xs font-normal tabular text-slate-500">{o.orderNo}</div>
               {o.phone && <div className="text-xs font-normal text-slate-500">{o.phone}</div>}
             </Td>

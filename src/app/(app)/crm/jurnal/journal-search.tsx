@@ -73,7 +73,7 @@ export function JournalSearch({ value }: { value: string }) {
           {hits.map((h) => (
             <li key={h.phone} className={cn("flex items-center gap-2 px-2", h.blocked && "bg-red-50/60")}>
               {h.customerId ? (
-                <Link href={`/crm/mijozlar/${h.customerId}`} onClick={() => setOpen(false)} className="min-w-0 flex-1 rounded px-1 py-1.5 hover:bg-slate-50"><Row h={h} /></Link>
+                <Link href={`/crm/mijozlar/${h.customerId}`} prefetch={false} onClick={() => setOpen(false)} className="min-w-0 flex-1 rounded px-1 py-1.5 hover:bg-slate-50"><Row h={h} /></Link>
               ) : <div className="min-w-0 flex-1 px-1 py-1.5"><Row h={h} /></div>}
               <button type="button" onClick={() => void call(h)} aria-label={`Qo'ng'iroq: ${h.name ?? h.phone}`} title="Qo'ng'iroq qilish"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600">

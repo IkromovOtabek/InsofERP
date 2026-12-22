@@ -173,7 +173,7 @@ export function FleetMap({ trips, isToday, gpsError }: { trips: FleetTrip[]; isT
                     <div className="min-w-0">
                       <div className="font-semibold tabular text-slate-900">{t.plate}</div>
                       <div className="truncate text-xs text-slate-500">{t.driver}</div>
-                      <Link href={`/trips/${t.id}`} onClick={(e) => e.stopPropagation()} className="text-xs tabular text-slate-500 hover:text-slate-900 hover:underline">{t.noteNo}</Link>
+                      <Link href={`/trips/${t.id}`} prefetch={false} onClick={(e) => e.stopPropagation()} className="text-xs tabular text-slate-500 hover:text-slate-900 hover:underline">{t.noteNo}</Link>
                     </div>
                     <div className="min-w-0">
                       <div className="truncate font-medium text-slate-900">{t.customer}</div>

@@ -238,7 +238,7 @@ export default async function RentShopPage({ params, searchParams }: { params: P
                         </div>
                         <div className="shrink-0 text-right">
                           <div className={`font-semibold tabular-nums ${d > 1 ? "text-red-600" : "text-slate-400"}`}>{d > 1 ? `qarz ${fmtNum(d)}` : d < -1 ? `avans ${fmtNum(-d)}` : "qarz yo'q"}</div>
-                          <Link href={`/arenda/dokon/${id}/akt?lease=${l.id}`} className="text-xs text-slate-500 hover:text-slate-900">Akt-sverka</Link>
+                          <Link href={`/arenda/dokon/${id}/akt?lease=${l.id}`} prefetch={false} className="text-xs text-slate-500 hover:text-slate-900">Akt-sverka</Link>
                         </div>
                       </div>
                       {canCreate && d > 1 && (

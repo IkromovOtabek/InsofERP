@@ -289,7 +289,7 @@ export default async function SupplyRequestPage({ params }: { params: Promise<{ 
               { k: "To'lov hisobi", v: r.cashAccount?.name ?? "—" },
               { k: "Reja summa", v: money(plan) },
               { k: "Fakt summa", v: showFact ? money(fact) : "—" },
-              { k: "Kirim hujjati", v: r.receipt ? <Link href={`/receipts/${r.receipt.id}`} className="hover:underline">{r.receipt.docNo}</Link> : "—" },
+              { k: "Kirim hujjati", v: r.receipt ? <Link href={`/receipts/${r.receipt.id}`} prefetch={false} className="hover:underline">{r.receipt.docNo}</Link> : "—" },
               { k: "Izoh", v: r.note ?? "—" },
             ]} />
           </Card>

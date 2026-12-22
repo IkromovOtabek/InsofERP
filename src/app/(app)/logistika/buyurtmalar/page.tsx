@@ -89,7 +89,7 @@ export default async function LogisticsOrdersPage({ searchParams }: { searchPara
               return (
                 <Tr key={o.id}>
                   <Td>
-                    <Link href={`/orders/${o.id}`} className="font-medium hover:underline">{o.customer.name}</Link>{o.isUrgent && <span className="ml-1.5 text-xs font-semibold text-red-600">shoshilinch</span>}{edits.has(o.id) && <span className="ml-1.5"><EditedMark edit={edits.get(o.id)} /></span>}
+                    <Link href={`/orders/${o.id}`} prefetch={false} className="font-medium hover:underline">{o.customer.name}</Link>{o.isUrgent && <span className="ml-1.5 text-xs font-semibold text-red-600">shoshilinch</span>}{edits.has(o.id) && <span className="ml-1.5"><EditedMark edit={edits.get(o.id)} /></span>}
                     {o.site ? <Link href={`/logistika/obyektlar/${o.site.id}`} className="block max-w-[16rem] truncate text-xs text-slate-500 hover:underline">{o.deliveryAddress}</Link> : <div className="max-w-[16rem] truncate text-xs text-slate-500">{o.deliveryAddress}</div>}
                     {o.lat == null && <div className="text-xs text-amber-700">xaritada nuqta yo'q</div>}
                   </Td>

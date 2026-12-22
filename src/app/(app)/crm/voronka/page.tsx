@@ -133,7 +133,7 @@ export default async function FunnelPage({ searchParams }: { searchParams: Promi
             <ul className="divide-y divide-slate-100">
               {list.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/crm/mijozlar/${c.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-slate-50">
+                  <Link href={`/crm/mijozlar/${c.id}`} prefetch={false} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-slate-50">
                     <ClientAvatar />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-slate-900">{c.name}</div>
