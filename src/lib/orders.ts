@@ -9,7 +9,9 @@ import { nextNo } from "@/lib/numbering";
 import { date, deliveryAt, fmtNum, isoDate, money } from "@/lib/format";
 import { routeDistance, type Distance } from "@/lib/geo";
 import { notifyAfter, notifyEmployees, notifyRoles, notifyUsers } from "@/lib/notify";
+import { eco, ecoEnabled } from "@/lib/eco/client";
 import { syncCustomerLater } from "@/lib/eco/customers";
+import { PeriodClosedError } from "@/lib/period-sections";
 import { expectedAdvance } from "@/lib/payments";
 import type { PayMethod, Prisma, Role } from "@/generated/prisma";
 import { cancelPaymentRequestTx, createPaymentRequestTx, notifyNewPaymentRequest, OPEN_STATUSES, syncPaymentRequest } from "@/lib/payment-requests";
@@ -309,25 +311,57 @@ export async function orderUnblock(id: string, userId: string): Promise<OrderRes
 }
 
 class PurgeFailed extends Error {}
+class OrderChanged extends Error {}
+
+/** «Zames yoki reysi bor zayavkani bekor qilish» ruxsati (`orders.cancel_started`) shu holatlarda ishlaydi. */
+const STARTED_CANCEL = ["DRAFT", "BLOCKED", "CONFIRMED", "IN_PRODUCTION"] as const;
+
+/** Bekor qilish tugmasi: `plain` — hali boshlanmagan; `started` — zames/rejadagi reys bor (alohida ruxsat bilan); null — mumkin emas. */
+export function orderCancelMode(o: { kind: string; status: string; batches: { cancelledAt?: Date | null }[]; trips: { status: string }[] }): "plain" | "started" | null {
+  const trips = o.trips.filter((t) => t.status !== "CANCELLED");
+  if (["DRAFT", "BLOCKED", "CONFIRMED"].includes(o.status) && !o.batches.some((b) => !b.cancelledAt) && !trips.length) return "plain";
+  if (o.kind === "SALE" && (STARTED_CANCEL as readonly string[]).includes(o.status) && trips.every((t) => t.status === "PLANNED")) return "started";
+  return null;
+}
 
 /**
- * Bekor qilish. Zames, reys yoki brigada qaydi bo'lsa — mumkin emas.
+ * Bekor qilish. Brigada qaydi bo'lsa — mumkin emas. Zames yoki reys bo'lsa faqat `opts.started` bilan va
+ * `orders.cancel_started` ruxsati borga: rejadagi (yuklanmagan) reyslar ham bekor bo'lib o'chadi, zames jurnalda va
+ * betoni skladda qoladi (zayavkaga bog'lanishi uziladi). Yuklangan, yo'ldagi yoki yetkazilgan reys, yozilgan TTN — rad.
  * Bekor qilingan zayavka shu tranzaksiyada bazadan o'chiriladi (`lib/purge-cancelled.ts`) — hech qayerda qolmaydi.
  */
-export async function orderCancel(id: string, userId: string): Promise<OrderResult> {
+export async function orderCancel(id: string, userId: string, opts?: { started?: boolean }): Promise<OrderResult> {
   const o = await db.order.findUniqueOrThrow({ where: { id }, include: { items: { select: { product: { select: { unit: true } } } }, batches: { where: { cancelledAt: null } }, trips: { where: { status: { not: "CANCELLED" } } }, invoices: { where: { status: { not: "CANCELLED" } }, select: { invoiceNo: true } }, customer: { select: { name: true } } } });
-  if (o.batches.length || o.trips.length) return { changed: false, error: "Zames yoki reys bor — bekor qilib bo'lmaydi" };
+  const mode = orderCancelMode(o);
+  const started = mode === "started" && !!opts?.started;
+  if (o.batches.length || o.trips.length || started) {
+    const busy = o.trips.filter((t) => t.status !== "PLANNED");
+    if (busy.length) return { changed: false, error: `Reys bor: ${busy.map((t) => `${t.deliveryNoteNo} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Yuklangan bo'lsa avval reys kartasida yuklashni bekor qiling, yetkazilgan bo'lsa zayavkani yetkazilganicha yoping` };
+    if (!started) return { changed: false, error: "Zames yoki reys bor — bekor qilib bo'lmaydi" };
+    if (!(await canDoByUserId(userId, "orders", "cancel_started"))) return { changed: false, error: "Zames yoki reys bor — bekor qilish uchun «Zames yoki reysi bor zayavkani bekor qilish» ruxsati kerak (direktor Ruxsatlar → Zayavkalar'da beradi)" };
+    const ttn = await db.waybill.findMany({ where: { orderId: id, status: { not: "CANCELLED" } }, select: { no: true } });
+    if (ttn.length) return { changed: false, error: `Zayavkaga TTN yozilgan (${ttn.map((w) => w.no).join(", ")}) — avval uni bekor qiling` };
+  }
   // Brigada qayd qilgan ish oyligiga kirgan — topshiriq bilan zayavka o'chirilsa oylik yo'qoladi
   if (await db.taskProgress.count({ where: { task: { orderId: id } } })) return { changed: false, error: "Brigada ishlab chiqarishni boshlagan (qayd bor) — zayavkani bekor qilib bo'lmaydi" };
-  if (!["DRAFT", "BLOCKED", "CONFIRMED"].includes(o.status)) return { changed: false, error: "Bu holatdagi zayavka bekor qilinmaydi" };
+  if (!mode || (mode === "started" && !started)) return { changed: false, error: "Bu holatdagi zayavka bekor qilinmaydi" };
   // Schyot qolib ketsa mijoz yetkazilmagan mahsulot uchun qarzdor bo'lib turardi — avval schyot bekor qilinadi.
   // Avans esa yo'qolmaydi: bekor qilingan zayavkadagi to'lov mijozning ortiqcha to'lovi bo'lib qarz/limitni kamaytiradi.
   if (o.invoices.length) return { changed: false, error: `Schyot bor (${o.invoices.map((i) => i.invoiceNo).join(", ")}) — avval uni bekor qiling` };
   // Bekor qilinadigan topshiriqlar brigadirlari — ular sexda ishni boshlab qo'ymasin
   const openTasks = await db.brigadeTask.findMany({ where: { orderId: id, status: { in: ["NEW", "IN_PROGRESS"] } }, select: { brigade: { select: { leaderId: true } } } });
   const done = await db.$transaction(async (tx) => {
-    const r = await tx.order.updateMany({ where: { id, status: { in: ["DRAFT", "BLOCKED", "CONFIRMED"] }, batches: { none: { cancelledAt: null } }, trips: { every: { status: "CANCELLED" } } }, data: { status: "CANCELLED" } });
-    if (r.count !== 1) return false;
+    if (started) {
+      // Shart bilan: shu payt «Yuklandi» bosilgan reys bekor bo'lmaydi — hammasi orqaga qaytadi
+      for (const t of o.trips) {
+        const c = await tx.trip.updateMany({ where: { id: t.id, status: "PLANNED" }, data: { status: "CANCELLED" } });
+        if (c.count !== 1) throw new OrderChanged();
+        await audit(tx, userId, "STATUS_CHANGE", "Trip", t.id, { status: "PLANNED" }, { status: "CANCELLED", via: "order-cancel" });
+      }
+      for (const b of o.batches) await audit(tx, userId, "UPDATE", "ProductionBatch", b.id, { orderId: id, orderNo: o.orderNo }, { orderId: null, via: "order-cancel" });
+    }
+    const r = await tx.order.updateMany({ where: { id, status: started ? o.status : { in: ["DRAFT", "BLOCKED", "CONFIRMED"] }, ...(started ? {} : { batches: { none: { cancelledAt: null } } }), trips: { every: { status: "CANCELLED" } } }, data: { status: "CANCELLED" } });
+    if (r.count !== 1) throw new OrderChanged();
     await tx.brigadeTask.updateMany({ where: { orderId: id, status: { in: ["NEW", "IN_PROGRESS"] } }, data: { status: "CANCELLED" } });
     // Bosh to'lov so'rovi kassir/buxgalter ro'yxatidan tushadi (tushgan avans mijozda ortiqcha to'lov bo'lib qoladi)
     await cancelPaymentRequestTx(tx, id, userId);
@@ -335,15 +369,28 @@ export async function orderCancel(id: string, userId: string): Promise<OrderResu
     // Bekor qilingan zayavka hech qayerda qolmaydi — shu yerning o'zida o'chadi (o'chmasa hammasi orqaga qaytadi)
     if (!(await purgeOrderTx(tx, id, userId))) throw new PurgeFailed();
     return true;
-  }).catch((e) => { if (e instanceof PurgeFailed) return "purge" as const; throw e; });
+  }).catch((e) => {
+    if (e instanceof PurgeFailed) return "purge" as const;
+    if (e instanceof OrderChanged) return false;
+    // Zames yopilgan oyda — uni zayavkadan uzib bo'lmaydi
+    if (e instanceof PeriodClosedError) return { closed: e.message };
+    throw e;
+  });
+  if (typeof done === "object") return { changed: false, error: done.closed };
   if (done === "purge") return { changed: false, error: "Zayavkani o'chirib bo'lmadi — unga bog'langan hujjat bor" };
   if (!done) return { changed: false, error: "Zayavka shu payt o'zgardi — sahifani yangilang" };
   await refreshCrmCustomer(o.customerId); // CRM holati: bekor qilingan zayavka endi hisoblanmaydi
+  if (started && o.trips.length) notifyAfter(async () => {
+    // Reys bazadan o'chgan — ECO'dagi yetkazma nakladnoy raqami bo'yicha yopiladi
+    if (ecoEnabled()) for (const t of o.trips) if (t.ecoDeliveryId) await eco.setStatus(t.deliveryNoteNo, "CANCELLED", { at: new Date() }).catch((e) => console.error("[eco] reys bekor qilinmadi", t.deliveryNoteNo, e));
+    for (const t of o.trips) await notifyEmployees([t.driverId], { type: "TRIP_CANCELLED", title: `Reys bekor qilindi — ${t.deliveryNoteNo}`, body: `Zayavka bekor qilindi — ${o.customer.name}` });
+  });
   // Tasdiqlangan zayavkani sex va logistika rejalashtirgan bo'lishi mumkin — bekor qilingani darhol bilinsin.
   // Havolasiz: zayavka o'chirilgan, ochiladigan sahifa yo'q
+  const accepted = o.status === "CONFIRMED" || o.status === "IN_PRODUCTION";
   notifyAfter(async () => {
-    const n = { type: "ORDER_CANCELLED", title: `Zayavka bekor qilindi — ${o.customer.name}`, body: `${o.orderNo} · ${o.deliveryAddress} — ${o.status === "CONFIRMED" ? "ishlab chiqarish va reys rejalashtirmang" : "qoralama bekor qilindi"}` };
-    if (o.status === "CONFIRMED") await notifyRoles(crewRoles(o.items.map((i) => i.product.unit)), n, { except: userId });
+    const n = { type: "ORDER_CANCELLED", title: `Zayavka bekor qilindi — ${o.customer.name}`, body: `${o.orderNo} · ${o.deliveryAddress} — ${accepted ? "ishlab chiqarish va reys rejalashtirmang" : "qoralama bekor qilindi"}` };
+    if (accepted) await notifyRoles(crewRoles(o.items.map((i) => i.product.unit)), n, { except: userId });
     await notifyUsers([o.createdById].filter((u) => u !== userId), n);
     const leaders = openTasks.map((t) => t.brigade.leaderId);
     if (leaders.length) await notifyEmployees(leaders, { ...n, title: `Topshiriq bekor qilindi — ${o.customer.name}`, body: "Zayavka bekor qilindi, ishni to'xtating" });

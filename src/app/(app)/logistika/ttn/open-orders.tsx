@@ -45,7 +45,7 @@ export function OpenOrders({ orders, today }: { orders: TtnOrder[]; today: strin
   };
   const cancelAll = () => {
     if (!sel.size || reason.trim().length < 3) return;
-    if (!confirm(`${sel.size} ta zayavkaning berilmagan qoldig'i bekor qilinib, zayavka berilgan miqdorda yopilsinmi? Hali hech narsa berilmaganlari butunlay bekor qilinadi (tizimdan o'chadi).`)) return;
+    if (!confirm(`${sel.size} ta zayavkaning berilmagan qoldig'i bekor qilinib, zayavka berilgan miqdorda yopilsinmi? Hali hech narsa berilmaganlari butunlay bekor qilinadi (tizimdan o'chadi): rejadagi reyslari ham bekor bo'ladi, zames betoni skladda qoladi.`)) return;
     bulk((id) => closeRestAction(id, reason), (ok, gone) => `${ok} ta zayavka qoldig'i bekor qilinib yopildi${gone ? ` (${gone} tasidan hech narsa berilmagan — butunlay bekor qilindi)` : ""}`);
   };
   if (!orders.length) return null;

@@ -41,6 +41,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "create",   label: "Mijoz zayavkasini ochish",           roles: ["SALES"] },
     { key: "confirm",  label: "Zayavkani qabul qilish (tasdiqlash)", roles: ["SALES"], hint: "Kredit limiti va kunlik limit baribir tekshiriladi" },
     { key: "cancel",   label: "Zayavkani bekor qilish",             roles: ["SALES"] },
+    { key: "cancel_started", label: "Zames yoki reysi bor zayavkani bekor qilish", roles: [], explicit: true, hint: "Hali hech narsa jo'natilmagan bo'lsa: rejadagi reyslar bekor bo'ladi, zames qilingan beton skladda qoladi. Yuklangan yoki yo'ldagi reys va brigada qaydi bo'lsa baribir mumkin emas. TTN → «Qoldiqni bekor qilib yopish» uchun ham kerak; odatda direktor" },
     { key: "edit",     label: "Zayavkani tahrirlash",               roles: ["SALES", "SUPERVISOR"], hint: "Ishlab chiqarish boshlanguncha: mahsulot, soni, narx, sana, manzil, dastavka, to'lov. Summa oshsa limit qayta tekshiriladi" },
     { key: "contract", label: "Shartnoma va kafolat xati",          roles: ["SALES", "ACCOUNTING"] },
     { key: "import",   label: "Excel'dan zayavka import",           roles: ["SALES"] },

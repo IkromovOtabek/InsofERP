@@ -12,11 +12,11 @@ import { removeContractFile, saveContractFile } from "@/lib/uploads";
 
 export type OrderDocResult = { ok: true; note?: string } | { ok: false; error: string };
 
-/** Bekor qilish — sabab majburiy (kamida 3 belgi) va auditga yoziladi; qoida `orderCancel` da. */
-export async function cancelOrderWithReason(id: string, reason: string, userId: string): Promise<OrderDocResult> {
+/** Bekor qilish — sabab majburiy (kamida 3 belgi) va auditga yoziladi; qoida `orderCancel` da (`started` — zames/reysi borini ham, alohida ruxsat bilan). */
+export async function cancelOrderWithReason(id: string, reason: string, userId: string, opts?: { started?: boolean }): Promise<OrderDocResult> {
   const why = String(reason ?? "").trim().slice(0, 300);
   if (why.length < 3) return { ok: false, error: "Bekor qilish sababini yozing" };
-  const r = await orderCancel(id, userId);
+  const r = await orderCancel(id, userId, opts);
   if (r.error) return { ok: false, error: r.error };
   await audit(db, userId, "UPDATE", "Order", id, undefined, { cancelReason: why });
   return { ok: true, note: "Zayavka bekor qilindi" };

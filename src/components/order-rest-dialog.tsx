@@ -180,7 +180,7 @@ function RestDialog({ orderId, onClose: onExit }: { orderId: string; onClose: ()
                     {info.shippedAny && <p className="text-xs text-slate-500">«Bekor qilib yopish» — berilmagan qismning hammasi bekor bo&apos;ladi va zayavka berilgan miqdorda yopiladi (yo&apos;ldagi reys bo&apos;lsa — u yetkazilgach o&apos;zi yopiladi).</p>}
                     <div className="flex flex-wrap gap-2">
                       <Button type="button" variant="danger" disabled={pending || reason.trim().length < 3}
-                        onClick={() => { if (confirm(info.shippedAny ? "Qoldiq bekor qilinsinmi?" : "Hali hech narsa jo'natilmagan. Butun miqdor tanlangan bo'lsa, zayavka butunlay bekor qilinadi. Davom etilsinmi?")) run(() => cancelRestAction(orderId, qtys, reason)); }}><Undo2 size={16} /> Qoldiqni bekor qilish</Button>
+                        onClick={() => { if (confirm(info.shippedAny ? "Qoldiq bekor qilinsinmi?" : "Hali hech narsa jo'natilmagan. Butun miqdor tanlangan bo'lsa, zayavka butunlay bekor qilinadi (rejadagi reyslari ham; zames betoni skladda qoladi). Davom etilsinmi?")) run(() => cancelRestAction(orderId, qtys, reason)); }}><Undo2 size={16} /> Qoldiqni bekor qilish</Button>
                       {info.shippedAny && (
                         <Button type="button" variant="secondary" disabled={pending || reason.trim().length < 3} title="Berilmagan qismi bekor qilinadi, zayavka berilgan miqdorda yopiladi"
                           onClick={() => { if (confirm(`Berilmagan ${info.restText} bekor qilinib, zayavka berilgan miqdorda yopilsinmi?`)) run(() => closeRestAction(orderId, reason)); }}><PackageCheck size={16} /> Qoldiqni bekor qilib yopish</Button>

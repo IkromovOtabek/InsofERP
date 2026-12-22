@@ -252,7 +252,7 @@ export async function cancelOrder(id: string, reason: string): Promise<ActionSta
   if (!ord) return { error: "Zayavka topilmadi" };
   const kind = ord.kind;
   const s = await requireAction("orders", kind === "STOCK" ? "stock" : "cancel");
-  const r = await cancelOrderWithReason(id, reason, s.userId);
+  const r = await cancelOrderWithReason(id, reason, s.userId, { started: true });
   if (!r.ok) return { error: r.error };
   revalidatePath(`/orders/${id}`); revalidatePath("/tasks"); revalidatePath("/brigades");
   revalidatePath("/orders"); revalidatePath("/sales"); revalidatePath("/customers");

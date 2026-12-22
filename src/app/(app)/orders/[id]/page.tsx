@@ -31,7 +31,7 @@ import { ConfirmButton } from "../../payments/confirm-button";
 import { ActionButton } from "@/components/action-button";
 import { orderTotal } from "@/lib/order-total";
 import { orderRealizationDelivery } from "@/lib/waybill";
-import { closeAtDeliveredPlan, isEditable } from "@/lib/orders";
+import { closeAtDeliveredPlan, isEditable, orderCancelMode } from "@/lib/orders";
 import { closeOrderAtDelivered } from "./close-actions";
 import { lastEdits } from "@/lib/audit";
 import { orderActivity } from "@/lib/activity";
@@ -120,7 +120,6 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   // Zayavkani qabul qilish / bekor qilish / blokni ochish — amal ruxsati bo'yicha
   const canConfirm = isStock ? canStock : can("confirm");
   const canUnblock = can("unblock");
-  const canCancel = ["DRAFT", "BLOCKED", "CONFIRMED"].includes(o.status) && (isStock ? canStock : can("cancel")) && o.batches.length === 0 && o.trips.every((t) => t.status === "CANCELLED");
   const stepKey = o.status === "BLOCKED" ? "CONFIRMED" : o.status === "CANCELLED" ? "DRAFT" : o.status;
   const isProduction = ["PRODUCTION", "DIRECTOR"].includes(s.role);
   // «Brigadadan olish» qatori brigada omborida tayyor — tayinlash kutilmaydi
@@ -137,6 +136,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const canCloseDelivered = !!closePlan && closePlan.hasRest && closePlan.deliveredQty > 0.0005 && (isStock ? canStock : can("cancel"));
   // Qoldiq markazi: TTN / reys bilan jo'natilmagan qism — boshqa kunga, boshqa zayavkaga, bekor qilish (`lib/order-rest.ts`)
   const rest = !isStock && ["CONFIRMED", "IN_PRODUCTION"].includes(o.status) ? (await orderRest([id])).get(id) : undefined;
+  const cancelMode = orderCancelMode(o);
+  const canCancel = !!cancelMode && (isStock ? canStock : can("cancel")) && (cancelMode === "plain" || (can("cancel_started") && !rest?.shippedAny));
   const noDate = o.dateUnknown;
   const dateText = noDate ? "Aniq emas" : date(o.deliveryDate);
 
@@ -161,7 +162,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             {hasContract && hasFile && <a href={fileHref} target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"><ScrollText size={16} /> Shartnoma {o.contractNo}</a>}
             {rest?.hasRest && <OrderRestButton orderId={id} restText={rest.restText} />}
             {canCloseDelivered && closePlan && <ConfirmButton action={closeOrderAtDelivered.bind(null, id)} label="Yetkazilganicha yopish" icon={<PackageCheck size={16} />} question={`Zayavka yetkazilgan miqdorda yopilsinmi? Qolgan ${closePlan.restText} olib tashlanadi, summa ${money(closePlan.oldTotal)} → ${money(closePlan.newTotal)}, ochiq brigada topshiriqlari yopiladi.`} reason="required" okText="Yopildi" className="h-10 px-4 text-amber-700 hover:bg-amber-50" />}
-            {canCancel && <ConfirmButton action={cancelOrder.bind(null, id)} label="Bekor qilish" icon={<XCircle size={16} />} question={`${isStock ? "Sklad zayavkasi" : `Zayavka (${o.customer.name})`} bekor qilinsinmi? Zayavka tizimdan butunlay o'chiriladi.`} reason="required" okText="Bekor qilindi" goTo={isStock ? "/orders?tur=sklad" : "/orders"} className="h-10 px-4" />}
+            {canCancel && <ConfirmButton action={cancelOrder.bind(null, id)} label="Bekor qilish" icon={<XCircle size={16} />} question={`${isStock ? "Sklad zayavkasi" : `Zayavka (${o.customer.name})`} bekor qilinsinmi? Zayavka tizimdan butunlay o'chiriladi.${cancelMode === "started" ? " Rejadagi reyslari ham bekor bo'ladi, zames betoni skladda qoladi." : ""}`} reason="required" okText="Bekor qilindi" goTo={isStock ? "/orders?tur=sklad" : "/orders"} className="h-10 px-4" />}
           </>
         }
       />

@@ -319,7 +319,8 @@ export async function moveRest(id: string, targetId: string, qtys: Record<string
 
 /**
  * Qoldiqni bekor qilish / qaytarish: qator jo'natilganiga tushadi, bron bo'shaydi. Sabab majburiy.
- * Hali hech narsa jo'natilmagan zayavkada butun qoldiq tanlansa — zayavkaning o'zi bekor qilinadi (`orders.cancel` ruxsati, `cancelOrderWithReason`).
+ * Hali hech narsa jo'natilmagan zayavkada butun qoldiq tanlansa — zayavkaning o'zi bekor qilinadi (`orders.cancel` ruxsati, `cancelOrderWithReason`);
+ * zames yoki rejadagi reysi bo'lsa — `orders.cancel_started` ruxsati bilan.
  */
 export async function cancelRest(id: string, qtys: Record<string, number> | null, reason: string, userId: string): Promise<RestResult> {
   if (!(await canDoByUserId(userId, "orders", "rest_cancel"))) return { error: "Qoldiqni bekor qilishga ruxsatingiz yo'q" };
@@ -332,8 +333,8 @@ export async function cancelRest(id: string, qtys: Record<string, number> | null
     const cut = pickCut(rest, qtys);
     const full = rest.items.every((i) => i.rest <= EPS || Math.abs((cut.get(i.id) ?? 0) - i.rest) <= EPS);
     if (!rest.shippedAny && full) {
-      if (!(await canDoByUserId(userId, "orders", "cancel"))) return { error: "Hali hech narsa jo'natilmagan — butun zayavkani bekor qilishga ruxsatingiz yo'q" };
-      const r = await cancelOrderWithReason(id, why, userId);
+      if (!(await canDoByUserId(userId, "orders", "cancel")) && !(await canDoByUserId(userId, "orders", "cancel_started"))) return { error: "Hali hech narsa jo'natilmagan — butun zayavkani bekor qilishga ruxsatingiz yo'q" };
+      const r = await cancelOrderWithReason(id, why, userId, { started: true });
       return r.ok ? { ok: true, note: "Hali hech narsa jo'natilmagan edi — zayavka butunlay bekor qilindi", gone: true } : { error: r.error };
     }
     const rows = cutRows(rest, cut);
