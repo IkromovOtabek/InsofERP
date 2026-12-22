@@ -105,16 +105,19 @@ const statValueStyle = (value: React.ReactNode) => ({ "--n": Math.max(nodeText(v
 
 /** `tag` — o'ng burchakdagi qisqa yorliq: summa nimaning summasi (masalan «xarajatsiz», «tushum − chiqim»). */
 /** `compact` — ixcham karta (kam ichki bo'shliq, kichik ikonka); son shrifti o'zgarmaydi. */
-export function StatCard({ label, value, hint, icon: Icon, tone = "default", href, tag, compact }: {
+export function StatCard({ label, value, hint, icon: Icon, tone = "default", href, tag, compact: compactProp, small }: {
   label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: LucideIcon; tone?: Tone; href?: string; tag?: string; compact?: boolean;
+  /** Ixcham, past karta (4 ustunli qatorlar uchun): qiymat ≤ 26px, izoh bitta qatorda */
+  small?: boolean;
 }) {
+  const compact = compactProp || small;
   const t = tones[tone];
   // h-full — bir qatordagi kartalar bir xil balandlikda (grid qatori bo'yicha cho'ziladi)
   const body = (
     <div style={statValueStyle(value)} className={cn("@container flex h-full min-w-0 flex-col rounded-(--radius-card) border bg-white shadow-(--shadow-card) transition", compact ? "px-3.5 py-2.5" : "px-4 py-3.5", tone === "danger" ? "border-red-200" : "border-slate-200/60", href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-(--shadow-pop) active:scale-[.99]")}>
       {/* Ikonka yorliq qatorida — qiymat kartaning to'liq enini oladi va bo'linmaydi */}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 text-[13px] font-medium leading-snug text-slate-500">{label}</div>
+        <div title={small ? label : undefined} className={cn("min-w-0 text-[13px] font-medium leading-snug text-slate-500", small && "truncate")}>{label}</div>
         {(tag || Icon) && (
           <div className="flex shrink-0 items-center gap-1.5">
             {tag && <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium leading-4 text-slate-600">{tag}</span>}
@@ -122,8 +125,8 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default", hre
           </div>
         )}
       </div>
-      <div className={cn("mt-1 break-words font-display leading-[1.1] font-semibold tracking-[-0.03em] [font-size:clamp(18px,calc(100cqw/(var(--n)*0.62)),40px)]", t.value)}>{value}</div>
-      {hint && <div className={cn("text-xs leading-snug text-slate-500", compact ? "mt-0.5" : "mt-1.5")}>{hint}</div>}
+      <div className={cn("mt-1 break-words font-display leading-[1.1] font-semibold tracking-[-0.03em]", small ? "[font-size:clamp(16px,calc(100cqw/(var(--n)*0.62)),26px)]" : "[font-size:clamp(18px,calc(100cqw/(var(--n)*0.62)),40px)]", t.value)}>{value}</div>
+      {hint && <div title={small && typeof hint === "string" ? hint : undefined} className={cn("text-xs leading-snug text-slate-500", compact ? "mt-0.5" : "mt-1.5", small && "truncate")}>{hint}</div>}
     </div>
   );
   // drill-link — son bosilib ochilgan sahifada (menyu sahifasi bo'lsa ham) «Ortga» chiqadi

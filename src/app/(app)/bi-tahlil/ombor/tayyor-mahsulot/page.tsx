@@ -12,6 +12,7 @@ import { Tabs } from "@/components/ui";
 import { YardExcel } from "@/app/(app)/stock/products/new/yard-excel";
 import { parseDayRange } from "../../month-bar";
 import { BetonView } from "./beton-view";
+import { BrigadeCards } from "./brigade-cards";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avg
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 /**
- * Sukut — «Mahsulot 12» ko'rinishi (brigada bloklari × kun: Ishlab ch. / Chiqim / Qoldiq), Sklad → «Excel ko'rinish» bilan bir xil
+ * Sukut — «Izdelyalar» («Mahsulot 12» varag'i ko'rinishi; tepada brigada kartalari) (brigada bloklari × kun: Ishlab ch. / Chiqim / Qoldiq), Sklad → «Excel ko'rinish» bilan bir xil
  * ma'lumot (`yardMonth`), faqat ko'rish. `?kor=royxat` — mahsulotlar ro'yxati (oy boshi, brak, sotildi, qiymat, raqam manbasi).
  * `?kor=beton` — «Betonlar»: qaysi BRU qaysi kuni qancha beton sotgani (`lib/bru-sales.ts`).
  */
@@ -32,7 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const ym = parseMonth(sp.oy);
   const tabs = (
     <Tabs current={beton ? "beton" : list ? "royxat" : "jadval"} items={[
-      { key: "jadval", label: "Mahsulot 12 ko'rinish", href: `${BASE}?oy=${ym}` },
+      { key: "jadval", label: "Izdelyalar", href: `${BASE}?oy=${ym}` },
       { key: "royxat", label: "Ro'yxat", href: `${BASE}?oy=${ym}&kor=royxat` },
       { key: "beton", label: "Betonlar", href: `${BASE}?oy=${ym}&kor=beton` },
     ]} />
@@ -56,8 +57,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     const data = wh ? await yardMonth(month, wh.id, await finishedUnitCosts()) : { days: 0, blocks: [] };
     const today = isoDate(now);
     return (
-      <BiPage title="Ombor" info="Tayyor mahsulot «Mahsulot 12» varag'i kabi: har brigada bo'yicha har kuni ishlab chiqarilgan, chiqim va qoldiq; oxirida oy jami, tannarx va sotuv qiymati. Ishlab ch. — topshiriq va «Qo'lda qo'shildi»; Chiqim — sotuv, brak, boshqa omborga ko'chirish. Bo'sh qatorlar sukut bo'yicha yashirin. Son kiritish — Sklad → Tayyor mahsulot qo'shish → Excel ko'rinish." tab="stock" range={range} period={false}>
+      <BiPage title="Ombor" info="Izdelyalar: tepada har brigada kartasi — oyda ishlab chiqarilgan dona, chiqim va oy oxiri qoldig'i. Jadval «Mahsulot 12» varag'i kabi: har brigada bo'yicha har kuni ishlab chiqarilgan, chiqim va qoldiq; oxirida oy jami, tannarx va sotuv qiymati. Ishlab ch. — topshiriq va «Qo'lda qo'shildi»; Chiqim — sotuv, brak, boshqa omborga ko'chirish. Bo'sh qatorlar sukut bo'yicha yashirin. Son kiritish — Sklad → Tayyor mahsulot qo'shish → Excel ko'rinish." tab="stock" range={range} period={false}>
         {tabs}
+        {wh && <BrigadeCards blocks={data.blocks} monthLabel={`${MONTHS[m - 1]} ${y}`} />}
         {wh ? (
           <YardExcel ym={month} monthLabel={`${MONTHS[m - 1]} ${y}`} prevHref={href({ oy: prev })} nextHref={next <= curYm ? href({ oy: next }) : null}
             days={data.days} blocks={data.blocks} today={today} minDate={today}

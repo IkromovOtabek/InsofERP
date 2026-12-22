@@ -81,12 +81,12 @@ export async function BetonView({ base, range }: { base: string; range: DayRange
       </div>
       {truncated && <p className="mb-3 text-sm text-amber-800">Davr juda uzun — faqat birinchi {MAX_MONTHS} oy ko&apos;rsatildi.</p>}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <StatCard label="Jami sotilgan beton" value={`${fmtNum(total, 3)} m³`} hint={range.label} icon={Factory} tone="brand" />
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Jami beton" value={`${fmtNum(total, 3)} m³`} hint={range.label} icon={Factory} tone="brand" small />
         {list.map((b) => {
           const marks = [...b.marks.values()].sort((a, c) => c.total - a.total);
           return (
-            <StatCard key={b.id} label={b.name + (b.isActive ? "" : " (nofaol)")} value={`${fmtNum(b.total, 3)} m³`}
+            <StatCard key={b.id} small label={b.name + (b.isActive ? "" : " (nofaol)")} value={`${fmtNum(b.total, 3)} m³`}
               tag={total > 0 && b.total > 0 ? `${Math.round((b.total / total) * 100)}%` : undefined}
               hint={marks.length ? marks.slice(0, 3).map((x) => `${x.name} — ${fmtNum(x.total, 3)}`).join(" · ") + (marks.length > 3 ? ` · yana ${marks.length - 3}` : "") : "Bu davrda sotuv yo'q"} />
           );
