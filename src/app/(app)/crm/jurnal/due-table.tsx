@@ -76,7 +76,7 @@ export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }:
             <li key={r.id} className={cn("flex items-center gap-3 px-4 py-2.5", on && "bg-blue-50/40")}>
               <input type="checkbox" aria-label={`Belgilash: ${r.name}`} checked={on} onChange={() => toggle(r.id)} className="h-4 w-4 shrink-0 accent-slate-900" />
               <div className={grid}>
-                <Link href={`/crm/mijozlar/${r.id}`} className="flex min-w-0 items-center gap-3 hover:underline">
+                <Link href={`/crm/mijozlar/${r.id}`} prefetch={false} className="flex min-w-0 items-center gap-3 hover:underline">
                   <ClientAvatar />
                   <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-2">
@@ -92,7 +92,7 @@ export function DueTable({ rows, pbx, canWrite, canTask, manager, users, myId }:
                 <span className="hidden truncate text-[13px] text-slate-500 xl:block" title={r.last ?? undefined}>{r.last ?? "—"}</span>
                 <div className="flex shrink-0 items-center justify-end gap-1.5">
                   {canWrite && (
-                    <Link href={`/crm/mijozlar/${r.id}/aloqa?back=bugun`} aria-label={`Aloqa yozish: ${r.name}`} title="Aloqa yozish"
+                    <Link href={`/crm/mijozlar/${r.id}/aloqa?back=bugun`} prefetch={false} aria-label={`Aloqa yozish: ${r.name}`} title="Aloqa yozish"
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50">
                       <MessageCircle size={16} />
                     </Link>

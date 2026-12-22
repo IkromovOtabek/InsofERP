@@ -13,7 +13,7 @@ import { TASK_KIND_LABEL } from "@/lib/crm/labels";
 import { FilterSelect } from "../mijozlar/filters";
 import { TaskActions } from "../mijozlar/[id]/card-ui";
 
-type SP = { kim?: string; xodim?: string };
+type SP = { ustun?: string; kim?: string; xodim?: string };
 
 const at = (iso: string) => new Date(`${iso}T00:00:00+05:00`);
 
@@ -30,6 +30,9 @@ const TONES = {
   sky: { head: "border-sky-400 text-sky-700", chip: "bg-sky-100 text-sky-700", card: "border-sky-200 bg-sky-50", empty: "border-sky-200 bg-sky-50/40 text-sky-700" },
   emerald: { head: "border-emerald-400 text-emerald-700", chip: "bg-emerald-100 text-emerald-700", card: "border-emerald-200 bg-emerald-50", empty: "border-emerald-200 bg-emerald-50/40 text-emerald-700" },
 };
+
+/** Ustunda shuncha karta chiziladi, qolgani «Yana N ta» bosilganda (`?ustun=`) — yuzlab karta brauzerni sekinlashtirardi. */
+const COL_LIMIT = 25;
 
 export default async function CrmTasksPage({ searchParams }: { searchParams: Promise<SP> }) {
   const s = await requirePage("/crm");
@@ -88,11 +91,11 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
                 <span className={cn("rounded-full px-1.5 text-[11px] font-semibold", c.tone.chip)}>{c.rows.length}</span>
               </h2>
               <ul className="grid min-w-0 gap-2">
-                {c.rows.map((t) => {
+                {(sp.ustun === c.key ? c.rows : c.rows.slice(0, COL_LIMIT)).map((t) => {
                   const late = t.dueAt < now;
                   return (
                     <li key={t.id} className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border p-2.5", c.tone.card)}>
-                      <Link href={`/crm/mijozlar/${t.customer.id}`} className="block truncate text-[13px] font-semibold text-slate-900 hover:underline">{t.customer.name}</Link>
+                      <Link href={`/crm/mijozlar/${t.customer.id}`} prefetch={false} className="block truncate text-[13px] font-semibold text-slate-900 hover:underline">{t.customer.name}</Link>
                       <div className="truncate text-[12px] tabular-nums text-slate-500">{t.customer.phone ? formatPhone(t.customer.phone) : "\u00a0"}</div>
                       <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
                         <span className={cn("inline-flex shrink-0 items-center gap-1 text-[12px] font-medium tabular-nums", late ? "text-red-700" : "text-slate-700")}>
@@ -109,6 +112,13 @@ export default async function CrmTasksPage({ searchParams }: { searchParams: Pro
                     </li>
                   );
                 })}
+                {c.rows.length > COL_LIMIT && (
+                  <li>
+                    <Link href={q({ ustun: sp.ustun === c.key ? undefined : c.key })} prefetch={false} scroll={false} className="block rounded-lg border border-slate-200 bg-white p-2 text-center text-[12px] font-medium text-slate-700 hover:bg-slate-50">
+                      {sp.ustun === c.key ? "Yig'ish" : `Yana ${c.rows.length - COL_LIMIT} ta`}
+                    </Link>
+                  </li>
+                )}
                 {c.rows.length === 0 && <li className={cn("rounded-lg border border-dashed p-3 text-center text-[12px]", c.tone.empty)}>Yo&apos;q</li>}
               </ul>
             </section>

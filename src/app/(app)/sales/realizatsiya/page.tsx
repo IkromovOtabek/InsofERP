@@ -142,7 +142,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
                 ? <CellEdit target={`a:${r.ref}`} field={field} label={label} value={r.filled[field] ?? ""} placeholder={r.suggest[field] ?? ""} list={list}>{node}</CellEdit>
                 : node
               : edit(field, label, field === "refName" && r.refName === r.customer ? "" : r[field], node, { list, placeholder: field === "refName" ? r.customer : undefined });
-          const ttnNode = r.tripId && tripLink ? <Link href={`/trips/${r.tripId}`} className="font-medium hover:underline">{r.ttn}</Link> : r.ttn;
+          const ttnNode = r.tripId && tripLink ? <Link href={`/trips/${r.tripId}`} prefetch={false} className="font-medium hover:underline">{r.ttn}</Link> : r.ttn;
           const node = (
             <SheetTr key={r.key} className={cn(!auto && "bg-amber-50/40")}>
               {/* Qo'lda qator — chap chetida sariq chiziq (alohida yozuv qatorni balandlatmasin) */}
@@ -154,7 +154,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
               {/* Xaridor reysdan qatorda — zayavkaning mijozi («zayavka va reysni tahrirlash» huquqi bilan almashtiriladi) */}
               <SheetTd className="font-medium text-slate-900">{auto
                 ? (() => {
-                  const node = clip(r.customer, "max-w-36", orderLink && r.orderId ? <Link href={`/orders/${r.orderId}`} className="hover:underline">{r.customer}</Link> : undefined);
+                  const node = clip(r.customer, "max-w-36", orderLink && r.orderId ? <Link href={`/orders/${r.orderId}`} prefetch={false} className="hover:underline">{r.customer}</Link> : undefined);
                   return canSource ? <CellEdit target={`a:${r.ref}`} field="customerName" label="Xaridor" value={r.customer} list="customers">{node}</CellEdit> : node;
                 })()
                 // Qo'lda/Excel qator — mijoz kartasi nomi; Excel'da boshqacha yozilgani sichqoncha ustida

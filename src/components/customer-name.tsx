@@ -40,7 +40,7 @@ export function CustomerName({ name, blacklisted, contracted = false, href, clas
   const label = <span data-no-translit className={cn(blacklisted && "font-semibold text-red-700", className)}>{name}</span>;
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
-      {href ? <Link href={href} className="truncate hover:underline">{label}</Link> : label}
+      {href ? <Link href={href} prefetch={false} className="truncate hover:underline">{label}</Link> : label}
       {blacklisted && <BlacklistMark short={short} />}
       {contracted && <ContractMark short={short} />}
     </span>

@@ -113,7 +113,7 @@ export function ClientsTable({ rows, manager, users, notCrmLabel, canTask = fals
           return (
             <li key={c.id} className={cn("flex items-center gap-3 px-4 transition", on ? "bg-blue-50/50" : "hover:bg-slate-50")}>
               <input type="checkbox" aria-label={`Belgilash: ${c.name}`} checked={on} onChange={() => toggle(c.id)} className="h-4 w-4 shrink-0 accent-slate-900" />
-              <Link href={`/crm/mijozlar/${c.id}`} className="grid min-h-14 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 md:grid-cols-[minmax(0,2fr)_9rem_8rem_minmax(0,1fr)_7rem]">
+              <Link href={`/crm/mijozlar/${c.id}`} prefetch={false} className="grid min-h-14 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 md:grid-cols-[minmax(0,2fr)_9rem_8rem_minmax(0,1fr)_7rem]">
                 <span className="flex min-w-0 items-center gap-3">
                   <ClientAvatar className="hidden sm:flex" />
                   <span className="min-w-0">

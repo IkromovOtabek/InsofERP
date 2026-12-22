@@ -29,6 +29,9 @@ import { CASH_METHOD_LABEL, type CashMethod } from "@/lib/cash-categories";
 import { pathAllowed } from "@/lib/nav";
 import { CashRow } from "../payments/cash-detail";
 import { CashEditProvider } from "../payments/cash-edit";
+import { Pager, pageOf } from "@/components/pager";
+import { ExcelButton } from "@/components/excel-export";
+import { canExportExcel } from "@/lib/perm-buttons";
 
 // TRANSFER — hisoblararo o'tkazma: kirim ham, chiqim ham emas (Kirim/Chiqim jamiga kirmaydi), faqat qoldiqni o'zgartiradi.
 // `sign` — hisob ko'chirmasida (hisob tanlanganda) shu hisobga ta'siri: +1 kirdi, −1 chiqdi; 0 — umumiy ko'rinish.
@@ -45,8 +48,50 @@ async function statementBalance(cashAccountId: string, date: { lt: Date } | { lt
   return Number(p._sum.amount ?? 0) + t.reduce((x, g) => x + txSign(g.type) * Number(g._sum.amount ?? 0), 0);
 }
 
+type JournalFilter = { tab: string; from: Date; to: Date; acc?: string; cat?: string; method?: CashMethod };
+
+/** Jurnal qatorlari: mijoz to'lovlari + kassa yozuvlari, tab va filtrlar bilan, yangisi tepada (sahifa va Excel bir manbadan). */
+async function cashJournal({ tab, from, to, acc, cat, method }: JournalFilter): Promise<Row[]> {
+  const [payments, txs] = await Promise.all([
+    db.payment.findMany({ where: { date: { gte: from, lte: to }, ...(acc ? { cashAccountId: acc } : {}) }, include: { customer: true, invoice: true, cashAccount: true, createdBy: { select: { fullName: true } } } }),
+    // Boshlang'ich qoldiq (OPENING) kirim ham, chiqim ham emas — u faqat hisob qoldig'ida (Boshlang'ich qoldiqlar bo'limi).
+    // O'tkazma yozuvlari (TRANSFER_IN/OUT) jurnalda o'z qatori bilan ko'rinadi, lekin kirim/chiqim jamiga kirmaydi.
+    db.cashTransaction.findMany({ where: { ...JOURNAL_ONLY, date: { gte: from, lte: to }, ...(acc ? { cashAccountId: acc } : {}) }, include: { cashAccount: true, supplier: true, createdBy: true } }),
+  ]);
+  const [marks, supplyTx, cNames] = await Promise.all([
+    customerMarks(payments.map((p) => p.customerId)),
+    // Ta'minot zanjirining chiqimlari kirimga bog'langan bo'lsa ham bu yerdan o'chirilmaydi
+    db.supplyRequest.findMany({ where: { cashTxId: { in: txs.filter((t) => t.refType === "GoodsReceipt").map((t) => t.id) } }, select: { cashTxId: true } }),
+    // Bekor qilingan yozuv jurnalda «Bekor qilingan» belgisi bilan qoladi, lekin kirim/chiqim jamiga kirmaydi
+    cancellerNames(txs),
+  ]);
+  const supplyTxIds = new Set(supplyTx.map((x) => x.cashTxId));
+  return [
+    ...payments.map((p): Row => ({ id: p.id, src: "pay", date: p.date, createdAt: p.createdAt, kind: "INCOME", account: p.cashAccount.name, method: p.cashAccount.type, category: p.invoice ? `Mijoz to'lovi · ${p.invoice.invoiceNo}` : "Mijoz avansi", who: p.customer.name, note: [p.note, p.createdBy ? `kiritdi: ${p.createdBy.fullName}` : null].filter(Boolean).join(" · ") || null, amount: Number(p.amount), href: `/customers/${p.customerId}`, deletable: false, blacklisted: marks.black.has(p.customerId), contracted: marks.contract.has(p.customerId) })),
+    // Hujjatdan avtomatik yozilgan chiqim (kirim hujjati / sklad kirimi) — ustiga bosilsa batafsili ochiladi
+    // O'tkazma: umumiy ko'rinishda bitta qator (chiqish tomoni "Kassa → Bank"); hisob tanlansa — shu hisob tomoni (+/−)
+    ...txs.filter((t) => acc || t.type !== "TRANSFER_IN").map((t): Row => t.type === "TRANSFER_OUT" || t.type === "TRANSFER_IN" ? {
+      id: t.id, src: "tx", date: t.date, createdAt: t.createdAt, kind: "TRANSFER", sign: acc ? txSign(t.type) : 0, account: `${t.cashAccount.name} ${t.counterparty ?? ""}`.trim(), method: t.cashAccount.type,
+      category: acc ? (t.type === "TRANSFER_OUT" ? "Perekit · chiqdi" : "Perekit · kirdi") : "Perekit (hisoblararo)", who: "—", note: [t.note, `kiritdi: ${t.createdBy.fullName}`].filter(Boolean).join(" · "), amount: Number(t.amount), deletable: false,
+    } : {
+      id: t.id, src: "tx", date: t.date, createdAt: t.createdAt, kind: t.type === "EXPENSE" ? "EXPENSE" : "INCOME", account: t.cashAccount.name, method: t.cashAccount.type,
+      category: t.refType && t.refType !== TRANSFER_REF ? `Kirim · ${t.category}` : t.category,
+      who: t.supplier?.name ?? t.counterparty ?? "—", note: [t.note, `kiritdi: ${t.createdBy.fullName}`].filter(Boolean).join(" · "), amount: Number(t.amount), cancelled: cancelNote(t, cNames),
+      href: t.refType === "GoodsReceipt" && t.refId ? `/receipts/${t.refId}`
+        : t.refType === "StockIn" && t.refId ? `/stock?tab=moves&ref=${t.refId}`
+        : t.refType === "MechanicRequest" && t.refId ? `/mexanik-sorovlar/${t.refId}`
+        : undefined,
+      // Hujjatga bog'langanini bu yerdan bekor qilib bo'lmaydi — hujjatning o'zidan tuzatiladi. Istisno: kirim hujjatiga
+      // to'lov (bekor qilinsa kirim yana "to'lanmagan" bo'ladi), ta'minot zanjirinikidan tashqari. Bekor qilingani — tugmasiz
+      deletable: !t.cancelledAt && (!t.refType || (t.refType === "GoodsReceipt" && !supplyTxIds.has(t.id))),
+    }),
+  ].filter((r) => (tab === "all" || r.kind === tab || (r.kind === "TRANSFER" && (tab === "EXPENSE" ? r.sign !== 1 : tab === "INCOME" && r.sign === 1))) && (!cat || r.category === cat || r.category.endsWith(`· ${cat}`)) && (!method || r.method === method)).sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+const KIND_LABEL: Record<Row["kind"], string> = { INCOME: "Kirim", EXPENSE: "Chiqim", TRANSFER: "Perekit" };
+
 /** Kirim-Chiqim: mijoz to'lovlari (Payment) + boshqa kirimlar va barcha chiqimlar (CashTransaction) bitta jurnalda. */
-export default async function CashflowPage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; account?: string; category?: string; method?: string }> }) {
+export default async function CashflowPage({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string; account?: string; category?: string; method?: string; sahifa?: string }> }) {
   // Yozish formasi modul ruxsati bilan: direktor faqat ko'rishni bergan xodimga chiqmaydi
   const s = await requireRoles(["CASHIER", "ACCOUNTING", "FINANCE"], { module: "cashflow" });
   const canCreate = canDo(s, "cashflow", "create");
@@ -61,13 +106,12 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   const cat = sp.category || undefined; // egasi dashbordidan "kategoriya → detalizatsiya" havolasi
   const method = sp.method === "CASH" || sp.method === "BANK" ? sp.method : undefined;
 
-  const [accounts, suppliers, payments, txs, balance, transfers, openingBal] = await Promise.all([
+  const filter: JournalFilter = { tab, from, to, acc, cat, method };
+
+  const [accounts, suppliers, rows, balance, transfers, openingBal] = await Promise.all([
     db.cashAccount.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
     db.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.payment.findMany({ where: { date: { gte: from, lte: to }, ...(acc ? { cashAccountId: acc } : {}) }, include: { customer: true, invoice: true, cashAccount: true, createdBy: { select: { fullName: true } } } }),
-    // Boshlang'ich qoldiq (OPENING) kirim ham, chiqim ham emas — u faqat hisob qoldig'ida (Boshlang'ich qoldiqlar bo'limi).
-    // O'tkazma yozuvlari (TRANSFER_IN/OUT) jurnalda o'z qatori bilan ko'rinadi, lekin kirim/chiqim jamiga kirmaydi.
-    db.cashTransaction.findMany({ where: { ...JOURNAL_ONLY, date: { gte: from, lte: to }, ...(acc ? { cashAccountId: acc } : {}) }, include: { cashAccount: true, supplier: true, createdBy: true } }),
+    cashJournal(filter),
     // Hisob qoldiqlari (butun davr): mijoz to'lovlari + kirim − chiqim ± o'tkazmalar — Kassa/bank sahifasi bilan bir manba
     accountBalances(),
     listTransfers({ from, to, accountId: acc }),
@@ -90,11 +134,8 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   const canStorno = canDo(s, "cashflow", "transfer_storno");
 
   const canPay = canDo(s, "cashflow", "pay"); // `payReceipt` bilan bir qoida
-  const [marks, unpaid, supplyTx, incomeCats, expenseCats, projects, loans, systemCats] = await Promise.all([
-    customerMarks(payments.map((p) => p.customerId)),
+  const [unpaid, incomeCats, expenseCats, projects, loans, systemCats] = await Promise.all([
     unpaidReceipts(),
-    // Ta'minot zanjirining chiqimlari kirimga bog'langan bo'lsa ham bu yerdan o'chirilmaydi
-    db.supplyRequest.findMany({ where: { cashTxId: { in: txs.filter((t) => t.refType === "GoodsReceipt").map((t) => t.id) } }, select: { cashTxId: true } }),
     // Kategoriya daraxti (Manba → Sub manba), loyihalar va kreditlar — formadagi tanlovlar uchun (`lib/fin-report`)
     categoryOptions("INCOME"),
     categoryOptions("EXPENSE"),
@@ -106,8 +147,6 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   // Manba / sub manba yonidagi qalam va savatcha (`lib/quick-add-actions.ts`): yozuvni tahrirlash / o'chirish huquqi yoki kategoriyalarni yuritish
   const canEditCat = canDo(s, "cashflow", "edit") || canDo(s, "moliya", "categories");
   const canDeleteCat = canDo(s, "cashflow", "delete") || canDo(s, "moliya", "categories");
-  // Bekor qilingan yozuv jurnalda «Bekor qilingan» belgisi bilan qoladi, lekin kirim/chiqim jamiga kirmaydi
-  const cNames = await cancellerNames(txs);
   // Jurnal qatori bosilsa — Kassa / bank dagi tafsilot oynasi: Tahrirlash, Bekor qilish, O'chirish (ruxsatni server har qatorga hal qiladi,
   // `payments/row-detail.ts`). Oyna `/payments` huquqi bilan o'qiladi — u yopiq xodimga oddiy qator (faqat bekor qilish tugmasi) qoladi
   const canDetail = pathAllowed("/payments", s.role, s.perms);
@@ -125,28 +164,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   // Transport chiqimidagi «Mashina» (yangi yozuv va tahrir) — Hisob varag'ida shu mashina qatoriga
   const fleet = canCreate || (canDetail && canDo(s, "cashflow", "edit")) ? await cashVehicleOptions() : { vehicles: [], transportCats: [] };
   const editOptions = { accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type })), income: incomeCats, expense: expenseCats, customers: editCustomers, canAddSub: canCreate || canDo(s, "moliya", "categories"), loans, projects, canAddLoan: canCreate || canDo(s, "moliya", "loans"), ...fleet };
-  const supplyTxIds = new Set(supplyTx.map((x) => x.cashTxId));
 
-  const rows: Row[] = [
-    ...payments.map((p): Row => ({ id: p.id, src: "pay", date: p.date, createdAt: p.createdAt, kind: "INCOME", account: p.cashAccount.name, method: p.cashAccount.type, category: p.invoice ? `Mijoz to'lovi · ${p.invoice.invoiceNo}` : "Mijoz avansi", who: p.customer.name, note: [p.note, p.createdBy ? `kiritdi: ${p.createdBy.fullName}` : null].filter(Boolean).join(" · ") || null, amount: Number(p.amount), href: `/customers/${p.customerId}`, deletable: false, blacklisted: marks.black.has(p.customerId), contracted: marks.contract.has(p.customerId) })),
-    // Hujjatdan avtomatik yozilgan chiqim (kirim hujjati / sklad kirimi) — ustiga bosilsa batafsili ochiladi
-    // O'tkazma: umumiy ko'rinishda bitta qator (chiqish tomoni "Kassa → Bank"); hisob tanlansa — shu hisob tomoni (+/−)
-    ...txs.filter((t) => acc || t.type !== "TRANSFER_IN").map((t): Row => t.type === "TRANSFER_OUT" || t.type === "TRANSFER_IN" ? {
-      id: t.id, src: "tx", date: t.date, createdAt: t.createdAt, kind: "TRANSFER", sign: acc ? txSign(t.type) : 0, account: `${t.cashAccount.name} ${t.counterparty ?? ""}`.trim(), method: t.cashAccount.type,
-      category: acc ? (t.type === "TRANSFER_OUT" ? "Perekit · chiqdi" : "Perekit · kirdi") : "Perekit (hisoblararo)", who: "—", note: [t.note, `kiritdi: ${t.createdBy.fullName}`].filter(Boolean).join(" · "), amount: Number(t.amount), deletable: false,
-    } : {
-      id: t.id, src: "tx", date: t.date, createdAt: t.createdAt, kind: t.type === "EXPENSE" ? "EXPENSE" : "INCOME", account: t.cashAccount.name, method: t.cashAccount.type,
-      category: t.refType && t.refType !== TRANSFER_REF ? `Kirim · ${t.category}` : t.category,
-      who: t.supplier?.name ?? t.counterparty ?? "—", note: [t.note, `kiritdi: ${t.createdBy.fullName}`].filter(Boolean).join(" · "), amount: Number(t.amount), cancelled: cancelNote(t, cNames),
-      href: t.refType === "GoodsReceipt" && t.refId ? `/receipts/${t.refId}`
-        : t.refType === "StockIn" && t.refId ? `/stock?tab=moves&ref=${t.refId}`
-        : t.refType === "MechanicRequest" && t.refId ? `/mexanik-sorovlar/${t.refId}`
-        : undefined,
-      // Hujjatga bog'langanini bu yerdan bekor qilib bo'lmaydi — hujjatning o'zidan tuzatiladi. Istisno: kirim hujjatiga
-      // to'lov (bekor qilinsa kirim yana "to'lanmagan" bo'ladi), ta'minot zanjirinikidan tashqari. Bekor qilingani — tugmasiz
-      deletable: !t.cancelledAt && (!t.refType || (t.refType === "GoodsReceipt" && !supplyTxIds.has(t.id))),
-    }),
-  ].filter((r) => (tab === "all" || r.kind === tab || (r.kind === "TRANSFER" && (tab === "EXPENSE" ? r.sign !== 1 : tab === "INCOME" && r.sign === 1))) && (!cat || r.category === cat || r.category.endsWith(`· ${cat}`)) && (!method || r.method === method)).sort((a, b) => b.date.getTime() - a.date.getTime());
 
   const inc = rows.filter((r) => r.kind === "INCOME" && !r.cancelled).reduce((x, r) => x + r.amount, 0);
   const exp = rows.filter((r) => r.kind === "EXPENSE" && !r.cancelled).reduce((x, r) => x + r.amount, 0);
@@ -154,10 +172,33 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
   for (const r of rows.filter((r) => r.kind === "EXPENSE" && !r.cancelled)) byCat.set(r.category, (byCat.get(r.category) ?? 0) + r.amount);
   const qs = (t: string) => `/cashflow?tab=${t}&from=${isoDate(from)}&to=${isoDate(to)}${acc ? `&account=${acc}` : ""}${cat ? `&category=${encodeURIComponent(cat)}` : ""}${method ? `&method=${method}` : ""}`;
 
+  const pg = pageOf(sp.sahifa, rows.length);
+  // Excel — barcha qatorlar (faqat ko'rinib turgan sahifa emas): tugma bosilganda shu filtr bilan qayta o'qiladi
+  async function loadExcel() {
+    "use server";
+    const who = await requireRoles(["CASHIER", "ACCOUNTING", "FINANCE"], { module: "cashflow" });
+    if (!canExportExcel(who, "/cashflow")) return [];
+    const [list, moves, debts] = await Promise.all([cashJournal(filter), listTransfers({ from: filter.from, to: filter.to, accountId: filter.acc }), unpaidReceipts()]);
+    return [
+      { name: "Jurnal", rows: list.map((r) => ({
+        "Sana": date(r.date), "Turi": KIND_LABEL[r.kind], "Kategoriya": r.category, "Kimdan / kimga": r.who, "Hisob": r.account, "Usul": CASH_METHOD_LABEL[r.method],
+        "Summa": r.kind === "EXPENSE" || r.sign === -1 ? -r.amount : r.amount, "Izoh": r.note, "Bekor qilingan": r.cancelled ?? null,
+      })) },
+      { name: "Perekit", rows: moves.map((t) => ({
+        "Hujjat": t.docNo, "Sana": date(t.date), "Qayerdan": t.from, "Qayerga": t.to, "Summa": t.amount, "Komissiya": t.fee || null,
+        "Holat": t.cancelledAt ? "Bekor qilingan" : "O'tkazildi", "Izoh": t.note ?? null,
+      })) },
+      { name: "To'lanmagan kirimlar", rows: debts.map((d) => ({ "Sana": date(d.date), "Kirim": d.docNo, "Yetkazuvchi": d.supplier, "Jami": d.total, "To'langan": d.paid, "Qolgan": d.left })) },
+    ].filter((x) => x.rows.length > 0);
+  }
+
   return (
     <div>
       <PageHeader title="Kirim-Chiqim" subtitle={cat ? `Detalizatsiya: «${cat}» — sana, summa, kontragent, hisob, kim kiritgan. ` : undefined}
-        info="Pul oqimi jurnali: mijoz to'lovlari (Kassa/bank'dan avtomatik), boshqa kirimlar va barcha chiqimlar." action={cat ? <Link href={`/cashflow?tab=${tab}&from=${isoDate(from)}&to=${isoDate(to)}`} className="text-sm text-slate-500 hover:text-slate-900">✕ Filtrni olib tashlash</Link> : undefined} />
+        info="Pul oqimi jurnali: mijoz to'lovlari (Kassa/bank'dan avtomatik), boshqa kirimlar va barcha chiqimlar." action={<>
+          {cat && <Link href={`/cashflow?tab=${tab}&from=${isoDate(from)}&to=${isoDate(to)}`} className="text-sm text-slate-500 hover:text-slate-900">✕ Filtrni olib tashlash</Link>}
+          <ExcelButton file={`Kirim-Chiqim ${date(from)} — ${date(to)}`} load={loadExcel} />
+        </>} />
       <DateRangeBar base="/cashflow" from={from} to={to} names={{ from: "from", to: "to" }} keep={{ tab, category: cat, account: acc, method }} />
       <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Kirim (davr)" value={money(inc)} icon={ArrowDownLeft} tone="success" href={`${qs("INCOME")}#jurnal`} />
@@ -279,11 +320,11 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
         <thead><tr><Th>Sana</Th><Th>Turi</Th><Th>Kategoriya</Th><Th>Kimdan / kimga</Th><Th>Hisob</Th><Th right>Summa</Th><Th>Izoh</Th><Th></Th></tr></thead>
         <tbody>
           {rows.length === 0 && <Empty text="Davrda harakat yo'q" />}
-          {rows.map((r) => {
+          {rows.slice(pg.from, pg.to).map((r) => {
             const cells = (<>
               <Td className="whitespace-nowrap">{opAt(r.date, r.createdAt)}</Td>
               <Td>{r.kind === "TRANSFER" ? <Badge color="blue">Perekit</Badge> : r.kind === "INCOME" ? <Badge color="green">Kirim</Badge> : <Badge color="red">Chiqim</Badge>}{r.cancelled && <span className="mt-1 block"><Badge color="slate">Bekor qilingan</Badge></span>}</Td>
-              <Td>{r.href ? <Link href={r.href} className="font-medium text-slate-800 hover:underline">{r.category} →</Link> : r.category}</Td>
+              <Td>{r.href ? <Link href={r.href} prefetch={false} className="font-medium text-slate-800 hover:underline">{r.category} →</Link> : r.category}</Td>
               <Td><CustomerName name={r.who} blacklisted={!!r.blacklisted} contracted={!!r.contracted} href={r.href} /></Td>
               <Td className="text-slate-500">{r.account}{r.kind !== "TRANSFER" && <span className="mt-1 block"><Badge color={r.method === "CASH" ? "amber" : "slate"} dot={false}>{CASH_METHOD_LABEL[r.method]}</Badge></span>}</Td>
               {r.kind === "TRANSFER"
@@ -300,6 +341,7 @@ export default async function CashflowPage({ searchParams }: { searchParams: Pro
         </tbody>
       </Table>
       </CashEditProvider>
+      <Pager p={pg} total={rows.length} href={(n) => `${qs(tab)}&sahifa=${n}#jurnal`} />
     </div>
   );
 }

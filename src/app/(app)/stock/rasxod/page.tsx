@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils";
 import { RasxodFilters } from "./rasxod-filters";
 import { RecipientsManager } from "./recipients-manager";
 import { StornoButton } from "./storno-button";
+import { Pager, pageOf } from "@/components/pager";
+import { canExportExcel } from "@/lib/perm-buttons";
 import { BulkStorno } from "../prixod/bulk-storno";
 import { cancelRasxod, fixRasxod, stornoRasxods } from "./actions";
 
@@ -42,7 +44,36 @@ const PAY: Record<"BANK" | "CASH", { label: string; color: "blue" | "amber"; tit
 /** Excel'da «To'lov turi» to'liq yoziladi — naqd yoki o'tkazma ekani qisqartmasiz ham tushunarli bo'lsin. */
 const PAY_EXCEL: Record<"BANK" | "CASH", string> = { BANK: "O'tkazma (bank)", CASH: "Naqd (kassa)" };
 
-export default async function RasxodPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; wh?: string; komu?: string; q?: string; saved?: string; docs?: string }> }) {
+/** Davr va filtrlardagi jurnal; `q` — kichik harfdagi qidiruv (tovar, «Kimga», «Kimdan», izoh). */
+async function journalRows({ q, ...f }: Parameters<typeof rasxodJournal>[0] & { q: string }): Promise<RasxodRow[]> {
+  const list = await rasxodJournal(f);
+  return q ? list.filter((r) => [r.material, r.to, r.from, r.note ?? ""].some((x) => x.toLowerCase().includes(q))) : list;
+}
+
+function excelOf(rows: RasxodRow[]) {
+  const t = rasxodTotals(rows);
+  const excelRows: Record<string, string | number | null>[] = rows.map((r) => ({
+    "Sana": dateRu(r.date),
+    "Nomi": r.material,
+    "Birlik": unitShort(r.unit),
+    "Miqdor": r.qty,
+    "Kimdan": r.from,
+    "Kimga": `${r.to}${r.auto ? " (avto)" : ""}${r.cancelled ? " (bekor qilingan)" : ""}${r.kind === "storno" && r.note ? ` · ${r.note}` : ""}`,
+    "To'lov turi": r.payment ? PAY_EXCEL[r.payment] : "Ko'rsatilmagan",
+    "Yetkazib berish": r.delivery,
+    "Narx": r.price,
+    "Umumiy summa": r.sum,
+    "QQS stavkasi": `${r.vatRate}%`,
+    "QQS": r.vat,
+    "Jami summa": r.total,
+  }));
+  if (rows.length) {
+    excelRows.push({ "Sana": "Jami", "Nomi": "", "Birlik": "", "Miqdor": null, "Kimdan": "", "Kimga": "", "To'lov turi": "", "Yetkazib berish": t.delivery, "Narx": null, "Umumiy summa": t.sum, "QQS stavkasi": "", "QQS": t.vat, "Jami summa": t.total });
+  }
+  return excelRows;
+}
+
+export default async function RasxodPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; wh?: string; komu?: string; q?: string; saved?: string; docs?: string; sahifa?: string }> }) {
   const s = await requirePage("/stock");
   // Narx va summalar — /stock ni ko'radigan hamma rolga emas (sotuv, logistika, mexanik — Sklad sahifasiga qaytadi)
   if (!canSeeRasxod(s)) redirect("/stock");
@@ -68,8 +99,8 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
   // Qidiruv (?q=): tovar nomi, «Kimga», «Kimdan» yoki izoh bo'yicha — jami va Excel ham shu qatorlardan
   const q = (sp.q ?? "").trim().slice(0, 100);
   const qLow = q.toLowerCase();
-  const journal = await rasxodJournal({ from: period.from, to: period.to, warehouseId: wh, to_: komu });
-  const rows = qLow ? journal.filter((r) => [r.material, r.to, r.from, r.note ?? ""].some((x) => x.toLowerCase().includes(qLow))) : journal;
+  const filter = { from: period.from, to: period.to, warehouseId: wh, to_: komu, q: qLow };
+  const rows = await journalRows(filter);
   const t = rasxodTotals(rows);
   const targets = rasxodByTarget(rows);
   const saved = Number(sp.saved);
@@ -80,6 +111,9 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
   const stornoAt = new Map<string, RasxodRow[]>(); // qator id → shu hujjat qatorlari (tugma shu qatorda)
   if (canStorno) for (const list of refRows.values()) if (!list[0].cancelled) stornoAt.set(list[0].id, list);
   const cols = canStorno ? 13 : 12;
+  // Jurnal eskidan yangiga — sukut oxirgi sahifa (yangi chiqimlar); jami, kartalar va Excel barcha qatorlar bo'yicha
+  const pg = pageOf(sp.sahifa, rows.length, true);
+  const pageHref = (n: number) => `/stock/rasxod?${new URLSearchParams({ from: period.fromStr, to: period.toStr, ...hidden, sahifa: String(n) })}#jurnal`;
   // «Ro'yxatdagi chiqimlarni bekor qilish» — ko'rinib turgan faol hujjatlar (yangilari birinchi), har biri barcha qatorlari bilan
   const activeRefs = [...refRows.entries()].filter(([, list]) => !list[0].cancelled).map(([ref]) => ref).reverse();
   const activeSet = new Set(activeRefs);
@@ -91,23 +125,12 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
   if (komu) hidden.komu = komu;
   if (q) hidden.q = q;
 
-  const excelRows: Record<string, string | number | null>[] = rows.map((r) => ({
-    "Sana": dateRu(r.date),
-    "Nomi": r.material,
-    "Birlik": unitShort(r.unit),
-    "Miqdor": r.qty,
-    "Kimdan": r.from,
-    "Kimga": `${r.to}${r.auto ? " (avto)" : ""}${r.cancelled ? " (bekor qilingan)" : ""}${r.kind === "storno" && r.note ? ` · ${r.note}` : ""}`,
-    "To'lov turi": r.payment ? PAY_EXCEL[r.payment] : "Ko'rsatilmagan",
-    "Yetkazib berish": r.delivery,
-    "Narx": r.price,
-    "Umumiy summa": r.sum,
-    "QQS stavkasi": `${r.vatRate}%`,
-    "QQS": r.vat,
-    "Jami summa": r.total,
-  }));
-  if (rows.length) {
-    excelRows.push({ "Sana": "Jami", "Nomi": "", "Birlik": "", "Miqdor": null, "Kimdan": "", "Kimga": "", "To'lov turi": "", "Yetkazib berish": t.delivery, "Narx": null, "Umumiy summa": t.sum, "QQS stavkasi": "", "QQS": t.vat, "Jami summa": t.total });
+  // Excel qatorlari sahifa bilan yuborilmaydi — tugma bosilganda shu filtr bilan qayta o'qiladi
+  async function loadExcel() {
+    "use server";
+    const who = await requirePage("/stock");
+    if (!canSeeRasxod(who) || !canExportExcel(who, "/stock/rasxod")) return [];
+    return [{ name: "Chiqim", rows: excelOf(await journalRows(filter)) }];
   }
 
   return (
@@ -126,7 +149,7 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
         </>}
         action={
           <>
-            <ExcelButton file={`Chiqim ${period.fromStr} — ${period.toStr}`} sheets={[{ name: "Chiqim", rows: excelRows }]} />
+            <ExcelButton file={`Chiqim ${period.fromStr} — ${period.toStr}`} load={loadExcel} />
             {canIssue && <ExcelImportOnly module="stock" win="chiqim"><LinkButton href="/stock/rasxod/import" variant="secondary"><FileUp size={16} /> Excel'dan yuklash</LinkButton></ExcelImportOnly>}
             {canIssue && <LinkButton href="/stock/rasxod/new"><Plus size={16} /> Yangi chiqim</LinkButton>}
           </>
@@ -199,7 +222,7 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
           {rows.length === 0 && (
             <tr><SheetTd colSpan={cols} center muted className="py-10">Tanlangan davrda chiqim yo'q</SheetTd></tr>
           )}
-          {rows.map((r) => {
+          {rows.slice(pg.from, pg.to).map((r) => {
             const docRows = stornoAt.get(r.id);
             return (
               <Row key={r.id} r={r} storno={canStorno ? (docRows
@@ -230,6 +253,7 @@ export default async function RasxodPage({ searchParams }: { searchParams: Promi
           </SheetFoot>
         )}
       </Sheet>
+      <Pager p={pg} total={rows.length} href={pageHref} />
 
       {canIssue && (
         <Card className="mt-8">

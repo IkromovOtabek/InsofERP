@@ -29,10 +29,13 @@ const GAP_MS = 30_000;
  * ularni tez-tez yangilash bazani bekorga band qiladi, raqamlar bir necha daqiqada bir yangilansa ham yetarli.
  */
 const SLOW_GAP_MS = 180_000;
-const SLOW = ["/bi-tahlil", "/stock", "/customers", "/settings"];
+const SLOW = ["/bi-tahlil", "/stock", "/customers", "/settings", "/cashflow", "/sales/realizatsiya", "/crm/vazifalar"];
 /** Bosh sahifaning sukut ko'rinishi (tabsiz) ham BI tahlil — tab `?view=` bilan almashadi, yo'l o'zgarmaydi. */
 const isSlow = (pathname: string) =>
   SLOW.some((p) => pathname === p || pathname.startsWith(p + "/")) || (pathname === "/dashboard" && !new URLSearchParams(window.location.search).has("view"));
+/** Qo'ng'iroqlar versiyasi («asosiy.qo'ng'iroqlar» ning ikkinchi qismi) faqat qo'ng'iroq ko'rsatadigan CRM sahifalariga tegishli. */
+const versionFor = (pathname: string, v: string | null) =>
+  v !== null && (!pathname.startsWith("/crm") || pathname.startsWith("/crm/vazifalar")) ? v.split(".")[0] : v;
 /** O'zgarish bo'lmasa ham shuncha vaqtda bir — vaqtga bog'liq yozuvlar («kechikdi», «5 daqiqa oldin») eskirmasin. */
 const IDLE_MS = 300_000;
 /** Versiya shuncha vaqt kelmasa (bildirishnoma so'rovi ishlamayapti) — eski usulda, har `GAP_MS` da yangilanadi. */
@@ -58,7 +61,7 @@ export function LiveRefresh() {
     if (SKIP.some((p) => pathname.startsWith(p))) return;
     let last = Date.now();
     // Sahifa qaysi versiyadagi ma'lumot bilan chizilgan (birinchi versiya kelganda aniqlanadi)
-    let shown = signal.current.v;
+    let shown = versionFor(pathname, signal.current.v);
     // Oynaga qaytilganda versiya so'rovi javob berguncha «signal yo'q» deb hisoblanmaydi
     let graceUntil = 0;
 
@@ -73,7 +76,8 @@ export function LiveRefresh() {
       return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
     };
     const tick = () => {
-      const { v, at } = signal.current;
+      const { at } = signal.current;
+      const v = versionFor(pathname, signal.current.v);
       if (shown === null) shown = v;
       if (document.visibilityState !== "visible" || busy()) return;
       const now = Date.now();

@@ -79,7 +79,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           <ul className="divide-y divide-slate-100">
             {rows.map((x) => (
               <li key={x.id} className={cn(x.cancelledAt && "opacity-50")}>
-                <Link href={`/crm/mijozlar/${x.customer.id}`} className="flex gap-3 px-4 py-3 hover:bg-slate-50">
+                <Link href={`/crm/mijozlar/${x.customer.id}`} prefetch={false} className="flex gap-3 px-4 py-3 hover:bg-slate-50">
                   <ClientAvatar className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">

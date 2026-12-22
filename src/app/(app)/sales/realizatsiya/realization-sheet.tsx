@@ -17,6 +17,8 @@ export type RealRow = {
   excel: Record<string, string | number | null>;
 };
 
+/** Birdan chiziladigan qatorlar: har qatorda ~19 katak va qalamcha — butun oy birdan chizilsa brauzer qotardi. */
+const CHUNK = 100;
 const BLANK = "(Bo'sh)";
 const SORT_TEXT: Record<RealColKind, [string, string]> = {
   date: ["Eskidan yangiga", "Yangidan eskiga"],
@@ -39,6 +41,7 @@ const optCmp = (c: RealCol) => (a: FilterOption, b: FilterOption) =>
 export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCol[]; rows: RealRow[]; actionCol: boolean; file: string }) {
   const [filters, setFilters] = useState<Record<string, Set<string>>>({});
   const [sort, setSort] = useState<{ key: string; dir: SortDir } | null>(null);
+  const [limit, setLimit] = useState(CHUNK);
   const colOf = useMemo(() => new Map(cols.map((c) => [c.key, c])), [cols]);
 
   const passes = useCallback((r: RealRow, except?: string) =>
@@ -108,7 +111,16 @@ export function RealizationSheet({ cols, rows, actionCol, file }: { cols: RealCo
           {shown.length === 0 && (
             <SheetTr><SheetTd colSpan={colCount} center muted className="py-8">{rows.length ? "Filtrga mos qator yo'q" : "Bu davrda jo'natma yo'q"}</SheetTd></SheetTr>
           )}
-          {shown.map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+          {shown.slice(0, limit).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+          {shown.length > limit && (
+            <SheetTr><SheetTd colSpan={colCount} center className="py-2">
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <span className="text-slate-500">{limit} / {shown.length} qator ko&apos;rsatildi</span>
+                <Button type="button" size="sm" variant="secondary" onClick={() => setLimit((n) => n + CHUNK)}>Yana {Math.min(CHUNK, shown.length - limit)} ta</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setLimit(shown.length)}>Hammasi</Button>
+              </span>
+            </SheetTd></SheetTr>
+          )}
         </tbody>
         {shown.length > 0 && (
           <SheetFoot>
