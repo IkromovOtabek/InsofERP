@@ -105,7 +105,7 @@ async function main() {
   const cashUser = await db.user.create({ data: { login: `qa.naz.kas.${tag}`, passwordHash: "x", fullName: "QA Kassir", role: "CASHIER" } });
   const hrUser = await db.user.create({ data: { login: `qa.naz.hr.${tag}`, passwordHash: "x", fullName: "QA Kadr", role: "HR" } });
   const offUser = await db.user.create({ data: { login: `qa.naz.off.${tag}`, passwordHash: "x", fullName: "QA Bo'shagan", role: "DIRECTOR", isActive: false } });
-  const chat = (u: string, i: number) => db.telegramAccount.create({ data: { chatId: `-${tag}${i}`, userId: u, linkedAt: new Date() } });
+  const chat = (u: string, i: number) => db.telegramAccount.create({ data: { chatId: `-${tag}${i}`, userId: u, linkedAt: new Date(), allowedAt: new Date() } });
   await chat(U, 1); await chat(cashUser.id, 2); await chat(hrUser.id, 3); await chat(offUser.id, 4);
   const planned = await planReport(fake, day);
   const mineP = planned.filter((p) => [U, cashUser.id, hrUser.id, offUser.id].includes(p.userId));

@@ -112,8 +112,8 @@ check(/allaqachon/.test(r.error ?? ""), "ikkinchi marta bekor qilinmaydi", r.err
 a = await avtoRow();
 check(Math.round(a.revenue - base.revenue) === 500000, "bekor qilingan kirim avtotransportdan chiqdi", a.revenue - base.revenue);
 
-// ── Naqd haqni ish boshqaruvchi beradi (logistika moliyasi, 2026-11-12) — zavod hisobidan tanlasa: kategoriya «Ish haqi»,
-//    transport xarajatiga qayta yozilmaydi. Kassir bu so'rovni to'lay olmaydi ──
+// ── Naqd haqni ish boshqaruvchi beradi faqat LOGISTIKA hisobidan (2026-11-25): zavod hisobi rad etiladi;
+//    kategoriya «Haydovchi haqi», transport xarajatiga qayta yozilmaydi. Kassir bu so'rovni to'lay olmaydi ──
 const mechId = q1(`select "mechanicRequestId" from "LogisticsEntry" where id=${lit(eCash)}`)!;
 const bank = q(`select id, "allowOverdraft" from "CashAccount" where type='BANK' and "isActive" order by name limit 1`)[0];
 if (bank) {
@@ -122,8 +122,13 @@ if (bank) {
   check(!r.ok, "kassir logistika naqd haqini to'lay olmaydi", r.error);
   r = await prorab.action("(app)/mexanik-sorovlar/actions#payLogi", [mechId, undefined, fd({ cashAccountId: bank[0]! })], `/mexanik-sorovlar/${mechId}`);
   q(`update "CashAccount" set "allowOverdraft"=${bank[1] === "t"} where id=${lit(bank[0]!)}`);
-  const paid = q(`select m.status, c.category, m."transportExpenseId" from "MechanicRequest" m left join "CashTransaction" c on c.id=m."cashTxId" where m.id=${lit(mechId)}`)[0];
-  check(paid?.[0] === "PAID" && paid[1] === "Ish haqi" && !paid[2], "ish boshqaruvchi zavod hisobidan berdi: chiqim «Ish haqi», transport xarajati yozilmadi", [r.error, paid]);
+  check(/logistika hisobidan/.test(r.error ?? "") && q1(`select status from "MechanicRequest" where id=${lit(mechId)}`) === "APPROVED", "reys haqi zavod hisobidan berilmaydi", r.error);
+  // Logistika hisobida pul bo'lsin (overdraft yo'q)
+  q(`insert into "LogisticsAccount" (id, name, type) values ('qa-logi-acc', 'QA logistika naqd', 'CASH') on conflict do nothing`);
+  q(`insert into "LogisticsTx" (id, "docNo", type, date, "accountId", amount, category, "createdById") select 'qa-logi-tx-${tag}', 'LM-QA-${tag}', 'INCOME', now(), 'qa-logi-acc', 1000000, 'Boshqa tushum', id from "User" where login='test.direktor'`);
+  r = await prorab.action("(app)/mexanik-sorovlar/actions#payLogi", [mechId, undefined, fd({ cashAccountId: "L:qa-logi-acc" })], `/mexanik-sorovlar/${mechId}`);
+  const paid = q(`select m.status, l.category, m."transportExpenseId", m."cashTxId" from "MechanicRequest" m left join "LogisticsTx" l on l.id=m."logisticsTxId" where m.id=${lit(mechId)}`)[0];
+  check(paid?.[0] === "PAID" && paid[1] === "Haydovchi haqi" && !paid[2] && !paid[3], "ish boshqaruvchi logistika hisobidan berdi: «Haydovchi haqi», transport xarajati va zavod kassasi yozilmadi", [r.error, paid]);
   a = await avtoRow();
   check(Math.round(a.pay - base.pay) === 450000, "to'langandan keyin ham haq bir marta sanaladi", a.pay - base.pay);
 }

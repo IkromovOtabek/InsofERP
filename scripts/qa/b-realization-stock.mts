@@ -3,6 +3,7 @@
 // ogohlantirish + direktorga xabar; sana chegarasidan oldingi va katalogsiz qator skladga tegmaydi; beton (avto sarf o'chiq) — tegmaydi.
 // Ishga tushirish: npx tsx scripts/qa/b-realization-stock.mts
 import { as, check, summary, fd, q, q1, n1, token } from "./b-client.mjs";
+import { dropPermSql, grantExcelSql } from "./perm.mts";
 
 const RA = "(app)/sales/realizatsiya/actions";
 const dir = await as("direktor"), logist = await as("logistika");
@@ -77,12 +78,14 @@ r = await logist.action(`${RA}#createRealizationAction`, [undefined, fd({ client
 const loose = q1(`select id from "RealizationEntry" where "customerName"='${cust3}' limit 1`);
 check(r.ok && !!loose && n1(`select count(*) from "StockMove" where "refType"='RealizationEntry' and "refId"='${loose}'`) === 0, "katalogga bog'lanmagan qator — skladga yozilmadi", r.error);
 
-// ── Excel import ham chiqaradi ──
+// ── Excel import ham chiqaradi (Excel ruxsati bilan) ──
+q1(grantExcelSql("test.logistika", "LOGISTICS", "sales", "realizatsiya"));
 const cust4 = `QA RZ Import ${tag}`;
 const rows = [{ date: today, payGroup: "Naqd", customerName: cust4, productName: pname, unit: "dona", qty: "2", price: "500000" }];
 r = await logist.action(`${RA}#importRealizationAction`, [undefined, fd({ rows: JSON.stringify(rows), valueMaps: "{}" })], "/sales/realizatsiya/import");
 const imp = q1(`select id from "RealizationEntry" where "customerName"='${cust4}' limit 1`);
 check(!!imp && out(imp) === -2 && bal() === 3, "Excel importidagi qator ham skladdan chiqdi", r.error ?? { imp, bal: bal() });
+q1(dropPermSql("test.logistika", "sales"));
 if (imp) await logist.action(`${RA}#deleteRealizationAction`, [imp, "QA"]);
 
 // ── Tayyor mahsulot sanog'i (sanoq akti): hisobda 5, sanaldi 2 → −3 ──

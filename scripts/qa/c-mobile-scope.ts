@@ -15,6 +15,11 @@ async function main() {
   const drvUser = await db.user.findUniqueOrThrow({ where: { login: "test.haydovchi" }, include: { employee: true } });
   const drvEmp = drvUser.employee!.id;
   const drv = await tok("test.haydovchi");
+  // Golden bazada test haydovchisining reysi yo'q — bittasi unga biriktiriladi (qolganlari «begona» bo'lib qoladi)
+  if (!(await db.trip.count({ where: { driverId: drvEmp } }))) {
+    const t = await db.trip.findFirstOrThrow({ orderBy: { createdAt: "desc" }, select: { id: true } });
+    await db.trip.update({ where: { id: t.id }, data: { driverId: drvEmp } });
+  }
 
   section("Haydovchi — faqat o'z reyslari (IDOR)");
   const list = await api("GET", "/api/mobile/list?key=trips", { token: drv });

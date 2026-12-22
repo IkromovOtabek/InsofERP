@@ -2,6 +2,7 @@
 // dona mahsulot qaytishi (o'sha skladga), nakladnoy chop etish + /verify QR, yoqilg'i va xarajat, haydovchi sahifasi.
 // Ishga tushirish: npx tsx scripts/qa/b-logistics.mts
 import { as, check, summary, fd, q, q1, n1, idFrom, token, BASE } from "./b-client.mjs";
+import { grantExcelSql } from "./perm.mts";
 
 const TA = "(app)/trips/actions";
 const main = q1(`select id from "Warehouse" where "isDefault" limit 1`)!;
@@ -32,6 +33,8 @@ const total = Number(qtyRaw);
 const mixer = q1(`select id from "Vehicle" where type='MIXER' and status='ACTIVE' and "capacityM3">=8 and ("inspectionUntil" is null or "inspectionUntil">now()) order by "capacityM3" limit 1`)!;
 const repair = q1(`select id from "Vehicle" where status='REPAIR' limit 1`);
 const pump = q1(`select id from "Vehicle" where type='PUMP' limit 1`);
+// Golden bazada yuk mashina ham, haydovchisi biriktirilgan ikkinchi mikser ham yo'q
+q(`insert into "Vehicle" (id, plate, type) select 'qa-truck-1', '01Q001TR', 'TRUCK' where not exists (select 1 from "Vehicle" where type='TRUCK')`);
 const truck = q1(`select id from "Vehicle" where type='TRUCK' limit 1`)!;
 const driver = q1(`select e.id from "Employee" e join "User" u on u.id=e."userId" where u.login='test.haydovchi'`)!;
 const notDriver = q1(`select e.id from "Employee" e join "User" u on u.id=e."userId" where u.login='test.sklad'`) ?? q1(`select id from "Employee" where position not ilike '%haydovchi%' and "isActive" limit 1`)!;
@@ -39,11 +42,11 @@ const notDriver = q1(`select e.id from "Employee" e join "User" u on u.id=e."use
 // Beton ishlab chiqarishga tushmaydi: zames kutilmaydi, reys faqat zayavka hajmidan oshmasin
 r = await logist.action(`${TA}#createTrip`, [undefined, fd({ orderId: oid, vehicleId: mixer, driverId: driver, qtyM3: total + 1 })], "/trips/new");
 check(/qoldi/.test(r.error ?? "") && !/zames/.test(r.error ?? ""), "zayavka hajmidan ko'p beton reysi rad etildi (zames talab qilinmaydi)", r.error);
-// Zames 8 m³ ikkinchi skladdan (asosiyda M300 yo'q)
-const mainM300 = pbal(M300, main);
-r = await ishlab.action("(app)/production/actions#createBatch", [undefined, fd({ orderId: oid, productId: M300, warehouseId: wh2, qtyM3: 8, shift: 1 })], "/production/new");
-check(!!idFrom(r.redirect), "zames 8 m³ (ikkinchi sklad)", r.error ?? r.text.slice(0, 150));
-check(Math.abs(pbal(M300, wh2) - 8) < 0.001 || pbal(M300, wh2) >= 8, "M300 ikkinchi skladda", pbal(M300, wh2));
+// Veb «Yangi reys» reysni darhol yuklab yetkazadi (`TRIP_AUTO_COMPLETE`, 2026-12-01). Yuklab bo'lmasa reys rejada qoladi —
+// bosqichlar shu yo'l bilan sinaladi: skladda beton yo'q va retsept vaqtincha o'chiq
+const recIds = q(`select id from "Recipe" where "productId"='${M300}' and "isActive"`).map((x) => `'${x[0]}'`).join(",");
+const recipes = (on: boolean) => { if (recIds) q(`update "Recipe" set "isActive"=${on} where id in (${recIds})`); };
+recipes(false);
 
 // Reys ochish: tekshiruvlar
 if (repair) { r = await logist.action(`${TA}#createTrip`, [undefined, fd({ orderId: oid, vehicleId: repair, driverId: driver, qtyM3: 5 })], "/trips/new"); check(/ta'mir/.test(r.error ?? ""), "ta'mirdagi mikser rad etildi", r.error); }
@@ -128,6 +131,9 @@ check(n1(`select count(*) from "Trip" where id in ('${tx1}','${tx2}','${tx3}')`)
 
 // O'z haydovchisi bor texnikaga boshqa haydovchi: sababsiz rad etiladi, sabab reysda va AuditLog'da qoladi;
 // texnikaning o'z haydovchisida sabab so'ralmaydi (yuborilsa ham yozilmaydi)
+q(`update "Employee" set "vehicleId"=(select id from "Vehicle" where type='MIXER' and status='ACTIVE' and "isActive" and id<>'${mixer}' order by plate limit 1)
+  where id=(select id from "Employee" where position ilike '%haydovchi%' and "isActive" and "vehicleId" is null and not external and id<>'${driver}' order by "fullName" limit 1)
+  and not exists (select 1 from "Employee" e join "Vehicle" v on v.id=e."vehicleId" where v.type='MIXER' and v.id<>'${mixer}' and e."isActive")`);
 const mixer2 = q1(`select v.id from "Vehicle" v where v.type='MIXER' and v.status='ACTIVE' and v."isActive" and v.id<>'${mixer}' and ("inspectionUntil" is null or "inspectionUntil">now())
   and ("insuranceUntil" is null or "insuranceUntil">now()) and exists (select 1 from "Employee" e where e."vehicleId"=v.id and e."isActive" and e.id<>'${driver}') limit 1`);
 if (mixer2) {
@@ -144,6 +150,13 @@ if (mixer2) {
   check(!!td2 && q1(`select coalesce("driverReason",'-') from "Trip" where id='${td2}'`) === "-", "o'z haydovchisida sabab yozilmadi", r.error ?? r.text.slice(0, 200));
   for (const t of [td1, td2].filter(Boolean)) await logist.action(`${TA}#cancelTrip`, [t], `/trips/${t}`);
 } else check(false, "o'z haydovchisi bor ikkinchi mikser topilmadi (test bazasi)");
+
+recipes(true);
+// Zames 8 m³ ikkinchi skladdan (asosiyda M300 yo'q)
+const mainM300 = pbal(M300, main);
+r = await ishlab.action("(app)/production/actions#createBatch", [undefined, fd({ orderId: oid, productId: M300, warehouseId: wh2, qtyM3: 8, shift: 1 })], "/production/new");
+check(!!idFrom(r.redirect), "zames 8 m³ (ikkinchi sklad)", r.error ?? r.text.slice(0, 150));
+check(Math.abs(pbal(M300, wh2) - 8) < 0.001 || pbal(M300, wh2) >= 8, "M300 ikkinchi skladda", pbal(M300, wh2));
 
 // Haydovchi sahifasi — o'z reysi ko'rinadi
 let page = await hay.get("/mening-reyslarim");
@@ -198,15 +211,14 @@ check(r.ok && !!q1(`select "closedAt" from "Trip" where id='${t1}'`), "reys yopi
 // Beton yuklashda avto zames: hech bir skladda yetarli M300 yo'q (ikkinchida 2 m³) — asosiy skladda yetmagani
 // retsept bo'yicha zames qilinadi va jo'natish o'sha skladdan bo'ladi. Retseptsiz yuklanmaydi.
 const qty4 = 3, main4 = pbal(M300, main), need4 = Math.round((qty4 - Math.max(0, main4)) * 1000) / 1000;
+recipes(false); // rejada qolsin (yuqoridagi kabi)
 r = await logist.action(`${TA}#createTrip`, [undefined, fd({ orderId: oid, vehicleId: mixer, driverId: driver, qtyM3: qty4 })], "/trips/new");
 const t4 = idFrom(r.redirect);
-const recIds = q(`select id from "Recipe" where "productId"='${M300}' and "isActive"`).map((x) => `'${x[0]}'`).join(",");
 if (t4 && recIds && need4 > 0 && pbal(M300, wh2) < qty4) {
   const note4 = q1(`select "deliveryNoteNo" from "Trip" where id='${t4}'`)!;
   const autoBatch = () => q(`select id, "qtyM3", "orderId" from "ProductionBatch" where note like '%${note4}%'`);
-  q(`update "Recipe" set "isActive"=false where id in (${recIds})`);
   r = await ishlab.action(`${TA}#markLoaded`, [t4], `/trips/${t4}`);
-  q(`update "Recipe" set "isActive"=true where id in (${recIds})`);
+  recipes(true);
   check(/retsept/.test(r.error ?? "") && q1(`select status from "Trip" where id='${t4}'`) === "PLANNED" && autoBatch().length === 0, "retseptsiz beton yuklanmadi (aniq xabar, zames yozilmadi)", r.error);
   r = await ishlab.action(`${TA}#markLoaded`, [t4], `/trips/${t4}`);
   const ab = autoBatch();
@@ -228,7 +240,7 @@ if (t4 && recIds && need4 > 0 && pbal(M300, wh2) < qty4) {
   check(r.ok, "avto zamesli reys yetkazildi", r.error);
   check(n1(`select count(*) from "TripIssue" where "tripId"='${t4}'`) === 0 && n1(`select coalesce("drumTurns",0) from "Trip" where id='${t4}'`) === 3,
     "ilovasiz haydovchi o'rniga yetkazildi: muammo yozilmadi, aylantirish soni saqlandi");
-} else check(false, "avto zames sinovi uchun sharoit yo'q (reys ochilmadi, M300 retsepti yo'q yoki skladda M300 yetarli)", r.error ?? [main4, pbal(M300, wh2)]);
+} else { recipes(true); check(false, "avto zames sinovi uchun sharoit yo'q (reys ochilmadi, M300 retsepti yo'q yoki skladda M300 yetarli)", r.error ?? [main4, pbal(M300, wh2)]); }
 
 // Yoqilg'i va xarajat
 r = await logist.action(`${TA}#addTripCost`, [t1, undefined, fd({ what: "FUEL", fuelType: "DIESEL", liters: "60,5", pricePerL: "11 500" })], `/trips/${t1}`);
@@ -326,6 +338,7 @@ check(/kelajak/.test(r.error ?? ""), "katakdan kelajak sana rad etildi", r.error
 r = await sklad.action(`${RA}#saveRealizationCellAction`, [`m:${me}`, "note", "x"], "/sales/realizatsiya");
 check(!r.ok, "sklad Realizatsiya katagini tahrirlay olmaydi");
 
+q1(grantExcelSql("test.logistika", "LOGISTICS", "sales", "realizatsiya"));
 // Realizatsiya Excel importi: xato qator importni to'xtatmaydi, ro'yxatda yo'q mahsulot nomi bilan qo'shiladi
 const tag = token().slice(0, 6);
 const dmy = today.split("-").reverse().join(".");

@@ -13,6 +13,7 @@ import { PARTY_FIELDS } from "../../src/lib/party-fields";
 import { Client, fd, check, eq2, summary } from "./client.mjs";
 // @ts-expect-error — .mjs yordamchilari (tipsiz)
 import { q, q1, lit, exec } from "./db.mjs";
+import { grantExcelSql } from "./perm.mts";
 
 const T = Date.now().toString(36).slice(-5);
 const today = new Date().toISOString().slice(0, 10);
@@ -65,6 +66,12 @@ const count = (sql: string) => Number(q1(`select count(*)::int as n from (${sql}
 
 const buh = new Client("buh"), sotuv = new Client("sotuv"), sklad = new Client("sklad"), dir = new Client("direktor"), fin = new Client("finance");
 await Promise.all([buh.login("test.buh"), sotuv.login("test.sotuv"), sklad.login("test.sklad"), dir.login("test.direktor"), fin.login("test.finance")]);
+// Import faqat Excel ruxsati bilan (2026-12-08): ruxsatsiz xodim — 403, keyin direktor bergandek beriladi
+{
+  const x = await sotuv.action("customers/actions#importCustomersFromExcel", [undefined, fd({ rows: JSON.stringify([{ name: "QA ruxsatsiz import" }]) })], "/customers/import");
+  check("0.1 Excel ruxsatisiz import rad etiladi, hech narsa yozilmaydi", !x.result?.ok && count(`select id from "Customer" where name='QA ruxsatsiz import'`) === 0, x.result ?? x.status);
+}
+for (const [login, role, mod, win] of [["test.buh", "ACCOUNTING", "customers", "mijozlar"], ["test.buh", "ACCOUNTING", "opening", "qoldiqlar"], ["test.sotuv", "SALES", "customers", "mijozlar"], ["test.sklad", "WAREHOUSE", "stock", "yetkazuvchilar"], ["test.kadr", "HR", "employees", "kadr"]] as const) exec(grantExcelSql(login, role, mod, win));
 const importCustomers = (c: typeof buh, rows: unknown[], update = false) =>
   c.action("customers/actions#importCustomersFromExcel", [undefined, fd({ rows: JSON.stringify(rows), ...(update ? { updateExisting: "on" } : {}) })], "/customers/import");
 const importSuppliers = (rows: unknown[]) =>

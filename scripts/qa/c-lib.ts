@@ -4,6 +4,7 @@
  *
  *   npx tsx scripts/qa/c-<nom>.ts
  */
+import { SignJWT } from "jose";
 import { loadEnv } from "../env";
 loadEnv();
 import { isTestDbUrl } from "@/lib/test-mode";
@@ -73,7 +74,6 @@ export const forgetToken = (l: string) => tokens.delete(l);
 
 /** Veb sessiya cookie'si (getSession bilan himoyalangan /api/geo, /api/ai uchun) — lib/auth.ts issueSession bilan bir xil. */
 export async function webCookie(user: { id: string; login: string; fullName: string; role: string; sessionVersion: number }) {
-  const { SignJWT } = await import("jose");
   const t = await new SignJWT({ userId: user.id, login: user.login, fullName: user.fullName, role: user.role, sv: user.sessionVersion })
     .setProtectedHeader({ alg: "HS256" }).setJti(crypto.randomUUID()).setIssuedAt().setExpirationTime("1h")
     .sign(new TextEncoder().encode(process.env.AUTH_SECRET!.trim()));

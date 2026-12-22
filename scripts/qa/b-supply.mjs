@@ -53,7 +53,8 @@ check(r.ok, "sotuv tasdiqladi", r.error);
 r = await sotuv.action(`${SA}#approve`, [sid, undefined, fd({})], `/taminot/${sid}`);
 check(!!r.error, "qayta tasdiq rad etildi", r.text.slice(0, 120));
 
-// 4) Moliya — sklad pul ajrata olmaydi
+// 4) Moliya — sklad pul ajrata olmaydi. Golden bankda 51 mln yo'q — bu yerda qoldiq emas, zanjir sinaladi
+q(`update "CashAccount" set "allowOverdraft"=true where id='${bank}'`);
 r = await sklad.action(`${SA}#fund`, [sid, undefined, fd({ cashAccountId: bank })], `/taminot/${sid}`);
 check(!r.ok, "sklad pul ajrata olmaydi");
 r = await fin.action(`${SA}#fund`, [sid, undefined, fd({ cashAccountId: bank })], `/taminot/${sid}`);

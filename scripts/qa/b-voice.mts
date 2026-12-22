@@ -4,6 +4,7 @@
 // Ishga tushirish: npx tsx scripts/qa/b-voice.mts (b-all.sh ichida)
 import { randomBytes } from "node:crypto";
 import { as, check, summary, fd, idFrom, q1, n1 } from "./b-client.mjs";
+import { dropPermSql, grantExcelSql } from "./perm.mts";
 
 const A4 = "(app)/otdel-kadr/hr4-actions";
 const MA = "(app)/hisobim/hr-actions";
@@ -91,14 +92,14 @@ r = await sklad.action(`${A4}#eimzoSaveAction`, [DOC, fake(payload ?? ""), {}], 
 check(!r.ok, "skladchi kadr hujjatini imzolay olmaydi");
 
 // ── 5) Hisobot va sahifalar ──
-// Excel yuklab olish — faqat ruxsat bilan (perms.excel, Ruxsatlar → «Excel yuklab olish»); sukut — yo'q
+// Excel yuklab olish — faqat ruxsat bilan (`employees` → `xls_kadr`); sukut — yo'q
 const xlUrl = `/otdel-kadr/hisobot-excel?oy=${new Date().toLocaleDateString("sv-SE").slice(0, 7)}`;
 const xl0 = await kadr.get(xlUrl);
 check(xl0.status === 403, "Excel ruxsatisiz kadr hisobotni yuklay olmaydi (403)", xl0.status);
-q1(`update "User" set perms = coalesce(perms, '{}'::jsonb) || '{"excel":["yuklash"]}'::jsonb where login='test.kadr' returning 1`);
+q1(grantExcelSql("test.kadr", "HR", "employees", "kadr"));
 const xl = await kadr.get(xlUrl);
 check(xl.status === 200 && /spreadsheetml/.test(xl.headers.get("content-type") ?? ""), "ruxsat berilgach kadr hisoboti Excel yuklanadi", xl.status);
-q1(`update "User" set perms = nullif(perms - 'excel', '{}'::jsonb) where login='test.kadr' returning 1`);
+q1(dropPermSql("test.kadr", "employees"));
 for (const p of ["/otdel-kadr?tab=sorovnoma", "/otdel-kadr?tab=murojaatlar", "/otdel-kadr?tab=murojaatlar&holat=ALL", "/otdel-kadr?tab=hisobotlar", `/otdel-kadr/sorovnoma/${SV}`, `/employees/${SK}`]) {
   const x = await kadr.get(p); check(x.status === 200, `kadr ${p} → ${x.status}`);
 }

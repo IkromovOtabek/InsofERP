@@ -6,13 +6,14 @@
 // @ts-expect-error — .mjs yordamchilari (tipsiz)
 import { Client, fd, check, summary } from "./client.mjs";
 // @ts-expect-error — .mjs yordamchilari (tipsiz)
-import { q1, lit } from "./db.mjs"; // test bazasi himoyasi (nomi insof_test… bo'lmasa to'xtaydi)
+import { q1, lit, exec } from "./db.mjs"; // test bazasi himoyasi (nomi insof_test… bo'lmasa to'xtaydi)
 
 const url = process.env.DATABASE_URL ?? "";
 if (!/\/insof_test[^/]*$/.test(url.split("?")[0]) || /insof_test_golden/.test(url)) { console.error("DATABASE_URL test bazasi emas"); process.exit(2); }
 
 const { db } = await import("../../src/lib/db");
 const { cashEntrySig } = await import("../../src/lib/cash-entry");
+const { grantExcelSql } = await import("./perm.mts");
 
 const T = Date.now().toString(36).slice(-6);
 // Toshkent sanasi (tungi soatlarda UTC bir kun orqada qoladi)
@@ -20,6 +21,9 @@ const day = (back: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia
 const d1 = day(2), d2 = day(1);
 const dir = new Client(), buh = new Client(), kassa = new Client(), sotuv = new Client();
 await Promise.all([dir.login("test.direktor"), buh.login("test.buh"), kassa.login("test.kassa"), sotuv.login("test.sotuv")]);
+
+// Import faqat Excel ruxsati bilan (2026-12-08)
+exec(grantExcelSql("test.kassa", "CASHIER", "payments", "kassa"));
 
 const accId = (name: string) => q1(`select id from "CashAccount" where name=${lit(name)}`).id as string;
 const K = accId("Kassa"), B = accId("Asosiy hisob raqam");
