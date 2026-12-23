@@ -61,10 +61,17 @@ function cellText(cell: HTMLElement): string {
     else if (src && !(src instanceof HTMLInputElement && ["checkbox", "radio", "hidden", "button", "submit"].includes(src.type))) v = src.value;
     n.replaceWith(document.createTextNode(` ${v} `));
   });
-  // Blok elementlar orasiga bo'shliq: «Mijoz<div>Obyekt</div>» → «Mijoz Obyekt»
-  c.querySelectorAll("div, p, br, li").forEach((n) => n.before(document.createTextNode(" ")));
+  // Blok elementlar — yangi qator: «Mijoz<div>Obyekt</div>» → «Mijoz Obyekt», ustma-ust sonlar esa qo'shilib ketmaydi (`stackDepth`)
+  c.querySelectorAll("div, p, br, li").forEach((n) => n.before(document.createTextNode("\n")));
   return c.textContent ?? "";
 }
+const cellLines = (text: string) => text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+const isNumLine = (l: string) => parseNumberText(l) !== null;
+/** Ostida yana yozuvi bor son (yoki «—»). */
+const isStack = (l: string[]) => l.length > 1 && (isNumLine(l[0]) || /^[—–-]$/.test(l[0]));
+/** Ustunda ustma-ust sonlar bo'lsa («3 833 303» ostida «258 l») — nechta ustunga yoyilishi; aks holda ular bitta songa (3 833 303 258) aylanardi. */
+const stackDepth = (col: string[][]) =>
+  col.some((l) => l.length > 1 && isNumLine(l[0]) && l.slice(1).some((x) => /\d/.test(x))) ? col.reduce((a, l) => (isStack(l) ? Math.max(a, l.length) : a), 1) : 1;
 
 /** HTML jadval → oddiy to'r: ko'p qatorli sarlavha bitta qatorga («Guruh · Ustun»), colSpan/rowSpan yoyiladi, bo'sh amal ustunlari olinadi. */
 export function tableToGrid(table: HTMLTableElement): ExcelCell[][] {
@@ -101,13 +108,16 @@ export function tableToGrid(table: HTMLTableElement): ExcelCell[][] {
     return parts.join(" · ");
   });
   const visible = (tr: HTMLTableRowElement) => tr.offsetParent !== null || tr.getClientRects().length > 0;
-  const body = place([...bodyRows, ...foot].filter(visible))
-    .map((r) => Array.from({ length: width }, (_, i) => toCell(r[i] ?? "")))
+  const lines = place([...bodyRows, ...foot].filter(visible)).map((r) => Array.from({ length: width }, (_, i) => cellLines(r[i] ?? "")));
+  const depth = header.map((_, i) => stackDepth(lines.map((r) => r[i])));
+  const heads = header.flatMap((h, i) => Array.from({ length: depth[i] }, (_, k) => (k ? `${h} (${k + 1}-qator)`.trim() : h)));
+  const body = lines
+    .map((r) => r.flatMap((l, i) => Array.from({ length: depth[i] }, (_, k) => (depth[i] > 1 && isStack(l) ? toCell(l[k] ?? "") : k ? null : toCell(l.join(" "))))))
     // «Ma'lumot yo'q» kabi bitta katakli bo'sh holat qatorlari tashlanadi
     .filter((r) => r.some((v) => v !== null) && !(r.filter((v) => v !== null).length === 1 && width > 2 && r[0] === null && typeof r.find((v) => v !== null) === "string" && /yo'q|topilmadi|kiritilmagan/i.test(String(r.find((v) => v !== null)))));
   // Sarlavhasi ham, qiymati ham bo'sh ustun (tahrir qalami, amal tugmalari) — olib tashlanadi
-  const keep = header.map((h, i) => !!h || body.some((r) => r[i] !== null));
-  return [header.filter((_, i) => keep[i]), ...body.map((r) => r.filter((_, i) => keep[i]))];
+  const keep = heads.map((h, i) => !!h || body.some((r) => r[i] !== null));
+  return [heads.filter((_, i) => keep[i]), ...body.map((r) => r.filter((_, i) => keep[i]))];
 }
 
 /* ── Fayl yozish ── */
