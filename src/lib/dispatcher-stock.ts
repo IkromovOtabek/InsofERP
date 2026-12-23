@@ -13,10 +13,11 @@ import { unitShort } from "@/lib/unit";
  *  · Dispetcher skladdagi avto zapchast va yoqilg'ini ko'radi, lekin qo'sha olmaydi (kirim, yangi karta — sklad ishi):
  *    keraklisini tanlab, miqdorini yozib «o'ziga oladi» — asosiy skladdan shu omborga ko'chadi (`TRANSFER`, juft −/+ yozuv,
  *    sklad jami o'zgarmaydi, PNL sarfiga kirmaydi). Ortib qolgani skladga qaytariladi (teskari `TRANSFER`).
- *  · Mashinaga berish — dispetcher omboridan chiqim (`ISSUE`, sarf): yoqilg'i bo'lsa o'sha mashinaga zapravka (`FuelLog`,
- *    stansiya «Dispetcher ombori») — hisob varag'i va yoqilg'i qoldig'iga tushadi; zapchast — transport xarajati (`PARTS`).
+ *  · Mashinaga berish — dispetcher omboridan chiqim (`ISSUE`, `vehicleId`): yoqilg'i bo'lsa o'sha mashinaga zapravka (`FuelLog`,
+ *    stansiya «Dispetcher ombori») — hisob varag'i va yoqilg'i qoldig'iga tushadi; zapchast — faqat sklad yozuvi: xarajat
+ *    kassadan to'langanida yozilgan, mol berilganda ikkinchi marta yozilmaydi (2026-12-23), kimga ketgani `lib/logi-spend.ts` da.
  *    Narx — skladdagi «Dona narxi», bo'lmasa o'rtacha kirim tannarxi (`issuePrices`).
- *  · Bekor qilish — zapravka/xarajat bekor bo'ladi, mol dispetcher omboriga teskari yozuv bilan qaytadi.
+ *  · Bekor qilish — zapravka bekor bo'ladi, mol dispetcher omboriga teskari yozuv bilan qaytadi.
  *
  * Ombor bitta, qat'iy id bilan (`DISPATCH_WH`). Umumiy sklad formalarida (kirim, chiqim, inventarizatsiya) tanlovda chiqmasligi
  * uchun `isActive = false`: u faqat shu modul orqali ishlaydi, Sklad → Qoldiqlarda esa qoldig'i bo'lsa ustun bo'lib ko'rinadi.
@@ -27,7 +28,7 @@ export const DISPATCH_WH_NAME = "Dispetcher ombori";
 
 const REF_TAKE = "DispatchTake";
 const REF_RETURN = "DispatchReturn";
-/** Mashinaga berish: `refId` — zapravka (`FuelLog`) yoki xarajat (`TransportExpense`) id; bekor qilinsa `<ref>Storno` */
+/** Mashinaga berish: `refId` — zapravka (`FuelLog`) id yoki zapchast berish hujjati; bekor qilinsa `<ref>Storno` */
 const REF_FUEL = "DispatchFuel";
 const REF_PART = "DispatchPart";
 const STORNO = "Storno";
@@ -47,8 +48,8 @@ export function fuelOf(name: string): FuelType | null {
   return null;
 }
 
-/** Dispetcherga ko'rinadigan material: Avto zapchast kategoriyasi yoki yoqilg'i (qaysi kategoriyada bo'lmasin). */
-const visible = (m: { category: string; name: string }) => m.category === "AVTO_ZAPCHAST" || fuelOf(m.name) != null;
+/** Logistika moli: Avto zapchast kategoriyasi yoki yoqilg'i (qaysi kategoriyada bo'lmasin) — dispetcherga ko'rinadi, xarajati kassadan. */
+export const isAutoStock = (m: { category: string; name: string }) => m.category === "AVTO_ZAPCHAST" || fuelOf(m.name) != null;
 
 /** Ombor yozuvi bo'lmasa — yaratiladi (birinchi «o'ziga olish»da). */
 async function ensureWarehouse(tx: Prisma.TransactionClient) {
@@ -71,7 +72,7 @@ export async function dispatcherStock() {
     db.stockMove.groupBy({ by: ["materialId"], where: { warehouseId: DISPATCH_WH, materialId: { not: null } }, _sum: { qty: true } }),
   ]);
   const held = new Map(heldSums.map((s) => [s.materialId!, Number(s._sum.qty ?? 0)]));
-  const list = mats.filter((m) => (m.isActive && visible(m)) || Math.abs(held.get(m.id) ?? 0) > STOCK_EPS);
+  const list = mats.filter((m) => (m.isActive && isAutoStock(m)) || Math.abs(held.get(m.id) ?? 0) > STOCK_EPS);
   const ids = list.map((m) => m.id);
   const whIds = warehouses.map((w) => w.id);
   const [sums, prices] = await Promise.all([
@@ -134,7 +135,7 @@ async function transfer(kind: "take" | "return", input: { warehouseId: string; i
   const meta = new Map(mats.map((m) => [m.id, m]));
   // O'ziga faqat avto zapchast va yoqilg'i olinadi; qaytarishda — qo'lida nima bo'lsa
   if (kind === "take") {
-    const bad = mats.filter((m) => !visible(m));
+    const bad = mats.filter((m) => !isAutoStock(m));
     if (bad.length) throw new IssueError(`Faqat avto zapchast va yoqilg'i olinadi: ${bad.map((m) => m.name).join(", ")}`);
   }
   const from = kind === "take" ? wh.id : DISPATCH_WH, to = kind === "take" ? DISPATCH_WH : wh.id;
@@ -176,8 +177,8 @@ export const takeToDispatcher = (input: Parameters<typeof transfer>[1], actor: A
 export const returnFromDispatcher = (input: Parameters<typeof transfer>[1], actor: Actor) => transfer("return", input, actor);
 
 /**
- * Dispetcher omboridan mashinaga berish: yoqilg'i — zapravka (`FuelLog`), zapchast — transport xarajati (`PARTS`), ikkalasi ham
- * shu omborda `ISSUE` (sarf) bilan. Narx yo'q bo'lsa — rad (summasiz zapravka/xarajat logistika tannarxini buzadi).
+ * Dispetcher omboridan mashinaga berish: shu omborda `ISSUE` (`vehicleId` bilan), yoqilg'i bo'lsa — zapravka (`FuelLog`) ham.
+ * Zapchastga xarajat yozilmaydi (pul kassadan to'langan). Narx yo'q bo'lsa — rad: summasiz zapravka logistika tannarxini buzadi.
  */
 export async function issueToVehicle(input: {
   vehicleId: string; materialId: string; qty: number; date?: string | null; driverId?: string | null; note?: string | null; clientToken?: string | null;
@@ -217,15 +218,12 @@ export async function issueToVehicle(input: {
         await audit(tx, actor.userId, "CREATE", "FuelLog", f.id, undefined, f);
         refType = REF_FUEL; refId = f.id;
       } else {
-        const e = await tx.transportExpense.create({
-          data: { date, kind: "PARTS", vehicleId: v.id, driverId: drv?.id ?? null, amount, note: `${m.name} × ${fmtNum(qty, 3)} ${u} — dispetcher omboridan${note ? `: ${note}` : ""}`, createdById: actor.userId },
-        });
-        await audit(tx, actor.userId, "CREATE", "TransportExpense", e.id, undefined, e);
-        refType = REF_PART; refId = e.id;
+        refType = REF_PART; refId = crypto.randomUUID();
+        await audit(tx, actor.userId, "CREATE", "StockMove", refId, undefined, { via: "dispetcher_berdi", role: actor.role, date, vehicle: v.plate, material: m.name, qty, sum: amount, note });
       }
       await tx.stockMove.create({
         data: {
-          type: "ISSUE", date, warehouseId: DISPATCH_WH, materialId: m.id, employeeId: drv?.id ?? null, qty: -qty, unitCost: price,
+          type: "ISSUE", date, warehouseId: DISPATCH_WH, materialId: m.id, vehicleId: v.id, employeeId: drv?.id ?? null, qty: -qty, unitCost: price,
           refType, refId, note: `${v.plate}${note ? ` · ${note}` : ""}`, clientToken: token, createdById: actor.userId,
         },
       });
@@ -241,8 +239,8 @@ export async function issueToVehicle(input: {
 }
 
 /**
- * Mashinaga berishni bekor qilish: zapravka / xarajat shartli `updateMany` bilan bekor (ikki bosish — ikkinchisi rad),
- * mol dispetcher omboriga teskari `ISSUE` (+) bilan qaytadi. Sabab majburiy.
+ * Mashinaga berishni bekor qilish: mol dispetcher omboriga teskari `ISSUE` (+) bilan qaytadi, zapravka shartli `updateMany`
+ * bilan bekor (ikki bosish — ikkinchisi rad: `lockStock` ostida teskari yozuv tekshiriladi). Sabab majburiy.
  */
 export async function cancelVehicleIssue(refId: string, reason: string, actor: Actor) {
   const why = String(reason ?? "").trim().slice(0, 300);
@@ -252,25 +250,24 @@ export async function cancelVehicleIssue(refId: string, reason: string, actor: A
     const mv = await tx.stockMove.findFirst({ where: { refId, refType: { in: [REF_FUEL, REF_PART] }, warehouseId: DISPATCH_WH } });
     if (!mv) throw new IssueError("Yozuv topilmadi — sahifani yangilang");
     if (await tx.stockMove.count({ where: { refId, refType: mv.refType + STORNO } })) throw new IssueError("Bu berish allaqachon bekor qilingan");
-    const data = { cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: why };
-    const n = mv.refType === REF_FUEL
-      ? (await tx.fuelLog.updateMany({ where: { id: refId, cancelledAt: null }, data })).count
-      : (await tx.transportExpense.updateMany({ where: { id: refId, cancelledAt: null }, data })).count;
-    if (!n) throw new IssueError("Zapravka / xarajat allaqachon bekor qilingan");
+    if (mv.refType === REF_FUEL) {
+      const u = await tx.fuelLog.updateMany({ where: { id: refId, cancelledAt: null }, data: { cancelledAt: new Date(), cancelledById: actor.userId, cancelReason: why } });
+      if (!u.count) throw new IssueError("Zapravka allaqachon bekor qilingan");
+    }
     await tx.stockMove.create({
       data: {
-        type: "ISSUE", date: new Date(), warehouseId: DISPATCH_WH, materialId: mv.materialId, employeeId: mv.employeeId, qty: -Number(mv.qty), unitCost: mv.unitCost,
+        type: "ISSUE", date: new Date(), warehouseId: DISPATCH_WH, materialId: mv.materialId, vehicleId: mv.vehicleId, employeeId: mv.employeeId, qty: -Number(mv.qty), unitCost: mv.unitCost,
         refType: mv.refType + STORNO, refId, note: `Bekor qilish: ${why}`, createdById: actor.userId,
       },
     });
-    await audit(tx, actor.userId, "STATUS_CHANGE", mv.refType === REF_FUEL ? "FuelLog" : "TransportExpense", refId, { status: "ACTIVE" }, { status: "CANCELLED", reason: why, via: "dispetcher_ombori" });
+    await audit(tx, actor.userId, "STATUS_CHANGE", mv.refType === REF_FUEL ? "FuelLog" : "StockMove", refId, { status: "ACTIVE" }, { status: "CANCELLED", reason: why, via: "dispetcher_ombori" });
   });
 }
 
 export type DispatchMove = {
   id: string; at: Date; kind: "take" | "return" | "fuel" | "part" | "storno"; material: string; unit: string; qty: number; sum: number | null;
   warehouse: string | null; plate: string | null; who: string | null; by: string; note: string | null;
-  /** Mashinaga berish — bekor qilish uchun (zapravka/xarajat id), bekor qilinmagan bo'lsa */
+  /** Mashinaga berish — bekor qilish uchun (`refId`), bekor qilinmagan bo'lsa */
   cancelRef: string | null; cancelled: boolean;
 };
 
@@ -281,18 +278,17 @@ export async function dispatcherMoves(from: Date, to: Date, take = 300): Promise
     orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: take * 2,
     select: {
       id: true, date: true, warehouseId: true, refType: true, refId: true, qty: true, unitCost: true, note: true,
-      material: { select: { name: true, unit: true } }, warehouse: { select: { name: true } }, employee: { select: { fullName: true } }, createdBy: { select: { fullName: true } },
+      material: { select: { name: true, unit: true } }, warehouse: { select: { name: true } }, vehicle: { select: { plate: true } }, employee: { select: { fullName: true } }, createdBy: { select: { fullName: true } },
     },
   });
   // Ko'chirishda juftning faqat skladdagi tomoni (dispetcher tomoni takror) ko'rsatiladi
   const rows = moves.filter((m) => !((m.refType === REF_TAKE || m.refType === REF_RETURN) && m.warehouseId === DISPATCH_WH)).slice(0, take);
   const issueIds = [...new Set(rows.filter((m) => m.refType !== REF_TAKE && m.refType !== REF_RETURN).map((m) => m.refId!).filter(Boolean))];
-  const [fuels, parts, stornos] = issueIds.length ? await Promise.all([
+  const [fuels, stornos] = issueIds.length ? await Promise.all([
     db.fuelLog.findMany({ where: { id: { in: issueIds } }, select: { id: true, cancelledAt: true, vehicle: { select: { plate: true } } } }),
-    db.transportExpense.findMany({ where: { id: { in: issueIds } }, select: { id: true, cancelledAt: true, vehicle: { select: { plate: true } } } }),
     db.stockMove.findMany({ where: { refId: { in: issueIds }, refType: { in: [REF_FUEL + STORNO, REF_PART + STORNO] } }, select: { refId: true } }),
-  ]) : [[], [], []];
-  const rec = new Map([...fuels, ...parts].map((x) => [x.id, x]));
+  ]) : [[], []];
+  const rec = new Map(fuels.map((x) => [x.id, x]));
   const reversed = new Set(stornos.map((s) => s.refId));
   return rows.map((m) => {
     const q = Number(m.qty), cost = m.unitCost != null ? Number(m.unitCost) : null;
@@ -302,7 +298,7 @@ export async function dispatcherMoves(from: Date, to: Date, take = 300): Promise
     const cancelled = issue && (reversed.has(m.refId!) || !!r?.cancelledAt);
     return {
       id: m.id, at: m.date, kind, material: m.material?.name ?? "—", unit: m.material?.unit ?? "", qty: Math.abs(q), sum: cost != null ? r2(Math.abs(q) * cost) : null,
-      warehouse: kind === "take" || kind === "return" ? m.warehouse.name : null, plate: r?.vehicle?.plate ?? null,
+      warehouse: kind === "take" || kind === "return" ? m.warehouse.name : null, plate: m.vehicle?.plate ?? r?.vehicle.plate ?? null,
       who: m.employee?.fullName ?? null, by: m.createdBy.fullName, note: m.note, cancelRef: issue && !cancelled ? m.refId : null, cancelled,
     };
   });

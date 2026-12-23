@@ -1180,7 +1180,7 @@ model StockMove {
   recipientId    String?
   /// ISSUE — xodimga berildi (Xodimlar ro'yxatidan: brigadir, ustoz, haydovchi…) — recipientId bilan birga emas
   employeeId     String?
-  /// ISSUE — transportga berildi (avto zapchast mashinaga): summasi Logistika moliyada chiqim (`LogisticsTx` refType "StockIssue")
+  /// ISSUE — transportga berildi (avto zapchast, yoqilg'i). Logistikaga xarajat emas: pul kassadan chiqadi, bu — mol kimga ketgani
   vehicleId      String?
   qty            Decimal       @db.Decimal(18, 3)
   unitCost       Decimal?      @db.Decimal(18, 2) // kirimda — tannarx hisobi uchun

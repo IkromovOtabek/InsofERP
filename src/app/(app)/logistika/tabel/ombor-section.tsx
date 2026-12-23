@@ -84,7 +84,7 @@ export async function OmborSection({ from, to, title, driverId, showMoney, month
       </Card>
 
       {vehicles.length > 0 && <Card padded={false} className="mt-4">
-        <div className="px-5 pt-5"><CardHeader title="Transportlarga berilgan" icon={Truck} info="Sklad → Chiqim → «Avto zapchast» → transport. Summasi Logistika moliyada chiqim bo'ladi" /></div>
+        <div className="px-5 pt-5"><CardHeader title="Transportlarga berilgan" icon={Truck} info="Sklad → Chiqim → «Avto zapchast» → transport. Logistikaga xarajat emas, faqat kimga nima berilgani" /></div>
         <Table>
           <thead><tr><Th>Nima</Th><Th right>Shu oy</Th><Th right>Jami</Th><Th>Oxirgi olgan</Th></tr></thead>
           <tbody>{vehicles.map((h) => <HolderRows key={h.key} h={h} filterHref={null} />)}</tbody>

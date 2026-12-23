@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Calculator, Fuel, HandCoins, Landmark, PackageOpen, Route, TrendingDown, TrendingUp } from "lucide-react";
 import { driverLedger, driverPaySums, fuelBalances, type LedgerRow } from "@/lib/driver-ledger";
-import { BAL_GROUPS, logiBalance, logiQoldiqNow } from "@/lib/logistics-balance";
+import { logiBalance, logiQoldiqNow } from "@/lib/logistics-balance";
+import { spendPurposes } from "@/lib/logi-spend";
 import { dispatcherStock } from "@/lib/dispatcher-stock";
 import { fmtNum, isoDate, money } from "@/lib/format";
 import { Card, CardHeader, Empty, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
@@ -46,12 +47,14 @@ export async function LogiOverview({ period, accounts, toPay }: {
   const hisob = (extra = "") => `/logistika/tabel?bolim=hisob&${range}${extra}`;
   const n = (v: number) => fmtNum(v, 0);
   const tp = bal.tushumParts;
+  // Xarajat nimaga ketgani — to'liq taqsimoti (kimda, kim ishlatdi) o'z tabida
+  const purposes = spendPurposes(led.costs), spendHref = `/logistika/moliya?tab=xarajat&${range}`;
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
         <StatCard label="Tushum" tag="bajarilgan ish" value={money(bal.tushum)} hint={`dostavka ${n(tp.dostavka)} · usluga ${n(tp.usluga)} · zavod uchun ${n(tp.obyekt)}`} icon={TrendingUp} tone="success" href={hisob("&karta=tushum")} />
-        <StatCard label="Xarajat" tag="transportga ketgan" value={money(bal.xarajat)} hint={BAL_GROUPS.filter((g) => bal.xarajatByGroup[g] >= 1).map((g) => `${g.toLowerCase()} ${n(bal.xarajatByGroup[g])}`).join(" · ") || period.label} icon={TrendingDown} tone="warning" href={hisob("&karta=xarajat")} />
+        <StatCard label="Xarajat" tag="transportga ketgan" value={money(bal.xarajat)} hint={purposes.slice(0, 3).map((p) => `${p.label.toLowerCase()} ${n(p.sum)}`).join(" · ") || period.label} icon={TrendingDown} tone="warning" href={spendHref} />
         <StatCard label="Haydovchilar oyligi" tag="hisoblangan" value={money(bal.oylik)} hint={`reys haqi · ${fmtNum(t.trips, 0)} reys`} icon={HandCoins} href={hisob("&karta=oylik")} />
         <StatCard label="Qoldiq" tag="= Foyda ustuni jami" value={money(bal.qoldiq)} hint={period.label} icon={Calculator} tone={bal.qoldiq < 0 ? "danger" : "info"} href={hisob("&karta=jami")} />
         <StatCard label="Qoldiq — 1-noyabrdan beri" tag="hozirgi" value={money(now.qoldiq)} hint="logistika boshlig'i chiqimi shundan" icon={Landmark} tone={now.qoldiq < 0 ? "danger" : "brand"} />
@@ -74,10 +77,10 @@ export async function LogiOverview({ period, accounts, toPay }: {
           </Table>
         </Card>
         <Card padded={false}>
-          <div className="px-5 pt-5"><CardHeader title="Xarajat tarkibi" icon={TrendingDown} action={<Link href={hisob("&karta=xarajat")} className="text-sm text-blue-700 hover:underline">Batafsil</Link>} /></div>
+          <div className="px-5 pt-5"><CardHeader title="Xarajat nimaga ketdi" icon={TrendingDown} action={<Link href={spendHref} className="text-sm text-blue-700 hover:underline">Batafsil</Link>} /></div>
           <Table>
             <tbody>
-              {BAL_GROUPS.map((g) => <Line key={g} label={g} v={bal.xarajatByGroup[g]} />)}
+              {purposes.map((p) => <Line key={p.key} label={p.label} v={p.sum} />)}
               <Line label="Xarajat" v={bal.xarajat} strong />
             </tbody>
           </Table>

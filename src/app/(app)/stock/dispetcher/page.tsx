@@ -27,7 +27,7 @@ const KIND: Record<string, { label: string; color: "blue" | "slate" | "amber" | 
 
 /**
  * Dispetcher ombori (`lib/dispatcher-stock.ts`): skladdagi avto zapchast va yoqilg'i — dispetcher ko'radi, lekin qo'sha olmaydi;
- * keraklisini tanlab, miqdorini yozib o'ziga oladi, mashinaga beradi (yoqilg'i — zapravka, zapchast — transport xarajati),
+ * keraklisini tanlab, miqdorini yozib o'ziga oladi, mashinaga beradi (yoqilg'i — zapravka, zapchast — faqat berilgani, xarajat emas),
  * ortganini skladga qaytaradi. Amallar — `stock` → `dispatch` (dispetcher); sklad, ish boshqaruvchi va mexanik faqat ko'radi.
  */
 export default async function DispatcherStockPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -57,7 +57,7 @@ export default async function DispatcherStockPage({ searchParams }: { searchPara
   return (
     <div>
       <PageHeader back={{ href: "/stock", label: "Sklad" }} title={DISPATCH_WH_NAME}
-        info="Skladdagi avto zapchast va yoqilg'i: keraklisini o'zingizga olasiz, mashinaga berasiz — yoqilg'i zapravka, zapchast transport xarajati bo'lib yoziladi. Skladga yangi mahsulot qo'shilmaydi." />
+        info="Skladdagi avto zapchast va yoqilg'i: keraklisini o'zingizga olasiz, mashinaga berasiz. Yoqilg'i zapravka bo'lib yoziladi, zapchast esa kimga berilgani bo'lib ko'rinadi (xarajat — kassadan to'langan pul). Skladga yangi mahsulot qo'shilmaydi." />
 
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
         <StatCard label="Dispetcherda" value={moneyShort(heldSum)} hint={`${held.length} xil mahsulot`} icon={PackageOpen} tone="brand" />
@@ -70,7 +70,7 @@ export default async function DispatcherStockPage({ searchParams }: { searchPara
 
       {can && (
         <Card className="mb-5">
-          <CardHeader title="Mashinaga berish" icon={Truck} info="Qo'lingizdagi mahsulotdan: yoqilg'i — shu mashinaga zapravka (hisob varag'i va yoqilg'i qoldig'iga tushadi), zapchast — transport xarajati. Narx skladdagi «Dona narxi» bo'yicha." />
+          <CardHeader title="Mashinaga berish" icon={Truck} info="Qo'lingizdagi mahsulotdan: yoqilg'i — shu mashinaga zapravka (hisob varag'i va yoqilg'i qoldig'iga tushadi), zapchast — shu mashinaga berilgani, xarajat emas. Narx skladdagi «Dona narxi» bo'yicha." />
           <IssueForm held={held.map((r) => pick(r, r.held))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
             vehicles={vehicles.map((v) => ({ id: v.id, label: `${v.plate}${v.external ? " (ko'chadan)" : ""}`, driverId: mainDriverOf(v)?.id ?? null }))} />
         </Card>
@@ -126,7 +126,7 @@ export default async function DispatcherStockPage({ searchParams }: { searchPara
       </Section>
 
       <Section title={`Harakatlar — ${period.label}`}
-        info={<p>Mashinaga berilgani — <Link href="/logistika/tabel?bolim=hisob" className="text-blue-700 hover:underline">Hisob varag&apos;i</Link> (zapravka, zapchast ustunlari) va Transport kartasida ko&apos;rinadi.</p>}>
+        info={<p>Mashinaga berilgani — <Link href="/logistika/tabel?bolim=hisob" className="text-blue-700 hover:underline">Hisob varag&apos;i</Link> (zapravka ustuni), zapchast esa Logistika moliya → «Xarajat nimaga ketdi» da ko&apos;rinadi.</p>}>
         <DayRangeBar base={BASE} range={period} />
         {moves.length === 0 ? <Card><Empty text="Bu davrda harakat yo'q" icon={ArrowUpFromLine} /></Card> : (
           <Table>
@@ -144,7 +144,7 @@ export default async function DispatcherStockPage({ searchParams }: { searchPara
                   <Td className="max-w-64 truncate text-xs text-slate-500">{m.note ?? ""}</Td>
                   {can && <Td>{m.cancelRef && (
                     <ConfirmButton action={cancelIssueAction.bind(null, m.cancelRef)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />}
-                      question={`${m.material} (${fmtNum(m.qty, 3)} ${unitLabel(m.unit)}, ${m.plate ?? ""}) berish bekor qilinsinmi? ${m.kind === "fuel" ? "Zapravka" : "Xarajat"} bekor bo'ladi, mol dispetcher omboriga qaytadi.`}
+                      question={`${m.material} (${fmtNum(m.qty, 3)} ${unitLabel(m.unit)}, ${m.plate ?? ""}) berish bekor qilinsinmi? ${m.kind === "fuel" ? "Zapravka bekor bo'ladi, mol" : "Mol"} dispetcher omboriga qaytadi.`}
                       okText="Bekor qilindi" className="h-7 px-1.5" />
                   )}</Td>}
                 </Tr>

@@ -136,7 +136,7 @@ async function main() {
   // kirimga bog'langan «Yoqilg'i» to'lovi 10 000 — hisoblangan PNL'ga kirmasligi kerak (xarajat skladdan chiqqanda)
   const O = "2020-05", od = (day: number) => new Date(2020, 4, day, 12);
   const wh = await db.warehouse.findFirst({ select: { id: true } }) ?? await db.warehouse.create({ data: { name: `QA sklad ${tag}` } });
-  const mat = await db.material.create({ data: { code: `QA-SARF-${tag}`, name: `QA moy ${tag}`, unit: "l" } });
+  const mat = await db.material.create({ data: { code: `QA-SARF-${tag}`, name: `QA elektrod ${tag}`, unit: "kg" } });
   const [pnlA, balA] = await Promise.all([pnlReport([O]), balanceReport([O])]);
   const mv = (type: "RECEIPT" | "ISSUE" | "BRIGADE_RETURN" | "ADJUSTMENT", qty: number, day: number) =>
     db.stockMove.create({ data: { type, warehouseId: wh.id, materialId: mat.id, qty, unitCost: 1_000, date: od(day), createdById: U } });
@@ -152,6 +152,20 @@ async function main() {
   // Sklad +9 000 (10 − 4 + 1 + 2), pul −10 000, foyda −3 000 → farq faqat inventarizatsiya ortig'i +2 000 (u PNL'ga kirmaydi:
   // musbat tuzatish boshlang'ich qoldiq ham bo'lishi mumkin — kapital); kirim to'lovi ham, sarf ham farq qo'shmadi
   check("balans: kapital farqi faqat inventarizatsiya ortig'i (+2 000)", near((capB[1] ?? 0) - (capA[1] ?? 0), 2_000), [capA, capB]);
+
+  section("Logistika moli (avto zapchast, moy, yoqilg'i): xarajati kassadan, skladdan berilgani xarajat emas");
+  // 2020-10: boshqa yozuvlarga tegmaydigan oy. Kirim: 5 filtr × 1 200 = 6 000 (avto zapchast) va 4 × 1 000 = 4 000 (zavodniki)
+  const X = "2020-10", xd = (day: number) => new Date(2020, 9, day, 12);
+  const auto = await db.material.create({ data: { code: `QA-AVTO-${tag}`, name: `QA filtr ${tag}`, unit: "dona", category: "AVTO_ZAPCHAST" } });
+  const supX = await db.supplier.create({ data: { name: `QA avto ta'minotchi ${tag}` } });
+  const recX = await db.goodsReceipt.create({ data: { docNo: `QA-AZ-${tag}`, date: xd(2), supplierId: supX.id, warehouseId: wh.id, items: { create: [{ materialId: auto.id, qty: 5, price: 1_200 }, { materialId: mat.id, qty: 4, price: 1_000 }] } } });
+  const [pnlX0] = await Promise.all([pnlReport([X])]);
+  await db.stockMove.create({ data: { type: "ISSUE", warehouseId: wh.id, materialId: auto.id, qty: -2, unitCost: 1_200, date: xd(3), createdById: U } });
+  const pnlX1 = await pnlReport([X]);
+  check("avto zapchast skladdan berildi — PNL o'zgarmadi", near(val(pnlX1.rows, "prod") - val(pnlX0.rows, "prod"), 0) && !pnlX1.rows.some((r) => r.key.startsWith("prod:Sklad sarfi") && (r.values[0] ?? 0) !== 0), val(pnlX1.rows, "prod") - val(pnlX0.rows, "prod"));
+  await db.cashTransaction.create({ data: { type: "EXPENSE", date: xd(4), cashAccountId: acc.id, amount: 10_000, category: "Transport", subCategory: "Zapchast", refType: "GoodsReceipt", refId: recX.id, createdById: U } });
+  const pnlX2 = await pnlReport([X]), dx = (k: string) => val(pnlX2.rows, k) - val(pnlX1.rows, k);
+  check("kirimga bog'langan 10 000 to'lovning avto zapchast ulushi (60 %) — Avtotransport −6 000, qolgani sklad qoldig'i", near(dx("prod:Avtotransport"), -6_000) && near(dx("prod"), -6_000), [dx("prod:Avtotransport"), dx("prod")]);
 
   section("Sotib oluvchi pulini qaytarish (PNL qatori CUSTOMER_REFUND)");
   // 2020-09: boshqa yozuvlarga tegmaydigan oy. Qaytarilgan 80 000 — xarajat emas, Daromaddan ayiriladi

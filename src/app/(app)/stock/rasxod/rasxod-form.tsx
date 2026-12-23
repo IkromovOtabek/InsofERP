@@ -18,7 +18,7 @@ import { MATERIAL_CATEGORY_LABEL } from "@/lib/material-category";
 
 type Opt = { id: string; name: string };
 type Mat = { id: string; name: string; code: string; unit: string; groupId: string | null; category: MaterialCategory; price: number | null; approx: boolean };
-/** Avto zapchast — «Kimga»da transportlar, summasi Logistika moliyada chiqim */
+/** Avto zapchast — «Kimga»da transportlar (summasi faqat ko'rsatiladi: logistika xarajati — kassadan chiqqan pul) */
 const AVTO: MaterialCategory = "AVTO_ZAPCHAST";
 const isVehicleKey = (k: string) => k.startsWith("v:");
 type Line = { key: string; materialId: string; qty: string };
@@ -60,7 +60,7 @@ const Lbl = ({ children }: { children: React.ReactNode }) => <span className="mb
  * oluvchi tanlangach — unga oxirgi berilgan tovarlar: bosilsa qator oxirgi miqdori bilan qo'shiladi (miqdor tahrirlanadi).
  * Sklad — oxirgi chiqimdagi sklad.
  * «Kategoriya» (har chiqimda): nomlar ro'yxati shu kategoriyaga filtrlanadi; «Avto zapchast» da «Kimga» — faqat transportlar
- * ("v:<id>"), zapchast summasi Logistika moliyada chiqim bo'ladi (server, `issueStock`).
+ * ("v:<id>"); logistikaga xarajat yozilmaydi — kimga nima berilgani Logistika moliya → «Xarajat nimaga ketdi» da ko'rinadi.
  */
 export function RasxodForm({ warehouses, targets, hints, materials, groups, categories, defaultCategory, balances, flows, holdings, clientToken, today, minDate, defaultTo, initial }: {
   warehouses: Opt[]; targets: TargetGroups; hints: IssueHints; materials: Mat[]; groups: MaterialGroup[];
@@ -228,8 +228,8 @@ export function RasxodForm({ warehouses, targets, hints, materials, groups, cate
           <p className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm text-blue-900">
             <Truck size={16} className="mt-0.5 shrink-0" />
             <span>
-              <b className="font-semibold">{toName}</b> ga berilgan zapchast summasi ({`${fmtNum(sub)} so'm`}) Logistika moliyada «Ehtiyot qism»
-              chiqimi bo&apos;lib yoziladi va shu mashina xarajatiga tushadi. Chiqim bekor qilinsa — u ham bekor bo&apos;ladi.
+              <b className="font-semibold">{toName}</b> ga berilgan mol summasi: <b className="font-semibold tabular">{`${fmtNum(sub)} so'm`}</b>.
+              Logistikaga xarajat bo&apos;lib yozilmaydi, faqat kimga berilgani ko&apos;rinadi.
             </span>
           </p>
         )}

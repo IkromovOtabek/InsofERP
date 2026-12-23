@@ -13,8 +13,8 @@ export type DriverOpt = NonNullable<TargetGroups["drivers"]>[number];
  *
  *  · Sklad → «Yangi chiqim» → Kimga → «Haydovchilar»: kalit xodimniki ("e:<id>"), yozuv oddiy xodimga berish
  *    (`StockMove ISSUE`, `employeeId`) — sarf, qaytarish yo'q. Mashina raqami ro'yxatda faqat tanlash uchun.
- *  · «Avto zapchast» transportga ("v:<id>") — Logistika moliyadan chiqim (`lib/stock-issue.ts`); bu yerda faqat ko'rinadi.
- *  · Dispetcher omboridan mashinaga berish (`lib/dispatcher-stock.ts`) bu ro'yxatga kirmaydi — u zapravka/xarajat.
+ *  · «Avto zapchast» transportga ("v:<id>") — ham shunday sklad yozuvi, logistikaga xarajat emas (`lib/stock-issue.ts`).
+ *  · Dispetcher omboridan mashinaga berish (`lib/dispatcher-stock.ts`) bu ro'yxatga kirmaydi — «Dispetcher ombori» jurnalida.
  *  · Bekor qilingan chiqim (`IssueStorno`) va bekor qilingan kirimning avto chiqimi teskari yozuv bilan netlanadi.
  * Ko'radi: Haydovchilar tabeli → «Ombor» (logistika, dispetcher, ish boshqaruvchi, buxgalteriya, direktor).
  */

@@ -15,8 +15,8 @@ export type TargetGroups = {
   /** Tizimda yo'q nomlar (shofyorlar, Traktor, Mexanik…) — oxirida */
   recipients: { id: string; name: string }[];
   /**
-   * O'z parkimiz transportlari ("v:<id>") — faqat «Yangi chiqim» formasi beradi: avto zapchast mashinaga berilsa,
-   * summasi Logistika moliyada chiqim bo'ladi. Boshqa joylarda (kirim, Excel import, mobil) yo'q.
+   * O'z parkimiz transportlari ("v:<id>") — faqat «Yangi chiqim» formasi beradi (avto zapchast mashinaga; logistikaga xarajat
+   * yozilmaydi). Boshqa joylarda (kirim, Excel import, mobil) yo'q.
    */
   vehicles?: { id: string; plate: string; label: string }[];
   /**

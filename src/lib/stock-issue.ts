@@ -8,7 +8,6 @@ import { MAX_AMOUNT } from "./action";
 import { fmtNum, isoDate } from "./format";
 import { unitShort } from "./unit";
 import { companyVatPayer } from "./receipt-vat";
-import { cancelLogiStockIssue, chargeLogiStockIssue, LogiError } from "./logistics-finance";
 
 /**
  * Sklad → «Расход»: skladdan xomashyo berish (oluvchiga yoki brigadaga) va Расход jurnali.
@@ -17,8 +16,8 @@ import { cancelLogiStockIssue, chargeLogiStockIssue, LogiError } from "./logisti
  *  · oluvchi (StockRecipient — shafyorlar, svarchiklar…) → StockMove ISSUE (−), sarf deb hisoblanadi;
  *  · xodim (Employee — brigadir, usta, haydovchi…) → StockMove ISSUE (−, `employeeId`), xodim kartasida ko'rinadi;
  *  · brigada → mavjud brigada qoldig'i mantig'i: StockMove BRIGADE_ISSUE (−) + BrigadeMove ISSUE (+);
- *  · transport (o'z parkimiz mashinasi, avto zapchast) → StockMove ISSUE (−, `vehicleId`) + o'sha tranzaksiyada Logistika
- *    moliyada chiqim (LM-…, «Ehtiyot qism», logistika kassasidan, `refType "StockIssue"`) — Foydada mashina xarajati ham bo'ladi.
+ *  · transport (o'z parkimiz mashinasi, avto zapchast) → StockMove ISSUE (−, `vehicleId`). Logistikaga xarajat YOZILMAYDI:
+ *    xarajat — kassadan chiqqan pul, skladdan berilgani esa o'sha pulga olingan mol kimga ketganini ko'rsatadi (`lib/logi-spend.ts`).
  * Narx — «Дона сўм» snapshot (`issuePrices`): Snabjeniye narxni keyin o'zgartirsa ham o'tgan qatorlar o'zgarmaydi.
  * Bitta berish hujjati — `refType "Issue"`, `refId = ref`. Veb (Sklad → Расход) va mobil/ECO shu funksiyadan o'tadi;
  * ruxsat (`stock` → `issue`) chaqiruvchida. Xato matnlari o'zbekcha («Рус» rejimida lug'at bo'yicha) — `IssueError`.
@@ -50,7 +49,7 @@ export type IssueInput = {
   anyPastDate?: boolean;
 };
 
-export type IssueStockResult = { ref: string; count: number; existed: boolean; /** Transportga: Logistika moliya yozuvi raqami */ logiDocNo?: string | null };
+export type IssueStockResult = { ref: string; count: number; existed: boolean };
 
 /** Orqaga necha kungacha yozish mumkin (Расход sanasi). */
 export const ISSUE_BACK_DAYS = 31;
@@ -200,14 +199,12 @@ async function checkShortage(tx: Prisma.TransactionClient, list: PreparedIssue[]
   if (parts.length) throw new IssueError(parts.join(" · "));
 }
 
-/** Tranzaksiya ichida (qoldiq tekshirilgan): bitta berish hujjatining harakatlari, Logistika moliya yozuvi va AuditLog. */
-async function writeIssue(tx: Prisma.TransactionClient, p: PreparedIssue, actor: { userId: string; role: Role }, batch?: { id: string; part: number; of: number }): Promise<string | null> {
-  const { token, date, note, ref, rows, ids, wh, meta, target } = p;
-  let logiDocNo: string | null = null;
+/** Tranzaksiya ichida (qoldiq tekshirilgan): bitta berish hujjatining harakatlari va AuditLog. */
+async function writeIssue(tx: Prisma.TransactionClient, p: PreparedIssue, actor: { userId: string; role: Role }, batch?: { id: string; part: number; of: number }): Promise<void> {
+  const { token, date, note, ref, rows, ids, wh, target } = p;
   let sum = 0;
   if (target.kind !== "brigade") {
     const prices = await issuePrices(ids, tx);
-    const lines: string[] = [];
     for (const [i, r] of rows.entries()) {
       const cost = prices.get(r.materialId) ?? null;
       await tx.stockMove.create({
@@ -220,15 +217,6 @@ async function writeIssue(tx: Prisma.TransactionClient, p: PreparedIssue, actor:
         },
       });
       sum += r.qty * (cost ?? 0);
-      const m = meta.get(r.materialId)!;
-      lines.push(`${m.name} ${fmtNum(r.qty, 3)} ${unitShort(m.unit)}`);
-    }
-    // Transportga: zapchast summasi Logistika moliyadan chiqim (narxsiz qatorlar summaga kirmaydi)
-    if (target.kind === "vehicle" && Math.round(sum * 100) >= 1) {
-      logiDocNo = (await chargeLogiStockIssue(tx, {
-        ref, date, amount: sum, vehicleId: target.id, warehouse: wh.name,
-        note: [`Skladdan: ${lines.join(", ")}`, note].filter(Boolean).join(" · "),
-      }, actor.userId)).docNo;
     }
   } else {
     sum = (await writeBrigadeIssue(tx, {
@@ -238,10 +226,8 @@ async function writeIssue(tx: Prisma.TransactionClient, p: PreparedIssue, actor:
   await audit(tx, actor.userId, "CREATE", "StockMove", ref, undefined, {
     via: "rasxod", role: actor.role, date, warehouse: wh.name,
     to: { kind: target.kind, id: target.id, name: target.name }, rows, sum: Math.round(sum * 100) / 100, note,
-    ...(logiDocNo ? { logisticsTx: logiDocNo } : {}),
     ...(batch ? { batch } : {}),
   });
-  return logiDocNo;
 }
 
 /**
@@ -255,16 +241,14 @@ export async function issueStock(input: IssueInput, actor: { userId: string; rol
     if (dup) return dup;
   }
   const p = await prepareIssue(input, token);
-  let logiDocNo: string | null = null;
   try {
     await db.$transaction(async (tx) => {
       // Qoldiq qulf ostida va AYNAN tanlangan sklad bo'yicha (chiqim ham shu skladdan)
       await lockStock(tx);
       await checkShortage(tx, [p]);
-      logiDocNo = await writeIssue(tx, p, actor);
+      await writeIssue(tx, p, actor);
     });
   } catch (e) {
-    if (e instanceof LogiError) throw new IssueError(e.message);
     // Bir vaqtda kelgan ikki bir xil yuborish: ikkinchisi unique kalitga urildi — birinchisining hujjati qaytadi
     if (token && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const dup = await byToken(token);
@@ -272,7 +256,7 @@ export async function issueStock(input: IssueInput, actor: { userId: string; rol
     }
     throw e;
   }
-  return { ref: p.ref, count: p.rows.length, existed: false, logiDocNo };
+  return { ref: p.ref, count: p.rows.length, existed: false };
 }
 
 /** Bir oynada ko'pi bilan shuncha chiqim (har biri — alohida oluvchi). */
@@ -314,23 +298,20 @@ export async function issueStockMany(inputs: Omit<IssueInput, "clientToken">[], 
   if (rowsTotal > MAX_ROWS) throw new IssueError(`Qatorlar juda ko'p (ko'pi bilan ${MAX_ROWS})`);
 
   const batch = crypto.randomUUID();
-  const logi: (string | null)[] = [];
   try {
     await db.$transaction(async (tx) => {
-      logi.length = 0;
       await lockStock(tx);
       await checkShortage(tx, list);
-      for (const [i, p] of list.entries()) logi.push(await writeIssue(tx, p, actor, { id: batch, part: i + 1, of: list.length }));
+      for (const [i, p] of list.entries()) await writeIssue(tx, p, actor, { id: batch, part: i + 1, of: list.length });
     });
   } catch (e) {
-    if (e instanceof LogiError) throw new IssueError(e.message);
     if (tokens[0] && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const dup = await existing();
       if (dup.length) return dup;
     }
     throw e;
   }
-  return list.map((p, i) => ({ ref: p.ref, count: p.rows.length, existed: false, logiDocNo: logi[i] ?? null }));
+  return list.map((p) => ({ ref: p.ref, count: p.rows.length, existed: false }));
 }
 
 // ───────────────────────── Storno (bekor qilish) ─────────────────────────
@@ -418,12 +399,10 @@ export async function cancelIssue(ref: string, reason: string, actor: { userId: 
       }
       sum += -Number(m.qty) * Number(m.unitCost ?? 0);
     }
-    // Transportga berilgan bo'lsa — Logistika moliyadagi chiqim (va mashina xarajati) ham bekor bo'ladi
-    const logiDocs = moves.some((m) => m.vehicleId) ? await cancelLogiStockIssue(tx, id, why, actor.userId) : [];
     await audit(tx, actor.userId, "STATUS_CHANGE", "StockMove", id, { status: "ACTIVE" }, {
       status: "CANCELLED", via: "rasxod", role: actor.role, reason: why, reversedMoves: moves.length,
       rows: moves.map((m) => ({ materialId: m.materialId, type: m.type, qty: -Number(m.qty), recipientId: m.recipientId, employeeId: m.employeeId, vehicleId: m.vehicleId, brigadeId: m.brigadeId })),
-      sum: Math.round(sum * 100) / 100, ...(logiDocs.length ? { logisticsTx: logiDocs } : {}),
+      sum: Math.round(sum * 100) / 100,
     });
     return { ref: id, count: moves.length };
   });

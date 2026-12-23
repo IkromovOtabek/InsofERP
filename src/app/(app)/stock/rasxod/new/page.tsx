@@ -58,7 +58,7 @@ const targetList = (g: TargetGroups, kind: string): { id: string }[] =>
 
 /**
  * Sklad → «Chiqim» → Yangi chiqim: skladdan oluvchiga yoki brigadaga xomashyo berish.
- * «Avto zapchast» kategoriyasida «Kimga» — o'z parkimiz transportlari: berilgan zapchast summasi Logistika moliyada chiqim.
+ * «Avto zapchast» kategoriyasida «Kimga» — o'z parkimiz transportlari; summasi faqat ko'rsatiladi, logistikaga xarajat emas.
  * Narx — «Dona narxi» («Дона сўм») (Snabjeniye belgilagan; bo'lmasa o'rtacha tannarx, «≈»). Qoldiq — tanlangan sklad bo'yicha.
  */
 export default async function NewRasxodPage({ searchParams }: { searchParams: Promise<{ to?: string; copy?: string; kat?: string }> }) {

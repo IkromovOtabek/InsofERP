@@ -150,36 +150,93 @@ if (!locked) {
   check(r.ok && (await inPayroll()) === 250000, "bekor qilinsa haq yana vedomostga qaytadi", r.error);
 } else check(true, "shu oy vedomosti tasdiqlangan — oylik to'lov tekshiruvi o'tkazib yuborildi");
 
-// ── Skladdan transportga avto zapchast (2026-11-14): logistika kassasidan chiqim (minusga tushsa ham), mashina xarajati
-//    Foydaga, jurnalda summa bosilsa zapchast va kirimi; Logistika moliyadan bekor qilinmaydi, sklad chiqimi bekor — u ham ──
+// ── Skladdan berilgani xarajat emas (2026-12-23): xarajat — kassadan yoqilg'iga to'langan pul; sklad transportga zapchast va
+//    haydovchiga yoqilg'i bersa — faqat sklad yozuvi (logistika hisobi, zavod kassasi va mashina xarajati o'zgarmaydi). Pul nimaga
+//    ketgani, kimga berilgani, kim ishlatgani va kimda turgani — «Xarajat nimaga ketdi» tabida ──
+const { logiSpend } = await import("../../src/lib/logi-spend"), { shortName } = await import("../../src/lib/hr-docs");
 const sklad = await as("sklad"), dir = await as("direktor");
-const RX = "(app)/stock/rasxod/actions";
+const RX = "(app)/stock/rasxod/actions", SP = "/logistika/moliya?tab=xarajat";
 const wh = q1(`select id from "Warehouse" where "isActive" order by "isDefault" desc limit 1`)!;
-const MAT = `qa_lm_zap_${tag}`;
-q(`insert into "Material" (id, code, name, unit, category, "unitPrice", "isActive", "createdAt") values (${lit(MAT)}, 'QA-ZAP-${tag}', 'QA zapchast ${tag}', 'dona', 'AVTO_ZAPCHAST', 120000, true, now())`);
-q(`insert into "StockMove" (id, date, type, "warehouseId", "materialId", qty, "unitCost", "createdById", "createdAt") values ('qa_lm_zr_${tag}', now() - interval '1 day', 'RECEIPT', ${lit(wh)}, ${lit(MAT)}, 10, 100000, ${lit(prorabId)}, now())`);
+const MAT = `qa_lm_zap_${tag}`, DT = `qa_lm_dt_${tag}`, V2 = `qa_lm_v_${tag}`, D2 = `qa_lm_d2_${tag}`, PLATE = `QL${tag}`;
+const pay = (id: string, sum: number) => q(`insert into "CashTransaction" (id, date, type, "cashAccountId", amount, category, "subCategory", note, "createdById", "createdAt")
+  values (${lit(`qa_lm_${id}_${tag}`)}, now(), 'EXPENSE', ${lit(cashAcc)}, ${sum}, 'Transport', 'Yoqilg''i', 'QA solyarka puli', ${lit(prorabId)}, now())`);
+q(`insert into "Material" (id, code, name, unit, category, "unitPrice", "isActive", "createdAt") values
+  (${lit(MAT)}, 'QA-ZAP-${tag}', 'QA zapchast ${tag}', 'dona', 'AVTO_ZAPCHAST', 120000, true, now()), (${lit(DT)}, 'QA-DT-${tag}', 'QA dizel ${tag}', 'l', 'AVTO_ZAPCHAST', 15000, true, now())`);
+q(`insert into "StockMove" (id, date, type, "warehouseId", "materialId", qty, "unitCost", "createdById", "createdAt") values
+  ('qa_lm_zr_${tag}', now() - interval '1 day', 'RECEIPT', ${lit(wh)}, ${lit(MAT)}, 10, 100000, ${lit(prorabId)}, now()), ('qa_lm_dr_${tag}', now() - interval '1 day', 'RECEIPT', ${lit(wh)}, ${lit(DT)}, 200, 15000, ${lit(prorabId)}, now())`);
+// Mashina normasi 40 l / 100 km; haydovchi bugun 100 km yurgan (norma 40 l), varaqqa 60 l zapravka yozilgan
+q(`insert into "Vehicle" (id, plate, type, "isActive", "fuelType", "fuelNormL100") values (${lit(V2)}, ${lit(PLATE)}, 'TRUCK', true, 'DIESEL', 40)`);
+q(`insert into "Employee" (id, "fullName", position, "isActive", "createdAt") values (${lit(D2)}, 'QA LM Shofyor ${tag}', ${lit(pos)}, true, now())`);
+q(`insert into "LogisticsEntry" (id, "docNo", date, "driverId", "vehicleId", trips, km, note, "createdById", "createdAt") values ('qa_lm_e2_${tag}', 'QY-QB-${tag}', now(), ${lit(D2)}, ${lit(V2)}, 1, 100, 'QA yoqilg''i', ${lit(prorabId)}, now())`);
+pay("eski", 900000000); // bazadagi oldingi zapravkalar puli — keyingi to'lov to'liq xarajatga tushsin
+const spend = () => logiSpend(from, to);
+const s0 = await spend();
+q(`insert into "FuelLog" (id, date, "vehicleId", "driverId", "fuelType", liters, "pricePerL", amount, "createdById", "createdAt", "entryId") values ('qa_lm_f_${tag}', now(), ${lit(V2)}, ${lit(D2)}, 'DIESEL', 60, 15000, 900000, ${lit(prorabId)}, now(), 'qa_lm_e2_${tag}')`);
+pay("yangi", 1500000);
+const s1 = await spend(), near = (x: number, y: number) => Math.abs(x - y) < 0.01;
+check(near(s1.total - s0.total, 1500000) && near(s1.cash - s0.cash, 1500000), "xarajat: kassadan yoqilg'iga to'langan 1,5 mln qo'shildi (varaqdagi 60 l zapravka ustiga qo'shilmadi)", [s1.total - s0.total, s1.cash - s0.cash]);
+
 l0 = logiBal(); c0 = cashBal();
-const zTok = `qa-lm-zap-${tag}-0000000`;
-r = await sklad.action(`${RX}#createRasxod`, [undefined, fd({ warehouseId: wh, to: `v:${veh}`, date: today, clientToken: zTok, "materialId[]": [MAT], "qty[]": ["3"] })], "/stock/rasxod/new");
-check(!r.error && /saved=1/.test(r.redirect ?? ""), "zapchast: sklad transportga chiqim yozdi", r.error ?? r.redirect ?? String(r.status));
-const zRef = q1(`select "refId" from "StockMove" where "clientToken"=${lit(zTok)}`) ?? "";
+const expN = () => n1(`select count(*) from "TransportExpense"`), lmN = () => n1(`select count(*) from "LogisticsTx"`), exp0 = expN(), lm0 = lmN();
+const give = async (to: string, m: string, qty: string) => {
+  const res = await sklad.action(`${RX}#createRasxod`, [undefined, fd({ warehouseId: wh, to, date: today, clientToken: token(), "materialId[]": [m], "qty[]": [qty] })], "/stock/rasxod/new");
+  check(!res.error && /saved=1/.test(res.redirect ?? ""), `sklad: ${to.slice(0, 2)} ga chiqim yozdi (${m === DT ? "100 l dizel" : "3 dona zapchast"})`, res.error ?? res.redirect ?? String(res.status));
+  return q1(`select "refId" from "StockMove" where "materialId"=${lit(m)} and "refType"='Issue'`) ?? "";
+};
+const zRef = await give(`v:${veh}`, MAT, "3"), fRef = await give(`e:${D2}`, DT, "100");
 check(n1(`select count(*) from "StockMove" where "refType"='Issue' and "refId"=${lit(zRef)} and type='ISSUE' and "vehicleId"=${lit(veh)}`) === 1, "zapchast: ISSUE qatorida vehicleId = transport");
-const zLm = q1(`select id from "LogisticsTx" where "refType"='StockIssue' and "refId"=${lit(zRef)} and "cancelledAt" is null`) ?? "";
-check(!!zLm && l0 - logiBal() === 360000 && cashBal() === c0, "zapchast: logistika kassasi −360 ming (3 × Dona narxi), zavod kassasi o'zgarmadi", `${l0} → ${logiBal()}`);
-check(n1(`select count(*) from "TransportExpense" t join "LogisticsTx" l on l."transportExpenseId"=t.id where l.id=${lit(zLm)} and t.kind='PARTS' and t."vehicleId"=${lit(veh)} and t."cancelledAt" is null`) === 1,
-  "zapchast: mashina xarajati (PARTS) Foydaga tushdi");
+const s2 = await spend();
+check(near(s2.total, s1.total) && near(s2.cash, s1.cash) && logiBal() === l0 && cashBal() === c0 && expN() === exp0 && lmN() === lm0,
+  "skladdan berilgani xarajat emas: Xarajat, logistika hisobi, zavod kassasi va mashina xarajati o'zgarmadi", [s2.total - s1.total, logiBal() - l0, cashBal() - c0, expN() - exp0, lmN() - lm0]);
+const h2 = s2.fuel.holders.find((h) => h.key === `v:${V2}` && h.kind === "DIESEL"), dz = (s: typeof s2) => s.fuel.flows.find((f) => f.kind === "DIESEL");
+check(!!h2 && h2.given === 100 && h2.used === 40 && h2.held === 60 && h2.unwritten === 40, "haydovchiga berilgan 100 l mashinasida: ishlatdi 40, qo'lida 60, varaqqa yozilmagan 40", h2 && [h2.given, h2.used, h2.held, h2.unwritten]);
+check(near((dz(s1)?.stock ?? 0) - (dz(s2)?.stock ?? 0), 100), "skladdagi dizel 100 l kamaydi", [dz(s1)?.stock, dz(s2)?.stock]);
+check(s2.fuel.flows.every((f) => Math.abs(f.stock0 + f.held0 + f.bought + f.noStock + f.adjust - f.used - f.held - f.stock) < 0.01), "yoqilg'i tengligi: boshida + olindi = ishlatildi + qo'lda + skladda", s2.fuel.flows);
+const zh = s2.parts.holders.find((h) => h.key === `v:${veh}`)?.items.find((i) => i.name === `QA zapchast ${tag}`);
+check(zh?.q === 3 && zh.sum === 360000, "zapchast kimga berilgani: transportda 3 dona, 360 000 so'm (faqat ko'rsatish uchun)", zh);
+
+g = await prorab.get(SP);
+const kim = `kim=${encodeURIComponent(`v:${V2}|DIESEL`)}`;
+check(g.status === 200 && g.text.includes(PLATE) && g.text.includes(kim) && g.text.includes("40 l varaqqa yozilmagan") && g.text.includes(`QA zapchast ${tag} 3 dona`), "«Xarajat nimaga ketdi»: mashina, qo'lidagi yoqilg'i va berilgan zapchast ko'rinadi", g.status);
+g = await prorab.get(`${SP}&${kim}`);
+check(g.status === 200 && g.text.includes("zapravka qilib yozilmagan") && g.text.includes(shortName(`QA LM Shofyor ${tag}`)), "yoqilg'i paneli: haydovchi, oldi, ishlatdi, qo'lida", g.status);
+g = await prorab.get(`${SP}&mol=${encodeURIComponent(`v:${veh}`)}`);
+check(g.status === 200 && g.text.includes(`zap=${zRef}`), "zapchast paneli: chiqim hujjatiga o'tiladi (zap=)", g.status);
+g = await prorab.get(`${SP}&zap=${zRef}`);
+check(g.status === 200 && g.text.includes("Skladdan berilgan —") && g.text.includes(`QA zapchast ${tag}`), "chiqim hujjati paneli: zapchast nomi va manbasi", g.status);
+g = await prorab.get(`${SP}&zap=boshqa-${tag}`);
+check(g.status === 200 && !g.text.includes("Skladdan berilgan —"), "sahifada yo'q hujjat id'si bilan panel ochilmaydi", g.status);
 g = await prorab.get(P);
-check(g.status === 200 && g.text.includes(`zap=${zRef}`), "zapchast: jurnalda summa bosiladi (zap=)", g.status);
-g = await prorab.get(`${P}&zap=${zRef}`);
-check(g.status === 200 && g.text.includes(`QA zapchast ${tag}`) && g.text.includes("Skladdan zapchast"), "zapchast: panel — zapchast nomi, miqdori va manbasi", g.status);
-g = await prorab.get(`${P}&zap=boshqa-${tag}`);
-check(g.status === 200 && !g.text.includes("Skladdan zapchast"), "zapchast: jurnalda yo'q hujjat id'si bilan panel ochilmaydi", g.status);
-r = await prorab.action(`${LM}#cancelTx`, [zLm, undefined, fd({ reason: "QA urinish" })], P);
-check(!r.ok && /Sklad/.test(r.error ?? ""), "zapchast: Logistika moliyadan bekor qilinmaydi (Sklad → Chiqim orqali)", r.error);
-r = await dir.action(`${RX}#cancelRasxod`, [zRef, "QA bekor"], "/stock/rasxod");
-check(!r.error && logiBal() === l0 && !q1(`select id from "LogisticsTx" where id=${lit(zLm)} and "cancelledAt" is null`)
-  && !q1(`select t.id from "TransportExpense" t join "LogisticsTx" l on l."transportExpenseId"=t.id where l.id=${lit(zLm)} and t."cancelledAt" is null`),
-  "zapchast: sklad chiqimi bekor — logistika yozuvi va mashina xarajati ham bekor, qoldiq qaytdi", r.error);
+check(g.status === 200 && !g.text.includes(`QA zapchast ${tag}`), "Kirim-chiqim jurnalida sklad chiqimi yo'q", g.status);
+for (const [c, name] of [[logist, "logistika boshlig'i"], [disp, "dispetcher"], [buh, "buxgalteriya"]] as const) {
+  g = await c.get(SP);
+  check(!g.text.includes(kim) && !g.text.includes("40 l varaqqa yozilmagan"), `${name}: «Xarajat nimaga ketdi» yopiq`, g.status);
+}
+// Dispetcher ombori: o'ziga oladi, mashinaga beradi — zapchast xarajat bo'lmaydi, yoqilg'i zapravka bo'lib yoziladi (puli kassadan to'langan)
+{
+  const DX = "(app)/stock/dispetcher/actions", DP = "/stock/dispetcher", held = (m: string) => n1(`select coalesce(sum(qty),0) from "StockMove" where "warehouseId"='dispetcher' and "materialId"=${lit(m)}`);
+  r = await disp.action(`${DX}#takeAction`, [undefined, fd({ warehouseId: wh, rows: JSON.stringify([{ materialId: MAT, qty: 2 }, { materialId: DT, qty: 50 }]), clientToken: token() })], DP);
+  check(r.ok && held(MAT) === 2 && held(DT) === 50, "dispetcher o'ziga oldi: 2 dona zapchast, 50 l dizel", r.error ?? [held(MAT), held(DT)]);
+  for (const [m, qty] of [[MAT, 2], [DT, 50]] as const) {
+    r = await disp.action(`${DX}#issueAction`, [undefined, fd({ vehicleId: V2, materialId: m, qty, date: today, driverId: D2, clientToken: token() })], DP);
+    check(r.ok, `dispetcher mashinaga berdi (${m === DT ? "50 l dizel" : "2 dona zapchast"})`, r.error ?? r.text.slice(0, 200));
+  }
+  const refOf = (m: string) => q1(`select "refId" from "StockMove" where "materialId"=${lit(m)} and "refType" in ('DispatchPart','DispatchFuel') and "vehicleId"=${lit(V2)}`) ?? "";
+  const sd = await spend(), hd = sd.fuel.holders.find((h) => h.key === `v:${V2}` && h.kind === "DIESEL");
+  check(near(sd.total, s1.total) && expN() === exp0 && lmN() === lm0 && logiBal() === l0, "dispetcher bergani ham xarajat emas: Xarajat va mashina xarajati o'zgarmadi", [sd.total - s1.total, expN() - exp0]);
+  check(hd?.given === 150 && hd.held === 110 && hd.unwritten === 40, "dispetcher bergan 50 l ham mashina qo'lida, zapravka bo'lib varaqda turibdi", hd && [hd.given, hd.held, hd.unwritten]);
+  check(sd.parts.holders.find((h) => h.key === `v:${V2}`)?.sum === 240000, "dispetcher bergan zapchast shu mashinada: 2 × 120 000", sd.parts.holders.find((h) => h.key === `v:${V2}`)?.sum);
+  g = await disp.get(DP);
+  check(g.status === 200 && g.text.includes(PLATE), "dispetcher jurnalida mashina raqami ko'rinadi", g.status);
+  for (const m of [MAT, DT]) { r = await disp.action(`${DX}#cancelIssueAction`, [refOf(m), "QA bekor"], DP); check(r.ok, "dispetcher berganini bekor qildi", r.error); }
+  r = await disp.action(`${DX}#cancelIssueAction`, [refOf(MAT), "QA takror"], DP);
+  check(!r.ok && /allaqachon/.test(r.error ?? "") && held(MAT) === 2 && held(DT) === 50, "ikkinchi bekor rad etildi, mol dispetcher omborida bir marta qaytdi", r.error ?? [held(MAT), held(DT)]);
+  check(n1(`select count(*) from "FuelLog" where "vehicleId"=${lit(V2)} and station is not null and "cancelledAt" is null`) === 0, "bekor qilingan yoqilg'i zapravkasi ham bekor");
+}
+for (const ref of [zRef, fRef]) { r = await dir.action(`${RX}#cancelRasxod`, [ref, "QA bekor"], "/stock/rasxod"); check(!r.error, "sklad chiqimi bekor qilindi", r.error); }
+const s3 = await spend(), left = (m: string) => n1(`select coalesce(sum(qty),0) from "StockMove" where "materialId"=${lit(m)}`);
+check(near(s3.total, s1.total) && logiBal() === l0 && left(MAT) === 10 && left(DT) === 200, "bekor: mol skladga qaytdi, xarajat baribir o'zgarmadi", [s3.total - s1.total, left(MAT), left(DT)]);
+q(`update "CashTransaction" set "cancelledAt"=now(), "cancelReason"='QA' where id in ('qa_lm_eski_${tag}', 'qa_lm_yangi_${tag}')`);
 
 // ── Boshqa sahifalar: dispetcherga jami xarajat / foyda ko'rinmaydi, ish boshqaruvchiga ko'rinadi ──
 g = await disp.get(`/logistika/transport/${veh}`);

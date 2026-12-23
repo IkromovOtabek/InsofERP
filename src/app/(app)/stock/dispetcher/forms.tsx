@@ -108,8 +108,8 @@ export function PickForm({ mode, rows, warehouses }: { mode: "take" | "return"; 
 }
 
 /**
- * Mashinaga berish: dispetcher qo'lidagi mahsulotdan — yoqilg'i zapravka bo'lib, zapchast transport xarajati bo'lib
- * mashinaga yoziladi. Mashina tanlansa uning asosiy haydovchisi taklif qilinadi.
+ * Mashinaga berish: dispetcher qo'lidagi mahsulotdan — yoqilg'i zapravka bo'lib yoziladi, zapchast esa kimga berilgani
+ * ko'rinishi uchun (xarajat emas). Mashina tanlansa uning asosiy haydovchisi taklif qilinadi.
  */
 export function IssueForm({ held, vehicles, drivers }: { held: PickRow[]; vehicles: (Opt & { driverId: string | null })[]; drivers: Opt[] }) {
   const [state, action, pending] = useActionState(issueAction, undefined);
@@ -154,7 +154,7 @@ export function IssueForm({ held, vehicles, drivers }: { held: PickRow[]; vehicl
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={pending}><Truck size={15} /> {pending ? "Saqlanmoqda…" : "Mashinaga berish"}</Button>
-        {m && <span className="text-sm text-slate-500">{m.fuel ? "Zapravka bo'lib yoziladi (hisob varag'i, yoqilg'i qoldig'i)" : "Transport xarajati (zapchast) bo'lib yoziladi"}{sum ? <> · ≈ <b className="tabular text-slate-800">{fmtNum(sum, 0)}</b> so&apos;m</> : null}</span>}
+        {m && <span className="text-sm text-slate-500">{m.fuel ? "Zapravka bo'lib yoziladi (hisob varag'i, yoqilg'i qoldig'i)" : "Mashinaga berilgani yoziladi, xarajat emas"}{sum ? <> · ≈ <b className="tabular text-slate-800">{fmtNum(sum, 0)}</b> so&apos;m</> : null}</span>}
       </div>
       <FormError error={state?.error} />
       <FormSuccess text={state?.ok ? state.note : undefined} />

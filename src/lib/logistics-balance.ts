@@ -7,7 +7,9 @@ import { DELIVERY_LOGI_SINCE } from "@/lib/logistics-finance";
  *   Tushum  = Dostavka + Usluga prixod + Obyekt ustunlari (jurnaldagi «Transport xizmati» / «Boshqa kirim» — Usluga'da);
  *   Xarajat = Yoqilg'i puli + Ta'mir + Zapchast + Vulkanizator + Boshqa + Kassa / jurnal ustunlari. Yoqilg'i puli —
  *             zapravkalar (litr × narx, dispetcher omboridan ham); kassa yoki Logistika moliyadagi yoqilg'i to'lovidan faqat
- *             zapravka qilib yozilmagan qismi «Kassa / jurnal» da (2026-12-23, `lib/driver-ledger.ts` → `openFuelPays`);
+ *             zapravka qilib yozilmagan qismi «Kassa / jurnal» da (2026-12-23, `lib/driver-ledger.ts` → `openFuelPays`).
+ *             Sklad xodimi bergan zapchast va yoqilg'i qo'shilmaydi — u shu pulga olingan mol: kimga berilgani va kimda turgani
+ *             `lib/logi-spend.ts` da ko'rinadi, xolos;
  *   Oylik   = Haydovchi haqi ustuni;
  *   Qoldiq  = Tushum − Xarajat − Oylik = «Foyda» ustunining jami.
  *

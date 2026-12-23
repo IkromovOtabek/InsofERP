@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import type { DriverPayType, LedgerRevenueType } from "@/generated/prisma";
 import { PAY_SINCE, payTrips, tripFuelNorm } from "@/lib/driver-trip-pay";
 import { fmtNum } from "@/lib/format";
-import { FUEL_TYPE } from "@/lib/logistics";
+import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
 import { fuelUse, ledgerTotals, type FuelNorm } from "@/lib/ledger-totals";
 import { CASH_LINK_REF, transportCashNames } from "@/lib/logistics-finance";
 import { EXTRA_INCOME } from "@/lib/ledger-extras";
@@ -108,6 +108,21 @@ export type LedgerRow = {
   partial: string[];
   /** Ehtimoliy takror: Realizatsiya qatori va shu kun, shu mashinadagi boshqa qator (raqami) */
   dup: string | null;
+};
+
+/**
+ * Xarajatga tushgan bitta yozuv: `cost` lar yig'indisi = varaqdagi xarajat ustunlari jami (Xarajat). «Xarajat nimaga ketdi»
+ * (`lib/logi-spend.ts`) shundan yig'iladi — alohida so'rov yo'q, son farq qilmaydi.
+ */
+export type LedgerCost = {
+  /** F — zapravka, C — kassa, L — Logistika moliya jurnali, X — transport xarajati; keyin yozuv id'si */
+  key: string;
+  date: Date; vehicleId: string | null;
+  /** Xarajatga kirgan qismi (zapravkalar bilan yopilgan yoqilg'i to'lovida 0) va yozuvning to'liq summasi */
+  cost: number; amount: number;
+  fuel: boolean;
+  /** Toifa: kassada sub manba (bo'lmasa manba), transport xarajatida — turi */
+  cat: string; who: string | null; note: string | null; docNo: string | null;
 };
 
 export type LedgerTotals = Pick<LedgerRow, "km" | "refuel" | "fuelSum" | "pay" | "repair" | "parts" | "vulc" | "other" | "fuelCost" | "extCost" | "fuelOpen" | "total" | "revBank" | "revCash" | "revDebt" | "svcBank" | "svcCash" | "revOther" | "revenue" | "profit"> & {
@@ -255,7 +270,7 @@ export async function fuelBalanceAt(vehicleIds: string[], until: Date): Promise<
 /** Qatorni yig'ish uchun «o'rin»: vaqt bo'yicha tartib, zapravka va xarajat shunga biriktiriladi. */
 type Slot = { kind: LedgerKind; id: string; vehicleId: string; sortAt: number };
 
-export async function driverLedger(from: Date, to: Date, opts: { driverId?: string; vehicleId?: string } = {}): Promise<{ rows: LedgerRow[]; total: LedgerTotals }> {
+export async function driverLedger(from: Date, to: Date, opts: { driverId?: string; vehicleId?: string } = {}): Promise<{ rows: LedgerRow[]; total: LedgerTotals; costs: LedgerCost[] }> {
   // Gaz qoldig'i mashina bo'yicha — davrdagi shu mashinalarning hamma qatori kerak (haydovchi filtri keyin)
   const period = { gte: from, lt: to };
   const vf = opts.vehicleId ? { vehicleId: opts.vehicleId } : {};
@@ -399,9 +414,11 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   const out = (id: string) => { let x = outOf.get(id); if (!x) outOf.set(id, (x = { ext: 0, open: 0, svcCash: 0, svcBank: 0, notes: [] })); return x; };
   // Yoqilg'i puli — qatordagi hamma zapravka (litr × narx); Zapravka ustuni va qoldiq — faqat kuzatiladigan turi
   const fuelCostOf = new Map<string, number>();
+  const costs: LedgerCost[] = [];
   for (const f of fuelLogs) {
     const id = target(f.vehicleId, f.tripId, f.entryId, f.date); if (!id) continue;
     fuelCostOf.set(id, (fuelCostOf.get(id) ?? 0) + Number(f.amount));
+    costs.push({ key: `F${f.id}`, date: f.date, vehicleId: f.vehicleId, cost: Number(f.amount), amount: Number(f.amount), fuel: true, cat: FUEL_TYPE[f.fuelType], who: null, note: null, docNo: null });
     const v = vById.get(f.vehicleId);
     if (!v || kindOfLog(f.fuelType) !== trackedOf(v.fuelType)) {
       // Boshqa turdagi yoqilg'i (masalan metan mashinaga dizel) Zapravka ustunida yo'q — puli qayerdanligi izohda ko'rinsin
@@ -415,6 +432,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   }
   const looseId = (at: Date) => `${NO_VEHICLE}:${dayKey(at)}`;
   for (const m of moneyRows) {
+    if (!m.income) costs.push({ key: m.key, date: m.date, vehicleId: m.vehicleId, cost: m.cost, amount: m.amount, fuel: m.fuel, cat: m.cat, who: m.who, note: m.note, docNo: m.source === "Kassa" ? null : m.source });
     const id = m.vehicleId ? target(m.vehicleId, null, null, m.date) : counts(m) ? looseId(m.date) : null; if (!id) continue;
     const x = out(id);
     if (m.income) { if (m.bank) x.svcBank += m.amount; else x.svcCash += m.amount; }
@@ -431,6 +449,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     const a = Number(e.amount);
     const cat = isVulc(e.note) ? "vulc" : e.kind === "REPAIR" ? "repair" : e.kind === "PARTS" ? "parts" : "other";
     x[cat] += a;
+    costs.push({ key: `X${e.id}`, date: e.date, vehicleId: expVehicle(e), cost: a, amount: a, fuel: false, cat: cat === "vulc" ? "Vulkanizator" : EXPENSE_KIND[e.kind], who: null, note: e.note, docNo: null });
     refs(id)[cat].push(e.id);
     if (e.entryId === id) ownCosts.add(id);
     // Qo'lda qatorning o'z xarajati izohi qatorning o'zida bor — takrorlanmasin
@@ -576,7 +595,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   }
 
   const rows = opts.driverId ? all.filter((r) => r.driverId === opts.driverId) : all;
-  return { rows, total: ledgerTotals(rows) };
+  return { rows, total: ledgerTotals(rows), costs };
 }
 
 /** Transport bo'yicha yoqilg'i qoldig'i davrda: oy boshidagi, zapravka, norma sarfi, oxirgi qatordan keyingi. */

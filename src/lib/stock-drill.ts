@@ -102,15 +102,15 @@ type ReceiptPick = { qty: number; price: number; vat: number; receipt: { id: str
 const dmy = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
 
 /**
- * Skladdan transportga berilgan zapchast (sklad chiqim hujjati `ref`) — Logistika moliya jurnalidagi summa bosilganda:
- * har zapchast qatori (miqdor × sklad narxi = summa, jami = Logistika moliyadagi chiqim) va u skladga qachon, kimdan,
- * qanday narxda kirim bo'lgani: chiqim sanasigacha bo'lgan eng so'nggi kirimlar (bekor qilinmagan), chiqim miqdorini
- * qoplaguncha, ko'pi bilan 3 ta. `receiptHref` — kirim hujjatini ocha oladigan foydalanuvchiga havola.
+ * Skladdan berilgan zapchast (sklad chiqim hujjati `ref`) — Logistika moliya → «Xarajat nimaga ketdi» da qator bosilganda:
+ * har zapchast (miqdor × sklad narxi = summa) va u skladga qachon, kimdan, qanday narxda kirim bo'lgani: chiqim sanasigacha
+ * bo'lgan eng so'nggi kirimlar (bekor qilinmagan), chiqim miqdorini qoplaguncha, ko'pi bilan 3 ta. `receiptHref` — kirim
+ * hujjatini ocha oladigan foydalanuvchiga havola.
  */
 export async function stockIssueDrill(ref: string, o: { receiptHref: boolean }): Promise<Drill | null> {
   const moves = await db.stockMove.findMany({
     where: { refType: "Issue", refId: ref, materialId: { not: null } }, orderBy: { createdAt: "asc" },
-    select: { date: true, materialId: true, qty: true, unitCost: true, warehouse: { select: { name: true } }, vehicle: { select: { plate: true } }, material: { select: { name: true, unit: true } } },
+    select: { date: true, materialId: true, qty: true, unitCost: true, warehouse: { select: { name: true } }, vehicle: { select: { plate: true } }, employee: { select: { fullName: true } }, recipient: { select: { name: true } }, brigade: { select: { name: true } }, material: { select: { name: true, unit: true } } },
   });
   const first = moves[0];
   if (!first) return null;
@@ -149,7 +149,7 @@ export async function stockIssueDrill(ref: string, o: { receiptHref: boolean }):
   });
   const value = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
   return {
-    title: `Skladdan zapchast — ${first.vehicle?.plate ?? "transport"}`, period: `${dmy(first.date)} · ${first.warehouse.name}`, value, parts: [], items,
+    title: `Skladdan berilgan — ${first.vehicle?.plate ?? first.employee?.fullName ?? first.recipient?.name ?? first.brigade?.name ?? "kimga yozilmagan"}`, period: `${dmy(first.date)} · ${first.warehouse.name}`, value, parts: [], items,
     note: "Har qatorda: berilgan zapchast, miqdori va sklad narxi («Dona narxi» yoki o'rtacha tannarx), pastida — u skladga qachon, kimdan va qanday narxda kirim bo'lgani (chiqimgacha bo'lgan oxirgi kirimlar).",
   };
 }
