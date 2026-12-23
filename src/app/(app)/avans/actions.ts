@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth";
 import type { ActionState } from "@/lib/action";
 import {
-  cancelAdvanceSheet, closeAdvanceSheet, createAdvanceSheet, deleteAdvanceSheet, giveAdvance, manualAdvance, recallAdvanceSheet, refreshAdvanceSheet,
+  cancelAdvanceSheet, closeAdvanceSheet, createAdvanceSheet, deleteAdvanceSheet, editGivenAdvance, giveAdvance, manualAdvance, recallAdvanceSheet, refreshAdvanceSheet,
   refuseAdvance, saveAdvanceAmounts, sendAdvanceSheet, setAdvanceSheetMonth, ungiveAdvance, unrefuseAdvance,
 } from "@/lib/hr/advance-sheet";
 
@@ -78,6 +78,12 @@ export async function giveAdvanceAction(id: string, cashAccountId: string, lineI
 export async function ungiveAdvanceAction(sheetId: string, lineId: string, reason: string): Promise<ActionState> {
   const s = await requireSession();
   return done(await ungiveAdvance(s, lineId, String(reason ?? "")), sheetId);
+}
+
+/** Kassasiz berilgan avans summasini tuzatish. */
+export async function editGivenAdvanceAction(sheetId: string, lineId: string, amount: string): Promise<ActionState> {
+  const s = await requireSession();
+  return done(await editGivenAdvance(s, String(lineId ?? ""), String(amount ?? "")), sheetId);
 }
 
 /** «Berilmadi» — xodim avansni olmadi (sabab bilan). */

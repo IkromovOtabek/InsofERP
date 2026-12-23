@@ -8,7 +8,7 @@ import { getSession, requireAction } from "@/lib/auth";
 import { notSignedIn } from "@/lib/access-denied";
 import { audit } from "@/lib/audit";
 import { parseForm, type ActionState } from "@/lib/action";
-import { approveRun, calculateRun, cancelRun, payRun, recalculateRun, returnRun, submitRun, unpayRun } from "@/lib/hr/payroll";
+import { approveRun, calculateRun, cancelRun, editNoCashPaid, payRun, recalculateRun, returnRun, submitRun, unpayRun } from "@/lib/hr/payroll";
 import type { PayrollKind } from "@/generated/prisma";
 
 /* Ish haqi vedomostlari — qoidalar `lib/hr/payroll.ts` da (veb va mobil bir xil). */
@@ -74,6 +74,12 @@ export async function payLineAction(id: string, lineId: string, cashAccountId: s
   if (typeof lineId !== "string" || !lineId) return { error: "Qator tanlanmagan" };
   const r = await payRun(id, { cashAccountId, bankAccountId: bankAccountId || null, lineIds: [lineId], note: null, noCash: noCash === true }, await who());
   refresh(id);
+  return asState(r);
+}
+/** Kassasiz «berildi» qatoridagi summani tuzatish — qoidalar `editNoCashPaid` da. */
+export async function editNoCashPaidAction(id: string, lineId: string, amount: string): Promise<ActionState> {
+  const r = await editNoCashPaid(String(id), String(lineId), String(amount ?? ""), await who());
+  if (!("error" in r)) refresh(id);
   return asState(r);
 }
 /** To'lovni bekor qilish — faqat direktor (`payroll.approve`, topshirilmaydi); chiqim kassada bekor qilinadi. */

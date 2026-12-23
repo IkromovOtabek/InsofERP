@@ -595,6 +595,14 @@ export async function submitRun(id: string, user: PayrollWho) {
     // hisobdan keyin berilgan / bekor qilingan — vedomostdagi avans eskirgan
     const avPending = await db.advanceLine.findFirst({ where: { givenAt: null, refusedAt: null, amount: { gt: 0 }, sheet: { month: cur.month, status: "SENT" } }, select: { sheet: { select: { docNo: true } } } });
     if (avPending) return { error: `${avPending.sheet.docNo} (avans varaqasi) hali to'liq berilmagan — avval bering yoki varaqani yoping, keyin yakuniy vedomostni qayta hisoblang` };
+    // Kassasiz berilgan avans vedomosti summasi keyin tahrirlangan (`editNoCashPaid`) — hisobdagi avans eskirgan
+    const [advPaid, finLines] = await Promise.all([
+      db.payrollLine.findMany({ where: { paid: { gt: 0 }, run: { ...other, status: { in: ["APPROVED", "PAID"] } } }, select: { employeeId: true, paid: true, run: { select: { docNo: true } } } }),
+      db.payrollLine.findMany({ where: { runId: id }, select: { employeeId: true, breakdown: true } }),
+    ]);
+    const finOf = new Map(finLines.map((l) => [l.employeeId, breakdownOf(l.breakdown)]));
+    const edited = advPaid.find((a) => { const x = finOf.get(a.employeeId)?.advances.find((v) => v.docNo === a.run.docNo); return x && x.amount !== num(a.paid); });
+    if (edited) return { error: `${edited.run.docNo} da berilgan summa shu vedomost hisoblangandan keyin o'zgargan — avval «Qayta hisoblash» ni bosing (avans to'g'ri ushlansin)` };
     const avLate = cur.calculatedAt ? await db.advanceLine.findFirst({ where: { changedAt: { gt: cur.calculatedAt }, sheet: { month: cur.month } }, select: { sheet: { select: { docNo: true } } } }) : null;
     if (avLate) return { error: `${avLate.sheet.docNo} avansi shu vedomost hisoblangandan keyin o'zgargan — avval «Qayta hisoblash» ni bosing (avans ushlansin)` };
   }
@@ -782,6 +790,38 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
     notifyAfter(() => notifyEmployees(res.employees, { type: "PAYROLL_PAID", title: `Ish haqi berildi — ${monthTitle(run.month)}`, body: `${PAYROLL_KIND_LABEL[run.kind]} · ${run.docNo}`, link: { key: "oyligim", id: run.id }, channel: "oddiy" }));
     return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} ${noCash ? "kassasiz «berildi» deb belgilandi" : "to'landi"}${res.card ? ` (naqd ${money(res.total - res.card)}, plastik ${money(res.card)})` : ""}${res.left ? ` · yana ${res.left} ta qator qoldi` : " · vedomost yopildi"}` };
   });
+}
+
+/**
+ * Kassasiz «berildi» qatorida haqiqatda berilgan summani tuzatish (`paid`): kassa yozuvi yo'q, hisoblangan «Qo'lga» (`net`)
+ * o'zgarmaydi — farqi jadvalda ko'rinadi. Kassadan to'langan va «hujjat uchun» qatorlar tahrirlanmaydi. Avans / alohida
+ * to'lov — oy yakuni yopilgan bo'lsa rad etiladi (u eski summani ushlab bo'lgan).
+ */
+export async function editNoCashPaid(id: string, lineId: string, amountText: string, user: PayrollWho) {
+  if (!canPayNoCash(user)) return { error: "Kassasiz berilgan summani tahrirlash huquqi yo'q" };
+  const amount = r0(Number(amountText.replace(/[\s'’]/g, "").replace(",", ".")));
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e11) return { error: "Summani to'g'ri kiriting (0 dan katta)" };
+  return wrap(async () => db.$transaction(async (tx) => {
+    // `payRun` / `unpayRun` bilan bir xil qulf
+    await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
+    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, paid: true, net: true, paidAt: true, cashTxId: true, cardTxId: true, docOnly: true, employee: { select: { fullName: true } }, run: { select: { month: true, kind: true, status: true } } } });
+    if (!line) throw new PayrollError("Qator topilmadi");
+    if (!line.paidAt || (line.run.status !== "APPROVED" && line.run.status !== "PAID")) throw new PayrollError("Bu qator hali berilmagan");
+    if (line.cashTxId || line.cardTxId) throw new PayrollError("Kassadan to'langan summa tahrirlanmaydi — avval to'lovni bekor qiling (direktor)");
+    if (line.docOnly) throw new PayrollError("Hujjat uchun qator — pul berilmaydi");
+    if (line.run.kind !== "FINAL") {
+      const fin = await tx.payrollRun.findFirst({ where: { month: line.run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { docNo: true } });
+      if (fin) throw new PayrollError(`${fin.docNo} (oy yakuni) yopilgan — bu summa u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+    }
+    const old = num(line.paid);
+    if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
+    const n = await tx.payrollLine.updateMany({ where: { id: line.id, paidAt: { not: null }, cashTxId: null, cardTxId: null, paid: line.paid }, data: { paid: amount } });
+    if (n.count !== 1) throw new PayrollError(STALE);
+    const paidSum = await tx.payrollLine.aggregate({ where: { runId: id }, _sum: { paid: true } });
+    await tx.payrollRun.update({ where: { id }, data: { paid: paidSum._sum.paid ?? 0 } });
+    await audit(tx, user.userId, "UPDATE", "PayrollLine", line.id, { paid: old }, { paid: amount, kassasiz: true, qolga: num(line.net), xodim: line.employee.fullName });
+    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}` };
+  }));
 }
 
 /**

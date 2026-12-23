@@ -16,6 +16,9 @@ import { Sheet, SheetHead, SheetTd, SheetTh, SheetTr, SheetFoot } from "@/compon
 import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
 import { tripPayByEmployee } from "@/lib/driver-pay";
 import { PayDesk, PayRowButton } from "./pay-desk";
+import { EditSum } from "../edit-sum";
+import { editNoCashPaidAction } from "../actions";
+import { tabelLock } from "@/lib/hr/tabel-lock";
 import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
 import { DriverGivenCell, driverGivenData } from "../driver-given";
 
@@ -68,6 +71,8 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
     g.amount += n(l.paid);
     g.lines.push({ id: l.id, fullName: l.employee.fullName });
   }
+  // Kassasiz berilgan summani tuzatish; avans / alohida to'lov — oy yakuni yopilmagan bo'lsa
+  const canEditPaid = canPayNoCash(s) && (run.status === "APPROVED" || run.status === "PAID") && (final || !(await tabelLock(run.month)));
   // Kassir: jadvalning o'zida har qatorda «Berdim» (kassa tanlovi jadval ustida)
   const DeskWrap = ({ children }: { children: ReactNode }) => canPay && unpaid.length > 0
     ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)} allowNoCash={canPayNoCash(s)}>{children}</PayDesk>
@@ -164,6 +169,12 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
                   <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : tripPay.has(l.employee.id) ? null : <span className="text-xs text-slate-400">—</span>}
+                    {l.paidAt && !l.docOnly && !l.cashTxId && (
+                      <div className="mt-1 text-sm">
+                        {canEditPaid ? <EditSum value={n(l.paid)} label={l.employee.fullName} action={editNoCashPaidAction.bind(null, run.id, l.id)} /> : money(n(l.paid))}
+                        {n(l.paid) !== n(l.net) && <div className="text-xs text-amber-700">hisobdan {money(Math.abs(n(l.paid) - n(l.net)))} {n(l.paid) > n(l.net) ? "ko'p" : "kam"}</div>}
+                      </div>
+                    )}
                     {tripPay.has(l.employee.id) && <div className="mt-1"><DriverGivenCell driverId={l.employee.id} month={run.month} given={logiGiven?.given ?? null} payOpts={logiGiven?.payOpts ?? null} canUndo={logiUndo} compact /></div>}</Td>
                 </Tr>
               );

@@ -9,8 +9,9 @@ import { fmtNum, money, numText } from "@/lib/format";
 import type { ActionState } from "@/lib/action";
 import { Button, Field, FormError, FormSuccess, Input, Select, Textarea } from "@/components/ui";
 import { ConfirmButton } from "../payments/confirm-button";
+import { EditSum } from "../ish-haqi/edit-sum";
 import {
-  closeAdvanceSheetAction, createAdvanceSheetAction, giveAdvanceAction, manualAdvanceAction, recallAdvanceSheetAction, refreshAdvanceSheetAction,
+  closeAdvanceSheetAction, createAdvanceSheetAction, editGivenAdvanceAction, giveAdvanceAction, manualAdvanceAction, recallAdvanceSheetAction, refreshAdvanceSheetAction,
   refuseAdvanceAction, saveAdvanceAmountsAction, sendAdvanceSheetAction, setAdvanceMonthAction, ungiveAdvanceAction, unrefuseAdvanceAction,
 } from "./actions";
 
@@ -19,6 +20,8 @@ export type AdvLine = {
   id: string; fullName: string; position: string; groupLabel: string;
   earned: number; suggested: number; amount: number;
   given: string | null; givenBy: string | null; canUndo: boolean;
+  /** Kassasiz berilgan — summasi qalamcha bilan tuzatiladi */
+  canEdit: boolean;
   /** «Berilmadi»: kim · qachon, sababi; `canUnrefuse` — belgini olib tashlash mumkin */
   refused: string | null; refuseReason: string | null; canUnrefuse: boolean;
 };
@@ -378,7 +381,7 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
                   <td className="border-r border-b border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
                   <td className="border-r border-b border-slate-200 px-2 py-1"><div className="truncate font-medium text-slate-900">{r.fullName}</div><div className="truncate text-[11px] text-slate-500">{r.position}</div></td>
                   {calc && <td className="border-r border-b border-slate-200 px-2 text-right">{r.earned ? fmtNum(r.earned) : "—"}</td>}
-                  <td className="border-r border-b border-slate-200 px-2 text-right font-semibold">{fmtNum(r.amount)}</td>
+                  <td className="border-r border-b border-slate-200 px-2 text-right font-semibold">{r.canEdit ? <EditSum value={r.amount} label={r.fullName} action={(v) => editGivenAdvanceAction(id, r.id, v)} /> : fmtNum(r.amount)}</td>
                   <td className="border-b border-slate-200 px-2 py-1">
                     {r.given
                       ? (

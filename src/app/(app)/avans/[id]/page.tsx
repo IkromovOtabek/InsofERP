@@ -4,6 +4,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
 import { monthTitle } from "@/lib/davomat";
+import { tabelLock } from "@/lib/hr/tabel-lock";
 import { payAccounts } from "@/lib/mechanic-requests";
 import { ROLE_LABELS } from "@/lib/nav";
 import {
@@ -33,10 +34,13 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
     sh.status === "DRAFT" && editor ? advanceRecipients() : Promise.resolve([]),
     canGive ? payAccounts() : Promise.resolve([]),
   ]);
+  // Oy yakuni yopilgan oyda kassasiz summa ham tahrirlanmaydi (avans ushlab bo'lingan)
+  const monthLock = await tabelLock(sh.month);
   const lines: AdvLine[] = sh.lines.map((l) => ({
     id: l.id, fullName: l.fullName, position: l.position, groupLabel: l.groupLabel, earned: l.earned, suggested: l.suggested, amount: l.amount,
     given: l.givenAt ? `${dateTime(l.givenAt)} · ${l.account ?? "kassasiz"}` : null, givenBy: l.givenBy,
     canUndo: !!l.givenAt && sh.status !== "CANCELLED" && (l.givenById === s.userId || s.role === "DIRECTOR"),
+    canEdit: !!l.givenAt && !l.cashTxId && sh.status !== "CANCELLED" && !monthLock && (l.givenById === s.userId || s.role === "DIRECTOR"),
     refused: l.refusedAt ? `${dateTime(l.refusedAt)}${l.refusedBy ? ` · ${l.refusedBy}` : ""}` : null, refuseReason: l.refuseReason,
     canUnrefuse: !!l.refusedAt && sh.status !== "CANCELLED" && (l.refusedById === s.userId || s.userId === sh.recipientId || s.role === "DIRECTOR"),
   }));

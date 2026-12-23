@@ -157,7 +157,7 @@ export async function advanceSheet(id: string) {
     return {
       id: l.id, employeeId: l.employeeId, fullName: l.employee.fullName, position: l.employee.position, groupKey: g.key, groupLabel: g.label,
       earned: num(l.earned), suggested: num(l.suggested), amount: num(l.amount),
-      givenAt: l.givenAt, givenBy: l.givenById ? users.get(l.givenById) ?? "—" : null, givenById: l.givenById, account: l.cashTx?.cashAccount.name ?? null,
+      givenAt: l.givenAt, givenBy: l.givenById ? users.get(l.givenById) ?? "—" : null, givenById: l.givenById, cashTxId: l.cashTxId, account: l.cashTx?.cashAccount.name ?? null,
       refusedAt: l.refusedAt, refusedBy: l.refusedById ? users.get(l.refusedById) ?? "—" : null, refusedById: l.refusedById, refuseReason: l.refuseReason,
     };
   }).sort((a, b) => groupOrder(a.groupKey) - groupOrder(b.groupKey) || a.groupLabel.localeCompare(b.groupLabel) || a.fullName.localeCompare(b.fullName));
@@ -480,6 +480,35 @@ export async function ungiveAdvance(who: Who, lineId: string, reason: string) {
     if (line.sheet.status === "DONE") await tx.advanceSheet.update({ where: { id: line.sheetId }, data: { status: "SENT", doneAt: null } });
     await audit(tx, who.userId, "UPDATE", "AdvanceLine", line.id, { givenAt: line.givenAt, cashTxId: line.cashTxId }, { givenAt: null, sabab: why, xodim: line.employee.fullName, summa: num(line.amount) });
     return { ok: true as const, note: `${line.employee.fullName}: avans qaytarildi${ct && !ct.cancelledAt ? ", kassa chiqimi bekor qilindi" : ""}` };
+  }));
+}
+
+/**
+ * Kassasiz berilgan avans summasini tuzatish: kassa yozuvi yo'q, shuning uchun faqat qator o'zgaradi (kassadan berilgani —
+ * «Qaytarish» orqali). Belgilagan xodim yoki direktor; oy yakuni yopilgan oyda bo'lmaydi. `changedAt` yangilanadi — qoralama
+ * oy yakuni qayta hisoblanmasdan tasdiqlanmaydi (`submitRun`).
+ */
+export async function editGivenAdvance(who: Who, lineId: string, amountText: string) {
+  const amount = parseAmount(amountText);
+  if (amount == null) return { error: "Summa noto'g'ri" };
+  if (!amount) return { error: "Summani kiriting (berilmagan bo'lsa — «Qaytarish» ni bosing)" };
+  const head = await db.advanceLine.findUnique({ where: { id: lineId }, select: { sheetId: true } });
+  if (!head) return { error: "Qator topilmadi" };
+  return wrap(() => db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "AdvanceSheet" WHERE id = ${head.sheetId} FOR UPDATE`;
+    const line = await tx.advanceLine.findUnique({ where: { id: lineId }, select: { id: true, givenAt: true, givenById: true, cashTxId: true, amount: true, employee: { select: { fullName: true } }, sheet: { select: { month: true, status: true } } } });
+    if (!line?.givenAt) throw new AdvanceError("Bu qatorga avans berilmagan");
+    if (line.givenById !== who.userId && who.role !== "DIRECTOR") throw new AdvanceError("Faqat avansni bergan xodim yoki direktor tahrirlaydi");
+    if (line.sheet.status === "CANCELLED") throw new AdvanceError("Varaqa bekor qilingan");
+    if (line.cashTxId) throw new AdvanceError("Avans kassadan berilgan — summasini o'zgartirish uchun «Qaytarish» ni bosib, qayta bering");
+    const locked = await tabelLock(line.sheet.month, tx);
+    if (locked) throw new AdvanceError(`${monthTitle(line.sheet.month)} oy yakuni yopilgan — avans u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+    const old = num(line.amount);
+    if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
+    const n = await tx.advanceLine.updateMany({ where: { id: line.id, givenAt: { not: null }, cashTxId: null, amount: line.amount }, data: { amount, changedAt: new Date() } });
+    if (n.count !== 1) throw new AdvanceError(STALE);
+    await audit(tx, who.userId, "UPDATE", "AdvanceLine", line.id, { amount: old }, { amount, kassasiz: true, xodim: line.employee.fullName });
+    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}` };
   }));
 }
 
