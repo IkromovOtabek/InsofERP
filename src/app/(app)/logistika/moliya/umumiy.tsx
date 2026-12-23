@@ -131,8 +131,9 @@ export async function LogiOverview({ period, accounts, toPay }: {
           <CardHeader title="Yoqilg'i" icon={Fuel} description={period.label} info="Zapravka va norma bo'yicha sarf" />
           <p className="text-sm text-slate-700">
             Sarf (norma): <b className="tabular">{[t.useGas ? `${fmtNum(t.useGas, 0)} m³` : null, t.useDt ? `${fmtNum(t.useDt, 0)} l` : null].filter(Boolean).join(" + ") || "—"}</b>
-            {" · "}zapravka: <b className="tabular">{fmtNum(t.refuel, 0)}</b> · summa: <b className="tabular">{money(t.fuelSum)}</b>
+            {" · "}zapravka: <b className="tabular">{fmtNum(t.refuel, 0)}</b> · zapravka puli: <b className="tabular">{money(t.fuelCost)}</b>
           </p>
+          {t.fuelOpen >= 1 && <p className="mt-2 text-sm text-amber-700">Yoqilg&apos;iga to&apos;langan, lekin zapravka qilib yozilmagan: <b className="tabular">{money(t.fuelOpen)}</b> — «Kassa / jurnal» xarajatida turibdi. Zapravkasi yozilsa, o&apos;sha mashina qatoriga o&apos;tadi.</p>}
           {[...fuel.values()].some((b) => b.closing < 0) && <p className="mt-2 text-sm text-red-600">Minus qoldiq: {[...fuel.values()].filter((b) => b.closing < 0).map((b) => b.plate).join(", ")} — normadan ko&apos;p sarflangan yoki zapravka yozilmagan.</p>}
         </Card>
         <Card>

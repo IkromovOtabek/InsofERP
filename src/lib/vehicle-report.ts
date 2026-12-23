@@ -186,6 +186,8 @@ export async function vehicleReport(vehicleId: string, from: Date, to: Date): Pr
   // Reys haqi (Trip.payAmount) avtoReport'da ish haqiga qo'shiladi — alohida qator bo'lib ko'rinsin
   const tripPay = row.pay - expenses.filter((e) => e.kind === "DRIVER_PAY").reduce((s, e) => s + Number(e.amount), 0);
   if (tripPay > 0.5) costMap.set("Reys haqi (tabel)", { label: "Reys haqi (tabel)", count: trips.length, sum: tripPay });
+  // Kassa va Logistika moliyadan shu mashinaga yozilgan chiqim — jamida bor, qatorda ham ko'rinsin
+  if (row.ext > 0.5) costMap.set("Kassa / jurnal", { label: "Kassa / jurnal", count: row.extRows, sum: row.ext });
   let serviceSum = 0;
   for (const x of services) {
     const a = x.cost != null ? Number(x.cost) : 0;

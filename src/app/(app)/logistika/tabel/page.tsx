@@ -9,7 +9,7 @@ import { normMonth } from "@/lib/attendance-report";
 import { monthTitle, shiftMonth, today } from "@/lib/davomat";
 import { driverTariff, fuelNormText, PAY_TYPE_LABEL, payTrips, pendingApprovalWhere, tariffSet, unpricedWhere, type PayTripRow } from "@/lib/driver-trip-pay";
 import { MASTER_PROBLEMS, MECH_STATUS_COLOR, MECH_STATUS_LABEL } from "@/lib/mechanic-requests";
-import { driverLedger, fuelBalances, ledgerTotals, type LedgerTotals } from "@/lib/driver-ledger";
+import { driverLedger, fuelBalanceAt, fuelBalances, fuelNormOf, ledgerTotals, type FuelBalance, type LedgerTotals } from "@/lib/driver-ledger";
 import { driverEmployees, mainDriverOf } from "@/lib/logistics";
 import { driverPayRows, payEarned } from "@/lib/driver-pay";
 import { avtoReport } from "@/lib/fin-report/avto";
@@ -214,7 +214,9 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   const ledger = view === "hisob" ? { rows: ledgerRows, total: ledgerTotals(ledgerRows) } : null;
   // Qator qo'shish: hisob varag'i huquqi (logistika, dispetcher) yoki reys narxi huquqi (avvalgi «Qo'lda yozuvlar»)
   const canAddRow = canLedger || canPrice;
-  const ledgerOpts: LedgerOptions | null = view === "hisob" ? await ledgerOptions(canAddRow) : null;
+  const balances = fuelBalances(full.rows);
+  const cur = today().slice(0, 7);
+  const ledgerOpts: LedgerOptions | null = view === "hisob" ? await ledgerOptions(canAddRow, month === cur ? balances : []) : null;
   // Tablar: faol o'z transporti va shu davrda qatori borlari (ko'chadan mashina ham)
   const sheetCount = new Map<string, number>();
   for (const r of hisobFull.rows) if (!sp.driver || r.driverId === sp.driver) sheetCount.set(r.vehicleId, (sheetCount.get(r.vehicleId) ?? 0) + 1);
@@ -223,7 +225,6 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
     ...hisobFull.rows.filter((r) => sheetCount.has(r.vehicleId)).map((r) => [r.vehicleId, r.plate] as const),
   ])].sort((a, b) => a[1].localeCompare(b[1])) : [];
   const balOf: BalMap = new Map(full.rows.map((r) => [r.id, { after: r.balAfter, unit: r.unit }]));
-  const balances = fuelBalances(full.rows);
   const balById = new Map(balances.map((b) => [b.vehicleId, b]));
   // Haydovchi oxirgi yurgan mashinalari (yangisi oldin) — jadvaldagi qoldiq ustuni uchun
   const driverVehicles = new Map<string, string[]>();
@@ -248,7 +249,6 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   const drivers = [...byDriver.values()].sort((a, b) => b.sum - a.sum || a.name.localeCompare(b.name));
   const total = { trips: monthTrips.length, km: drivers.reduce((a, d) => a + d.km, 0), sum: drivers.reduce((a, d) => a + d.sum, 0), unpriced: drivers.reduce((a, d) => a + d.unpriced, 0) };
   const picked = sp.driver ? drivers.find((d) => d.id === sp.driver) ?? null : null;
-  const cur = today().slice(0, 7);
   const qs = (o: { oy?: string; driver?: string | null; bolim?: SectionKey; transport?: string | null; kesim?: "transport" | null }) => {
     const b = o.bolim ?? bolim;
     const p = new URLSearchParams({ bolim: b, oy: o.oy ?? month });
@@ -789,10 +789,11 @@ function LedgerSummary({ total: t, money: showMoney, qoldiqNow, label, href, kas
 }
 
 /**
- * Hisob varag'i: tab va qo'lda qator formasi uchun — faol o'z transporti (asosiy haydovchi, yoqilg'i normasi, oxirgi
- * zapravka narxi), haydovchilar va oldingi qo'lda qatorlardagi joy/yuk nomlari (taklif ro'yxati).
+ * Hisob varag'i: tab va qo'lda qator formasi uchun — faol o'z transporti (asosiy haydovchi, yoqilg'i normasi va qoldig'i,
+ * oxirgi zapravka narxi), haydovchilar va oldingi qo'lda qatorlardagi joy/yuk nomlari (taklif ro'yxati).
+ * `sheet` — joriy oy varag'idagi qoldiqlar: shu oyda qatori bor mashinada forma varaqdagi raqamni ko'rsatadi, qolganiga hisoblanadi.
  */
-async function ledgerOptions(withForm: boolean): Promise<LedgerOptions> {
+async function ledgerOptions(withForm: boolean, sheet: FuelBalance[]): Promise<LedgerOptions> {
   const [list, drivers, recent, sites, prices] = await Promise.all([
     db.vehicle.findMany({
       where: { isActive: true, external: false, hiddenAt: null }, orderBy: { plate: "asc" },
@@ -804,15 +805,19 @@ async function ledgerOptions(withForm: boolean): Promise<LedgerOptions> {
     withForm ? db.fuelLog.findMany({ where: { cancelledAt: null, pricePerL: { gt: 0 } }, orderBy: { date: "desc" }, distinct: ["fuelType"], select: { fuelType: true, pricePerL: true } }) : Promise.resolve([]),
   ]);
   const price = new Map(prices.map((p) => [p.fuelType, Number(p.pricePerL)]));
+  const now = new Date(), onSheet = new Map(sheet.map((b) => [b.vehicleId, b]));
+  const balAt = withForm ? await fuelBalanceAt(list.map((v) => v.id).filter((id) => !onSheet.has(id)), new Date(now.getFullYear(), now.getMonth() + 1, 1)) : null;
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x?.trim()))].slice(0, 200);
   return {
     vehicles: list.map((v) => {
       const dual = v.fuelType === "DIESEL_METHANE", gas = dual || v.fuelType === "METHANE";
       // DT / gaz normasi alohida (Excel importidagi «DT norma», «Gaz norma»): metan mashinada asosiy norma — metan
       const pair = (a: unknown, b: unknown): [number, number] | null => (Number(a ?? 0) || Number(b ?? 0) ? [Number(a ?? 0), Number(b ?? 0)] : null);
+      const unit = gas ? "m³" : "l", b = onSheet.get(v.id);
       return {
-        id: v.id, plate: v.plate, driverId: mainDriverOf(v)?.id ?? null, unit: gas ? "m³" : "l",
-        per100: Number((dual ? v.gasNormPer100 : v.fuelNormL100) ?? 0), perHour: Number((dual ? v.gasIdlePerHour : v.idleNormPerHour) ?? 0),
+        id: v.id, plate: v.plate, driverId: mainDriverOf(v)?.id ?? null, unit, norm: fuelNormOf(v),
+        // Kartada yoqilg'i turi yo'q mashina varaqda boshqa birlikda yurishi mumkin — unda qoldiq ko'rsatilmaydi
+        bal: !balAt ? null : b ? (b.unit === unit ? b.closing : null) : Math.round(balAt(v) * 10) / 10 || 0,
         lastPrice: price.get(gas ? "METHANE" : v.fuelType ?? "DIESEL") ?? null,
         dt: v.fuelType === "METHANE" ? null : pair(v.fuelNormL100, v.idleNormPerHour),
         gas: dual ? pair(v.gasNormPer100, v.gasIdlePerHour) : v.fuelType === "METHANE" ? pair(v.fuelNormL100, v.idleNormPerHour) : null,

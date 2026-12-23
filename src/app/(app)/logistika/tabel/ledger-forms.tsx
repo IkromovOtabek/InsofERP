@@ -1,16 +1,17 @@
 "use client";
 
-import { createContext, startTransition, useActionState, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, Fragment, startTransition, useActionState, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Pencil, Plus, X } from "lucide-react";
+import { Check, Fuel, Pencil, Plus, X } from "lucide-react";
 import { createLedgerRowAction, fixTripKmAction, ledgerRowAction, updateLedgerRowAction } from "../actions";
 import type { LedgerKind } from "@/lib/driver-ledger";
 import type { LedgerEditData } from "@/lib/ledger-edit";
 import { today } from "@/lib/davomat";
 import { fmtNum } from "@/lib/format";
 import { LEDGER_REVENUE_LABEL, LEDGER_REVENUE_TYPES } from "@/lib/ledger-revenue";
+import { fuelUse, type FuelNorm } from "@/lib/ledger-totals";
 import { Button, Field, FormError, FormSuccess, IconButton, InfoButton, Input, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +31,8 @@ const REVENUE_OPTIONS = <><option value="">—</option>{REVENUE_TYPE_OPTIONS}</>
 
 export type LedgerVehicle = {
   id: string; plate: string; driverId: string | null; unit: string;
-  /** Kuzatiladigan yoqilg'i normasi: 100 km ga va baraban soatiga (metan m³ yoki dizel l) */
-  per100: number; perHour: number; lastPrice: number | null;
+  /** Kuzatiladigan yoqilg'i (metan m³ yoki dizel l): norma, hozirgi qoldiq (forma berilmagan rolda — null), oxirgi zapravka narxi */
+  norm: FuelNorm; bal: number | null; lastPrice: number | null;
   /**
    * «Excel orqali qo'shish» dagi DT norma / Gaz norma: [100 km ga, baraban soatiga] (yo'q — null) va oxirgi zapravka narxi.
    * Dizel — dizel normasi; metan — metan; «Dizel + metan» — ikkalasi (`lib/driver-ledger.ts` bilan bir xil).
@@ -43,7 +44,53 @@ export type LedgerOptions = {
   pickups: string[]; dropoffs: string[]; cargos: string[];
 };
 
-const num = (v: string) => Number(v.replace(",", ".")) || 0;
+const toNum = (v: string) => Number(v.replace(",", ".")) || 0;
+
+/**
+ * Yoqilg'i qoldig'i yozilayotgan qiymatlar bilan: qoldiq + zapravka − sarf (norma) = saqlangandan keyingi. Varaqdagi «Qoldiq»
+ * ustuni bilan bir formula (`fuelUse`).
+ */
+function FuelLine({ label, before, refuel, use, unit }: { label: string; before: number; refuel: number; use: number | null; unit: string }) {
+  const after = Math.round((before + refuel - (use ?? 0)) * 10) / 10 || 0;
+  const n = (v: number) => <b className={cn("font-semibold tabular", v < 0 ? "text-red-600" : "text-slate-800")}>{fmtNum(v, 1)}</b>;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500" aria-live="polite">
+      <Fuel size={14} className="shrink-0 text-sky-600" aria-hidden />
+      <span>{label} {n(before)}</span>
+      <span>+ zapravka {n(refuel)}</span>
+      <span>− sarf ({use == null ? "kartada norma yo'q" : "norma"}) {n(use ?? 0)}</span>
+      <span>= {n(after)} {unit}</span>
+    </p>
+  );
+}
+
+/**
+ * Mashinalarning hozirgi yoqilg'i qoldig'i — varaq to'ldirilayotganda ko'rinib tursin. `onPick` berilsa («Qator qo'shish»)
+ * bosilgan mashina formada tanlanadi, berilmasa (Excel importi) — faqat ko'rsatadi.
+ */
+export function FuelBalances({ vehicles, current, onPick }: { vehicles: LedgerVehicle[]; current?: string; onPick?: (id: string) => void }) {
+  const list = vehicles.filter((v) => v.bal != null);
+  if (!list.length) return null;
+  const chip = "rounded-full border px-2.5 py-1 text-xs tabular";
+  return (
+    <div className="flex max-h-36 flex-wrap items-center gap-1.5 overflow-y-auto">
+      <span className="mr-1 flex items-center gap-1.5 text-[13px] font-medium text-slate-700">
+        <Fuel size={14} className="text-sky-600" aria-hidden /> Yoqilg&apos;i qoldig&apos;i
+        <InfoButton title="Yoqilg'i qoldig'i">
+          <p>Hozirgi qoldiq: hamma zapravka minus norma sarfi (km × 100 km normasi + baraban soati × soat normasi) — varaqdagi «Qoldiq» ustuni bilan bir xil.{onPick && " Mashinani bossangiz, formada shu mashina tanlanadi."}</p>
+          <p>Qizil — minus: norma bo&apos;yicha zapravkadan ko&apos;p sarflangan yoki zapravka yozilmagan.</p>
+        </InfoButton>
+      </span>
+      {list.map((v) => {
+        const text = <>{v.plate} <b className={cn("font-semibold", v.bal! < 0 ? "text-red-600" : "text-slate-900")}>{fmtNum(v.bal!, 1)} {v.unit}</b></>;
+        return onPick
+          ? <button key={v.id} type="button" onClick={() => onPick(v.id)} aria-pressed={v.id === current}
+              className={cn(chip, "transition", v.id === current ? "border-brand-500 bg-brand-50 text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{text}</button>
+          : <span key={v.id} className={cn(chip, "border-slate-200 text-slate-600")}>{text}</span>;
+      })}
+    </div>
+  );
+}
 
 /** Varaq ro'yxatlari (transport, haydovchi, joy/yuk nomlari) — qator qo'shish va tahrir oynasi uchun bir marta beriladi. */
 const LedgerCtx = createContext<{ options: LedgerOptions; canPay: boolean } | null>(null);
@@ -103,17 +150,18 @@ function RowFields({ options, v, vid, setVid, date, setDate, token, action, pend
   const [driver, setDriver] = useState(v?.driverId ?? "");
   const [km, setKm] = useState("");
   const [hours, setHours] = useState("");
+  const [refuel, setRefuel] = useState("");
   const [pay, setPay] = useState("");
   const [revenue, setRevenue] = useState("");
-  // Norma bo'yicha sarf — jadvaldagidek: km × 100 km normasi + baraban soati × soat normasi
-  const use = v && (v.per100 || v.perHour) ? (num(km) * v.per100) / 100 + num(hours) * v.perHour : null;
+  const pick = (id: string) => { setVid(id); const d = options.vehicles.find((x) => x.id === id)?.driverId; if (d) setDriver(d); };
   return (
     <form onSubmit={submitWith(action)} className="space-y-3">
       <input type="hidden" name="clientToken" value={token} />
+      <FuelBalances vehicles={options.vehicles} current={vid} onPick={pick} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
         <Field label="Sana *"><Input name="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} max={today()} required /></Field>
         <Field label="Transport *">
-          <Select name="vehicleId" value={vid} required onChange={(e) => { setVid(e.target.value); const d = options.vehicles.find((x) => x.id === e.target.value)?.driverId; if (d) setDriver(d); }}>
+          <Select name="vehicleId" value={vid} required onChange={(e) => pick(e.target.value)}>
             <option value="" disabled>Mashina</option>
             {options.vehicles.map((x) => <option key={x.id} value={x.id}>{x.plate}</option>)}
           </Select>
@@ -131,7 +179,9 @@ function RowFields({ options, v, vid, setVid, date, setDate, token, action, pend
         <Field label="Probeg, km"><Input name="km" type="number" min="0" step="0.1" value={km} onChange={(e) => setKm(e.target.value)} placeholder="Necha km" className="text-right tabular" /></Field>
         <Field label="Baraban, soat"><Input name="drumHours" type="number" min="0" max="24" step="0.1" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="Necha soat" className="text-right tabular" /></Field>
 
-        <Field label={`Zapravka, ${v?.unit ?? "m³ / l"}`}><Input name="refuel" type="number" min="0" max="1000" step="0.1" placeholder="Quyildi" className="text-right tabular" /></Field>
+        <Field label={`Zapravka, ${v?.unit ?? "m³ / l"}`} hint={v?.bal != null ? `qoldiq ${fmtNum(v.bal, 1)} ${v.unit}` : undefined}>
+          <Input name="refuel" type="number" min="0" max="1000" step="0.1" value={refuel} onChange={(e) => setRefuel(e.target.value)} placeholder="Quyildi" className="text-right tabular" />
+        </Field>
         <Field label="Zapravka narxi" hint={v?.lastPrice ? `bo'sh — ${fmtNum(v.lastPrice, 0)}` : undefined}><Input name="fuelPrice" type="number" min="0" step="0.01" placeholder={v?.lastPrice ? String(v.lastPrice) : "Narx, so'm"} className="text-right tabular" /></Field>
         <Field label="Ta'mir (usta)"><Input name="repair" type="number" min="0" step="1000" placeholder="Usta puli" className="text-right tabular" /></Field>
         <Field label="Zapchast"><Input name="parts" type="number" min="0" step="1000" placeholder="Qism puli" className="text-right tabular" /></Field>
@@ -139,18 +189,18 @@ function RowFields({ options, v, vid, setVid, date, setDate, token, action, pend
         <Field label="Boshqa xarajat"><Input name="other" type="number" min="0" step="1000" placeholder="Yo'l, jarima" className="text-right tabular" /></Field>
 
         <Field label="Haydovchi haqi"><Input name="payAmount" type="number" min="0" step="1000" value={pay} onChange={(e) => setPay(e.target.value)} placeholder="Haydovchiga" className="text-right tabular" /></Field>
-        <Field label={`To'lov turi${num(pay) > 0 ? " *" : ""}`}>
-          <Select name="payType" defaultValue="" required={num(pay) > 0}><option value="">Oylik / naqd</option><option value="PAYROLL">Oylik</option><option value="CASH">Naqd</option></Select>
+        <Field label={`To'lov turi${toNum(pay) > 0 ? " *" : ""}`}>
+          <Select name="payType" defaultValue="" required={toNum(pay) > 0}><option value="">Oylik / naqd</option><option value="PAYROLL">Oylik</option><option value="CASH">Naqd</option></Select>
         </Field>
         <Field label="Kirim (bajarilgan)" hint="dastavka / xizmat puli — logistika kassasiga"><Input name="revenue" type="number" min="0" step="1000" value={revenue} onChange={(e) => setRevenue(e.target.value)} placeholder="Olinadigan pul" className="text-right tabular" /></Field>
-        <Field label={`Kirim turi${num(revenue) > 0 ? " *" : ""}`}>
-          <Select name="revenueType" defaultValue="" required={num(revenue) > 0}><option value="">Qanday pul</option>{REVENUE_TYPE_OPTIONS}</Select>
+        <Field label={`Kirim turi${toNum(revenue) > 0 ? " *" : ""}`}>
+          <Select name="revenueType" defaultValue="" required={toNum(revenue) > 0}><option value="">Qanday pul</option>{REVENUE_TYPE_OPTIONS}</Select>
         </Field>
         <Field label="Izoh" className="col-span-2"><Input name="note" placeholder="Qo'shimcha: tun 22:30, 3 soat kutdi" maxLength={300} /></Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button disabled={pending}><Plus size={15} /> {pending ? "Saqlanmoqda…" : "Qator qo'shish"}</Button>
-        {use != null && <span className="text-xs text-slate-500">Sarf (norma): <b className="tabular text-slate-800">{fmtNum(use, 1)} {v?.unit}</b></span>}
+        {v?.bal != null && <FuelLine label="Hozirgi qoldiq" before={v.bal} refuel={toNum(refuel)} use={fuelUse(v.norm, v.unit === "m³", { km: toNum(km), hours: toNum(hours) })} unit={v.unit} />}
       </div>
     </form>
   );
@@ -320,8 +370,17 @@ function CellPopover({ kind, id, field, label, at, onClose }: { kind: LedgerKind
   ), document.body);
 }
 
+/** Tahrirda yozilayotgan km, soat va zapravka — qatordan keyingi qoldiq shulardan (`RowFuelLine`). */
+type FuelInput = Pick<LedgerEditData, "km" | "hours" | "kmGas" | "hoursGas" | "refuel">;
+/** Qatorning yoqilg'i hisobi: qatordan oldingi qoldiq + zapravka − sarf = keyingi (varaqdagi ustunlar). */
+function RowFuelLine({ x, f }: { x: LedgerEditData; f: FuelInput }) {
+  if (!x.vehicleId) return null;
+  return <FuelLine label="Qatordan oldin" before={x.balBefore} refuel={f.refuel} use={fuelUse(x.norm, x.unit === "m³", f)} unit={x.unit} />;
+}
+
 /** Katak oynasidagi maydon(lar) — tahrir oynasidagi bilan bir xil nom va cheklovlar. */
 function CellFields({ x, field, o, payEditable, canPay }: { x: LedgerEditData; field: LedgerField; o: LedgerOptions; payEditable: boolean; canPay: boolean }) {
+  const [f, setF] = useState<FuelInput>(x);
   const cls = "h-9 text-right tabular";
   const num = (name: string, value: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) =>
     <Input name={name} type="number" min="0" step="any" defaultValue={value} className={cls} {...props} />;
@@ -346,17 +405,18 @@ function CellFields({ x, field, o, payEditable, canPay }: { x: LedgerEditData; f
     case "trips":
       return <Field label="Reys soni">{num("trips", String(x.trips), { max: 1000, step: 1 })}</Field>;
     case "km":
-      return <Field label="Probeg, km">{num("km", val(x.km))}</Field>;
+      return <><Field label="Probeg, km">{num("km", val(x.km), { onChange: (e) => setF({ ...f, km: toNum(e.target.value) }) })}</Field><RowFuelLine x={x} f={f} /></>;
     case "hours":
-      return <Field label="Baraban, soat" hint="0 — 24">{num("drumHours", x.hours != null ? String(x.hours) : "", { max: 24 })}</Field>;
+      return <><Field label="Baraban, soat" hint="0 — 24">{num("drumHours", x.hours != null ? String(x.hours) : "", { max: 24, onChange: (e) => setF({ ...f, hours: toNum(e.target.value) }) })}</Field><RowFuelLine x={x} f={f} /></>;
     case "fuel":
       return (
         <div className="grid grid-cols-2 gap-2">
-          <Field label={`Zapravka, ${x.unit}`}>{num("refuel", val(x.refuel), { max: 1000 })}</Field>
+          <Field label={`Zapravka, ${x.unit}`}>{num("refuel", val(x.refuel), { max: 1000, onChange: (e) => setF({ ...f, refuel: toNum(e.target.value) }) })}</Field>
           <Field label="Narxi" hint={!x.fuelPrice && x.lastPrice ? `bo'sh — ${fmtNum(x.lastPrice, 0)}` : undefined}>
             {num("fuelPrice", x.fuelPrice != null ? String(x.fuelPrice) : "", { placeholder: x.lastPrice ? String(x.lastPrice) : "" })}
           </Field>
-          <p className="col-span-2 text-[11px] text-slate-500">0 — zapravka bekor qilinadi. Yoqilg&apos;i summasi va qoldiq o&apos;zi qayta hisoblanadi.</p>
+          <div className="col-span-2"><RowFuelLine x={x} f={f} /></div>
+          <p className="col-span-2 text-[11px] text-slate-500">0 — zapravka bekor qilinadi. Yoqilg&apos;i puli va qoldiq o&apos;zi qayta hisoblanadi.</p>
         </div>
       );
     case "pay":
@@ -465,6 +525,16 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
   const [state, action, pending] = useActionState(updateLedgerRowAction.bind(null, x.kind, x.id), undefined);
   const router = useRouter();
   useEffect(() => { if (state?.ok) { router.refresh(); onClose(); } }, [state, onClose, router]);
+  const [f, setF] = useState<FuelInput>(x);
+  const live = (k: keyof FuelInput) => (e: React.ChangeEvent<HTMLInputElement>) => { const n = toNum(e.target.value); setF((p) => ({ ...p, [k]: n })); };
+  // Transport yoki sana almashsa qatordan oldingi qoldiq boshqa: yangi mashinada — uning hozirgi qoldig'i, sana almashsa — ko'rsatilmaydi
+  const [vid, setVid] = useState(x.vehicleId);
+  const [day, setDay] = useState(x.date);
+  const moved = vid !== x.vehicleId ? o.vehicles.find((v) => v.id === vid) ?? null : null;
+  // Boshqa mashinaga o'tkazilsa: ustunda turgan zapravka/xarajat — eski mashinaning alohida yozuvi, qator bilan ko'chmaydi (maydon bo'shaydi)
+  const moveTo = (id: string) => { setVid(id); if (x.refuel) setF((p) => ({ ...p, refuel: id === x.vehicleId ? x.refuel : 0 })); };
+  const keyOf = (n: number | null) => (n ? vid : "");
+  const [fuelPrice, lastPrice] = moved ? [null, moved.lastPrice] : [x.fuelPrice, x.lastPrice];
   const entry = x.kind === "entry", trip = x.kind === "trip", cost = x.kind === "cost";
   // Ro'yxatda yo'q (ko'chadan, faol emas) haydovchi va transport ham tanlovda tursin
   const drivers = x.driverId && !o.drivers.some((d) => d.id === x.driverId) ? [{ id: x.driverId, name: x.driver ?? "—" }, ...o.drivers] : o.drivers;
@@ -472,6 +542,7 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
   const payEditable = payEditableOf(x, !!ctx?.canPay);
   // Summa maydoni: step="any" — oldingi qiymat 1000 ga karrali bo'lmasa ham brauzer rad etmasin
   const money = (name: string, n: number) => <Input name={name} type="number" min="0" step="any" defaultValue={val(n)} className="text-right tabular" />;
+  const costOf = (name: "repair" | "parts" | "vulc" | "other") => <Fragment key={keyOf(x[name])}>{money(name, moved ? 0 : x[name])}</Fragment>;
   const fromTrip = "reys / zayavkadan";
   const revText = [
     x.revBank ? `Dostavka perech. ${fmtNum(x.revBank, 0)}` : null, x.revCash ? `Dostavka naqd ${fmtNum(x.revCash, 0)}` : null, x.revDebt ? `Dostavka qarzga ${fmtNum(x.revDebt, 0)}` : null,
@@ -481,12 +552,12 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
   return (
     <form onSubmit={submitWith(action)} className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-        {entry ? <Field label="Sana *"><Input name="date" type="date" defaultValue={x.date} max={today()} required /></Field> : <ReadOnly label="Sana" value={x.dateText} />}
+        {entry ? <Field label="Sana *"><Input name="date" type="date" defaultValue={x.date} onChange={(e) => setDay(e.target.value)} max={today()} required /></Field> : <ReadOnly label="Sana" value={x.dateText} />}
         {entry ? (
           <Field label="Transport *" hint={x.ownCosts ? "zapravka/xarajati bor" : undefined}>
             {/* Qatorning o'z zapravka/xarajati bor — transport o'zgarmaydi (qiymat baribir yuboriladi) */}
             {x.ownCosts && <input type="hidden" name="vehicleId" value={x.vehicleId} />}
-            <Select name={x.ownCosts ? undefined : "vehicleId"} defaultValue={x.vehicleId} disabled={x.ownCosts} required>
+            <Select name={x.ownCosts ? undefined : "vehicleId"} defaultValue={x.vehicleId} disabled={x.ownCosts} required onChange={(e) => moveTo(e.target.value)}>
               {/* Realizatsiyadan tushgan qatorda mashina hali yo'q — tanlanmaguncha saqlanmaydi */}
               {!x.vehicleId && <option value="" disabled>Mashina</option>}
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
@@ -506,23 +577,23 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
             : <ReadOnly label="Tushirish joyi" value={x.dropoff} className="col-span-2" hint={x.address ?? fromTrip} />}
           {entry ? <Field label="Yuk" className="col-span-2"><Input name="cargo" list="ledger-edit-cargos" defaultValue={x.cargo} placeholder="M-250 10 m³" maxLength={120} /></Field>
             : <ReadOnly label="Yuk" value={x.cargo} className="col-span-2" hint={fromTrip} />}
-          <Field label="Probeg, km"><Input name="km" type="number" min="0" step="any" defaultValue={val(x.km)} className="text-right tabular" /></Field>
-          <Field label="Baraban, soat"><Input name="drumHours" type="number" min="0" max="24" step="any" defaultValue={x.hours ?? ""} className="text-right tabular" /></Field>
+          <Field label="Probeg, km"><Input name="km" type="number" min="0" step="any" defaultValue={val(x.km)} onChange={live("km")} className="text-right tabular" /></Field>
+          <Field label="Baraban, soat"><Input name="drumHours" type="number" min="0" max="24" step="any" defaultValue={x.hours ?? ""} onChange={live("hours")} className="text-right tabular" /></Field>
           {/* Excel importidagi qator: km va soat DT / gaz bo'yicha bo'lingan — gaz qismi alohida, qolgani DT */}
           {entry && (x.kmGas != null || x.hoursGas != null) && <>
-            <Field label="shundan gazda, km" hint="qolgani — DT"><Input name="kmGas" type="number" min="0" step="any" defaultValue={x.kmGas ?? 0} className="text-right tabular" /></Field>
-            <Field label="shundan gazda, soat" hint="qolgani — DT"><Input name="drumHoursGas" type="number" min="0" max="24" step="any" defaultValue={x.hoursGas ?? 0} className="text-right tabular" /></Field>
+            <Field label="shundan gazda, km" hint="qolgani — DT"><Input name="kmGas" type="number" min="0" step="any" defaultValue={x.kmGas ?? 0} onChange={live("kmGas")} className="text-right tabular" /></Field>
+            <Field label="shundan gazda, soat" hint="qolgani — DT"><Input name="drumHoursGas" type="number" min="0" max="24" step="any" defaultValue={x.hoursGas ?? 0} onChange={live("hoursGas")} className="text-right tabular" /></Field>
           </>}
         </>}
 
-        <Field label={`Zapravka, ${x.unit}`}><Input name="refuel" type="number" min="0" max="1000" step="any" defaultValue={val(x.refuel)} className="text-right tabular" /></Field>
-        <Field label="Zapravka narxi" hint={!x.fuelPrice && x.lastPrice ? `bo'sh — ${fmtNum(x.lastPrice, 0)}` : undefined}>
-          <Input name="fuelPrice" type="number" min="0" step="any" defaultValue={x.fuelPrice ?? ""} placeholder={x.lastPrice ? String(x.lastPrice) : ""} className="text-right tabular" />
+        <Field label={`Zapravka, ${moved?.unit ?? x.unit}`}><Input key={keyOf(x.refuel)} name="refuel" type="number" min="0" max="1000" step="any" defaultValue={moved ? "" : val(x.refuel)} onChange={live("refuel")} className="text-right tabular" /></Field>
+        <Field label="Zapravka narxi" hint={!fuelPrice && lastPrice ? `bo'sh — ${fmtNum(lastPrice, 0)}` : undefined}>
+          <Input key={keyOf(x.fuelPrice)} name="fuelPrice" type="number" min="0" step="any" defaultValue={fuelPrice ?? ""} placeholder={lastPrice ? String(lastPrice) : ""} className="text-right tabular" />
         </Field>
-        <Field label="Ta'mir (usta)">{money("repair", x.repair)}</Field>
-        <Field label="Zapchast">{money("parts", x.parts)}</Field>
-        <Field label="Vulkanizator">{money("vulc", x.vulc)}</Field>
-        <Field label="Boshqa xarajat">{money("other", x.other)}</Field>
+        <Field label="Ta'mir (usta)">{costOf("repair")}</Field>
+        <Field label="Zapchast">{costOf("parts")}</Field>
+        <Field label="Vulkanizator">{costOf("vulc")}</Field>
+        <Field label="Boshqa xarajat">{costOf("other")}</Field>
 
         {!cost && <>
           <Field label="Haydovchi haqi" hint={trip && !x.priced && x.suggested ? `taklif — ${fmtNum(x.suggested, 0)}` : undefined}>
@@ -547,12 +618,14 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
         </>}
       </div>
 
+      {moved ? moved.bal != null && <FuelLine label={`${moved.plate}: hozirgi qoldiq`} before={moved.bal} refuel={f.refuel} use={fuelUse(moved.norm, moved.unit === "m³", f)} unit={moved.unit} />
+        : day === x.date && <RowFuelLine x={x} f={f} />}
       <div className="space-y-1 text-xs text-slate-500">
         {x.payLock && <p className="font-medium text-amber-700">{x.payLock} — haq summasi, to&apos;lov turi{entry ? ", haydovchi va oy" : ""} o&apos;zgarmaydi; qolgan ustunlar tuzatiladi.</p>}
         {trip && !ctx?.canPay && <p>Reys haqini dispetcher qo&apos;yadi.</p>}
         {entry && x.approved && !x.payLock && <p>Haq tasdiqlangan: summa, to&apos;lov turi, haydovchi yoki oy o&apos;zgarsa — ish boshqaruvchi qayta tasdiqlaydi.</p>}
         {trip && <p>Sana, haydovchi, tushirish joyi, yuk va kirim — reys va zayavkadan keladi. <Link href={`/trips/${x.id}`} prefetch={false} className="font-medium text-slate-700 hover:underline">Reys kartasi</Link></p>}
-        <p>Baraban sarfi, sarf, qoldiq, yoqilg&apos;i summasi, jami xarajat va foyda saqlagach o&apos;zi qayta hisoblanadi. Avvalgi qiymatlar jurnalda (AuditLog) qoladi.</p>
+        <p>Baraban sarfi, sarf, qoldiq, yoqilg&apos;i puli, jami xarajat va foyda saqlagach o&apos;zi qayta hisoblanadi. Avvalgi qiymatlar jurnalda (AuditLog) qoladi.</p>
       </div>
       <FormError error={state?.error} />
       <div className="flex justify-end gap-2">

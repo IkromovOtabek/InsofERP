@@ -7,7 +7,7 @@ import { CASH_LINK_REF } from "@/lib/logistics-finance";
  *  · kirim — «Transport xizmati» va «Boshqa kirim» (qo'lda yoki kassadan biriktirilgan). Dastavka (zayavka) — varaqda reys
  *    ulushi bo'lib bor; «Obyektda olindi (dastavka)» — o'sha dastavka puli; «Zavod hisobidan o'tkazma» — daromad emas;
  *  · chiqim — mashinaga yozilmagan (transport xarajati yaratilmagan) xarajat: yo'l kira, yollanma texnika, boshqa chiqim.
- *    Yoqilg'i (varaqda norma × narx) va haydovchi haqi (reys narxi) to'lovi — kirmaydi.
+ *    Yoqilg'i (varaqda — zapravka puli) va haydovchi haqi (reys narxi) to'lovi — kirmaydi.
  */
 export const EXTRA_INCOME = ["Transport xizmati", "Boshqa kirim"] as const;
 const SKIP_EXPENSE = ["Yoqilg'i", "Haydovchi haqi"];

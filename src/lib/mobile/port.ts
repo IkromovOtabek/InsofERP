@@ -308,7 +308,7 @@ const textF = (name: string, label: string, v: string | null | undefined): FormF
 /** Tahrir formasi: qator turiga qarab vebdagi qalam oynasi maydonlari (qiymatlari bilan). */
 function ledgerForm(d: LedgerEditData, canPay: boolean): FormField[] {
   const payType: FormField = { name: "payType", label: "Haq turi", type: "select", value: d.payType ?? "", options: [{ value: "", label: "—" }, ...PAY_TYPES.map((t) => ({ value: t, label: DRIVER_PAY_LABEL[t] }))] };
-  const costs = [numF("refuel", `Zapravka, ${d.unit}`, d.refuel), numF("fuelPrice", "Yoqilg'i narxi", d.fuelPrice ?? d.lastPrice), numF("repair", "Ta'mir", d.repair), numF("parts", "Zapchast", d.parts), numF("vulc", "Vulkanizatsiya", d.vulc), numF("other", "Boshqa xarajat", d.other)];
+  const costs = [{ ...numF("refuel", `Zapravka, ${d.unit}`, d.refuel), ...(d.vehicleId ? { hint: `Qatordan oldin qoldiq ${fmtNum(d.balBefore, 1)} ${d.unit}` } : {}) }, numF("fuelPrice", "Yoqilg'i narxi", d.fuelPrice ?? d.lastPrice), numF("repair", "Ta'mir", d.repair), numF("parts", "Zapchast", d.parts), numF("vulc", "Vulkanizatsiya", d.vulc), numF("other", "Boshqa xarajat", d.other)];
   if (d.kind === "cost") return [...costs, textF("note", "Izoh", d.note)];
   // Taklif summa maydonga yozilmaydi (aks holda to'lov turi so'raladi) — yorliqda ko'rinadi, kerak bo'lsa qo'lda kiritiladi
   const payLabel = d.pay == null && d.suggested ? `Haydovchi haqi (taklif ${money(d.suggested)})` : "Haydovchi haqi";
@@ -352,10 +352,11 @@ async function ledgerDetail(user: MobileUser, raw: string): Promise<MobileDetail
       ...(r.trips ? [{ label: "Reys soni", value: String(r.trips) }] : []),
       { label: "Km", value: fmtNum(r.km, 1) },
       ...(r.hours != null ? [{ label: "Baraban soati", value: fmtNum(r.hours, 1) }] : []),
-      ...(r.refuel ? [{ label: "Zapravka", value: `${fmtNum(r.refuel, 1)} ${r.unit}` }] : []),
+      ...(r.refuel ? [{ label: "Zapravka", value: `${fmtNum(r.refuel, 1)} ${r.unit}${r.fuelPrice ? ` · ${money(r.refuel * r.fuelPrice)}` : ""}` }] : []),
+      ...(r.vehicleId ? [{ label: "Yoqilg'i qoldig'i", value: `${fmtNum(r.balBefore, 1)} → ${fmtNum(r.balAfter, 1)} ${r.unit}`, tone: (r.balAfter < 0 ? "danger" : undefined) as Tone }] : []),
       { label: "Haydovchi haqi", value: r.pay != null ? `${money(r.pay)}${r.payType ? ` · ${DRIVER_PAY_LABEL[r.payType]}` : ""}` : r.suggested ? `taklif ${money(r.suggested)}` : "—", tone: r.approved ? "success" : undefined },
       ...(r.payLock ? [{ label: "Haq qotgan", value: r.payLock, tone: "warning" as Tone }] : []),
-      ...(r.repair + r.parts + r.vulc + r.other ? [{ label: "Xarajatlar", value: money(r.repair + r.parts + r.vulc + r.other) }] : []),
+      ...(r.total ? [{ label: "Jami xarajat", value: money(r.total) }] : []),
       ...(seeMoney && r.revenue ? [{ label: "Bajarilgan ish", value: `${money(r.revenue)}${r.revenueType ? ` · ${LEDGER_REVENUE_LABEL[r.revenueType]}` : ""}` }] : []),
       ...opt("Izoh", r.note),
     ],

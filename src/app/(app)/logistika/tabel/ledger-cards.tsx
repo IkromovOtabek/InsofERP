@@ -29,7 +29,7 @@ const REVENUE: Metric[] = [
   { key: "svcCash", label: "Usluga — naqd", of: (r) => r.svcCash },
   { key: "revOther", label: "Obyekt (zavod uchun)", of: (r) => r.revOther },
 ];
-// Xarajat — varaq ustunlari (kassa, jurnal, dispetcher yoqilg'isi ham qatorda). Yoqilg'i normasi xarajat emas — 2026-11-26
+// Xarajat — varaq ustunlari: yoqilg'i puli — qatordagi zapravkalar (litr × narx). Yoqilg'i normasi xarajat emas — 2026-11-26
 const COST: Metric[] = [
   { key: "fuelCost", label: "Yoqilg'i puli", of: (r) => r.fuelCost },
   { key: "repair", label: "Ta'mir", of: (r) => r.repair },
@@ -86,7 +86,7 @@ export function ledgerCardDrill(key: CardKey, tur: string | null, rows: LedgerRo
     const value = tur ? items.reduce((s, i) => s + i.amount, 0) : parts.reduce((s, p) => s + p.value, 0);
     const sl = subLabel(COST, EXTRA_OUT, lbl);
     return { title: `Xarajat (oyliksiz)${sl ? ` — ${sl}` : ""}`, period, value, parts: tur ? [] : parts, items: limit(items),
-      note: "Varaq ustunlari: yoqilg'i puli, ta'mir, zapchast, vulkanizator, boshqa, kassa / jurnal. Haydovchi haqi — Oylikda, yoqilg'i normasi kirmaydi." };
+      note: "Varaq ustunlari: yoqilg'i puli (zapravka: litr × narx), ta'mir, zapchast, vulkanizator, boshqa, kassa / jurnal. Haydovchi haqi — Oylikda, yoqilg'i normasi kirmaydi." };
   }
   if (key === "oylik") {
     const items = rows.filter((r) => r.pay > 0).map((r) => ({ ...rowItem(r, r.pay), sub: [r.amount == null ? "narxsiz — taklif" : r.payType ? PAY_TYPE_LABEL[r.payType] : null, r.approvedAt ? "tasdiqlangan" : null, rowSub(r)].filter(Boolean).join(" · ") }));
@@ -155,6 +155,8 @@ const KIND_LABEL = { trip: "Reys (ECO / tizim)", entry: "Qo'lda qator", cost: "R
 
 /** Varaq qatori — batafsil oyna. `money` — summa huquqi (tushum, xarajat, foyda). */
 export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: LedgerRow; closeHref: string; showMoney: boolean; editHref: string | null }) {
+  // «100 l × 14 000» — faqat summa shu ko'paytmaga teng bo'lsa (boshqa turdagi yoqilg'i ham quyilgan bo'lsa — u izohda)
+  const fuelCalc = r.refuelPrice != null && Math.abs(r.refuel * r.refuelPrice - r.fuelCost) <= r.refuelPrice * 0.06 ? ` (${fmtNum(r.refuel, 1)} ${r.unit} × ${fmtNum(r.refuelPrice, 0)})` : "";
   const link = "inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50";
   return (
     <Modal title={r.no || KIND_LABEL[r.kind]} sub={`${dateTime(r.at)} · ${r.plate}${r.driver ? ` · ${r.driver}` : ""}`} closeHref={closeHref}
@@ -185,9 +187,12 @@ export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: Ledg
         <Row label="Holati">{r.amount == null ? (r.pay > 0 ? `narxsiz — taklif${r.suggestText ? ` (${r.suggestText})` : ""}` : "—") : `${r.payType ? PAY_TYPE_LABEL[r.payType] : "—"} · ${r.approvedAt ? `tasdiqlangan ${date(r.approvedAt)}` : "tasdiq kutmoqda"}`}</Row>
       </Block>
       {showMoney && <>
+        {/* Jami — faqat shu yerda ko'ringan qatorlar yig'indisi */}
         <Block title="Xarajat">
+          <Row label={`Yoqilg'i puli${fuelCalc}`}>{sm(r.fuelCost)}</Row>
           <Row label="Ta'mir">{sm(r.repair)}</Row><Row label="Zapchast">{sm(r.parts)}</Row>
           <Row label="Vulkanizator">{sm(r.vulc)}</Row><Row label="Boshqa">{sm(r.other)}</Row><Row label="Haydovchi haqi">{sm(r.pay)}</Row>
+          <Row label={`Kassa / jurnal${r.fuelOpen >= 1 ? ` (shundan zapravka qilib yozilmagan yoqilg'i ${money(r.fuelOpen)})` : ""}`}>{sm(r.extCost)}</Row>
           <Row label="Jami xarajat" strong>{sm(r.total)}</Row>
         </Block>
         <Block title="Tushum (bajarilgan ish)">

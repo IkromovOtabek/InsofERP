@@ -5,8 +5,9 @@ import { DELIVERY_LOGI_SINCE } from "@/lib/logistics-finance";
  * Logistika hisobi — to'rt raqam, hammasi Hisob varag'i ustunlaridan (foydalanuvchi qarori, 2026-11-28):
  *
  *   Tushum  = Dostavka + Usluga prixod + Obyekt ustunlari (jurnaldagi «Transport xizmati» / «Boshqa kirim» — Usluga'da);
- *   Xarajat = Yoqilg'i puli + Ta'mir + Zapchast + Vulkanizator + Boshqa + Kassa / jurnal ustunlari. Kassadagi «Transport»
- *             chiqimi, Logistika moliya chiqimi va dispetcher omboridan yoqilg'i ham varaq qatorida (`lib/driver-ledger.ts`);
+ *   Xarajat = Yoqilg'i puli + Ta'mir + Zapchast + Vulkanizator + Boshqa + Kassa / jurnal ustunlari. Yoqilg'i puli —
+ *             zapravkalar (litr × narx, dispetcher omboridan ham); kassa yoki Logistika moliyadagi yoqilg'i to'lovidan faqat
+ *             zapravka qilib yozilmagan qismi «Kassa / jurnal» da (2026-12-23, `lib/driver-ledger.ts` → `openFuelPays`);
  *   Oylik   = Haydovchi haqi ustuni;
  *   Qoldiq  = Tushum − Xarajat − Oylik = «Foyda» ustunining jami.
  *

@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { DriverPayType, FuelType, LedgerRevenueType, Prisma, TransportExpenseKind } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { driverLedger, NO_VEHICLE, type LedgerKind, type LedgerRefs, type LedgerRow } from "@/lib/driver-ledger";
+import { driverLedger, fuelNormOf, NO_VEHICLE, type LedgerKind, type LedgerRefs, type LedgerRow } from "@/lib/driver-ledger";
+import type { FuelNorm } from "@/lib/ledger-totals";
 import { driverTariff, monthLocked, priceTrip, suggestPay } from "@/lib/driver-trip-pay";
 import { entrySchema, updateLogisticsEntry } from "@/lib/logistics-entry";
 import { lastFuelPrice } from "@/lib/logistics-costs";
@@ -39,11 +40,15 @@ export type LedgerEditData = {
   /** Excel importidagi qo'lda qator: km / baraban soatining gazda qismi (null — bo'linmagan) */
   kmGas: number | null; hoursGas: number | null;
   refuel: number; fuelPrice: number | null; lastPrice: number | null;
+  /** Yoqilg'i: qatordan oldingi va keyingi qoldiq, shu mashina normasi — oynada yozilayotgan qiymat bilan qayta hisoblanadi (`fuelUse`) */
+  balBefore: number; balAfter: number; norm: FuelNorm;
   /** Haq: qo'lda qatorda — yozilgani, reysda — narxlangan bo'lsa (bo'lmasa `suggested` — taklif) */
   pay: number | null; suggested: number | null; payType: DriverPayType | null; priced: boolean; approved: boolean;
   /** Haq qotgan (kassaga o'tgan naqd / yopilgan oy) — sababi */
   payLock: string | null;
   repair: number; parts: number; vulc: number; other: number;
+  /** Varaqdagi «Jami xarajat» */
+  total: number;
   revenue: number; revenueType: LedgerRevenueType | null; revBank: number; revCash: number; revDebt: number; svcBank: number; svcCash: number; revOther: number;
   note: string; ownCosts: boolean;
 };
@@ -101,7 +106,7 @@ async function payLockOf(r: LedgerRow): Promise<string | null> {
 export async function ledgerEditData(kind: LedgerKind, id: string): Promise<LedgerEditData | { error: string }> {
   const r = await findRow(kind, id);
   if (typeof r === "string") return { error: r };
-  const v = await db.vehicle.findUnique({ where: { id: r.vehicleId }, select: { fuelType: true } });
+  const v = await db.vehicle.findUnique({ where: { id: r.vehicleId }, select: { fuelType: true, fuelNormL100: true, idleNormPerHour: true, gasNormPer100: true, gasIdlePerHour: true } });
   const [payLock, lastPrice] = await Promise.all([payLockOf(r), r.refuelPrice == null ? lastFuelPrice(fuelTypeOf(v?.fuelType, r.unit)) : Promise.resolve(null)]);
   // Izoh yozilmagan qo'lda qatorda `note` = «yuklash → tushirish» — oynada bo'sh (saqlaganda yangi joylardan qayta tuziladi)
   const autoNote = [r.src.pickup, r.src.dropoff].filter(Boolean).join(" → ");
@@ -110,9 +115,9 @@ export async function ledgerEditData(kind: LedgerKind, id: string): Promise<Ledg
     driverId: r.driverId, driver: r.driver,
     pickup: r.kind === "cost" ? "" : r.src.pickup ?? "", dropoff: r.kind === "trip" ? r.dropoff : r.src.dropoff ?? "", address: r.address,
     cargo: r.kind === "trip" ? r.cargo : r.src.cargo ?? "", trips: r.trips, km: r.km, hours: r.workHours, kmGas: r.kmGas, hoursGas: r.hoursGas,
-    refuel: r.refuel, fuelPrice: r.refuelPrice, lastPrice,
+    refuel: r.refuel, fuelPrice: r.refuelPrice, lastPrice, balBefore: r.balBefore, balAfter: r.balAfter, norm: v ? fuelNormOf(v) : null,
     pay: r.kind === "trip" ? (r.src.priced ? r.amount : null) : r.amount, suggested: r.src.suggested, payType: r.payType, priced: r.src.priced, approved: !!r.approvedAt, payLock,
-    repair: r.repair, parts: r.parts, vulc: r.vulc, other: r.other,
+    repair: r.repair, parts: r.parts, vulc: r.vulc, other: r.other, total: r.total,
     revenue: r.revenue, revenueType: r.src.revenueType, revBank: r2(r.revBank), revCash: r2(r.revCash), revDebt: r2(r.revDebt),
     svcBank: r2(r.svcBank), svcCash: r2(r.svcCash), revOther: r2(r.revOther),
     note: r.kind === "entry" && r.src.note === autoNote ? "" : r.src.note ?? "", ownCosts: r.ownCosts,
@@ -125,13 +130,18 @@ type FuelPlan = { ids: string[]; single: string | null; liters: number; price: n
 type CostPlan = { title: string; ids: string[]; single: string | null; amount: number; kind: TransportExpenseKind };
 type Plan = { fuel: FuelPlan | null; costs: CostPlan[]; /** tahrirdan keyin qatorda zapravka yoki xarajat qoladi */ after: boolean };
 
-async function planCosts(r: LedgerRow, d: LedgerEditInput, fuelType: FuelType): Promise<Plan | { error: string }> {
-  const expIds = CATS.flatMap((c) => r.refs[c.key]);
+/**
+ * `moved` — qator boshqa mashinaga o'tkazilyapti: ustunlarda turgan zapravka/xarajat eski mashinaning alohida yozuvi (qatorning
+ * o'ziniki bo'lsa transport o'zgarmaydi) — unga tegilmaydi, oynada yozilgani yangi mashinaga tushadi.
+ */
+async function planCosts(r: LedgerRow, d: LedgerEditInput, fuelType: FuelType, moved = false): Promise<Plan | { error: string }> {
+  const refs: LedgerRefs = moved ? { fuel: [], repair: [], parts: [], vulc: [], other: [] } : r.refs;
+  const expIds = CATS.flatMap((c) => refs[c.key]);
   const [logs, exps] = await Promise.all([
-    r.refs.fuel.length ? db.fuelLog.findMany({ where: { id: { in: r.refs.fuel }, cancelledAt: null }, select: { id: true, liters: true, amount: true, fuelType: true } }) : Promise.resolve([]),
+    refs.fuel.length ? db.fuelLog.findMany({ where: { id: { in: refs.fuel }, cancelledAt: null }, select: { id: true, liters: true, amount: true, fuelType: true } }) : Promise.resolve([]),
     expIds.length ? db.transportExpense.findMany({ where: { id: { in: expIds }, cancelledAt: null }, select: { id: true, amount: true, kind: true } }) : Promise.resolve([]),
   ]);
-  if (logs.length !== r.refs.fuel.length || exps.length !== expIds.length) return { error: STALE };
+  if (logs.length !== refs.fuel.length || exps.length !== expIds.length) return { error: STALE };
 
   let fuel: FuelPlan | null = null;
   const liters = r2(d.refuel ?? 0);
@@ -157,7 +167,7 @@ async function planCosts(r: LedgerRow, d: LedgerEditInput, fuelType: FuelType): 
   })).map((t) => [t.transportExpenseId!, t.docNo]));
   const costs: CostPlan[] = [];
   for (const c of CATS) {
-    const old = exps.filter((x) => r.refs[c.key].includes(x.id));
+    const old = exps.filter((x) => refs[c.key].includes(x.id));
     const want = Math.round(d[c.key] ?? 0);
     if (Math.abs(want - old.reduce((a, x) => a + Number(x.amount), 0)) < 0.5) continue;
     const doc = old.map((x) => paid.get(x.id)).find(Boolean);
@@ -226,11 +236,13 @@ async function applyCosts(tx: Prisma.TransactionClient, plan: Plan, ctx: Ctx, us
 export async function updateLedgerRow(kind: LedgerKind, id: string, d: LedgerEditInput, userId: string, canPay: boolean, opts: { silent?: boolean } = {}): Promise<{ ok: true; note: string } | { error: string }> {
   const r = await findRow(kind, id);
   if (typeof r === "string") return { error: r };
-  const v = await db.vehicle.findUnique({ where: { id: r.vehicleId }, select: { fuelType: true } });
-  const plan = await planCosts(r, d, fuelTypeOf(v?.fuelType, r.unit));
-  if ("error" in plan) return plan;
   // Mashinasiz qator: zapravka/xarajat mashinaga yoziladi — avval transport tanlansin (bo'sh qiymat mashina emas)
   const toVehicle = d.vehicleId && d.vehicleId !== NO_VEHICLE ? d.vehicleId : null;
+  // Transport shu tahrirda tanlansa yoki almashsa — zapravka yangi mashinaning yoqilg'isi va narxida (metan dizel bo'lib tushmasin)
+  const moved = kind === "entry" && !!toVehicle && toVehicle !== r.vehicleId;
+  const v = await db.vehicle.findUnique({ where: { id: moved ? toVehicle : r.vehicleId }, select: { fuelType: true } });
+  const plan = await planCosts(r, d, fuelTypeOf(v?.fuelType, moved ? "l" : r.unit), moved);
+  if ("error" in plan) return plan;
   if (r.vehicleId === NO_VEHICLE && !toVehicle && (plan.fuel || plan.costs.length)) return { error: "Avval transportni tanlang — zapravka va xarajat mashinaga yoziladi" };
   if (d.vehicleId === NO_VEHICLE) d = { ...d, vehicleId: null };
   try {

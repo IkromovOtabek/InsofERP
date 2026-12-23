@@ -2,12 +2,16 @@
 // qator bo'lib yoziladi (zapravka `FuelLog`, ta'mir/zapchast/vulkanizator `TransportExpense` shu qatorga bog'lanadi),
 // bekor qilinsa ular ham bekor bo'ladi; reys qatorida ECO bermagan km / baraban soati qo'lda yoziladi; reysi yo'q mashinaning
 // xarajati «reyssiz» qator bo'lib ko'rinadi. Logistika va dispetcher (`logistika.ledger`), sklad — yo'q.
+// Yoqilg'i xarajati = zapravka puli: kassadagi yoqilg'i to'lovi unga qo'shilmaydi, faqat zapravka qilib yozilmagan qismi
+// alohida xarajat. Yoqilg'i qoldig'i formada va tahrir oynasida varaqdagi bilan bir xil (2026-12-23).
 // Ishga tushirish: npx tsx scripts/qa/b-logi-ledger.mts (b-all.sh ichida)
 import { as, check, summary, fd, q, q1, n1, token } from "./b-client.mjs";
 
 const LA = "(app)/logistika/actions";
 const disp = await as("dispetcher"), logist = await as("logistika"), sklad = await as("sklad"), prorab = await as("prorab");
-const { driverLedger } = await import("../../src/lib/driver-ledger");
+const { driverLedger, fuelBalanceAt, openFuelPays } = await import("../../src/lib/driver-ledger");
+const { fuelUse } = await import("../../src/lib/ledger-totals");
+const { ledgerEditData } = await import("../../src/lib/ledger-edit");
 const { avtoReport } = await import("../../src/lib/fin-report/avto");
 const tag = Date.now() % 1_000_000;
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
@@ -68,7 +72,28 @@ const me = rows.find((x) => x.kind === "entry" && x.id === E);
 check(!!me && me.km === 30 && me.workHours === 4.5 && me.drumUse === 18 && me.use === 33 && me.refuel === 50, "varaq: km 30, baraban 4,5 soat → baraban sarfi 18, jami sarf 33 m³, zapravka 50", me && [me.km, me.workHours, me.drumUse, me.use, me.refuel]);
 check(!!me && me.repair === 100000 && me.vulc === 30000 && me.revOther === 500000 && me.pay === 120000 && me.payType === "CASH", "varaq: ta'mir, vulkanizator, obyekt kirimi, naqd haq", me && [me.repair, me.vulc, me.revOther, me.pay, me.payType]);
 check(!!me && Math.abs(me.balAfter - (me.balBefore + 50 - 33)) < 0.11, "varaq: gaz qoldig'i = oldingi + zapravka − sarf", me && [me.balBefore, me.balAfter]);
-check(!!me && Math.abs(me.profit - (me.revenue - me.total)) < 0.01 && Math.abs(me.total - (me.pay + me.repair + me.parts + me.vulc + me.other)) < 0.01, "varaq: jami xarajat va foyda formulasi");
+check(!!me && Math.abs(me.profit - (me.revenue - me.total)) < 0.01 && Math.abs(me.total - (me.pay + me.repair + me.parts + me.vulc + me.other + me.fuelCost + me.extCost)) < 0.01, "varaq: jami xarajat va foyda formulasi");
+check(!!me && me.fuelCost === 260000 && me.extCost === 0 && me.total === 510000 && me.profit === -10000, "varaq: zapravka 50 × 5 200 = 260 000, jami xarajat 510 000, foyda −10 000", me && [me.fuelCost, me.extCost, me.total, me.profit]);
+
+// Kassadan mashinasiz to'langan yoqilg'i qatorning xarajatini oshirmaydi: qatorda faqat o'z zapravkasi
+{
+  const id = `qa_lfuel_${tag}`;
+  q(`insert into "CashTransaction" (id, date, type, "cashAccountId", amount, category, "subCategory", note, "createdById")
+     select ${lit(id)}, timestamp '${today} 05:00', 'EXPENSE', (select id from "CashAccount" where type='CASH' order by id limit 1), 2466990, 'Transport', 'Yoqilg''i', ${lit(`QA yoqilg'i to'lovi ${tag}`)}, (select id from "User" order by id limit 1)`);
+  const paid = (await sheet()).find((x) => x.id === E);
+  check(!!paid && paid.fuelCost === 260000 && paid.total === 510000 && paid.profit === -10000, "kassadagi mashinasiz yoqilg'i to'lovi (2 466 990) qatorga qo'shilmadi", paid && [paid.fuelCost, paid.extCost, paid.total]);
+  q(`delete from "CashTransaction" where id=${lit(id)}`);
+}
+{
+  const on = (m: number, d: number) => new Date(2026, m - 1, d, 12);
+  const pay = (at: Date, amount: number, vehicleId: string | null = null) => ({ id: "t", at, vehicleId, amount });
+  const fill = (vehicleId: string, at: Date, amount: number) => ({ vehicleId, at, amount });
+  const open = (p: ReturnType<typeof pay>, ...f: ReturnType<typeof fill>[]) => openFuelPays([p], f).get("t") ?? 0;
+  check(open(pay(on(12, 5), 2466990), fill("a", on(12, 3), 1400000), fill("b", on(12, 9), 1066990)) === 0, "yoqilg'i to'lovi oy zapravkalariga teng — alohida xarajat yo'q");
+  check(open(pay(on(12, 5), 2466990), fill("a", on(12, 3), 1400000), fill("a", on(11, 20), 2000000)) === 0, "ortgan qismi oldingi oy zapravkasining (qarz) to'lovi");
+  check(open(pay(on(12, 5), 2466990), fill("a", on(12, 3), 1400000)) === 1066990, "zapravka qilib yozilmagan qismi xarajat bo'lib qoladi");
+  check(open(pay(on(12, 5), 500000, "b"), fill("a", on(12, 3), 1400000)) === 500000, "mashinaga yozilgan to'lov boshqa mashina zapravkasini yopmaydi");
+}
 
 // Faqat km (haqsiz, kirimsiz) qator ham yoziladi — ECO'siz reys; logistika ham qo'sha oladi
 r = await logist.action(`${LA}#createLedgerRowAction`, [undefined, row({ km: 12, drumHours: 2, driverId: "", dropoff: `QA Logist ${tag}` })], P);
@@ -79,12 +104,28 @@ check(rows.filter((x) => x.kind === "entry").length === 2, "varaqda ikkala qo'ld
 
 // Avtotransport tahlili ham shu qatorni ko'radi (reys, km, soat)
 const a = (await avtoReport(from, to, { vehicleId: VEH })).rows[0]!;
+check(Math.round(a.total) === 510000 && Math.round(a.profit) === -10000, "avtotransport: jami xarajat va foyda varaqdagidek", [a.total, a.profit]);
 check(a.trips === 2 && Math.round(a.km) === 42 && Math.round(a.hours * 10) === 65 && Math.round(a.pay) === 120000 && Math.round(a.revenue) === 500000, "avtotransport: 2 reys, 42 km, 6,5 soat, haq va kirim", [a.trips, a.km, a.hours, a.pay, a.revenue]);
+
+// Yoqilg'i qoldig'i: «Qator qo'shish» dagi hozirgi qoldiq va tahrir oynasidagi hisob — varaqdagi bilan bir xil
+{
+  const card = { id: VEH, fuelType: "METHANE", fuelNormL100: 50, idleNormPerHour: 4, gasNormPer100: null, gasIdlePerHour: null };
+  const now2 = (await fuelBalanceAt([VEH], to))(card), last = rows[rows.length - 1]!;
+  check(Math.abs(now2 - last.balAfter) < 0.11 && Math.abs(last.balAfter - 3) < 0.11, "hozirgi qoldiq = varaqdagi oxirgi qoldiq (50 − 33 − 14 = 3 m³)", [now2, last.balAfter]);
+  const d = await ledgerEditData("entry", E), r0 = rows.find((x) => x.id === E)!;
+  check(!("error" in d) && d.balBefore === r0.balBefore && d.balAfter === r0.balAfter && d.total === r0.total && d.norm?.join() === "50,4" && fuelUse(d.norm, d.unit === "m³", d) === r0.use,
+    "tahrir oynasi: qatordan oldingi qoldiq, norma va sarf varaqdagidek", d);
+  // DT / gazga bo'lingan qator: metan — faqat gazda yurgani, dizel — qolgani
+  const split = { km: 100, hours: 5, kmGas: 40, hoursGas: 2 };
+  check(fuelUse([50, 4], true, split) === 28 && fuelUse([50, 4], false, split) === 42 && fuelUse(null, true, split) === null, "sarf formulasi: bo'lingan qator va normasiz mashina");
+}
 
 // ── Sahifa ──
 let g = await disp.get(P);
 const docNo = q1(`select "docNo" from "LogisticsEntry" where id=${lit(E)}`)!;
 check(g.status === 200 && g.text.includes(docNo) && g.text.includes(PLATE) && g.text.includes("Qator qo&#x27;shish"), "hisob varag'i: mashina tabi, qo'lda qator va «Qator qo'shish»", g.status);
+const optOf = (text: string) => text.replace(/\\"/g, '"').match(new RegExp(`"id":"${VEH}"[^{}]*?"bal":(null|-?[\\d.]+)`))?.[1];
+check(optOf(g.text) === "3", "forma ma'lumotida mashinaning hozirgi yoqilg'i qoldig'i — 3 m³", optOf(g.text));
 g = await prorab.get(P);
 check(g.status === 200 && !g.text.includes("Qator qo&#x27;shish"), "ish boshqaruvchi varaqni ko'radi, qator qo'shmaydi", g.status);
 
@@ -183,6 +224,27 @@ if (notDelivered) {
   check(/yetkazilgan reys/.test(r.error ?? ""), "yetkazilmagan reys km'i tuzatilmaydi", r.error);
   r = await disp.action(LE, ["trip", notDelivered, undefined, fd({ km: "10" })], P);
   check(/yetkazilgan reys/.test(r.error ?? ""), "yetkazilmagan reys qatori tahrirlanmaydi", r.error);
+}
+
+// ── Tahrirda boshqa mashina tanlansa (2026-12-23): zapravka yangi mashinaning yoqilg'isi va narxida, eskisining yozuvi joyida ──
+{
+  const { lastFuelPrice } = await import("../../src/lib/logistics-costs");
+  const DIZ = `qa_ldiz_${tag}`, stray = `qa_lstray_${tag}`, mt = token();
+  q(`insert into "Vehicle" (id, plate, type, "isActive", "fuelType", "fuelNormL100") values (${lit(DIZ)}, ${lit(`01D${tag}`)}, 'TRUCK', true, 'DIESEL', 30)`);
+  r = await disp.action(`${LA}#createLedgerRowAction`, [undefined, row({ vehicleId: DIZ, km: 10, clientToken: mt })], P);
+  const M = q1(`select id from "LogisticsEntry" where "clientToken"=${lit(mt)}`) ?? "";
+  // Dizel mashinaning qatorga bog'lanmagan zapravkasi — varaqda shu qatorda turadi
+  q(`insert into "FuelLog" (id, "vehicleId", date, "fuelType", liters, "pricePerL", amount, note, "createdById")
+     select ${lit(stray)}, ${lit(DIZ)}, date, 'DIESEL', 50, 14321, 716050, ${lit(`QA alohida zapravka ${tag}`)}, "createdById" from "LogisticsEntry" where id=${lit(M)}`);
+  check(r.ok && (await sheet(DIZ)).find((x) => x.id === M)?.refuel === 50, "dizel mashina qatorida o'zining alohida 50 l zapravkasi", r.error);
+  const gasPrice = await lastFuelPrice("METHANE");
+  r = await disp.action(LE, ["entry", M, undefined, edit({ vehicleId: VEH, km: 10, drumHours: "", refuel: 50, fuelPrice: "", payAmount: "", payType: "", repair: "", vulc: "", revenue: "", revenueType: "" })], P);
+  const mf = q(`select "vehicleId", "fuelType", liters::float, "pricePerL"::float, amount::int from "FuelLog" where "entryId"=${lit(M)} and "cancelledAt" is null`);
+  check(r.ok && mf.length === 1 && mf[0]![0] === VEH && mf[0]![1] === "METHANE" && mf[0]![2] === "50" && Number(mf[0]![3]) === gasPrice && mf[0]![4] === String(Math.round(50 * gasPrice!)),
+    "qator metan mashinaga o'tdi: 50 m³ metan narxida yozildi (eskisida ham 50 l bo'lsa-da)", [r.error, mf, gasPrice]);
+  const st = q(`select "vehicleId", liters::float, "cancelledAt" is null from "FuelLog" where id=${lit(stray)}`)[0];
+  check(st?.[0] === DIZ && st[1] === "50" && st[2] === "t", "eski mashinaning alohida zapravkasi o'z joyida, o'zgarmadi", st);
+  await disp.action(`${LA}#cancelEntryAction`, [M, "QA sinov tugadi"], P);
 }
 
 // ── Realizatsiya qo'lda qatori → Hisob varag'i (2026-11-26): qator, kirim kassaga, «Qisman», o'chirilsa bekor ──

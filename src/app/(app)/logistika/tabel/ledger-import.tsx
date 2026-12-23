@@ -11,12 +11,12 @@ import type { LinkState, RowResult } from "@/lib/ledger-import";
 import { LEDGER_TEXT_MAX as TEXT_MAX } from "@/lib/ledger-revenue";
 import { cn } from "@/lib/utils";
 import { ledgerImportCheckAction, ledgerImportSaveAction } from "../actions";
-import { useLedgerOptions, type LedgerOptions, type LedgerVehicle } from "./ledger-forms";
+import { FuelBalances, useLedgerOptions, type LedgerOptions, type LedgerVehicle } from "./ledger-forms";
 
 /**
  * Hisob varag'i → «Excel orqali qo'shish»: dispetcher varag'i (Google Sheets / Excel) ko'rinishidagi jadval. Qatorlar
  * Excel'dan nusxalab joylanadi (Ctrl+V — birinchi katakdan butun qator/blok), fayldan yuklanadi yoki shu yerda yoziladi.
- * Yashil ustunlar o'zi hisoblanadi (DT / gaz normasi, yoqilg'i summasi, jami xarajat, daromad, foyda), «Sotuv reysi» —
+ * Yashil ustunlar o'zi hisoblanadi (DT / gaz normasi, yoqilg'i normasi so'mda — nazorat, jami xarajat, daromad, foyda), «Sotuv reysi» —
  * shu mashinaning shu kungi yetkazilgan reysi bilan bog'lanish (serverda, `lib/ledger-import.ts`). Saqlashda bog'langan
  * qator reys qatoriga yoziladi, qolgani — qo'lda qator.
  */
@@ -51,7 +51,7 @@ const COLS: Col[] = [
   { f: "note", label: "Izoh", w: 180 },
   { calc: "dtNorm", label: "DT norma (l)", w: 72 },
   { calc: "gasNorm", label: "Gaz norma (m³)", w: 72 },
-  { calc: "fuelSum", label: "Yoqilg'i summasi (so'm)", w: 100 },
+  { calc: "fuelSum", label: "Yoqilg'i normasi (so'm)", w: 100 },
   { calc: "cost", label: "Jami xarajat (so'm)", w: 100 },
   { calc: "income", label: "Jami daromad (so'm)", w: 100 },
   { calc: "profit", label: "Foyda (so'm)", w: 100 },
@@ -200,7 +200,8 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
       const gasNorm = v?.gas && (kmGas || hGas) ? (kmGas * v.gas[0]) / 100 + hGas * v.gas[1] : null;
       const fuelSum = (dtNorm ?? 0) * (v?.dtPrice ?? 0) + (gasNorm ?? 0) * (v?.gasPrice ?? 0);
       const pay = n0(r, "pay");
-      const cost = fuelSum + pay + n0(r, "repair") + n0(r, "parts") + n0(r, "vulc");
+      // Norma (`fuelSum`) xarajat emas — varaqdagidek: yoqilg'i xarajati zapravka yozilganda tushadi
+      const cost = pay + n0(r, "repair") + n0(r, "parts") + n0(r, "vulc");
       const l = links[r.key];
       const linked = l?.status === "linked";
       const income = linked ? l.trips.reduce((a, t) => a + t.revenue, 0) : n0(r, "svcBank") + n0(r, "svcCash") + n0(r, "svcFree");
@@ -392,6 +393,9 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
   };
 
   const totals = calc.reduce((t, c) => (c.has ? { cost: t.cost + c.cost, income: t.income + c.income, profit: t.profit + c.profit, n: t.n + 1 } : t), { cost: 0, income: 0, profit: 0, n: 0 });
+  // Yoqilg'i qoldig'i: jadvaldagi mashinalar (hali yozilmagan bo'lsa — ochiq varaq mashinasi yoki hammasi)
+  const used = new Set(calc.flatMap((c) => (c.has && c.v ? [c.v.id] : [])));
+  const fuelCars = used.size ? o.vehicles.filter((v) => used.has(v.id)) : tabVehicle ? [tabVehicle] : o.vehicles;
   const cellCls = "border-r border-b border-slate-300/80";
   const inp = "h-7 w-full bg-transparent px-1.5 text-[11px] text-slate-900 outline-none focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 placeholder:text-slate-400";
 
@@ -441,7 +445,7 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
               <FileSpreadsheet size={18} className="text-emerald-600" /> Excel orqali qo&apos;shish — hisob varag&apos;i
               <InfoButton title="Excel orqali qo'shish">
                 <p>Excel yoki Google varag&apos;idan qatorlarni nusxalang va «Sana» katagiga joylang (Ctrl+V) — ustunlar shu tartibda tushadi. Yoki «Fayldan yuklash».</p>
-                <p>Yashil ustunlar o&apos;zi hisoblanadi: DT / gaz normasi — mashina kartasidagi normadan, yoqilg&apos;i summasi — oxirgi zapravka narxidan (taxminiy).</p>
+                <p>Yashil ustunlar o&apos;zi hisoblanadi: DT / gaz normasi — mashina kartasidagi normadan, yoqilg&apos;i normasi so&apos;mda — oxirgi zapravka narxidan. Norma — faqat nazorat, xarajatga qo&apos;shilmaydi: yoqilg&apos;i xarajati zapravka yozilganda tushadi.</p>
                 <p>«Sotuv reysi» — shu mashinaning shu kungi yetkazilgan reysi: TTN yozilsa — shu raqam bo&apos;yicha, yozilmasa — «Qayerga» mijoz nomiga mos reys. Bog&apos;langan qator yangi qator ochmaydi: km, baraban soati, haq va xarajat reys qatoriga yoziladi (bir necha reys bo&apos;lsa — teng bo&apos;lib).</p>
                 <p>Sana bo&apos;sh — tepadagi qator sanasi; mashina bo&apos;sh — ochiq varaq mashinasi; haydovchi bo&apos;sh — mashinaning asosiy haydovchisi; to&apos;lov turi bo&apos;sh — oylik.</p>
               </InfoButton>
@@ -476,6 +480,8 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
             </div>
           </div>
         )}
+
+        <div className="border-b border-slate-200 px-4 py-2 empty:hidden"><FuelBalances vehicles={fuelCars} /></div>
 
         {/* Jadval — dispetcher varag'i ko'rinishida */}
         <div ref={tableRef} data-nav="off" className="min-h-0 flex-1 overflow-auto overscroll-contain">

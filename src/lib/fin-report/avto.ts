@@ -30,6 +30,8 @@ export type AvtoRow = {
   dtNorm: number | null; dtGiven: number; gasNorm: number | null; gasGiven: number;
   fuelSum: number; fuelNormSum: number | null;
   pay: number; repair: number; other: number; total: number;
+  /** `other` ichidan: Hisob varag'idagi «Kassa / jurnal» ustuni — summa va qatorlar soni */
+  ext: number; extRows: number;
   revenue: number; profit: number; perKm: number | null;
   cash: number; mechanic: number; cashDiff: number; supplyTrips: number;
 };
@@ -80,7 +82,7 @@ export async function avtoReport(from: Date, to: Date, opts: { vehicleId?: strin
       r = {
         id, plate: v?.plate ?? "Mashina yo'q", type: v ? VEHICLE_TYPE[v.type] ?? v.type : "", model: v ? [v.brand, v.model].filter(Boolean).join(" ") || null : null,
         trips: 0, km: 0, hours: 0, dtNorm: null, dtGiven: 0, gasNorm: null, gasGiven: 0, fuelSum: 0, fuelNormSum: null,
-        pay: 0, repair: 0, other: 0, total: 0, revenue: 0, profit: 0, perKm: null, cash: 0, mechanic: 0, cashDiff: 0, supplyTrips: 0,
+        pay: 0, repair: 0, other: 0, total: 0, ext: 0, extRows: 0, revenue: 0, profit: 0, perKm: null, cash: 0, mechanic: 0, cashDiff: 0, supplyTrips: 0,
       };
       rows.set(id, r);
     }
@@ -131,6 +133,7 @@ export async function avtoReport(from: Date, to: Date, opts: { vehicleId?: strin
     // Yoqilg'i — haqiqatda berilgan puli (`fuelCost`); `l.fuelSum` (norma × narx) xarajat emas, faqat nazorat
     const repair = l.repair + l.parts, other = l.vulc + l.other + l.extCost;
     r.fuelSum += l.fuelCost; r.pay += l.pay; r.repair += repair; r.other += other; r.revenue += l.revenue;
+    if (l.extCost) { r.ext += l.extCost; r.extRows++; }
     d.fuelSum += l.fuelCost; d.pay += l.pay; d.repair += repair; d.other += other; d.revenue += l.revenue;
   }
   for (const e of manual) {
@@ -176,7 +179,7 @@ export async function avtoReport(from: Date, to: Date, opts: { vehicleId?: strin
     r.dtGiven = r1(r.dtGiven); r.gasGiven = r1(r.gasGiven);
     const parts = [r.dtNorm != null && dtPrice != null ? r.dtNorm * dtPrice : null, r.gasNorm != null && gasPrice != null ? r.gasNorm * gasPrice : null].filter((x): x is number => x != null);
     r.fuelNormSum = parts.length ? r2(parts.reduce((a, b) => a + b, 0)) : null;
-    r.fuelSum = r2(r.fuelSum); r.pay = r2(r.pay); r.repair = r2(r.repair); r.other = r2(r.other); r.revenue = r2(r.revenue);
+    r.fuelSum = r2(r.fuelSum); r.pay = r2(r.pay); r.repair = r2(r.repair); r.other = r2(r.other); r.ext = r2(r.ext); r.revenue = r2(r.revenue);
     r.total = r2(r.fuelSum + r.pay + r.repair + r.other);
     r.profit = r2(r.revenue - r.total);
     r.perKm = r.km > 0 ? r2(r.total / r.km) : null;
@@ -195,7 +198,7 @@ export async function avtoReport(from: Date, to: Date, opts: { vehicleId?: strin
     trips: sum((r) => r.trips), km: sum((r) => r.km), hours: sum((r) => r.hours),
     dtNorm: sumN((r) => r.dtNorm), dtGiven: sum((r) => r.dtGiven), gasNorm: sumN((r) => r.gasNorm), gasGiven: sum((r) => r.gasGiven),
     fuelSum: sum((r) => r.fuelSum), fuelNormSum: null, pay: sum((r) => r.pay), repair: sum((r) => r.repair), other: sum((r) => r.other),
-    total: 0, revenue: sum((r) => r.revenue), profit: 0, perKm: null, cash: sum((r) => r.cash), mechanic: sum((r) => r.mechanic), cashDiff: 0, supplyTrips: sum((r) => r.supplyTrips),
+    total: 0, ext: sum((r) => r.ext), extRows: sum((r) => r.extRows), revenue: sum((r) => r.revenue), profit: 0, perKm: null, cash: sum((r) => r.cash), mechanic: sum((r) => r.mechanic), cashDiff: 0, supplyTrips: sum((r) => r.supplyTrips),
   });
 
   // Kunlar: oraliq boshidan bugungacha (yoki oraliq oxirigacha), har kun alohida qator

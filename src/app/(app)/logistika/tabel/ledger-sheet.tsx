@@ -231,6 +231,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
           <InfoButton title="Hisob varag'i">
             <p>Reys yetkazilganda o&apos;zi tushadi: km — ECO/GPS izi (bo&apos;lmasa zayavka masofasi × 2), baraban soati — haydovchi yoki reys vaqti.</p>
             <p>{canEdit ? "Har katakdagi qalam — shu ustunni, qator oxiridagisi — butun qatorni tahrirlaydi." : "ECO bermagan km — km katagidagi qalam bilan yoziladi."} Sarf — transport normasi, qoldiq — mashina bo&apos;yicha zapravkalar minus sarf.</p>
+            <p>Xarajat — faqat qatorda ko&apos;rinib turgani. Yoqilg&apos;i puli — zapravka litri × narxi; kassadan yoqilg&apos;iga to&apos;langan pul uning ustiga qo&apos;shilmaydi, faqat zapravka qilib yozilmagan qismi «Kassa / jurnal» ustuniga tushadi.</p>
             <p>Ustun nomi yonidagi tugma — Excel kabi filtr va saralash; jami qatori va Excel filtrdagi qatorlar bo&apos;yicha.</p>
             <p><span className="rounded bg-amber-100 px-1 text-amber-800">Sariq</span> — naqd haq.</p>
           </InfoButton>
@@ -283,8 +284,8 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
             {fth("parts", "Zapchast", { right: true, tone: "red" })}
             {fth("vulc", "Vulkanizator", { right: true, tone: "red" })}
             {fth("other", "Boshqa", { right: true, tone: "red" })}
-            {fth("fuelCost", "Yoqilg'i puli", { right: true, tone: "red", title: "Kassa / Logistika moliyadagi yoqilg'i chiqimi (mashinasizi — oy zapravkalari ulushida). Skladdan berilgan yoqilg'i pulga qo'shilmaydi — u kassada hisoblangan" })}
-            {fth("extCost", "Kassa / jurnal", { right: true, tone: "red", title: "Kassadagi «Transport» chiqimi va Logistika moliyadagi mashinaga yozilmagan chiqim — izohda batafsil" })}
+            {fth("fuelCost", "Yoqilg'i puli", { right: true, tone: "red", title: "Qatordagi zapravkalar puli: litr × narx (dispetcher omboridan berilgani ham)" })}
+            {fth("extCost", "Kassa / jurnal", { right: true, tone: "red", title: "Kassadagi «Transport» chiqimi va Logistika moliyadagi chiqim — izohda batafsil. Yoqilg'i to'lovining faqat zapravka qilib yozilmagan qismi kiradi" })}
             {money ? <>
               {fth("rev-bank", "Perech.", { right: true, tone: "green", title: "Perechisleniye" })}
               {fth("rev-cash", "Naqd", { right: true, tone: "green" })}
@@ -338,7 +339,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
                 <SheetTd right tone="red">{ed("parts", "Zapchast", <N v={r.parts} />, true)}</SheetTd>
                 <SheetTd right tone="red">{ed("vulc", "Vulkanizator", <N v={r.vulc} />, true)}</SheetTd>
                 <SheetTd right tone="red">{ed("other", "Boshqa xarajat", <N v={r.other} />, true)}</SheetTd>
-                <SheetTd right tone="red"><N v={r.fuelCost} /></SheetTd>
+                <SheetTd right tone="red">{ed("fuel", "Yoqilg'i: zapravka va narxi", <N v={r.fuelCost} />, true)}</SheetTd>
                 <SheetTd right tone="red"><N v={r.extCost} /></SheetTd>
                 <SheetTd right tone="red" strong><N v={r.total} /></SheetTd>
                 {revCols.map((c) => (
