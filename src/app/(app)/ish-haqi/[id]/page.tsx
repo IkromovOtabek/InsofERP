@@ -146,7 +146,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                           {b.piece && <div>Sdelka · {b.piece.brigade}: fond {money(b.piece.pool)}, ulushi {b.piece.share}% ({b.piece.units.map((u) => `${u.product} ${u.qty} × ${money(u.rate)}`).join("; ")})</div>}
                           {final && <div>Norma {b.normDays} kun · keldi {b.presentDays} · ta&apos;til {b.paidLeaveDays}{b.unpaidLeaveDays ? ` (+${b.unpaidLeaveDays} o'z hisobidan)` : ""} · kasal {b.sickDays} ({b.sickPct}%) · sababsiz {b.absentDays} · kunlik o&apos;rtacha {money(b.dailyAvg)}</div>}
                           {b.holidayDays ? <div className="text-emerald-700">Bayram kuni ishladi: {b.holidayDays} kun — 2 kunlik hisoblandi (+{b.holidayExtra} kun)</div> : null}
-                          {b.rules.map((h, i) => <div key={`${h.rule}-${i}`} className={h.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>{h.rule}: {h.detail} = {money(h.amount)}</div>)}
+                          {b.rules.map((h, i) => <div key={`${h.rule}-${i}`} className={h.kind === "BONUS" || h.amount < 0 ? "text-emerald-700" : "text-red-700"}>{h.rule}: {h.detail} = {h.amount < 0 ? `+${money(-h.amount)}` : money(h.amount)}</div>)}
                           {b.manual.map((m) => <div key={m.id} className={m.kind === "BONUS" ? "text-emerald-700" : "text-red-700"}>Qo&apos;lda: {m.reason} = {money(m.amount)}</div>)}
                           {b.advances.map((a, i) => <div key={`${a.docNo}-${i}`}>Avans {a.docNo}: {money(a.amount)}</div>)}
                           {b.warnings.map((w, i) => <div key={`${w}-${i}`} className="text-amber-700">{w}</div>)}
@@ -172,7 +172,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                     {l.paidAt && !l.docOnly && !l.cashTxId && (
                       <div className="mt-1 text-sm">
                         {canEditPaid ? <EditSum value={n(l.paid)} label={l.employee.fullName} action={editNoCashPaidAction.bind(null, run.id, l.id)} /> : money(n(l.paid))}
-                        {n(l.paid) !== n(l.net) && <div className="text-xs text-amber-700">hisobdan {money(Math.abs(n(l.paid) - n(l.net)))} {n(l.paid) > n(l.net) ? "ko'p" : "kam"}</div>}
+                        {n(l.paid) !== n(l.net) && <div className="text-xs text-amber-700">hisobdan {money(Math.abs(n(l.paid) - n(l.net)))} {n(l.paid) > n(l.net) ? "ko'p" : "kam"}{final ? (n(l.paid) > n(l.net) ? " — keyingi oyda ushlanadi" : " — keyingi oyda qo'shiladi") : ""}</div>}
                       </div>
                     )}
                     {tripPay.has(l.employee.id) && <div className="mt-1"><DriverGivenCell driverId={l.employee.id} month={run.month} given={logiGiven?.given ?? null} payOpts={logiGiven?.payOpts ?? null} canUndo={logiUndo} compact /></div>}</Td>

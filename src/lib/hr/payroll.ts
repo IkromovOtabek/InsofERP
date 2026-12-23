@@ -39,6 +39,7 @@ import { allocate, ledgersFor, staffCashFor, type StaffCash } from "./deductions
  *   − JShDS (gross × %) − jarima (qoidalar + qo'lda + brigada braki ulushi + o'tgan oydan qarz) − shu oy to'langan avanslar = qo'lga
  *   O'tgan oydan qarz: xodimning eng so'nggi tasdiqlangan (APPROVED / PAID) oy yakuni vedomostida qo'lga manfiy bo'lsa —
  *   shu summa ushlanadi; yana yetmasa qolgani keyingi oyga o'tadi (zanjir, xodim bir oy ishlamasa ham yo'qolmaydi).
+ *   Kassasiz berilgani tahrirlangan bo'lsa (berilgan ≠ qo'lga) — farqi ham shunday: ko'pi ushlanadi, kami soliqsiz qo'shiladi.
  *   INPS (gross × 0,1%) — JShDS ichidan o'tkaziladi, qo'lga summaga ta'sir qilmaydi; ijtimoiy soliq — ish beruvchi.
  */
 
@@ -173,21 +174,8 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     }),
   ]);
   const brak = kind === "FINAL" ? await brigadeDefectSums(dayStart(from), dayEnd(to), legacyPiece) : new Map<string, { qty: number; sum: number; count: number }>();
-  // O'tgan oylardan ushlanmay qolgan qarz — har xodimning eng so'nggi tasdiqlangan oy yakuni qatori (qoralama / bekor qilingan hisobga olinmaydi)
-  const debtOf = new Map<string, { amount: number; docNo: string; month: string }>();
-  if (kind === "FINAL") {
-    const prev = await db.payrollLine.findMany({
-      where: { employeeId: { in: ids }, run: { kind: "FINAL", month: { lt: month }, status: { in: ["APPROVED", "PAID"] } } },
-      orderBy: { run: { month: "desc" } },
-      select: { employeeId: true, net: true, run: { select: { docNo: true, month: true } } },
-    });
-    const seen = new Set<string>();
-    for (const l of prev) {
-      if (seen.has(l.employeeId)) continue;
-      seen.add(l.employeeId);
-      if (num(l.net) < 0) debtOf.set(l.employeeId, { amount: -num(l.net), docNo: l.run.docNo, month: l.run.month });
-    }
-  }
+  // O'tgan oy yakunidan o'tgan qoldiq: ushlanmay qolgan qarz yoki kassasiz kam / ko'p berilgan farq
+  const carryOf = kind === "FINAL" ? await prevCarry(month, ids) : new Map<string, Carry>();
   // Xodim qarzi (nasiya) — shu oy ulushi (`lib/hr/employee-debt.ts`)
   const nasiya = kind === "FINAL" ? await debtsDue(month, ids) : [];
   // Qarz qoldiqlari va ijro/aliment yozuvlari — Ushlanmalar jadvalidagi qo'lda summa taqsimoti va avtomatik aliment uchun
@@ -336,10 +324,11 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
         hits.push({ rule: "Brigada braki", kind: "PENALTY", amount: it.brak, days: 0, detail: `${it.brigade}: brak × ${it.hours} soat ulushi` });
         penalty += it.brak;
       }
-      const debt = debtOf.get(e.id);
-      if (debt) {
-        hits.push({ rule: "O'tgan oydan qarz", kind: "PENALTY", amount: r0(debt.amount), days: 0, detail: `${debt.docNo} (${monthTitle(debt.month)}) — ushlanmay qolgan` });
-        penalty += debt.amount;
+      const carry = carryOf.get(e.id);
+      if (carry) {
+        // Kam berilgani — manfiy ushlanma (bonus emas): soliq o'tgan oyda ushlangan, ikki marta olinmasin
+        hits.push({ rule: carry.amount > 0 ? CARRY_DEBT_RULE : CARRY_UNDER_RULE, kind: "PENALTY", amount: carry.amount, days: 0, detail: `${carry.docNo} (${monthTitle(carry.month)}) — ${carry.why}` });
+        penalty += carry.amount;
       }
       // Ushlanmalar jadvalida «Qarz to'lovi» yozilgan bo'lsa — jadval ulushi o'rniga o'sha summa (pastda, qo'lda yozuvlar bilan)
       const loanManual = manual.filter((x) => x.employeeId === e.id && x.category === "LOAN").reduce((sm, x) => sm + num(x.amount), 0);
@@ -456,6 +445,50 @@ function minutesFor(a: { checkIn: string | null; checkOut: string | null; date: 
 export const STAFF_CASH_RULE = "Kassadan berilgan";
 /** To'y puli — sozlamadagi summa, avtomatik (Ushlanmalar jadvalida yozilmasa) */
 export const FUND_RULE = "To'y puli";
+
+/** O'tgan oy yakunidan qarz (ushlanadi) va kam berilgan qoldiq (manfiy ushlanma — qo'lgaga qo'shiladi); C2026 «Boshqa» ustuni. */
+export const CARRY_DEBT_RULE = "O'tgan oydan qarz";
+export const CARRY_UNDER_RULE = "O'tgan oydan qoldiq";
+type Carry = { amount: number; docNo: string; month: string; why: string };
+
+/**
+ * Oldingi oy yakunidan o'tadigan summa (musbat — ushlanadi, manfiy — qo'shiladi): har xodimning eng so'nggi tasdiqlangan
+ * oy yakuni qatori. «Qo'lga» manfiy — ushlanmay qolgan qarz; kassasiz berilgani tahrirlangan (`editNoCashPaid`) — farqi.
+ */
+async function prevCarry(month: string, ids: string[]): Promise<Map<string, Carry>> {
+  const prev = await db.payrollLine.findMany({
+    where: { employeeId: { in: ids }, run: { kind: "FINAL", month: { lt: month }, status: { in: ["APPROVED", "PAID"] } } },
+    orderBy: { run: { month: "desc" } },
+    select: { employeeId: true, net: true, paid: true, paidAt: true, docOnly: true, run: { select: { docNo: true, month: true } } },
+  });
+  const out = new Map<string, Carry>();
+  const seen = new Set<string>();
+  for (const l of prev) {
+    if (seen.has(l.employeeId)) continue;
+    seen.add(l.employeeId);
+    const net = num(l.net), diff = l.paidAt && !l.docOnly ? r0(num(l.paid) - net) : 0;
+    if (net < 0) out.set(l.employeeId, { amount: r0(-net), docNo: l.run.docNo, month: l.run.month, why: "ushlanmay qolgan" });
+    else if (diff !== 0) out.set(l.employeeId, { amount: diff, docNo: l.run.docNo, month: l.run.month, why: `hisob ${money(net)}, berilgan ${money(num(l.paid))}` });
+  }
+  return out;
+}
+
+/** Qoralama oy yakunidagi o'tgan oy qoldig'i hozirgisiga mos emasmi (hisobdan keyin tahrirlangan) — eskirgan xodim. */
+async function carryStale(runId: string, month: string): Promise<string | null> {
+  const lines = await db.payrollLine.findMany({ where: { runId }, select: { employeeId: true, breakdown: true, employee: { select: { fullName: true } } } });
+  const now = await prevCarry(month, lines.map((l) => l.employeeId));
+  const bad = lines.find((l) => {
+    const was = (breakdownOf(l.breakdown)?.rules ?? []).filter((h) => h.rule === CARRY_DEBT_RULE || h.rule === CARRY_UNDER_RULE).reduce((s, h) => s + h.amount, 0);
+    return was !== (now.get(l.employeeId)?.amount ?? 0);
+  });
+  return bad ? `Vedomost hisoblangandan keyin o'tgan oydan qoldiq (${bad.employee.fullName}) o'zgargan — avval «Qayta hisoblash» ni bosing` : null;
+}
+
+/** Shu xodimlarning keyingi oy yakuni yopilganmi — o'tgan oy farqi unda hisobga olingan, endi o'zgarmasin. */
+const laterFinal = (tx: Prisma.TransactionClient, month: string, employeeIds: string[]) => tx.payrollLine.findFirst({
+  where: { employeeId: { in: employeeIds }, run: { kind: "FINAL", month: { gt: month }, status: { in: ["SUBMITTED", "APPROVED", "PAID"] } } },
+  select: { employee: { select: { fullName: true } }, run: { select: { docNo: true } } },
+});
 
 const pieceBrigades = (emps: Emp[]) => [...new Set(emps.filter((e) => e.payType === "PIECE").map((e) => e.brigadeId).filter((x): x is string => !!x))];
 
@@ -586,6 +619,8 @@ export async function submitRun(id: string, user: PayrollWho) {
   // Oy yakuni avans / alohida to'lovlarni faqat to'langanini ushlaydi (`calculate`): to'lanmagani yakun yopilgach to'lansa
   // yoki hisobdan keyin to'langan bo'lsa — hech qaysi vedomostda ushlanmay qoladi (ikki marta to'lov)
   if (cur?.kind === "FINAL") {
+    const carry = await carryStale(id, cur.month);
+    if (carry) return { error: carry };
     const other = { month: cur.month, kind: { in: ["ADVANCE", "EXTRA"] as PayrollKind[] } };
     const pending = await db.payrollLine.findFirst({ where: { paidAt: null, net: { gt: 0 }, run: { ...other, status: { in: ["SUBMITTED", "APPROVED"] } } }, select: { run: { select: { docNo: true } } } });
     if (pending) return { error: `${pending.run.docNo} (avans / alohida to'lov) hali to'lanmagan — avval to'lang yoki bekor qiling, keyin yakuniy vedomostni qayta hisoblang` };
@@ -666,6 +701,8 @@ export async function approveRun(id: string, user: PayrollWho) {
   const cur = await db.payrollRun.findUnique({ where: { id }, select: { kind: true, month: true, calculatedAt: true } });
   const stale = cur ? await staleReason(cur) : null;
   if (stale) return { error: `${stale} (avval qoralamaga qaytaring)` };
+  const carry = cur?.kind === "FINAL" ? await carryStale(id, cur.month) : null;
+  if (carry) return { error: `${carry} (avval qoralamaga qaytaring)` };
   return wrap(async () => {
     const r = await transition(id, ["SUBMITTED"], { status: "APPROVED", approvedById: user.userId, approvedAt: new Date() }, user.userId, "approve");
     await markDocOnlyPaid(id, user.userId);
@@ -794,7 +831,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
 
 /**
  * Kassasiz «berildi» qatorida haqiqatda berilgan summani tuzatish (`paid`): kassa yozuvi yo'q, hisoblangan «Qo'lga» (`net`)
- * o'zgarmaydi — farqi jadvalda ko'rinadi. Kassadan to'langan va «hujjat uchun» qatorlar tahrirlanmaydi. Avans / alohida
+ * o'zgarmaydi. Oy yakunida farqi keyingi oy yakuniga o'tadi (`prevCarry`), u yopilgan bo'lsa tahrir rad etiladi. Kassadan to'langan va «hujjat uchun» qatorlar tahrirlanmaydi. Avans / alohida
  * to'lov — oy yakuni yopilgan bo'lsa rad etiladi (u eski summani ushlab bo'lgan).
  */
 export async function editNoCashPaid(id: string, lineId: string, amountText: string, user: PayrollWho) {
@@ -804,7 +841,7 @@ export async function editNoCashPaid(id: string, lineId: string, amountText: str
   return wrap(async () => db.$transaction(async (tx) => {
     // `payRun` / `unpayRun` bilan bir xil qulf
     await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
-    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, paid: true, net: true, paidAt: true, cashTxId: true, cardTxId: true, docOnly: true, employee: { select: { fullName: true } }, run: { select: { month: true, kind: true, status: true } } } });
+    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, employeeId: true, paid: true, net: true, paidAt: true, cashTxId: true, cardTxId: true, docOnly: true, employee: { select: { fullName: true } }, run: { select: { month: true, kind: true, status: true } } } });
     if (!line) throw new PayrollError("Qator topilmadi");
     if (!line.paidAt || (line.run.status !== "APPROVED" && line.run.status !== "PAID")) throw new PayrollError("Bu qator hali berilmagan");
     if (line.cashTxId || line.cardTxId) throw new PayrollError("Kassadan to'langan summa tahrirlanmaydi — avval to'lovni bekor qiling (direktor)");
@@ -812,6 +849,9 @@ export async function editNoCashPaid(id: string, lineId: string, amountText: str
     if (line.run.kind !== "FINAL") {
       const fin = await tx.payrollRun.findFirst({ where: { month: line.run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { docNo: true } });
       if (fin) throw new PayrollError(`${fin.docNo} (oy yakuni) yopilgan — bu summa u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+    } else {
+      const later = await laterFinal(tx, line.run.month, [line.employeeId]);
+      if (later) throw new PayrollError(`${later.run.docNo} (keyingi oy yakuni) yopilgan — farq unga o'tmay qoladi. Avval o'sha vedomost qoralamaga qaytarilsin`);
     }
     const old = num(line.paid);
     if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
@@ -850,7 +890,7 @@ export async function unpayRun(id: string, input: { lineIds?: string[] | null; r
       await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
       const lines = await tx.payrollLine.findMany({
         where: { runId: id, paidAt: { not: null }, ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
-        select: { id: true, paid: true, paidAt: true, paidById: true, cashTxId: true, cardTxId: true, employeeId: true, employee: { select: { fullName: true } } },
+        select: { id: true, paid: true, net: true, paidAt: true, paidById: true, cashTxId: true, cardTxId: true, employeeId: true, employee: { select: { fullName: true } } },
       });
       if (!lines.length) throw new PayrollError("Bekor qilinadigan to'lov yo'q — qatorlar to'lanmagan yoki allaqachon qaytarilgan");
       // Naqd va plastik chiqimlari (plastik alohida bo'lsa — `cardTxId`); kassasiz berilgan qatorda chiqim yo'q — faqat bo'shatiladi
@@ -861,6 +901,11 @@ export async function unpayRun(id: string, input: { lineIds?: string[] | null; r
       if (rest.length) throw new PayrollError(`Bitta to'lov (chiqim) bo'linmaydi — u bilan birga to'langan: ${rest.map((l) => l.employee.fullName).join(", ")}. Ularni ham belgilang`);
       const cts = await tx.cashTransaction.findMany({ where: { id: { in: txIds } }, orderBy: { cashAccountId: "asc" } });
       if (cts.length !== txIds.length || cts.some((c) => c.refType !== PAYROLL_REF || c.refId !== id)) throw new PayrollError("To'lov chiqimi topilmadi yoki boshqa hujjatga tegishli — sahifani yangilang");
+
+      // Oy yakuni: berilgani hisobdan farqli qator keyingi oy yakunida hisobga olingan bo'lsa — qaytarilsa farq ikki marta hisoblanadi
+      const diff = run.kind === "FINAL" ? lines.filter((l) => num(l.paid) !== num(l.net)).map((l) => l.employeeId) : [];
+      const later = diff.length ? await laterFinal(tx, run.month, diff) : null;
+      if (later) throw new PayrollError(`${later.employee.fullName}: berilgan summa farqi ${later.run.docNo} (keyingi oy yakuni) ga o'tgan — avval o'sha vedomost qoralamaga qaytarilsin`);
 
       // Avans / alohida to'lov boshqa vedomostda ushlangan bo'lsa (`calculate` → advances): o'sha vedomost qoralama bo'lsin
       let recalc: string[] = [];

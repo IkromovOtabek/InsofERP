@@ -251,14 +251,14 @@ async function payslipDetail(user: MobileUser, runId: string): Promise<MobileDet
     { label: "Hisoblangan", value: money(n(l.gross)) },
     ...(n(l.incomeTax) ? [{ label: "JShDS", value: `−${money(n(l.incomeTax))}` }] : []),
     // Ushlanmalar turi bo'yicha — vedomost (C2026) ustunlari bilan bir xil (`lib/hr/vedomost-sheet.ts`)
-    ...DEDUCTION_KEYS.filter((k) => ded[k]).map((k) => ({ label: sheetColLabel(k), value: `−${money(ded[k])}`, tone: "danger" as Tone })),
+    ...DEDUCTION_KEYS.filter((k) => ded[k]).map((k) => ({ label: sheetColLabel(k), value: `${ded[k] < 0 ? "+" : "−"}${money(Math.abs(ded[k]))}`, tone: (ded[k] < 0 ? "success" : "danger") as Tone })),
     ...(n(l.advanceDeducted) ? [{ label: "Berilgan avans", value: `−${money(n(l.advanceDeducted))}` }] : []),
     ...(led.debtLeft ? [{ label: "Qarz qoldig'i (hozir)", value: money(led.debtLeft), tone: "warning" as Tone }] : []),
     ...(led.withholds.length ? [{ label: "Ijro / aliment qoldig'i (hozir)", value: led.withholdLeft ? money(led.withholdLeft) : "muddatsiz", tone: "warning" as Tone }] : []),
   ];
   const detailRows = [
     ...(b?.advanceFormula ? [{ id: "f", title: b.advanceFormula }] : []),
-    ...(b?.rules ?? []).map((h, i) => ({ id: `r${i}`, title: deductionRuleTitle(h.rule), subtitle: h.detail, right: `${h.kind === "BONUS" ? "+" : "−"}${money(h.amount)}`, tone: (h.kind === "BONUS" ? "success" : "danger") as Tone })),
+    ...(b?.rules ?? []).map((h, i) => ({ id: `r${i}`, title: deductionRuleTitle(h.rule), subtitle: h.detail, right: `${h.kind === "BONUS" || h.amount < 0 ? "+" : "−"}${money(Math.abs(h.amount))}`, tone: (h.kind === "BONUS" || h.amount < 0 ? "success" : "danger") as Tone })),
     ...(b?.manual ?? []).map((m) => {
       const t = m.kind === "BONUS" ? "Bonus" : deductionLabel(m.category) ?? "Jarima";
       return { id: m.id, title: t, subtitle: m.reason && m.reason !== t ? m.reason : undefined, right: `${m.kind === "BONUS" ? "+" : "−"}${money(m.amount)}`, tone: (m.kind === "BONUS" ? "success" : "danger") as Tone };
