@@ -19,7 +19,6 @@ import { tripPayByEmployee } from "@/lib/driver-pay";
 import { PayDesk, PayRowButton } from "./pay-desk";
 import { EditSum } from "../edit-sum";
 import { editNoCashPaidAction } from "../actions";
-import { tabelLock } from "@/lib/hr/tabel-lock";
 import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
 import { DriverGivenCell, driverGivenData } from "../driver-given";
 
@@ -75,8 +74,8 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
     g.amount += n(l.paid);
     g.lines.push({ id: l.id, fullName: l.employee.fullName });
   }
-  // Kassasiz berilgan summani tuzatish; avans / alohida to'lov — oy yakuni yopilmagan bo'lsa
-  const canEditPaid = canPayNoCash(s) && (run.status === "APPROVED" || run.status === "PAID") && (final || !(await tabelLock(run.month)));
+  // Kassasiz berilgan summani tuzatish; avans / alohida to'lov — oy yakuni yopilgan bo'lsa u ham tuzatiladi
+  const canEditPaid = canPayNoCash(s) && (run.status === "APPROVED" || run.status === "PAID");
   // Kassir: jadvalning o'zida har qatorda «Berdim» (kassa tanlovi jadval ustida)
   const DeskWrap = ({ children }: { children: ReactNode }) => canPay && unpaid.length > 0
     ? <PayDesk runId={run.id} accounts={accounts} needBank={unpaid.some((l) => n(l.cardAmount) > 0)} allowNoCash={canPayNoCash(s)}>{children}</PayDesk>

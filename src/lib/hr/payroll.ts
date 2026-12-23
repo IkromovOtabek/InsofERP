@@ -40,7 +40,7 @@ import { allocate, ledgersFor, staffCashFor, type StaffCash } from "./deductions
  *   O'tgan oydan qarz: xodimning eng so'nggi tasdiqlangan (APPROVED / PAID) oy yakuni vedomostida qo'lga manfiy bo'lsa —
  *   shu summa ushlanadi; yana yetmasa qolgani keyingi oyga o'tadi (zanjir, xodim bir oy ishlamasa ham yo'qolmaydi).
  *   Kassasiz berilgani tahrirlangan bo'lsa (berilgan ≠ qo'lga) — farqi ham shunday: ko'pi ushlanadi, kami soliqsiz qo'shiladi.
- *   Yopilgan oy avansi tuzatilsa ham farqi shu yo'l bilan keyingi oyga o'tadi.
+ *   Oy yakuni yopilgandan keyin avans summasi tuzatilsa — shu oyning o'z yakuni tuzatiladi (`applyAdvanceToFinal`), keyingi oyga o'tmaydi.
  *   INPS (gross × 0,1%) — JShDS ichidan o'tkaziladi, qo'lga summaga ta'sir qilmaydi; ijtimoiy soliq — ish beruvchi.
  */
 
@@ -404,7 +404,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     const inps = kind === "FINAL" ? r0((gross * Number(st.inpsPct)) / 100) : 0;
     const employerTax = kind === "FINAL" ? r0((gross * Number(st.socialTaxPct)) / 100) : 0;
     const net = kind === "FINAL" ? gross - incomeTax - r0(penalty) - r0(advanceSum) : Math.max(0, gross - r0(advanceSum));
-    if (kind === "FINAL" && net < 0) warnings.push(`Ushlanmalar hisoblangandan ko'p — xodim qarzi ${money(-net)}: vedomost tasdiqlangach keyingi oy yakunida ushlanadi`);
+    if (kind === "FINAL" && net < 0) warnings.push(debtWarning(net));
 
     // Plastik qismi — faqat oy yakunida (avans naqd, Excel'dagidek), qo'lga tegadigandan oshmaydi
     const cardAmount = kind === "FINAL" && !e.docOnly ? Math.max(0, Math.min(net, r0(num(e.cardAmount)))) : 0;
@@ -447,13 +447,17 @@ export const STAFF_CASH_RULE = "Kassadan berilgan";
 /** To'y puli — sozlamadagi summa, avtomatik (Ushlanmalar jadvalida yozilmasa) */
 export const FUND_RULE = "To'y puli";
 
+const DEBT_WARNING = "Ushlanmalar hisoblangandan ko'p";
+const debtWarning = (net: number) => `${DEBT_WARNING} — xodim qarzi ${money(-net)}: vedomost tasdiqlangach keyingi oy yakunida ushlanadi`;
+
 /** O'tgan oy yakunidan qarz (ushlanadi) va kam berilgan qoldiq (manfiy ushlanma — qo'lgaga qo'shiladi); C2026 «Boshqa» ustuni. */
 export const CARRY_DEBT_RULE = "O'tgan oydan qarz";
 export const CARRY_UNDER_RULE = "O'tgan oydan qoldiq";
 type Carry = { amount: number; docNo: string; month: string; why: string };
 
 /**
- * Oy yakunida ushlangan avans keyin tuzatilgan bo'lsa (`editGivenAdvance`, yopilgan oy) — farqi: hozirgi berilgan − ushlangan.
+ * Oy yakunida ushlangan avans keyin tuzatilgan, lekin yakunga hali o'tkazilmagan bo'lsa (2026-12-23 gacha tahrirlar shunday
+ * qolgan; yangilari — `applyAdvanceToFinal`) — farqi: hozirgi berilgan − ushlangan.
  * Avans varaqasi yakundagi `breakdown.advances` bilan hujjat raqami bo'yicha solishtiriladi.
  */
 async function advanceDrift(tx: Prisma.TransactionClient | typeof db, lines: { employeeId: string; breakdown: unknown }[]) {
@@ -474,7 +478,7 @@ async function advanceDrift(tx: Prisma.TransactionClient | typeof db, lines: { e
   return out;
 }
 
-/** Yopilgan oy avansi (varaqa bo'yicha): yakunda ushlangan summa va farq o'tadigan keyingi oy yakuni yopilgan bo'lsa — raqami. */
+/** Yopilgan oy avansi (varaqa / avans vedomosti bo'yicha): yakunda ushlangan summa va keyingi oy yakuni yopilgan bo'lsa — raqami (tuzatib bo'lmaydi). */
 export async function closedAdvance(tx: Prisma.TransactionClient | typeof db, month: string, docNo: string, employeeIds: string[]) {
   const status = { in: ["SUBMITTED", "APPROVED", "PAID"] as PayrollStatus[] };
   const [fin, later] = await Promise.all([
@@ -486,6 +490,53 @@ export async function closedAdvance(tx: Prisma.TransactionClient | typeof db, mo
     const a = breakdownOf(l.breakdown)?.advances.find((x) => x.docNo === docNo);
     return a ? [[l.employeeId, { held: a.amount, later: laterOf.get(l.employeeId) ?? null }] as const] : [];
   }));
+}
+
+/**
+ * Yopilgan oy avansi tuzatildi — farqi shu oyning o'z yakuniga: xodim qatorida ushlangan avans va «Qo'lga» yangilanadi,
+ * hisoblangan / soliq / boshqa ushlanmalar o'zgarmaydi. Berib bo'lingan qatorda berilgani o'zgarmaydi (pul harakati yo'q) —
+ * farqi vedomostda ko'rinadi. To'lanadigan summa paydo bo'lsa yopilgan vedomost yana to'lovga ochiladi.
+ */
+export async function applyAdvanceToFinal(tx: Prisma.TransactionClient, a: { month: string; docNo: string; employeeId: string; amount: number }, userId: string): Promise<{ error: string } | { note: string }> {
+  const status = { in: ["SUBMITTED", "APPROVED", "PAID"] as PayrollStatus[] };
+  // Shu avansni ushlagan yakun — `closedAdvance` bilan bir xil (xodim qatori bo'yicha)
+  const own = await tx.payrollLine.findMany({ where: { employeeId: a.employeeId, run: { month: a.month, kind: "FINAL", status } }, select: { breakdown: true, run: { select: { id: true, docNo: true } } } });
+  const fin = own.find((l) => breakdownOf(l.breakdown)?.advances.some((x) => x.docNo === a.docNo))?.run;
+  if (!fin) return { error: `${monthTitle(a.month)} oy yakuni yopilgan, bu avans esa u yerda ushlanmagan — avval oy yakuni vedomosti qoralamaga qaytarilsin` };
+  // `payRun` / `unpayRun` bilan bir xil qulf — to'lov bilan bir vaqtda tushsa navbat bilan
+  await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${fin.id} FOR UPDATE`;
+  const line = await tx.payrollLine.findFirst({
+    where: { runId: fin.id, employeeId: a.employeeId, run: { status } },
+    select: { id: true, net: true, paid: true, paidAt: true, docOnly: true, advanceDeducted: true, cardAmount: true, breakdown: true, employee: { select: { cardAmount: true } }, run: { select: { status: true } } },
+  });
+  const bd = line ? breakdownOf(line.breakdown) : null;
+  const held = bd?.advances.find((x) => x.docNo === a.docNo);
+  if (!line || !bd || !held) return { error: STALE };
+  const later = await laterFinal(tx, a.month, [a.employeeId]);
+  if (later) return { error: `${later.run.docNo} (keyingi oy yakuni) ham yopilgan — avval o'sha vedomost qoralamaga qaytarilsin` };
+  const delta = r0(a.amount) - r0(held.amount);
+  const net = num(line.net) - delta, advanceDeducted = num(line.advanceDeducted) + delta;
+  const warnings = [...bd.warnings.filter((w) => !w.startsWith(DEBT_WARNING)), ...(net < 0 ? [debtWarning(net)] : [])];
+  const breakdown = { ...bd, advances: bd.advances.map((x) => (x === held ? { ...x, amount: a.amount } : x)), warnings };
+  await tx.payrollLine.update({
+    where: { id: line.id },
+    data: {
+      net, advanceDeducted, breakdown: breakdown as unknown as Prisma.InputJsonValue,
+      ...(line.docOnly ? (line.paidAt ? { paid: Math.max(0, net) } : {}) : line.paidAt ? {} : { cardAmount: Math.max(0, Math.min(net, r0(num(line.employee.cardAmount)))) }),
+    },
+  });
+  const all = await tx.payrollLine.findMany({ where: { runId: fin.id }, select: { net: true, paid: true, paidAt: true } });
+  const left = all.some((l) => !l.paidAt && num(l.net) > 0), anyPaid = all.some((l) => l.paidAt);
+  await tx.payrollRun.update({
+    where: { id: fin.id },
+    data: {
+      deductions: { increment: delta }, net: all.reduce((s, l) => s + Math.max(0, num(l.net)), 0), paid: all.reduce((s, l) => s + num(l.paid), 0),
+      ...(line.run.status === "PAID" && left ? { status: "APPROVED" as const } : line.run.status === "APPROVED" && !left && anyPaid ? { status: "PAID" as const } : {}),
+    },
+  });
+  await audit(tx, userId, "UPDATE", "PayrollLine", line.id, { net: num(line.net), advanceDeducted: num(line.advanceDeducted) }, { net, advanceDeducted, avans: a.docNo, ushlangan: held.amount, berilgan: a.amount, vedomost: fin.docNo });
+  const paidDiff = line.paidAt && !line.docOnly ? net - num(line.paid) : 0;
+  return { note: `${fin.docNo} (${monthTitle(a.month)}) oyligi: qo'lga ${money(num(line.net))} → ${money(net)}${paidDiff ? ` · oylik berib bo'lingan, berilgani hisobdan ${money(Math.abs(paidDiff))} ${paidDiff > 0 ? "kam" : "ko'p"}` : ""}` };
 }
 
 /** Oy yakuni qoralamaga qaytsa / bekor bo'lsa avans qayta ushlanadi — farqi keyingi yopilgan oyga o'tib bo'lgan bo'lsa mumkin emas. */
@@ -500,7 +551,7 @@ async function driftUsed(runId: string): Promise<string | null> {
 /**
  * Oldingi oy yakunidan o'tadigan summa (musbat — ushlanadi, manfiy — qo'shiladi): har xodimning eng so'nggi tasdiqlangan
  * oy yakuni qatori. «Qo'lga» manfiy — ushlanmay qolgan qarz; kassasiz berilgani tahrirlangan (`editNoCashPaid`) — farqi;
- * yopilgan oy avansi tuzatilgan (`advanceDrift`) — uning farqi ham qo'shiladi.
+ * avval tuzatilib, yakunga o'tkazilmagan avans (`advanceDrift`) — uning farqi ham qo'shiladi.
  */
 async function prevCarry(month: string, ids: string[]): Promise<Map<string, Carry>> {
   const prev = await db.payrollLine.findMany({
@@ -887,7 +938,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
 /**
  * Kassasiz «berildi» qatorida haqiqatda berilgan summani tuzatish (`paid`): kassa yozuvi yo'q, hisoblangan «Qo'lga» (`net`)
  * o'zgarmaydi. Oy yakunida farqi keyingi oy yakuniga o'tadi (`prevCarry`), u yopilgan bo'lsa tahrir rad etiladi. Kassadan to'langan va «hujjat uchun» qatorlar tahrirlanmaydi. Avans / alohida
- * to'lov — oy yakuni yopilgan bo'lsa rad etiladi (u eski summani ushlab bo'lgan).
+ * to'lov — oy yakuni yopilgan bo'lsa farqi shu oy yakuniga tushadi (`applyAdvanceToFinal`).
  */
 export async function editNoCashPaid(id: string, lineId: string, amountText: string, user: PayrollWho) {
   if (!canPayNoCash(user)) return { error: "Kassasiz berilgan summani tahrirlash huquqi yo'q" };
@@ -896,26 +947,31 @@ export async function editNoCashPaid(id: string, lineId: string, amountText: str
   return wrap(async () => db.$transaction(async (tx) => {
     // `payRun` / `unpayRun` bilan bir xil qulf
     await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
-    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, employeeId: true, paid: true, net: true, paidAt: true, cashTxId: true, cardTxId: true, docOnly: true, employee: { select: { fullName: true } }, run: { select: { month: true, kind: true, status: true } } } });
+    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, employeeId: true, paid: true, net: true, paidAt: true, cashTxId: true, cardTxId: true, docOnly: true, employee: { select: { fullName: true } }, run: { select: { docNo: true, month: true, kind: true, status: true } } } });
     if (!line) throw new PayrollError("Qator topilmadi");
     if (!line.paidAt || (line.run.status !== "APPROVED" && line.run.status !== "PAID")) throw new PayrollError("Bu qator hali berilmagan");
     if (line.cashTxId || line.cardTxId) throw new PayrollError("Kassadan to'langan summa tahrirlanmaydi — avval to'lovni bekor qiling (direktor)");
     if (line.docOnly) throw new PayrollError("Hujjat uchun qator — pul berilmaydi");
+    let finNote = "";
     if (line.run.kind !== "FINAL") {
-      const fin = await tx.payrollRun.findFirst({ where: { month: line.run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { docNo: true } });
-      if (fin) throw new PayrollError(`${fin.docNo} (oy yakuni) yopilgan — bu summa u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+      const fin = await tx.payrollRun.findFirst({ where: { month: line.run.month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] } }, select: { id: true } });
+      if (fin && !(num(line.paid) === amount && (await closedAdvance(tx, line.run.month, line.run.docNo, [line.employeeId])).get(line.employeeId)?.held === amount)) {
+        const r = await applyAdvanceToFinal(tx, { month: line.run.month, docNo: line.run.docNo, employeeId: line.employeeId, amount }, user.userId);
+        if ("error" in r) throw new PayrollError(r.error);
+        finNote = ` · ${r.note}`;
+      }
     } else {
       const later = await laterFinal(tx, line.run.month, [line.employeeId]);
       if (later) throw new PayrollError(`${later.run.docNo} (keyingi oy yakuni) yopilgan — farq unga o'tmay qoladi. Avval o'sha vedomost qoralamaga qaytarilsin`);
     }
     const old = num(line.paid);
-    if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
+    if (old === amount) return { ok: true as const, note: finNote ? finNote.slice(3) : "O'zgarish yo'q" };
     const n = await tx.payrollLine.updateMany({ where: { id: line.id, paidAt: { not: null }, cashTxId: null, cardTxId: null, paid: line.paid }, data: { paid: amount } });
     if (n.count !== 1) throw new PayrollError(STALE);
     const paidSum = await tx.payrollLine.aggregate({ where: { runId: id }, _sum: { paid: true } });
     await tx.payrollRun.update({ where: { id }, data: { paid: paidSum._sum.paid ?? 0 } });
     await audit(tx, user.userId, "UPDATE", "PayrollLine", line.id, { paid: old }, { paid: amount, kassasiz: true, qolga: num(line.net), xodim: line.employee.fullName });
-    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}` };
+    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}${finNote}` };
   }));
 }
 

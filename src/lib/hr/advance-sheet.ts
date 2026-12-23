@@ -8,7 +8,7 @@ import { dayUtc, monthDays, monthTitle, today } from "@/lib/davomat";
 import { cashOutflowError } from "@/lib/payments";
 import { cancelCashTxIn } from "@/lib/cash-entry";
 import { notifyAfter, notifyEmployees, notifyUsers } from "@/lib/notify";
-import { PAYROLL_CATEGORY, calculate, closedAdvance, canPayroll, payrollSettings, type PayrollWho } from "./payroll";
+import { PAYROLL_CATEGORY, applyAdvanceToFinal, calculate, closedAdvance, canPayroll, payrollSettings, type PayrollWho } from "./payroll";
 import { groupOf, groupOrder, NO_GROUP, tabelMonth } from "./tabel";
 import { tabelLock } from "./tabel-lock";
 
@@ -485,8 +485,9 @@ export async function ungiveAdvance(who: Who, lineId: string, reason: string) {
 
 /**
  * Kassasiz berilgan avans summasini tuzatish: kassa yozuvi yo'q, shuning uchun faqat qator o'zgaradi (kassadan berilgani —
- * «Qaytarish» orqali). Belgilagan xodim yoki direktor. Oy yakuni yopilgan bo'lsa — farqi keyingi oy yakuniga o'tadi
- * (`prevCarry`), u ham yopilgan bo'lsa rad. `changedAt` yangilanadi — qoralama
+ * «Qaytarish» orqali). Belgilagan xodim yoki direktor. Oy yakuni yopilgan bo'lsa — shu oyning o'z yakuni
+ * tuzatiladi (`applyAdvanceToFinal`: ushlangan avans va «Qo'lga»), keyingi oy yakuni ham yopilgan bo'lsa rad. Summa o'sha-o'sha,
+ * lekin yakunda boshqa summa ushlangan bo'lsa — faqat yakun tuzatiladi. `changedAt` yangilanadi — qoralama
  * oy yakuni qayta hisoblanmasdan tasdiqlanmaydi (`submitRun`).
  */
 export async function editGivenAdvance(who: Who, lineId: string, amountText: string) {
@@ -502,18 +503,20 @@ export async function editGivenAdvance(who: Who, lineId: string, amountText: str
     if (line.givenById !== who.userId && who.role !== "DIRECTOR") throw new AdvanceError("Faqat avansni bergan xodim yoki direktor tahrirlaydi");
     if (line.sheet.status === "CANCELLED") throw new AdvanceError("Varaqa bekor qilingan");
     if (line.cashTxId) throw new AdvanceError("Avans kassadan berilgan — summasini o'zgartirish uchun «Qaytarish» ni bosib, qayta bering");
-    const locked = await tabelLock(line.sheet.month, tx);
-    if (locked) {
-      const c = (await closedAdvance(tx, line.sheet.month, line.sheet.docNo, [line.employeeId])).get(line.employeeId);
-      if (!c) throw new AdvanceError(`${monthTitle(line.sheet.month)} oy yakuni yopilgan, bu avans esa u yerda ushlanmagan — farq keyingi oyga o'tmaydi. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
-      if (c.later) throw new AdvanceError(`${c.later} (keyingi oy yakuni) ham yopilgan — farq unga o'tmay qoladi. Avval o'sha vedomost qoralamaga qaytarilsin`);
-    }
     const old = num(line.amount);
-    if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
+    let finNote = "";
+    if (await tabelLock(line.sheet.month, tx)) {
+      const c = (await closedAdvance(tx, line.sheet.month, line.sheet.docNo, [line.employeeId])).get(line.employeeId);
+      if (old === amount && c?.held === amount) return { ok: true as const, note: "O'zgarish yo'q" };
+      const r = await applyAdvanceToFinal(tx, { month: line.sheet.month, docNo: line.sheet.docNo, employeeId: line.employeeId, amount }, who.userId);
+      if ("error" in r) throw new AdvanceError(r.error);
+      finNote = r.note;
+    }
+    if (old === amount) return { ok: true as const, note: finNote ? `${line.employee.fullName}: ${finNote}` : "O'zgarish yo'q" };
     const n = await tx.advanceLine.updateMany({ where: { id: line.id, givenAt: { not: null }, cashTxId: null, amount: line.amount }, data: { amount, changedAt: new Date() } });
     if (n.count !== 1) throw new AdvanceError(STALE);
     await audit(tx, who.userId, "UPDATE", "AdvanceLine", line.id, { amount: old }, { amount, kassasiz: true, xodim: line.employee.fullName });
-    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}${locked ? " — farqi keyingi oy yakuniga o'tadi" : ""}` };
+    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}${finNote ? ` · ${finNote}` : ""}` };
   }));
 }
 

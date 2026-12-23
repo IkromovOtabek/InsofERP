@@ -38,6 +38,8 @@ const mk = (id: string, kind: string, status: string, net: number, paid: number,
 };
 const paid = (id: string) => [n1(`select paid from "PayrollLine" where id=${lit(`${id}_l`)}`), n1(`select paid from "PayrollRun" where id=${lit(id)}`), n1(`select net from "PayrollLine" where id=${lit(`${id}_l`)}`)].join("/");
 const edit = (who: typeof kassa, id: string, v: string) => who.action(`${PA}#editNoCashPaidAction`, [id, `${id}_l`, v], `/ish-haqi/${id}`);
+// Oy yakuni qatori: qo'lga / ushlangan avans farqi / vedomost jami / breakdown'dagi avans / holat
+const fin = (id: string) => q1(`select concat_ws('/', l.net::float8, l."advanceDeducted"::float8, r.net::float8, l.breakdown->'advances'->0->>'amount', r.status) from "PayrollLine" l join "PayrollRun" r on r.id=l."runId" where r.id=${lit(id)}`);
 mk(X, "EXTRA", "PAID", 300_000, 300_000, { advances: [], rules: [], manual: [], warnings: [] });
 r = await edit(kassa, X, "250000");
 check(r.ok && paid(X) === "250000/250000/300000", "kassir: berilgan 250 000, vedomost jami yangilandi, «Qo'lga» o'zgarmadi", r.error ?? paid(X));
@@ -53,8 +55,9 @@ check(/keyin o'zgargan/.test(r.error ?? "") && q1(`select status from "PayrollRu
 r = await edit(kassa, X, "250000");
 r = await kadr.action(`${PA}#submitAction`, [F], `/ish-haqi/${F}`);
 check(r.ok && q1(`select status from "PayrollRun" where id=${lit(F)}`) === "APPROVED", "summa mos — oy yakuni tasdiqlandi", r.error);
-r = await edit(kassa, X, "100000"); check(/yopilgan/.test(r.error ?? "") && paid(X).startsWith("250000/"), "oy yopiq — alohida to'lov tahrirlanmaydi", r.error);
-r = await dir.action(`${AV}#editGivenAdvanceAction`, [S, L, "100"], `/avans/${S}`); check(/yopilgan/.test(r.error ?? "") && amt() === 650_000, "oy yopiq — avans tahrirlanmaydi", r.error);
+r = await edit(kassa, X, "100000"); check(r.ok && paid(X).startsWith("100000/") && fin(F) === "850000/-150000/850000/100000/APPROVED", "oy yopiq — alohida to'lov 250 000 → 100 000: shu oy yakunida «Qo'lga» 150 000 ko'paydi", r.error ?? fin(F));
+r = await edit(kassa, X, "250000"); check(r.ok && fin(F) === "700000/0/700000/250000/APPROVED", "qaytarildi — yakun ham o'z holiga", r.error ?? fin(F));
+r = await dir.action(`${AV}#editGivenAdvanceAction`, [S, L, "100"], `/avans/${S}`); check(/yopilgan/.test(r.error ?? "") && amt() === 650_000, "oy yopiq, avans yakunda ushlanmagan — tahrirlanmaydi", r.error);
 r = await edit(kassa, F, "100"); check(/hali berilmagan/.test(r.error ?? ""), "berilmagan qator tahrirlanmaydi", r.error);
 r = await kassa.action(`${PA}#payLineAction`, [F, `${F}_l`, "", null, true], `/ish-haqi/${F}`);
 check(r.ok && paid(F) === "700000/700000/700000", "oy yakuni kassasiz berildi", r.error);
@@ -104,23 +107,44 @@ check(carryOf(await calc(M3)).length === 0, "farq faqat bir marta o'tadi (undan 
 const gp = await kassa.get(`/ish-haqi/${G}`), hp = await kassa.get(`/ish-haqi/${H}`);
 check(gp.status === 200 && gp.text.includes("keyingi oyda ushlanadi") && hp.status === 200 && hp.text.includes("tgan oydan qarz"), "ikkala vedomostda ko'rinadi", [gp.status, hp.status]);
 
-console.log("\n5. Yopilgan oy avansi — farqi keyingi oyga");
+console.log("\n5. Yopilgan oy avansi — shu oyning o'z oyligiga");
+const setG = (paidNow: boolean, status: string) => {
+  q(`update "PayrollLine" set net=1000000, "advanceDeducted"=500000, paid=${paidNow ? 1_000_000 : 0}, "paidAt"=${paidNow ? "now()" : "null"}, breakdown=${lit(JSON.stringify({ ...bd0, advances: [{ docNo: S, amount: 500_000 }] }))}::jsonb where id=${lit(`${G}_l`)}`);
+  q(`update "PayrollRun" set status='${status}', net=1000000, paid=${paidNow ? 1_000_000 : 0} where id=${lit(G)}`);
+};
 q(`update "PayrollRun" set status='CANCELLED' where id=${lit(H)}`);
 q(`update "AdvanceLine" set "cashTxId"=null, amount=500000 where id=${lit(L)}`);
-q(`update "PayrollLine" set paid=net, breakdown=${lit(JSON.stringify({ ...bd0, advances: [{ docNo: S, amount: 500_000 }] }))}::jsonb where id=${lit(`${G}_l`)}`);
 const advEdit = (v: string) => kassa.action(`${AV}#editGivenAdvanceAction`, [S, L, v], `/avans/${S}`);
-check(carryOf(await calc(M2)).length === 0, "avans mos — farq yo'q");
+setG(false, "APPROVED");
 r = await advEdit("400000"); c = await calc(M2);
-check(r.ok && amt() === 400_000 && carryOf(c)[0]?.amount === -100_000 && c.net === base.net + 100_000 && c.incomeTax === base.incomeTax, "avans 100 000 kam — keyingi oyda soliqsiz qo'shildi", r.error ?? carryOf(c));
+check(r.ok && amt() === 400_000 && fin(G) === "1100000/400000/1100000/400000/APPROVED" && carryOf(c).length === 0 && cashCount() === c0 + 1, "avans 100 000 kam — shu oy oyligiga qo'shildi, keyingi oyga o'tmadi", r.error ?? [fin(G), carryOf(c)]);
 r = await advEdit("620000"); c = await calc(M2);
-check(r.ok && carryOf(c)[0]?.amount === 120_000 && c.net === base.net - 120_000, "avans 120 000 ko'p — keyingi oyda ushlandi", r.error ?? carryOf(c));
-r = await edit(kassa, G, "970000"); c = await calc(M2);
-check(r.ok && carryOf(c)[0]?.amount === 90_000, "avans va oylik farqi birga hisoblandi (120 000 − 30 000)", carryOf(c));
-const ap = await kassa.get(`/avans/${S}`);
-check(ap.status === 200 && ap.text.includes("summani tahrirlash") && ap.text.includes("farqi keyingi oyda") && !ap.text.includes("Avans qaytariladi"), "yopilgan oyda qalamcha va farq bor, «Qaytarish» yo'q", ap.status);
+check(r.ok && fin(G) === "880000/620000/880000/620000/APPROVED" && carryOf(c).length === 0, "avans 620 000 — oylikdan ayirildi", r.error ?? fin(G));
+r = await advEdit("1600000"); c = await calc(M2);
+check(r.ok && fin(G) === "-100000/1600000/0/1600000/APPROVED" && carryOf(c)[0]?.amount === 100_000, "avans oylikdan ko'p — qarz keyingi oyda ushlanadi, jami manfiy emas", r.error ?? [fin(G), carryOf(c)]);
+r = await advEdit("620000");
+r = await kassa.action(`${PA}#payLineAction`, [G, `${G}_l`, "", null, true], `/ish-haqi/${G}`);
+check(r.ok && paid(G) === "880000/880000/880000", "tuzatilgan oylik to'liq berildi", r.error ?? paid(G));
+r = await advEdit("500000"); c = await calc(M2);
+check(r.ok && paid(G) === "880000/880000/1000000" && r.text.replace(/\u00a0/g, " ").includes("120 000") && carryOf(c)[0]?.amount === -120_000, "oylik berib bo'lingan — berilgani o'zgarmaydi, farqi ko'rsatildi", r.error ?? [paid(G), r.text.slice(-300)]);
+r = await edit(kassa, G, "1000000"); c = await calc(M2);
+check(r.ok && carryOf(c).length === 0, "qolgani ham berildi — keyingi oyga hech narsa o'tmaydi", r.error ?? carryOf(c));
+// To'liq yopilgan vedomost: qo'lga 0 edi, endi to'lanadigan summa paydo bo'ldi
+setG(false, "PAID"); q(`update "PayrollLine" set net=0, "advanceDeducted"=1500000 where id=${lit(`${G}_l`)}`);
+r = await advEdit("450000");
+check(r.ok && fin(G)?.startsWith("50000/") && fin(G)?.endsWith("/APPROVED"), "yopilgan vedomostda qoldiq paydo bo'ldi — yana to'lovga ochildi", r.error ?? fin(G));
+// Avval tuzatilib, yakunga o'tkazilmagan avans (eski qoida): summa o'sha-o'sha, tugma yakunni tuzatadi
+setG(false, "APPROVED");
+c = await calc(M2); check(carryOf(c)[0]?.amount === -50_000, "eski tahrir — hozircha farqi keyingi oyda", carryOf(c));
+let ap = await kassa.get(`/avans/${S}`);
+check(ap.status === 200 && /Oylikka qo('|&#x27;)shish/.test(ap.text) && !ap.text.includes("Avans qaytariladi"), "varaqada «Oylikka qo'shish» bor, «Qaytarish» yo'q", ap.status);
+r = await advEdit("450000"); c = await calc(M2);
+check(r.ok && fin(G) === "1050000/450000/1050000/450000/APPROVED" && carryOf(c).length === 0, "eski farq shu oy oyligiga o'tdi", r.error ?? fin(G));
+r = await advEdit("450000"); check(r.ok && fin(G) === "1050000/450000/1050000/450000/APPROVED", "takror bosilsa ikki marta qo'shilmaydi", r.error ?? fin(G));
+ap = await kassa.get(`/avans/${S}`); check(ap.text.includes("summani tahrirlash") && !/Oylikka qo('|&#x27;)shish/.test(ap.text) && !ap.text.includes("oylikdan ushlangan"), "sariq yozuv yo'qoldi");
 q(`update "PayrollRun" set status='APPROVED' where id=${lit(H)}`);
-r = await advEdit("500000"); check(/keyingi oy yakuni/.test(r.error ?? "") && amt() === 620_000, "keyingi oy yopilgach avans tahriri rad", r.error);
-q(`update "PayrollLine" set paid=0, "paidAt"=null where id=${lit(`${G}_l`)}`); q(`update "PayrollRun" set status='APPROVED', paid=0 where id=${lit(G)}`);
+r = await advEdit("500000"); check(/keyingi oy yakuni/.test(r.error ?? "") && amt() === 450_000 && fin(G)?.startsWith("1050000/"), "keyingi oy yopilgach avans tahriri rad", r.error);
+q(`update "AdvanceLine" set amount=430000 where id=${lit(L)}`);
 const rf = new FormData(); rf.set("note", "QA sinov");
 r = await kadr.action(`${PA}#returnAction`, [G, undefined, rf], `/ish-haqi/${G}`);
 check(/keyingi oy yakuni/.test(r.error ?? "") && q1(`select status from "PayrollRun" where id=${lit(G)}`) === "APPROVED", "farqi o'tgan yakun qoralamaga qaytmaydi", r.error);

@@ -36,7 +36,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
     sh.status === "DRAFT" && editor ? advanceRecipients() : Promise.resolve([]),
     canGive ? payAccounts() : Promise.resolve([]),
   ]);
-  // Oy yakuni yopilgan: avans ushlab bo'lingan — kassasiz summa tuzatilsa farqi keyingi oyga o'tadi, u ham yopilgan bo'lsa tahrir yo'q
+  // Oy yakuni yopilgan: avans ushlab bo'lingan — kassasiz summa tuzatilsa shu oy yakuni ham tuzatiladi, keyingi oy yakuni yopilgan bo'lsa tahrir yo'q
   const monthLock = await tabelLock(sh.month);
   const closed = monthLock ? await closedAdvance(db, sh.month, sh.docNo, sh.lines.map((l) => l.employeeId)) : null;
   const nextLock = closed ? [...closed.values()].find((c) => c.later)?.later : null;
@@ -104,7 +104,7 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
       {sh.status === "CANCELLED" && <Callout tone="warning" title="Varaqa bekor qilingan">{sh.cancelReason ?? "Sabab ko'rsatilmagan"}{sh.cancelledBy ? ` — ${sh.cancelledBy}` : ""}</Callout>}
       {closed && anyGiven && sh.status !== "CANCELLED" && (
         <Callout tone="info" title={`${monthTitle(sh.month)} oy yakuni yopilgan`}>
-          {nextLock ? `Keyingi oy yakuni (${nextLock}) ham yopilgan — undagi xodimlar avansi tahrirlanmaydi.` : "Kassasiz berilgan summa tuzatilsa, farqi keyingi oy yakuniga o'tadi: kam berilgani qo'shiladi, ko'pi ushlanadi. «Qaytarish» yopiq."}
+          {nextLock ? `Keyingi oy yakuni (${nextLock}) ham yopilgan — undagi xodimlar avansi tahrirlanmaydi.` : "Kassasiz berilgan summa tuzatilsa, farqi shu oyning oyligiga tushadi: avans kamaysa «Qo'lga» ko'payadi, ko'paysa kamayadi. «Qaytarish» yopiq."}
         </Callout>
       )}
       {sh.status === "SENT" && s.userId === sh.recipientId && !canGive && (

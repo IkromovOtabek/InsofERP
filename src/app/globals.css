@@ -567,6 +567,8 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
   /* Son ikki qatorga bo'linmasin («4 000» ustma-ust 000): jadvalning o'ngga tekislangan kataklari — bitta qator.
      Birlashgan (colspan) kataklarda matn bo'ladi, ularga tegmaydi; kerak bo'lsa `whitespace-normal` bilan bekor qilinadi */
   td.text-right:not([colspan]) { white-space: nowrap; }
+  /* Tasdiqlash savoli / xatosi ochilganda (ConfirmButton) — matn katak ichida o'ralsin, qo'shni ustunga chiqmasin */
+  td.text-right:not([colspan]):has([data-confirm]) { white-space: normal; }
   .ui-std {
     @apply border-r border-b border-slate-200 px-2.5 py-1.5 align-middle;
     /* SheetTd `tone` foni: katakning o'zida hisoblanadi (tungi rejim va palitra shu yerdagi --color-white bilan) */

@@ -15,6 +15,7 @@ export function EditSum({ value, label, action }: { value: number; label: string
   const router = useRouter();
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string>();
+  const [note, setNote] = useState<string>(); // saqlangandan keyin: oylik ham tuzatilgan bo'lsa — nima o'zgargani
   const [busy, start] = useTransition();
   const close = () => { setDraft(null); setError(undefined); };
   const save = () => start(async () => {
@@ -22,14 +23,18 @@ export function EditSum({ value, label, action }: { value: number; label: string
     try { r = await action(draft ?? ""); } catch { r = { error: "Saqlanmadi — internet yoki sessiyani tekshiring" }; }
     if (r?.error) { setError(r.error); return; }
     close();
+    setNote(r?.note);
     router.refresh();
   });
   if (draft == null) {
     return (
+      <span className="inline-flex flex-col items-end gap-1">
       <span className="inline-flex items-center gap-1 whitespace-nowrap tabular">
         {money(value)}
-        <button type="button" onClick={() => setDraft(String(value))} title="Summani tahrirlash" aria-label={`${label} — summani tahrirlash`}
+        <button type="button" onClick={() => { setNote(undefined); setDraft(String(value)); }} title="Summani tahrirlash" aria-label={`${label} — summani tahrirlash`}
           className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"><Pencil size={13} /></button>
+      </span>
+      {note && <span role="status" className="max-w-64 text-left text-xs font-normal whitespace-normal text-emerald-700">{note}</span>}
       </span>
     );
   }

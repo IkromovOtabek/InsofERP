@@ -14,7 +14,7 @@ import {
 type Items = { lineId: string; amount: string }[];
 const cleanItems = (items: unknown): Items =>
   (Array.isArray(items) ? items : []).filter((x): x is Items[number] => !!x && typeof x.lineId === "string" && typeof x.amount === "string").slice(0, 3000);
-const refresh = (id?: string) => { revalidatePath("/ish-haqi"); revalidatePath("/avans"); if (id) revalidatePath(`/avans/${id}`); };
+const refresh = (id?: string) => { revalidatePath("/ish-haqi"); revalidatePath("/ish-haqi/[id]", "page"); revalidatePath("/avans"); if (id) revalidatePath(`/avans/${id}`); };
 const done = (r: { error?: string; ok?: boolean; note?: string }, id?: string): ActionState => {
   if (r.error) return { error: r.error };
   refresh(id);

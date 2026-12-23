@@ -384,7 +384,10 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
                   <td className="border-r border-b border-slate-200 px-2 py-1"><div className="truncate font-medium text-slate-900">{r.fullName}</div><div className="truncate text-[11px] text-slate-500">{r.position}</div></td>
                   {calc && <td className="border-r border-b border-slate-200 px-2 text-right">{r.earned ? fmtNum(r.earned) : "—"}</td>}
                   <td className="border-r border-b border-slate-200 px-2 text-right font-semibold">{r.canEdit ? <EditSum value={r.amount} label={r.fullName} action={(v) => editGivenAdvanceAction(id, r.id, v)} /> : fmtNum(r.amount)}
-                    {r.held != null && r.held !== r.amount && <div className="text-[11px] font-normal text-amber-700">ushlangan {fmtNum(r.held)} — farqi keyingi oyda {r.amount > r.held ? "ushlanadi" : "qo'shiladi"}</div>}
+                    {r.held != null && r.held !== r.amount && <div className="text-[11px] font-normal text-amber-700">oylikdan ushlangan {fmtNum(r.held)}{" "}
+                      {r.canEdit && <ConfirmButton action={() => editGivenAdvanceAction(id, r.id, String(r.amount))} label={r.amount > r.held ? "Oylikdan ayirish" : "Oylikka qo'shish"} okText="Oylik tuzatildi" className="bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900 hover:bg-amber-200"
+                        question={`${fmtNum(Math.abs(r.amount - r.held))} so'm shu oy oyligi${r.amount > r.held ? "dan ayiriladi" : "ga qo'shiladi"} (oy yakuni vedomostidagi «Qo'lga»). Davom etilsinmi?`} />}
+                    </div>}
                   </td>
                   <td className="border-b border-slate-200 px-2 py-1">
                     {r.given

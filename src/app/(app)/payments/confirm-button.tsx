@@ -54,19 +54,19 @@ export function ConfirmButton({ action, label, question, reason, okText = "Bajar
 
   if (state?.error) {
     return (
-      <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-red-600">
+      <span data-confirm="" className="inline-flex max-w-96 flex-wrap items-center gap-1.5 text-xs whitespace-normal text-red-600">
         {state.error}
         <button type="button" onClick={() => setState(undefined)} className="font-medium underline">yopish</button>
       </span>
     );
   }
   if (state?.ok && !armed) {
-    return <span className="text-xs text-emerald-700">{state.note ?? okText}</span>;
+    return <span data-confirm="" className="inline-block max-w-96 text-xs whitespace-normal text-emerald-700">{state.note ?? okText}</span>;
   }
   if (armed) {
     const blocked = reason === "required" && why.trim().length < 3;
     return (
-      <span className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+      <span data-confirm="" className="inline-flex max-w-96 flex-wrap items-center gap-1.5 text-xs whitespace-normal">
         <span className="text-slate-600">{question}</span>
         {reason && (
           <input
