@@ -17,7 +17,7 @@ import { LiveDrivers } from "../trips/live-drivers";
 import { ecoEnabled } from "@/lib/eco/client";
 import { OrderStatusBadge } from "../orders/status";
 import { PRODUCTION_HOME_ROLES } from "@/lib/production-day";
-import { ApprovalBanners, ProductionHome } from "./production-home";
+import { ApprovalBanners, MechanicPayBanner, ProductionHome } from "./production-home";
 import { OwnerHome } from "./owner-home";
 import { PanelHome, TodayHome } from "./today-home";
 import { NazoratHome } from "./nazorat-home";
@@ -201,6 +201,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div>
       {header}
 
+      {s && <MechanicPayBanner s={s} />}
       {payReqMethods.length > 0 && <PulQabulSection methods={payReqMethods} />}
 
       <div data-tour="stats" className="grid grid-cols-2 gap-3 xl:grid-cols-5">

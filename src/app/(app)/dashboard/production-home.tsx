@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Boxes, CalendarCheck, ClipboardList, Factory, FileText, HardHat, ShieldCheck, Target, TriangleAlert, Truck } from "lucide-react";
 import { canDo } from "@/lib/permissions";
+import { pathAllowed } from "@/lib/nav";
+import { FACTORY_REQUEST_WHERE } from "@/lib/logistics-finance";
 import { pendingApprovalWhere } from "@/lib/driver-trip-pay";
 import { pendingEntryWhere } from "@/lib/logistics-entry";
 import { productionDay } from "@/lib/production-day";
@@ -60,6 +62,19 @@ export async function ApprovalBanners({ s }: { s: Session }) {
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/** Kassir: tasdiqlangan, puli berilmagan zavod so'rovlari (mexanik) — bo'lim menyuda yo'q, shu yerdan ochiladi. */
+export async function MechanicPayBanner({ s }: { s: Session }) {
+  if (s.role !== "CASHIER" || !pathAllowed("/mexanik-sorovlar", s.role, s.perms)) return null;
+  const w = await db.mechanicRequest.aggregate({ where: { status: "APPROVED", ...FACTORY_REQUEST_WHERE }, _count: true, _sum: { amount: true } });
+  if (!w._count) return null;
+  return (
+    <Link href="/mexanik-sorovlar?tab=APPROVED" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
+      <span className="flex items-center gap-2 font-medium"><ShieldCheck size={16} /> Mexanik so&apos;rovlari — pul berish kutilmoqda: {w._count} ta · {fmtNum(Number(w._sum.amount ?? 0))} so&apos;m</span>
+      <span className="inline-flex items-center gap-1">Ochish <ArrowRight size={14} /></span>
+    </Link>
   );
 }
 

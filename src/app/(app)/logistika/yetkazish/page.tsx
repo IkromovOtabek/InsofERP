@@ -38,7 +38,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
 
   return (
     <div>
-      <SectionTabs section="reyslar" current="/logistika/yetkazish" />
+      <SectionTabs section="ttn" current="/logistika/yetkazish" />
       <PageHeader title="Yetkazib berish" subtitle={r.label} info="Yuklangan va qabul qilingan miqdor, qaytgan beton, muammolar" />
       <RangeForm base="/logistika/yetkazish" from={r.from} to={r.to} />
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">

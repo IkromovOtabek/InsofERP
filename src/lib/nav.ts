@@ -92,23 +92,27 @@ export const NAV: NavItem[] = [
   // Dispetcher — faqat ko'radi va muammoni hal qiladi (reys ochish/yopish logistikada)
   // TTN (transport yuk xati) — reys o'rniga: yozilgach realizatsiyaga o'tadi (`lib/waybill.ts`, 2026-12-01)
   { href: "/logistika/ttn",         label: "TTN (yuk xati)",     roles: [...LOGI, "DISPATCHER", "SALES"], group: "Logistika", menuHide: ["SALES"] },
-  { href: "/trips",                 label: "Reyslar",            roles: ["LOGISTICS", "PRODUCTION", "SUPERVISOR", "MECHANIC", "DISPATCHER"], group: "Logistika" },
-  { href: "/logistika/kalendar",    label: "Dispetcher kalendari", roles: LOGI, group: "Logistika" },
+  // Arxiv (2026-12-23): Reyslar, Dispetcher kalendari, Mexanik so'rovlari, GPS / Monitoring menyudan olindi (`hidden`). Sahifa, ruxsat,
+  // ma'lumot va ECO ilovasi o'zgarmagan: havola, bildirishnoma yoki Logistika sozlamalari → «Arxivlangan bo'limlar» dan ochiladi
+  { href: "/trips",                 label: "Reyslar",            roles: ["LOGISTICS", "PRODUCTION", "SUPERVISOR", "MECHANIC", "DISPATCHER"], group: "Logistika", hidden: true },
+  { href: "/logistika/kalendar",    label: "Dispetcher kalendari", roles: LOGI, group: "Logistika", hidden: true },
   // Dispetcher kabineti — faqat haydovchilar va transport (kartochka, holat, texnik xizmat, ECO ilovasi)
   { href: "/logistika/transport",   label: "Transport",          roles: [...LOGI, "MECHANIC", "DISPATCHER"], group: "Logistika" },
+  // Texnika holati varag'i (Excel «avtomobillar texnik holati»): soz / nosoz, sabab, chop etish (`lib/tech-sheet.ts`)
+  { href: "/logistika/tex-sozlik",  label: "Tex sozlik",         roles: [...LOGI, "MECHANIC", "DISPATCHER"], group: "Logistika" },
   // Mexanik so'rovlari ("Kirim"): mexanik pul so'raydi → ish boshqaruvchi tasdiqlaydi → kassa beradi (`lib/mechanic-requests.ts`)
-  { href: "/mexanik-sorovlar",      label: "Mexanik so'rovlari", roles: ["MECHANIC", "SUPERVISOR", "CASHIER"], group: "Logistika" },
+  { href: "/mexanik-sorovlar",      label: "Mexanik so'rovlari", roles: ["MECHANIC", "SUPERVISOR", "CASHIER"], group: "Logistika", hidden: true },
   { href: "/logistika/haydovchilar", label: "Haydovchilar",      roles: [...LOGI, "DISPATCHER"], group: "Logistika" },
   // Haydovchilar tabeli: yetkazilgan reyslar o'zi tushadi, dispetcher narx qo'yadi → Ish haqi (`lib/driver-trip-pay.ts`)
   // Ish boshqaruvchi reys haqini tasdiqlaydi, buxgalter oylikka tushadiganini ko'radi
   { href: "/logistika/tabel",       label: "Haydovchilar tabeli", roles: [...LOGI, "DISPATCHER", "SUPERVISOR", "ACCOUNTING"], group: "Logistika" },
   // Sotuvda mijoz obyekti mijoz kartasidan ochiladi; GPS — logistika ishi (sex Reyslar'dagi jonli xaritani ko'radi)
   { href: "/logistika/obyektlar",   label: "Obyektlar",          roles: [...LOGI, "SALES"], group: "Logistika", menuHide: ["SALES"] },
-  { href: "/logistika/monitoring",  label: "GPS / Monitoring",   roles: [...LOGI, "PRODUCTION", "SUPERVISOR"], group: "Logistika", menuHide: ["PRODUCTION", "SUPERVISOR"] },
+  { href: "/logistika/monitoring",  label: "GPS / Monitoring",   roles: [...LOGI, "PRODUCTION", "SUPERVISOR"], group: "Logistika", hidden: true },
   // FMS GPS-trekerlarini ulash: xodimlarga ochiq havola (`/fms/<kalit>`), qurilma ↔ transport
   { href: "/logistika/gps-fms",     label: "GPS integratsiya",   roles: LOGI, group: "Logistika" },
   // Bir vazifadagi sahifalar menyuda bitta band, qolganlari shu bandning tablarida (SECTION_TABS):
-  // Reyslar ⇢ Nakladnoylar, Yetkazib berish; Transport ⇢ Yoqilg'i, Xarajatlar; Hisobotlar ⇢ Analitika; Haydovchilar ⇢ ECO ilovasi.
+  // TTN ⇢ Nakladnoylar, Yetkazib berish; Transport ⇢ Yoqilg'i, Xarajatlar; Hisobotlar ⇢ Analitika; Haydovchilar ⇢ ECO ilovasi.
   // Buxgalteriya kabinetida Logistika guruhi yo'q (veb va ECO): ruxsat qoladi — sahifalar havola va bo'lim tablari orqali ochiladi.
   { href: "/logistika/nakladnoylar", label: "Nakladnoylar",      roles: [...LOGI, "ACCOUNTING"], group: "Logistika", menuFor: [] },
   { href: "/logistika/yetkazish",   label: "Yetkazib berish",    roles: [...LOGI, "ACCOUNTING"], group: "Logistika", menuFor: [] },

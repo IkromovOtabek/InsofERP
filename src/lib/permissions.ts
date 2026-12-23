@@ -134,7 +134,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
   logistika: [
     { key: "ttn",      label: "TTN (yuk xati) yozish va realizatsiyaga o'tkazish", roles: ["LOGISTICS", "DISPATCHER", "SALES"], hint: "Logistika → TTN. Yozilgan yuk xati realizatsiyaga tushadi: mijoz debitorkasi, sklad chiqimi va Hisob varag'i (mashina, haydovchi). Bekor qilish/tahrirga qaytarish realizatsiya qatorlarini o'chiradi" },
     { key: "vehicle",  label: "Transport kartochkasi",           roles: ["LOGISTICS", "DISPATCHER"] },
-    { key: "service",  label: "Texnik xizmat va transport holati", roles: ["LOGISTICS", "MECHANIC", "DISPATCHER"] },
+    { key: "service",  label: "Texnik xizmat va transport holati", roles: ["LOGISTICS", "MECHANIC", "DISPATCHER"], hint: "Transport va Tex sozlik oynalarida: soz / nosoz, sababi, qo'shimcha texnika ro'yxati" },
     { key: "fuel",     label: "Yoqilg'i yozuvlari, xarajat o'chirish", roles: ["LOGISTICS", "ACCOUNTING"] },
     { key: "expense",  label: "Transport xarajati kiritish",     roles: ["LOGISTICS", "ACCOUNTING", "MECHANIC", "DISPATCHER"], hint: "Dispetcher — Haydovchilar tabeli → «Qo'lda yozuvlar» dan" },
     { key: "sites",    label: "Obyektlar",                       roles: ["LOGISTICS", "SALES"] },

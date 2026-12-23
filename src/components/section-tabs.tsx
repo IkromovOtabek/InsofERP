@@ -7,8 +7,9 @@ import { Tabs } from "@/components/ui";
  * Tab faqat foydalanuvchiga ruxsat bor sahifa uchun chiqadi; bittadan kam qolsa umuman ko'rinmaydi.
  */
 export const SECTION_TABS = {
-  reyslar: [
-    { href: "/trips", label: "Reyslar" },
+  // Reyslar arxivlandi (2026-12-23) — Nakladnoylar va Yetkazib berish TTN yonida ochiladi
+  ttn: [
+    { href: "/logistika/ttn", label: "TTN (yuk xati)" },
     { href: "/logistika/nakladnoylar", label: "Nakladnoylar" },
     { href: "/logistika/yetkazish", label: "Yetkazib berish" },
   ],

@@ -19,7 +19,6 @@ import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cancelTrip } from "./actions";
 import { ConfirmButton } from "../payments/confirm-button";
-import { SectionTabs } from "@/components/section-tabs";
 
 export default async function TripsPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string; driver?: string }> }) {
   const s = await requirePage("/trips");
@@ -70,7 +69,6 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
   const marks = await customerMarks(trips.map((t) => t.order.customerId));
   return (
     <div>
-      <SectionTabs section="reyslar" current="/trips" />
       <PageHeader title="Reyslar" action={newBtn} />
       {eco && <LiveDrivers />}
       <Tabs current={status ?? ""} items={tabItems} />

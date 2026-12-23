@@ -83,6 +83,8 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "ttn", label: "TTN (yuk xati)", paths: ["/logistika/ttn"], actions: ["ttn"] },
     { key: "kalendar", label: "Dispetcher kalendari", paths: ["/logistika/kalendar"], actions: [] },
     { key: "transport", label: "Transport", paths: ["/logistika/transport"], actions: ["vehicle", "service"] },
+    // Holatni belgilash — «Transport» dagi `service` amali (bitta amal bitta tugmada)
+    { key: "tex_sozlik", label: "Tex sozlik", paths: ["/logistika/tex-sozlik"], actions: [] },
     { key: "yoqilgi", label: "Yoqilg'i", paths: ["/logistika/yoqilgi"], actions: ["fuel"] },
     { key: "xarajatlar", label: "Transport xarajatlari", paths: ["/logistika/xarajatlar"], actions: ["expense"] },
     { key: "haydovchilar", label: "Haydovchilar", paths: ["/logistika/haydovchilar"], actions: ["drivers", "driver_login"] },

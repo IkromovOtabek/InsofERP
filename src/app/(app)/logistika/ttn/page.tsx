@@ -6,6 +6,7 @@ import { canDo } from "@/lib/permissions";
 import { dateRu, fmtNum, fmtTiyin } from "@/lib/format";
 import { WAYBILL_STATUS, waybillTotals } from "@/lib/waybill";
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { SectionTabs } from "@/components/section-tabs";
 
 const TABS = [
   { key: "all", label: "Hammasi" },
@@ -27,6 +28,7 @@ export default async function TtnList({ searchParams }: { searchParams: Promise<
   const can = canDo(s, "logistika", "ttn");
   return (
     <div className="space-y-4">
+      <SectionTabs section="ttn" current="/logistika/ttn" />
       <PageHeader title="TTN — transport yuk xati" info="Yuk xati yoziladi va «Realizatsiyaga yozish» bilan realizatsiyaga o'tadi: mijoz debitorkasi, sklad chiqimi va Hisob varag'i (mashina, haydovchi) shu yerdan to'ladi. Reys ochish shart emas."
         action={can ? <LinkButton href="/logistika/ttn/new"><Plus size={16} /> Yangi TTN</LinkButton> : undefined} />
       <Tabs current={holat} items={TABS.map((t) => ({ key: t.key, label: t.label, href: t.key === "all" ? "/logistika/ttn" : `/logistika/ttn?holat=${t.key}` }))} />

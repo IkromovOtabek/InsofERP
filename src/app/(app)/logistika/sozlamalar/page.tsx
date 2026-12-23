@@ -1,17 +1,27 @@
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
-import { Card, CardHeader, PageHeader } from "@/components/ui";
+import { pathAllowed } from "@/lib/nav";
+import { Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { SettingsForm } from "./settings-form";
 import { activeBrus } from "@/lib/brigades";
 import Link from "next/link";
 import { DRUM_MAX_MIN } from "@/lib/logistics";
 
+/** Menyudan olingan bo'limlar (`lib/nav.ts` da `hidden`) — ma'lumoti joyida, shu yerdan ochiladi. */
+const ARCHIVE = [
+  { href: "/trips", label: "Reyslar" },
+  { href: "/logistika/kalendar", label: "Dispetcher kalendari" },
+  { href: "/mexanik-sorovlar", label: "Mexanik so'rovlari" },
+  { href: "/logistika/monitoring", label: "GPS / Monitoring" },
+];
+
 export const dynamic = "force-dynamic";
 
 /** Logistika sozlamalari: kechikish/GPS/yuklash chegaralari, smena, ETA uchun o'rtacha tezlik. */
 export default async function LogisticsSettingsPage() {
-  await requireRoles(["LOGISTICS"], { module: "logistika" });
+  const me = await requireRoles(["LOGISTICS"], { module: "logistika" });
   const [s, brus] = await Promise.all([db.companySettings.findUnique({ where: { id: "main" } }), activeBrus()]);
+  const archive = ARCHIVE.filter((a) => pathAllowed(a.href, me.role, me.perms));
   return (
     <div>
       <PageHeader title="Logistika sozlamalari" info="Dashbord, ogohlantirishlar, kalendar va hisobotlar shu qiymatlarga qaraydi" />
@@ -35,6 +45,14 @@ export default async function LogisticsSettingsPage() {
           {" · "}<Link href="/brigades" className="text-brand-700 underline">Brigadalar sahifasida tahrirlash</Link>
         </div>
       </Card>
+      {archive.length > 0 && (
+        <Card className="mt-5">
+          <CardHeader title="Arxivlangan bo'limlar" info="Menyudan olingan sahifalar. Ma'lumotlar o'chirilmagan, eski yozuvlar va havolalar ishlaydi." />
+          <div className="flex flex-wrap gap-2">
+            {archive.map((a) => <LinkButton key={a.href} href={a.href} variant="secondary" size="sm">{a.label}</LinkButton>)}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

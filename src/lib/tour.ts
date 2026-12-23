@@ -144,8 +144,6 @@ const PRODUCTION_STEPS: TourStep[] = [
   openPage("/tasks", "Topshiriqlar", "Sizga va brigadalarga berilgan topshiriqlar; bajarilgani shu yerda belgilanadi."),
   openGroup("Sklad"),
   openPage("/stock?kat=xomashyo", "Xomashyo", "Xomashyo qoldig'i va «Ishlab chiqarish imkoni». Qoldiq kamayganda ta'minot zayavkasi shu yerdan ochiladi."),
-  openGroup("Logistika"),
-  openPage("/trips", "Reyslar / nakladnoy", "Tayyor beton mikserga yuklanadi va reys ochiladi. Nakladnoy shu yerdan chop etiladi."),
 ];
 
 const SUPERVISOR_STEPS: TourStep[] = [
@@ -159,8 +157,7 @@ const SUPERVISOR_STEPS: TourStep[] = [
 
 const LOGISTICS_STEPS: TourStep[] = [
   openGroup("Logistika"),
-  openPage("/trips", "Reyslar / nakladnoy", "Mikserlarga reys ochish, haydovchi biriktirish va nakladnoy chiqarish shu yerda."),
-  onPage("trips-live", "/trips", "Jonli xarita", "Yo'ldagi mikserlar xaritada real vaqtda ko'rinadi — haydovchining ilovasi joylashuvni o'zi yuboradi.", '[data-tour="page-title"]'),
+  openPage("/logistika/ttn", "TTN (yuk xati)", "Transport yuk xati shu yerda yoziladi va realizatsiyaga o'tkaziladi. Nakladnoylar va Yetkazib berish — shu sahifadagi tablarda."),
   openPage("/logistika/haydovchilar", "Haydovchilar", "Haydovchilar, guvohnoma va grafik. «Haydovchi ilovasi (ECO)» tabida — mobil ilova hisoblari; haydovchi ilovaga telefon raqami bilan kiradi."),
   openGroup("Sotuv"),
   openPage("/orders", "Zayavkalar", "Qaysi zayavkaga qancha hajm, qaysi manzilga va qachon kerakligini shu yerdan ko'rasiz."),
@@ -282,8 +279,8 @@ const MECHANIC_STEPS: TourStep[] = [
   openGroup("Sklad"),
   openPage("/stock?kat=xomashyo", "Xomashyo", "Xomashyo qoldig'i va hovlidagi tayyor mahsulot — bosh sahifadagi «Skladda» ustuni shu yerdan olinadi."),
   openGroup("Logistika"),
-  openPage("/trips", "Reyslar", "Jo'natilgan va yo'ldagi reyslar. Bosh sahifadagi «Jo'natilgan» raqami shu reyslardan hisoblanadi."),
   openPage("/logistika/transport", "Transport", "Texnika ro'yxati va holati (saflda / ta'mirda / bekor turibdi) — ertangi transport ehtiyoji shu mashinalar bilan solishtiriladi."),
+  openPage("/logistika/tex-sozlik", "Tex sozlik", "Texnika holati varag'i: soz yoki nosoz, nosoz bo'lsa sababi. Shu ko'rinishda chop etiladi."),
 ];
 
 const DISPATCHER_STEPS: TourStep[] = [

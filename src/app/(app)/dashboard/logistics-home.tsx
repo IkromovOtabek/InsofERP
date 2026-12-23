@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Coins, Gauge, Layers, Route, Timer, Truck, Wrench,
+  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Coins, FileText, Gauge, Layers, Timer, Truck, Wrench,
 } from "lucide-react";
 import { logisticsDashboard, type DashOrder, type DashTrip } from "@/lib/logistics-dashboard";
 import { minutesLabel, TRIP_PHASE, VEHICLE_TYPE } from "@/lib/logistics";
@@ -122,8 +122,8 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
           {!d.isToday && <Badge>hisobot rejimi</Badge>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <LinkButton href="/logistika/kalendar" variant="secondary" size="sm"><Clock size={14} /> Kalendar</LinkButton>
-          <LinkButton href="/trips/new" size="sm"><Route size={14} /> Yangi reys</LinkButton>
+          <LinkButton href="/logistika/tex-sozlik" variant="secondary" size="sm"><Wrench size={14} /> Tex sozlik</LinkButton>
+          <LinkButton href="/logistika/ttn/new" size="sm"><FileText size={14} /> Yangi TTN</LinkButton>
         </div>
       </div>
 
@@ -164,8 +164,7 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
 
       {/* ── Kun jadvali ── */}
       <Card>
-        <CardHeader title="Kun jadvali" info="Zayavkalar soat bo'yicha: ramka — rejadagi vaqt, bo'laklar — reyslar (yuklashdan topshirishgacha)" icon={Clock}
-          action={<Link href="/logistika/kalendar" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">Kalendar <ArrowRight size={14} /></Link>} />
+        <CardHeader title="Kun jadvali" info="Zayavkalar soat bo'yicha: ramka — rejadagi vaqt, bo'laklar — reyslar (yuklashdan topshirishgacha)" icon={Clock} />
         <Timeline orders={d.orders} now={now} isToday={d.isToday} />
       </Card>
 

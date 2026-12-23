@@ -710,6 +710,28 @@ model Vehicle {
   requests     MechanicRequest[]
   stockMoves   StockMove[]
   cashTxs      CashTransaction[]
+  techUnits    TechUnit[] // «Tex sozlik» varag'ida shu mashina ostida turadigan pritseplar
+}
+
+/// «Tex sozlik» varag'idagi park transporti bo'lmagan texnika: pritsep, yuklagich, avtokran, xizmat mashinasi.
+/// Parkdagi mashina bu yerga yozilmaydi — uning holati `Vehicle.status` (Ta'mirda = nosoz) va `statusNote` (sabab) da.
+model TechUnit {
+  id          String    @id @default(cuid())
+  name        String // raqami bilan: "10 6875 BA", "XCMG 10 425 GA"
+  kind        String // turi — varaqdagi guruh va «№ tur»: "Pritsep", "Yuklagich"...
+  driverName  String?
+  vehicleId   String? // pritsep: shu mashina ostida raqamsiz qator
+  broken      Boolean   @default(false) // nosoz
+  reason      String? // nosozlik sababi
+  brokenSince DateTime?
+  isActive    Boolean   @default(true) // ro'yxatdan olingan — o'chirilmaydi
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([isActive])
+  @@index([vehicleId])
 }
 
 /// Texnik xizmat jurnali (mexanik): moy almashtirish, ta'mir, shina, ko'rik — keyingi xizmat muddati bilan
