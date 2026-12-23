@@ -104,6 +104,27 @@ check(carryOf(await calc(M3)).length === 0, "farq faqat bir marta o'tadi (undan 
 const gp = await kassa.get(`/ish-haqi/${G}`), hp = await kassa.get(`/ish-haqi/${H}`);
 check(gp.status === 200 && gp.text.includes("keyingi oyda ushlanadi") && hp.status === 200 && hp.text.includes("tgan oydan qarz"), "ikkala vedomostda ko'rinadi", [gp.status, hp.status]);
 
+console.log("\n5. Yopilgan oy avansi — farqi keyingi oyga");
+q(`update "PayrollRun" set status='CANCELLED' where id=${lit(H)}`);
+q(`update "AdvanceLine" set "cashTxId"=null, amount=500000 where id=${lit(L)}`);
+q(`update "PayrollLine" set paid=net, breakdown=${lit(JSON.stringify({ ...bd0, advances: [{ docNo: S, amount: 500_000 }] }))}::jsonb where id=${lit(`${G}_l`)}`);
+const advEdit = (v: string) => kassa.action(`${AV}#editGivenAdvanceAction`, [S, L, v], `/avans/${S}`);
+check(carryOf(await calc(M2)).length === 0, "avans mos — farq yo'q");
+r = await advEdit("400000"); c = await calc(M2);
+check(r.ok && amt() === 400_000 && carryOf(c)[0]?.amount === -100_000 && c.net === base.net + 100_000 && c.incomeTax === base.incomeTax, "avans 100 000 kam — keyingi oyda soliqsiz qo'shildi", r.error ?? carryOf(c));
+r = await advEdit("620000"); c = await calc(M2);
+check(r.ok && carryOf(c)[0]?.amount === 120_000 && c.net === base.net - 120_000, "avans 120 000 ko'p — keyingi oyda ushlandi", r.error ?? carryOf(c));
+r = await edit(kassa, G, "970000"); c = await calc(M2);
+check(r.ok && carryOf(c)[0]?.amount === 90_000, "avans va oylik farqi birga hisoblandi (120 000 − 30 000)", carryOf(c));
+const ap = await kassa.get(`/avans/${S}`);
+check(ap.status === 200 && ap.text.includes("summani tahrirlash") && ap.text.includes("farqi keyingi oyda") && !ap.text.includes("Avans qaytariladi"), "yopilgan oyda qalamcha va farq bor, «Qaytarish» yo'q", ap.status);
+q(`update "PayrollRun" set status='APPROVED' where id=${lit(H)}`);
+r = await advEdit("500000"); check(/keyingi oy yakuni/.test(r.error ?? "") && amt() === 620_000, "keyingi oy yopilgach avans tahriri rad", r.error);
+q(`update "PayrollLine" set paid=0, "paidAt"=null where id=${lit(`${G}_l`)}`); q(`update "PayrollRun" set status='APPROVED', paid=0 where id=${lit(G)}`);
+const rf = new FormData(); rf.set("note", "QA sinov");
+r = await kadr.action(`${PA}#returnAction`, [G, undefined, rf], `/ish-haqi/${G}`);
+check(/keyingi oy yakuni/.test(r.error ?? "") && q1(`select status from "PayrollRun" where id=${lit(G)}`) === "APPROVED", "farqi o'tgan yakun qoralamaga qaytmaydi", r.error);
+
 // Tozalash
 q(`delete from "AdvanceLine" where id=${lit(L)}`); q(`delete from "AdvanceSheet" where id=${lit(S)}`);
 q(`delete from "PayrollRun" where id in (${lit(X)}, ${lit(F)}, ${lit(G)}, ${lit(H)})`); q(`delete from "CashTransaction" where id=${lit(ct)}`); q(`delete from "Employee" where id=${lit(E)}`);

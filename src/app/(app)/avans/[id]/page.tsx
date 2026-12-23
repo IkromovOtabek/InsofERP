@@ -5,6 +5,8 @@ import { requirePage } from "@/lib/page-guard";
 import { date, dateTime, money } from "@/lib/format";
 import { monthTitle } from "@/lib/davomat";
 import { tabelLock } from "@/lib/hr/tabel-lock";
+import { closedAdvance } from "@/lib/hr/payroll";
+import { db } from "@/lib/db";
 import { payAccounts } from "@/lib/mechanic-requests";
 import { ROLE_LABELS } from "@/lib/nav";
 import {
@@ -34,13 +36,16 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
     sh.status === "DRAFT" && editor ? advanceRecipients() : Promise.resolve([]),
     canGive ? payAccounts() : Promise.resolve([]),
   ]);
-  // Oy yakuni yopilgan oyda kassasiz summa ham tahrirlanmaydi (avans ushlab bo'lingan)
+  // Oy yakuni yopilgan: avans ushlab bo'lingan — kassasiz summa tuzatilsa farqi keyingi oyga o'tadi, u ham yopilgan bo'lsa tahrir yo'q
   const monthLock = await tabelLock(sh.month);
+  const closed = monthLock ? await closedAdvance(db, sh.month, sh.docNo, sh.lines.map((l) => l.employeeId)) : null;
+  const nextLock = closed ? [...closed.values()].find((c) => c.later)?.later : null;
   const lines: AdvLine[] = sh.lines.map((l) => ({
     id: l.id, fullName: l.fullName, position: l.position, groupLabel: l.groupLabel, earned: l.earned, suggested: l.suggested, amount: l.amount,
     given: l.givenAt ? `${dateTime(l.givenAt)} · ${l.account ?? "kassasiz"}` : null, givenBy: l.givenBy,
-    canUndo: !!l.givenAt && sh.status !== "CANCELLED" && (l.givenById === s.userId || s.role === "DIRECTOR"),
-    canEdit: !!l.givenAt && !l.cashTxId && sh.status !== "CANCELLED" && !monthLock && (l.givenById === s.userId || s.role === "DIRECTOR"),
+    canUndo: !!l.givenAt && sh.status !== "CANCELLED" && !monthLock && (l.givenById === s.userId || s.role === "DIRECTOR"),
+    canEdit: !!l.givenAt && !l.cashTxId && sh.status !== "CANCELLED" && (!closed || closed.get(l.employeeId)?.later === null) && (l.givenById === s.userId || s.role === "DIRECTOR"),
+    held: closed && l.givenAt ? closed.get(l.employeeId)?.held ?? null : null,
     refused: l.refusedAt ? `${dateTime(l.refusedAt)}${l.refusedBy ? ` · ${l.refusedBy}` : ""}` : null, refuseReason: l.refuseReason,
     canUnrefuse: !!l.refusedAt && sh.status !== "CANCELLED" && (l.refusedById === s.userId || s.userId === sh.recipientId || s.role === "DIRECTOR"),
   }));
@@ -97,6 +102,11 @@ export default async function AdvanceSheetPage({ params }: { params: Promise<{ i
       </Card>
 
       {sh.status === "CANCELLED" && <Callout tone="warning" title="Varaqa bekor qilingan">{sh.cancelReason ?? "Sabab ko'rsatilmagan"}{sh.cancelledBy ? ` — ${sh.cancelledBy}` : ""}</Callout>}
+      {closed && anyGiven && sh.status !== "CANCELLED" && (
+        <Callout tone="info" title={`${monthTitle(sh.month)} oy yakuni yopilgan`}>
+          {nextLock ? `Keyingi oy yakuni (${nextLock}) ham yopilgan — undagi xodimlar avansi tahrirlanmaydi.` : "Kassasiz berilgan summa tuzatilsa, farqi keyingi oy yakuniga o'tadi: kam berilgani qo'shiladi, ko'pi ushlanadi. «Qaytarish» yopiq."}
+        </Callout>
+      )}
       {sh.status === "SENT" && s.userId === sh.recipientId && !canGive && (
         <Callout tone="warning" title="Kassa huquqi yo'q">Avansni kassadan berish uchun direktor sizga kassa (kirim-chiqim yozish) huquqini berishi kerak.</Callout>
       )}

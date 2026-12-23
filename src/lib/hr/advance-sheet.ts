@@ -8,7 +8,7 @@ import { dayUtc, monthDays, monthTitle, today } from "@/lib/davomat";
 import { cashOutflowError } from "@/lib/payments";
 import { cancelCashTxIn } from "@/lib/cash-entry";
 import { notifyAfter, notifyEmployees, notifyUsers } from "@/lib/notify";
-import { PAYROLL_CATEGORY, calculate, canPayroll, payrollSettings, type PayrollWho } from "./payroll";
+import { PAYROLL_CATEGORY, calculate, closedAdvance, canPayroll, payrollSettings, type PayrollWho } from "./payroll";
 import { groupOf, groupOrder, NO_GROUP, tabelMonth } from "./tabel";
 import { tabelLock } from "./tabel-lock";
 
@@ -485,7 +485,8 @@ export async function ungiveAdvance(who: Who, lineId: string, reason: string) {
 
 /**
  * Kassasiz berilgan avans summasini tuzatish: kassa yozuvi yo'q, shuning uchun faqat qator o'zgaradi (kassadan berilgani —
- * «Qaytarish» orqali). Belgilagan xodim yoki direktor; oy yakuni yopilgan oyda bo'lmaydi. `changedAt` yangilanadi — qoralama
+ * «Qaytarish» orqali). Belgilagan xodim yoki direktor. Oy yakuni yopilgan bo'lsa — farqi keyingi oy yakuniga o'tadi
+ * (`prevCarry`), u ham yopilgan bo'lsa rad. `changedAt` yangilanadi — qoralama
  * oy yakuni qayta hisoblanmasdan tasdiqlanmaydi (`submitRun`).
  */
 export async function editGivenAdvance(who: Who, lineId: string, amountText: string) {
@@ -496,19 +497,23 @@ export async function editGivenAdvance(who: Who, lineId: string, amountText: str
   if (!head) return { error: "Qator topilmadi" };
   return wrap(() => db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "AdvanceSheet" WHERE id = ${head.sheetId} FOR UPDATE`;
-    const line = await tx.advanceLine.findUnique({ where: { id: lineId }, select: { id: true, givenAt: true, givenById: true, cashTxId: true, amount: true, employee: { select: { fullName: true } }, sheet: { select: { month: true, status: true } } } });
+    const line = await tx.advanceLine.findUnique({ where: { id: lineId }, select: { id: true, givenAt: true, givenById: true, cashTxId: true, amount: true, employeeId: true, employee: { select: { fullName: true } }, sheet: { select: { docNo: true, month: true, status: true } } } });
     if (!line?.givenAt) throw new AdvanceError("Bu qatorga avans berilmagan");
     if (line.givenById !== who.userId && who.role !== "DIRECTOR") throw new AdvanceError("Faqat avansni bergan xodim yoki direktor tahrirlaydi");
     if (line.sheet.status === "CANCELLED") throw new AdvanceError("Varaqa bekor qilingan");
     if (line.cashTxId) throw new AdvanceError("Avans kassadan berilgan — summasini o'zgartirish uchun «Qaytarish» ni bosib, qayta bering");
     const locked = await tabelLock(line.sheet.month, tx);
-    if (locked) throw new AdvanceError(`${monthTitle(line.sheet.month)} oy yakuni yopilgan — avans u yerda ushlangan. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+    if (locked) {
+      const c = (await closedAdvance(tx, line.sheet.month, line.sheet.docNo, [line.employeeId])).get(line.employeeId);
+      if (!c) throw new AdvanceError(`${monthTitle(line.sheet.month)} oy yakuni yopilgan, bu avans esa u yerda ushlanmagan — farq keyingi oyga o'tmaydi. Avval oy yakuni vedomosti qoralamaga qaytarilsin`);
+      if (c.later) throw new AdvanceError(`${c.later} (keyingi oy yakuni) ham yopilgan — farq unga o'tmay qoladi. Avval o'sha vedomost qoralamaga qaytarilsin`);
+    }
     const old = num(line.amount);
     if (old === amount) return { ok: true as const, note: "O'zgarish yo'q" };
     const n = await tx.advanceLine.updateMany({ where: { id: line.id, givenAt: { not: null }, cashTxId: null, amount: line.amount }, data: { amount, changedAt: new Date() } });
     if (n.count !== 1) throw new AdvanceError(STALE);
     await audit(tx, who.userId, "UPDATE", "AdvanceLine", line.id, { amount: old }, { amount, kassasiz: true, xodim: line.employee.fullName });
-    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}` };
+    return { ok: true as const, note: `${line.employee.fullName}: ${money(old)} → ${money(amount)}${locked ? " — farqi keyingi oy yakuniga o'tadi" : ""}` };
   }));
 }
 

@@ -40,6 +40,7 @@ import { allocate, ledgersFor, staffCashFor, type StaffCash } from "./deductions
  *   O'tgan oydan qarz: xodimning eng so'nggi tasdiqlangan (APPROVED / PAID) oy yakuni vedomostida qo'lga manfiy bo'lsa —
  *   shu summa ushlanadi; yana yetmasa qolgani keyingi oyga o'tadi (zanjir, xodim bir oy ishlamasa ham yo'qolmaydi).
  *   Kassasiz berilgani tahrirlangan bo'lsa (berilgan ≠ qo'lga) — farqi ham shunday: ko'pi ushlanadi, kami soliqsiz qo'shiladi.
+ *   Yopilgan oy avansi tuzatilsa ham farqi shu yo'l bilan keyingi oyga o'tadi.
  *   INPS (gross × 0,1%) — JShDS ichidan o'tkaziladi, qo'lga summaga ta'sir qilmaydi; ijtimoiy soliq — ish beruvchi.
  */
 
@@ -452,23 +453,73 @@ export const CARRY_UNDER_RULE = "O'tgan oydan qoldiq";
 type Carry = { amount: number; docNo: string; month: string; why: string };
 
 /**
+ * Oy yakunida ushlangan avans keyin tuzatilgan bo'lsa (`editGivenAdvance`, yopilgan oy) — farqi: hozirgi berilgan − ushlangan.
+ * Avans varaqasi yakundagi `breakdown.advances` bilan hujjat raqami bo'yicha solishtiriladi.
+ */
+async function advanceDrift(tx: Prisma.TransactionClient | typeof db, lines: { employeeId: string; breakdown: unknown }[]) {
+  const held = lines.flatMap((l) => (breakdownOf(l.breakdown)?.advances ?? []).map((a) => ({ employeeId: l.employeeId, docNo: a.docNo, amount: a.amount })));
+  const out = new Map<string, { held: number; given: number; diff: number }>();
+  if (!held.length) return out;
+  const now = await tx.advanceLine.findMany({
+    where: { givenAt: { not: null }, employeeId: { in: [...new Set(held.map((h) => h.employeeId))] }, sheet: { docNo: { in: [...new Set(held.map((h) => h.docNo))] } } },
+    select: { employeeId: true, amount: true, sheet: { select: { docNo: true } } },
+  });
+  const given = new Map(now.map((a) => [`${a.employeeId}|${a.sheet.docNo}`, num(a.amount)]));
+  for (const h of held) {
+    const g = given.get(`${h.employeeId}|${h.docNo}`);
+    if (g == null || r0(g) === r0(h.amount)) continue;
+    const cur = out.get(h.employeeId) ?? { held: 0, given: 0, diff: 0 };
+    out.set(h.employeeId, { held: cur.held + h.amount, given: cur.given + g, diff: cur.diff + r0(g) - r0(h.amount) });
+  }
+  return out;
+}
+
+/** Yopilgan oy avansi (varaqa bo'yicha): yakunda ushlangan summa va farq o'tadigan keyingi oy yakuni yopilgan bo'lsa — raqami. */
+export async function closedAdvance(tx: Prisma.TransactionClient | typeof db, month: string, docNo: string, employeeIds: string[]) {
+  const status = { in: ["SUBMITTED", "APPROVED", "PAID"] as PayrollStatus[] };
+  const [fin, later] = await Promise.all([
+    tx.payrollLine.findMany({ where: { employeeId: { in: employeeIds }, run: { kind: "FINAL", month, status } }, select: { employeeId: true, breakdown: true } }),
+    tx.payrollLine.findMany({ where: { employeeId: { in: employeeIds }, run: { kind: "FINAL", month: { gt: month }, status } }, select: { employeeId: true, run: { select: { docNo: true } } } }),
+  ]);
+  const laterOf = new Map(later.map((l) => [l.employeeId, l.run.docNo]));
+  return new Map(fin.flatMap((l) => {
+    const a = breakdownOf(l.breakdown)?.advances.find((x) => x.docNo === docNo);
+    return a ? [[l.employeeId, { held: a.amount, later: laterOf.get(l.employeeId) ?? null }] as const] : [];
+  }));
+}
+
+/** Oy yakuni qoralamaga qaytsa / bekor bo'lsa avans qayta ushlanadi — farqi keyingi yopilgan oyga o'tib bo'lgan bo'lsa mumkin emas. */
+async function driftUsed(runId: string): Promise<string | null> {
+  const run = await db.payrollRun.findUnique({ where: { id: runId }, select: { kind: true, month: true, lines: { select: { employeeId: true, breakdown: true } } } });
+  if (run?.kind !== "FINAL") return null;
+  const ids = [...(await advanceDrift(db, run.lines)).keys()];
+  const later = ids.length ? await laterFinal(db, run.month, ids) : null;
+  return later ? `${later.employee.fullName}: avans farqi ${later.run.docNo} (keyingi oy yakuni) ga o'tgan — avval o'sha vedomost qoralamaga qaytarilsin` : null;
+}
+
+/**
  * Oldingi oy yakunidan o'tadigan summa (musbat — ushlanadi, manfiy — qo'shiladi): har xodimning eng so'nggi tasdiqlangan
- * oy yakuni qatori. «Qo'lga» manfiy — ushlanmay qolgan qarz; kassasiz berilgani tahrirlangan (`editNoCashPaid`) — farqi.
+ * oy yakuni qatori. «Qo'lga» manfiy — ushlanmay qolgan qarz; kassasiz berilgani tahrirlangan (`editNoCashPaid`) — farqi;
+ * yopilgan oy avansi tuzatilgan (`advanceDrift`) — uning farqi ham qo'shiladi.
  */
 async function prevCarry(month: string, ids: string[]): Promise<Map<string, Carry>> {
   const prev = await db.payrollLine.findMany({
     where: { employeeId: { in: ids }, run: { kind: "FINAL", month: { lt: month }, status: { in: ["APPROVED", "PAID"] } } },
     orderBy: { run: { month: "desc" } },
-    select: { employeeId: true, net: true, paid: true, paidAt: true, docOnly: true, run: { select: { docNo: true, month: true } } },
+    select: { employeeId: true, net: true, paid: true, paidAt: true, docOnly: true, breakdown: true, run: { select: { docNo: true, month: true } } },
   });
+  const last = [...new Map(prev.slice().reverse().map((l) => [l.employeeId, l])).values()];
+  const advOf = await advanceDrift(db, last);
   const out = new Map<string, Carry>();
-  const seen = new Set<string>();
-  for (const l of prev) {
-    if (seen.has(l.employeeId)) continue;
-    seen.add(l.employeeId);
+  for (const l of last) {
     const net = num(l.net), diff = l.paidAt && !l.docOnly ? r0(num(l.paid) - net) : 0;
-    if (net < 0) out.set(l.employeeId, { amount: r0(-net), docNo: l.run.docNo, month: l.run.month, why: "ushlanmay qolgan" });
-    else if (diff !== 0) out.set(l.employeeId, { amount: diff, docNo: l.run.docNo, month: l.run.month, why: `hisob ${money(net)}, berilgan ${money(num(l.paid))}` });
+    const adv = advOf.get(l.employeeId);
+    const why: string[] = [];
+    let amount = 0;
+    if (net < 0) { amount += r0(-net); why.push("ushlanmay qolgan"); }
+    else if (diff !== 0) { amount += diff; why.push(`hisob ${money(net)}, berilgan ${money(num(l.paid))}`); }
+    if (adv) { amount += adv.diff; why.push(`avans: ushlangan ${money(adv.held)}, berilgan ${money(adv.given)}`); }
+    if (amount !== 0) out.set(l.employeeId, { amount, docNo: l.run.docNo, month: l.run.month, why: why.join("; ") });
   }
   return out;
 }
@@ -485,7 +536,7 @@ async function carryStale(runId: string, month: string): Promise<string | null> 
 }
 
 /** Shu xodimlarning keyingi oy yakuni yopilganmi — o'tgan oy farqi unda hisobga olingan, endi o'zgarmasin. */
-const laterFinal = (tx: Prisma.TransactionClient, month: string, employeeIds: string[]) => tx.payrollLine.findFirst({
+const laterFinal = (tx: Prisma.TransactionClient | typeof db, month: string, employeeIds: string[]) => tx.payrollLine.findFirst({
   where: { employeeId: { in: employeeIds }, run: { kind: "FINAL", month: { gt: month }, status: { in: ["SUBMITTED", "APPROVED", "PAID"] } } },
   select: { employee: { select: { fullName: true } }, run: { select: { docNo: true } } },
 });
@@ -723,6 +774,8 @@ export async function returnRun(id: string, note: string, user: PayrollWho) {
   // «Hujjat uchun» qatorlar (kassasiz, tasdiqda o'zi belgilangan) to'lov hisoblanmaydi — qaytarishda belgisi olinadi
   const realPaid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
   if (realPaid) return { error: "To'lov qilingan — avval to'lovni bekor qiling (direktor), keyin qaytaring" };
+  const used = await driftUsed(id);
+  if (used) return { error: used };
   return wrap(async () => {
     await clearDocOnlyPaid(id);
     const r = await transition(id, ["SUBMITTED", "APPROVED"], { status: "DRAFT", rejectNote: note.trim().slice(0, 500), approvedAt: null, approvedById: null }, user.userId, "return", { paid: 0 });
@@ -738,6 +791,8 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
   return wrap(async () => {
     const paid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
     if (paid) throw new PayrollError("To'lov qilingan vedomost bekor qilinmaydi");
+    const used = await driftUsed(id);
+    if (used) throw new PayrollError(used);
     await clearDocOnlyPaid(id);
     await transition(id, ["DRAFT", "SUBMITTED", "APPROVED"], { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason.trim(), cancelledById: user.userId }, user.userId, "cancel");
     return { ok: true as const, note: "Vedomost bekor qilindi" };

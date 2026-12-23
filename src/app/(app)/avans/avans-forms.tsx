@@ -22,6 +22,8 @@ export type AdvLine = {
   given: string | null; givenBy: string | null; canUndo: boolean;
   /** Kassasiz berilgan — summasi qalamcha bilan tuzatiladi */
   canEdit: boolean;
+  /** Yopilgan oy yakunida ushlangan summa — keyin tuzatilgan bo'lsa farqi ko'rsatiladi */
+  held?: number | null;
   /** «Berilmadi»: kim · qachon, sababi; `canUnrefuse` — belgini olib tashlash mumkin */
   refused: string | null; refuseReason: string | null; canUnrefuse: boolean;
 };
@@ -381,7 +383,9 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
                   <td className="border-r border-b border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
                   <td className="border-r border-b border-slate-200 px-2 py-1"><div className="truncate font-medium text-slate-900">{r.fullName}</div><div className="truncate text-[11px] text-slate-500">{r.position}</div></td>
                   {calc && <td className="border-r border-b border-slate-200 px-2 text-right">{r.earned ? fmtNum(r.earned) : "—"}</td>}
-                  <td className="border-r border-b border-slate-200 px-2 text-right font-semibold">{r.canEdit ? <EditSum value={r.amount} label={r.fullName} action={(v) => editGivenAdvanceAction(id, r.id, v)} /> : fmtNum(r.amount)}</td>
+                  <td className="border-r border-b border-slate-200 px-2 text-right font-semibold">{r.canEdit ? <EditSum value={r.amount} label={r.fullName} action={(v) => editGivenAdvanceAction(id, r.id, v)} /> : fmtNum(r.amount)}
+                    {r.held != null && r.held !== r.amount && <div className="text-[11px] font-normal text-amber-700">ushlangan {fmtNum(r.held)} — farqi keyingi oyda {r.amount > r.held ? "ushlanadi" : "qo'shiladi"}</div>}
+                  </td>
                   <td className="border-b border-slate-200 px-2 py-1">
                     {r.given
                       ? (
