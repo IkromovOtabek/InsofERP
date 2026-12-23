@@ -387,7 +387,7 @@ const productionSummary: Tool = {
 
 const tripsList: Tool = {
   name: "trips_list",
-  description: "Reyslar va nakladnoylar: raqam, sana, mijoz, zayavka, m³, mashina, haydovchi, holat, chop etish/PDF havolasi; haydovchi bo'yicha yig'indi. Sana/holat/mijoz/haydovchi/raqam filtri.",
+  description: "Reyslar va nakladnoylar: sana va vaqt, TTN, mijoz, m³, mashina, haydovchi, holat, chop etish/PDF havolasi; haydovchi bo'yicha yig'indi. Sana/holat/mijoz/haydovchi/raqam filtri.",
   parameters: {
     type: "object",
     properties: {
@@ -396,7 +396,7 @@ const tripsList: Tool = {
       status: { type: "string", enum: ["PLANNED", "LOADED", "ON_ROAD", "DELIVERED", "CANCELLED"], description: "Holat" },
       customer: { type: "string", description: "Mijoz nomi qismi" },
       driver: { type: "string", description: "Haydovchi ismi qismi" },
-      note_no: { type: "string", description: "Nakladnoy raqami" },
+      note_no: { type: "string", description: "Nakladnoy yoki TTN raqami" },
       order_no: { type: "string", description: "Zayavka raqami" },
       limit: { type: "integer", description: "standart 20, maks 50" },
     },
@@ -409,18 +409,18 @@ const tripsList: Tool = {
       ...(str(a.customer) ? { order: { customer: { name: like(str(a.customer)) } } } : {}),
       ...(str(a.order_no) ? { order: { orderNo: like(str(a.order_no)) } } : {}),
       ...(str(a.driver) ? { driver: { fullName: like(str(a.driver)) } } : {}),
-      ...(str(a.note_no) ? { deliveryNoteNo: like(str(a.note_no)) } : {}),
+      ...(str(a.note_no) ? { OR: [{ deliveryNoteNo: like(str(a.note_no)) }, { ttn: like(str(a.note_no)) }] } : {}),
     };
     const take = int(a.limit, 20, 50);
     const [total, trips] = await Promise.all([
       db.trip.count({ where }),
-      db.trip.findMany({ where, include: { order: { select: { orderNo: true, deliveryAddress: true, customer: { select: { name: true } } } }, vehicle: { select: { plate: true, type: true } }, driver: { select: { fullName: true } } }, orderBy: { createdAt: "desc" }, take }),
+      db.trip.findMany({ where, include: { order: { select: { deliveryAddress: true, customer: { select: { name: true } } } }, vehicle: { select: { plate: true, type: true } }, driver: { select: { fullName: true } } }, orderBy: { createdAt: "desc" }, take }),
     ]);
     if (!trips.length) return "Bu shartga mos reys/nakladnoy topilmadi.";
     const byDriver = [...groupBy(trips, (t) => t.driver.fullName).entries()].map(([k, rs]) => `  ${k}: ${rs.length} reys · ${m3(sum(rs.map((t) => Number(t.qtyM3))))}`);
     return [
       `Jami ${total} reys${p ? ` (${p.label})` : ""}, ko'rsatildi ${trips.length}: ${m3(sum(trips.map((t) => Number(t.qtyM3))))}, yetkazilgan ${trips.filter((t) => t.status === "DELIVERED").length}`,
-      ...trips.map((t) => `Nakladnoy ${t.deliveryNoteNo} · ${fmtDateTime(t.createdAt)} · ${t.order.customer.name} · ${t.order.orderNo} · ${m3(Number(t.qtyM3))} · ${t.vehicle.plate} · haydovchi ${t.driver.fullName} · ${TRIP_STATUS[t.status] ?? t.status}${t.deliveredAt ? ` (${fmtDateTime(t.deliveredAt)}${t.receiverName ? `, qabul qildi ${t.receiverName}` : ""})` : ""} · ${t.order.deliveryAddress} · chop etish/PDF: ${link(`/trips/${t.id}/print`)}`),
+      ...trips.map((t) => `Reys ${fmtDateTime(t.createdAt)}${t.ttn ? ` · TTN ${t.ttn}` : ""} · ${t.order.customer.name} · ${m3(Number(t.qtyM3))} · ${t.vehicle.plate} · haydovchi ${t.driver.fullName} · ${TRIP_STATUS[t.status] ?? t.status}${t.deliveredAt ? ` (${fmtDateTime(t.deliveredAt)}${t.receiverName ? `, qabul qildi ${t.receiverName}` : ""})` : ""} · ${t.order.deliveryAddress} · chop etish/PDF: ${link(`/trips/${t.id}/print`)}`),
       "Haydovchi bo'yicha:", ...byDriver,
     ].join("\n");
   },
@@ -519,7 +519,7 @@ const logisticsStatus: Tool = {
     const late = d.trips.filter((x) => ["LOADED", "ON_ROAD"].includes(x.status) && x.level !== "ok");
     const out = [
       `HOZIR: yo'lda ${d.kpi.onRoad} mashina, bo'sh ${d.kpi.freeVehicles}/${d.kpi.totalVehicles}, transport kutayotgan zayavka ${d.kpi.waitingOrders}, kechikayotgan ${late.length}.`,
-      ...late.map((x) => `  kechikmoqda: ${x.noteNo} ${x.plate} ${x.driver} → ${x.customer}, +${x.delayMin} daq`),
+      ...late.map((x) => `  kechikmoqda: reys ${fmtDateTime(x.at)} ${x.plate} ${x.driver} → ${x.customer}, +${x.delayMin} daq`),
       `DAVR ${p.label}: ${t.trips} reys, yetkazildi ${t.delivered} (${m3(t.m3)}${t.pieces ? ` + ${fmtNum(t.pieces)} dona` : ""}), bekor ${t.cancelled}, o'z vaqtida ${pct(onTimePct(t), 0)}, o'rtacha yetkazish ${avgMin(t) ?? "—"} daq.`,
       `Xarajat: yoqilg'i ${M(t.fuel)}, boshqa ${M(t.other)}, jami ${M(cost(t))}${t.m3 ? `, 1 m³ ga ${M(cost(t) / t.m3)}` : ""}.`,
       `Eng ko'p ishlagan transport: ${r.byVehicle.filter((v) => v.trips).slice(0, 3).map((v) => `${v.plate} (${v.trips} reys, ${m3(v.m3)}, band ${v.utilization}%)`).join("; ") || "—"}.`,
