@@ -14,6 +14,18 @@ for (const [id, e] of Object.entries(manifest.node)) {
   A[e.exportedName] ??= id;
 }
 
+/**
+ * So'rov — har safar yangi ulanishda, tanasi bir bo'lakda (brauzerdagidek, Content-Length bilan). `q()` psql'ni sinxron chaqiradi:
+ * kompyuter band bo'lsa soniyalab to'xtaydi, server esa jim ulanishni yopadi — o'sha ulanishga yozilsa skript EPIPE bilan yiqilardi.
+ */
+async function send(p, { body, headers, ...o }) {
+  const form = body instanceof FormData ? new Response(body) : null;
+  return fetch(BASE + p, {
+    ...o, body: form ? Buffer.from(await form.arrayBuffer()) : body, redirect: "manual",
+    headers: { connection: "close", ...(form ? { "content-type": form.headers.get("content-type") } : {}), ...headers },
+  });
+}
+
 export class Client {
   constructor(extraHeaders = {}) { this.cookies = {}; this.h = extraHeaders; }
   cookieHeader() { return Object.entries(this.cookies).map(([k, v]) => `${k}=${v}`).join("; "); }
@@ -25,7 +37,7 @@ export class Client {
     }
   }
   async get(p, headers = {}) {
-    const res = await fetch(BASE + p, { headers: { cookie: this.cookieHeader(), ...this.h, ...headers }, redirect: "manual" });
+    const res = await send(p, { headers: { cookie: this.cookieHeader(), ...this.h, ...headers } });
     this.absorb(res);
     return { status: res.status, location: res.headers.get("location"), text: (await res.text()).replace(/\u00a0/g, " "), headers: res.headers };
   }
@@ -40,8 +52,8 @@ export class Client {
       args.forEach((a, i) => { if (a instanceof FormData) for (const [k, v] of a.entries()) body.append(`_${pid[i]}_${k}`, v); });
       body.append("0", JSON.stringify(enc));
     } else body = JSON.stringify(enc);
-    const res = await fetch(BASE + page, {
-      method: "POST", body, redirect: "manual",
+    const res = await send(page, {
+      method: "POST", body,
       headers: { cookie: this.cookieHeader(), "Next-Action": id, Accept: "text/x-component", ...this.h, ...headers },
     });
     this.absorb(res);
