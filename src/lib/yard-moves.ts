@@ -5,6 +5,7 @@ import { STOCK_EPS, lockStock } from "./stock-lock";
 import { audit } from "./audit";
 import { adjustManualConsume } from "./brigade-stock";
 import { MANUAL_OUTPUT_REF } from "./product-stock";
+import { madeWhere, notMadeWhere } from "./yard-month";
 
 /**
  * Hovli (tayyor dona mahsulot) harakatlari — Sklad → «Hovli va tayyor mahsulot» jadvalidagi Kirim / Chiqim katagi bosilganda
@@ -12,7 +13,8 @@ import { MANUAL_OUTPUT_REF } from "./product-stock";
  * qaysi hujjat bilan (reys, brigada topshirig'i, qo'lda kirim, brak, ko'chirish) yozilgani.
  *
  * `owner`: brigada id; "" — umumiy hovli; "*" — butun sklad (Jami ustuni: brigadalar orasidagi ko'chirish qo'shilmaydi).
- * `dir`: "in" — kirim (+), "out" — chiqim (−), "all" — ikkalasi.
+ * `dir`: "in" — kirim (ishlab chiqarilgani), "out" — chiqim (qolgan hamma harakat, qaytgani ayirilgan) — jadval katagi bilan bir xil
+ * qoida (`yard-month.ts` → `madeWhere`); "all" — hammasi, jami oddiy + / − bo'yicha.
  */
 export type YardOwner = string;
 export type YardDir = "in" | "out" | "all";
@@ -85,7 +87,7 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
     productId: product.id,
     ...ownerWhere,
     ...(p.from || p.to ? { date: { ...(p.from ? { gte: p.from } : {}), ...(p.to ? { lt: p.to } : {}) } } : {}),
-    ...(p.dir === "in" ? { qty: { gt: 0 } } : p.dir === "out" ? { qty: { lt: 0 } } : {}),
+    ...(p.dir === "in" ? { AND: [madeWhere()] } : p.dir === "out" ? { AND: [notMadeWhere()] } : {}),
   };
   const [moves, plus, minus, bal, brigade] = await Promise.all([
     db.stockMove.findMany({
@@ -146,8 +148,9 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
     product,
     ownerName: all ? "Butun sklad" : p.owner ? brigade?.name ?? "Brigada" : COMMON_YARD,
     rows,
-    sumIn: r3(Number(plus._sum.qty ?? 0)),
-    sumOut: r3(Math.abs(Number(minus._sum.qty ?? 0))),
+    // Kirim / chiqim oynasida netto — bosilgan katakdagi son bilan teng
+    sumIn: r3(Number(plus._sum.qty ?? 0) + (p.dir === "in" ? Number(minus._sum.qty ?? 0) : 0)),
+    sumOut: r3(-Number(minus._sum.qty ?? 0) - (p.dir === "out" ? Number(plus._sum.qty ?? 0) : 0)),
     count: plus._count + minus._count,
     balance: (() => { const b = r3(Number(bal._sum.qty ?? 0)); return Math.abs(b) <= STOCK_EPS ? 0 : b; })(),
   };

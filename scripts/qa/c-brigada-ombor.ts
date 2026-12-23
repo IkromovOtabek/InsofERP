@@ -19,6 +19,7 @@ import { addProductDefect, addProductDefectLines, deleteProductDefect, reducePro
 import { yardMonth } from "@/lib/yard-month";
 import { brigadeDefectSums, monthRange } from "@/lib/brigade-pay";
 import { brigadeSheet } from "@/lib/hr/brigade-sheet";
+import { yardMoves } from "@/lib/yard-moves";
 import { brigadeProducts, ownerOverview, ownerTurnover, splitByOwners, transferProductOwner, transferProductOwnerLines } from "@/lib/brigade-products";
 import { defaultWarehouse } from "@/lib/warehouse";
 
@@ -142,8 +143,16 @@ async function main() {
   const ovRow = (await ownerOverview({ productId: plita.id })).rows[0];
   check("qoldiq ombor bo'yicha «Brigada omborlari» bilan bir xil", !!row && !!ovRow && Object.entries(ovRow.byOwner).every(([k, q]) => Math.abs((row.byOwner[k]?.close ?? 0) - q) < 0.001) && Math.abs(row.total.close - ovRow.total) < 0.001, { row, ovRow });
   check("har omborda qoldiq = kirim − chiqim (hamma harakat davr ichida)", !!row && Object.values(row.byOwner).every((c) => Math.abs(c.close - (c.in - c.out)) < 0.001), row);
-  const realIn = Number((await db.stockMove.aggregate({ where: { productId: plita.id, qty: { gt: 0 }, type: { not: "OWNER_TRANSFER" } }, _sum: { qty: true } }))._sum.qty ?? 0);
-  check("Jami kirim — ko'chirishsiz, brigada kirimida esa ko'chirish bor", !!row && Math.abs(row.total.in - realIn) < 0.001 && Object.values(row.byOwner).reduce((a, c) => a + c.in, 0) > realIn, { total: row?.total, realIn });
+  // Hovli va «Excel ko'rinish» bir xil son ko'rsatadi: joriy oy, shu sklad, har ombor × kirim/chiqim/qoldiq
+  const d0 = new Date();
+  const ymNow = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}`;
+  const mr = monthRange(ymNow);
+  const mRow = (await ownerTurnover({ from: mr.from, to: mr.to })).rows.find((x) => x.productId === plita.id);
+  const exRows = (await yardMonth(ymNow, wh.id)).blocks.map((b) => ({ k: b.brigadeId ?? "", x: b.rows.find((x) => x.productId === plita.id)?.month }));
+  check("kirim / chiqim / qoldiq «Excel ko'rinish» bilan bir xil", !!mRow && exRows.every(({ k, x }) => { const h = mRow.byOwner[k]; return (["in", "out", "close"] as const).every((f) => Math.abs((h?.[f] ?? 0) - (x?.[f] ?? 0)) < 0.001); }), { mRow, exRows });
+  const mvIn = await yardMoves({ productId: plita.id, owner: A.id, dir: "in", from, to }), mvOut = await yardMoves({ productId: plita.id, owner: A.id, dir: "out", from, to });
+  check("katak oynasi jami — katakdagi son", !!row && mvIn?.sumIn === (row.byOwner[A.id]?.in ?? 0) && mvOut?.sumOut === (row.byOwner[A.id]?.out ?? 0), { a: row?.byOwner[A.id], in: mvIn?.sumIn, out: mvOut?.sumOut });
+  check("Jami = omborlar yig'indisi", !!row && (["in", "out"] as const).every((f) => Math.abs(Object.values(row.byOwner).reduce((a, c) => a + c[f], 0) - row.total[f]) < 0.001), row);
   check("ustunlar: brigadalar, oxirida umumiy hovli", tv.columns.at(-1)?.owner === null && [A.id, B.id, C.id].every((id) => tv.columns.some((c) => c.owner === id)), tv.columns.map((c) => c.name));
   const old = await ownerTurnover({ from: new Date("2000-01-01T00:00:00"), to: from });
   check("davrdan oldin — plita qatori yo'q", !old.rows.some((x) => x.productId === plita.id), old.rows.length);

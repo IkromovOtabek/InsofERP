@@ -75,7 +75,7 @@ export function YardMovesDialog({ query, load, onClose, periodLabel, editors }: 
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {query.dir !== "out" && <Stat icon={ArrowDownToLine} k="Kirim" v={`${data.sumIn > 0 ? "+" : ""}${qty(data.sumIn)} ${unit}`} tone={data.sumIn > 0 ? "text-emerald-700" : "text-slate-900"} />}
-              {query.dir !== "in" && <Stat icon={ArrowUpFromLine} k="Chiqim" v={`${data.sumOut > 0 ? "−" : ""}${qty(data.sumOut)} ${unit}`} tone={data.sumOut > 0 ? "text-red-600" : "text-slate-900"} />}
+              {query.dir !== "in" && <Stat icon={ArrowUpFromLine} k="Chiqim" v={`${data.sumOut > 0 ? "−" : data.sumOut < 0 ? "+" : ""}${qty(Math.abs(data.sumOut))} ${unit}`} tone={data.sumOut > 0 ? "text-red-600" : "text-slate-900"} />}
               <Stat icon={Package} k="Yozuvlar" v={`${data.count} ta`} tone="text-slate-900" />
               <Stat icon={Warehouse} k="Hozirgi qoldiq" v={`${qty(data.balance)} ${unit}`} tone={data.balance < 0 ? "text-red-600" : "text-slate-900"} />
             </div>

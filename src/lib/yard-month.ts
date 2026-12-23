@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma";
 import { db } from "./db";
 import { MANUAL_OUTPUT_REF } from "./product-stock";
 import { STOCK_EPS } from "./stock-lock";
@@ -19,6 +20,16 @@ export type YardCell = { in: number; out: number; brak: number; close: number };
 export type YardMonthRow = { productId: string; name: string; open: number; days: YardCell[]; month: YardCell; cost: number | null; price: number };
 /** `brigadeId` null — umumiy hovli (brigadasiz) */
 export type YardMonthBlock = { brigadeId: string | null; name: string; rows: YardMonthRow[] };
+
+/**
+ * Kirim («Ishlab ch.») qoidasi bitta joyda — Excel ko'rinish, Hovli jadvali (`ownerTurnover`) va uning oynasi (`yardMoves`) uchun:
+ * topshiriqdan chiqqani (teskarisi ham — ayiriladi) va brigadaga qo'lda qo'shilgani. Qolgan hamma harakat — Chiqim (netto).
+ */
+export const madeWhere = (): Prisma.StockMoveWhereInput =>
+  ({ OR: [{ type: "PRODUCTION_OUTPUT" }, { type: "ADJUSTMENT", refId: MANUAL_OUTPUT_REF, qty: { gt: 0 } }] });
+/** `madeWhere` ning teskarisi. `NOT` emas: refId bo'sh (NULL) yozuvlar SQL'da tushib qolardi */
+export const notMadeWhere = (): Prisma.StockMoveWhereInput =>
+  ({ type: { not: "PRODUCTION_OUTPUT" }, OR: [{ type: { not: "ADJUSTMENT" } }, { refId: null }, { refId: { not: MANUAL_OUTPUT_REF } }, { qty: { lte: 0 } }] });
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 

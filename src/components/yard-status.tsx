@@ -122,7 +122,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-sm">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900"><Boxes size={15} className="text-slate-400" /> Dona mahsulotlar — brigadalar bo&apos;yicha kirim, chiqim, qoldiq
               <InfoButton title="Dona mahsulotlar — brigadalar bo'yicha">
-                <p>Kirim: brigada topshirig&apos;i, «Tayyor mahsulot qo&apos;shish», obyektdan qaytgani va boshqa ombordan ko&apos;chirilgani; chiqim: reys, brak va boshqa omborga ko&apos;chirilgani. Ko&apos;chirish «Jami» ga qo&apos;shilmaydi.</p>
+                <p>Hisob «Tayyor mahsulot qo&apos;shish» → «Excel ko&apos;rinish» bilan bir xil. Kirim — brigada ishlab chiqargani. Chiqim — reys, brak, ko&apos;chirish va tuzatishlar; qaytgani va bekor qilingani ayirilgan. Boshqa ombordan ko&apos;chib kelgani ko&apos;p bo&apos;lsa chiqim manfiy chiqadi.</p>
                 <p>Band / Erkin — hozirgi holat.</p>
                 <p>Kirim, chiqim yoki qoldiq sonini bosing — kim, qaysi kuni va soat nechada kiritgani ochiladi. Taqsimlash yoki ko&apos;chirish — mahsulot nomini bosing.</p>
               </InfoButton>
@@ -152,7 +152,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                     {c.owner ? <Link href={`/oluvchi/b/${c.owner}`} className="hover:underline">{c.name}</Link> : c.name}
                   </SheetTh>
                 ))}
-                <SheetTh colSpan={3} tone="gray" title="Butun sklad: brigadalar va umumiy hovli. Ko'chirish kirim/chiqimga qo'shilmaydi">Jami</SheetTh>
+                <SheetTh colSpan={3} tone="gray" title="Butun sklad: brigadalar va umumiy hovli. Ko'chirish jamiga ta'sir qilmaydi">Jami</SheetTh>
                 <SheetTh colSpan={2} tone="gray" title="Zayavkalarga band qilingani va erkin qismi — hozirgi holat">Hozir</SheetTh>
               </tr>
               <tr>

@@ -80,7 +80,7 @@ export default async function StockOverviewPage({ searchParams }: { searchParams
   const inSum = ov.flows.filter((f) => f.inbound).reduce((a, f) => a + f.sum, 0);
   const outSum = ov.flows.filter((f) => !f.inbound).reduce((a, f) => a + f.sum, 0);
 
-  const yardRows = (yard?.rows ?? []).filter((r) => r.total.close > EPS || r.total.in > EPS || r.total.out > EPS).sort((a, b) => b.total.close - a.total.close);
+  const yardRows = (yard?.rows ?? []).filter((r) => r.total.close > EPS || Math.abs(r.total.in) > EPS || Math.abs(r.total.out) > EPS).sort((a, b) => b.total.close - a.total.close);
   const yardStock = yardRows.filter((r) => r.total.close > EPS);
   const yardShort = (ostatka ?? []).filter((p) => p.shortage > EPS);
   const owned = (ostatka ?? []).filter((p) => p.owned > EPS).map((p) => ({ unit: p.unit, qty: p.owned }));
@@ -197,8 +197,8 @@ export default async function StockOverviewPage({ searchParams }: { searchParams
                 {yardRows.slice(0, 8).map((r) => (
                   <Tr key={r.productId}>
                     <Td className="font-medium">{r.name}{yardShort.some((p) => p.id === r.productId) && <span className="ml-2"><Badge color="amber">Zayavkaga yetmaydi</Badge></span>}</Td>
-                    <Td right className="text-emerald-700">{r.total.in > EPS ? amount(r.total.in, r.unit) : "—"}</Td>
-                    <Td right className="text-red-600">{r.total.out > EPS ? amount(r.total.out, r.unit) : "—"}</Td>
+                    <Td right className="text-emerald-700">{Math.abs(r.total.in) > EPS ? amount(r.total.in, r.unit) : "—"}</Td>
+                    <Td right className="text-red-600">{Math.abs(r.total.out) > EPS ? amount(r.total.out, r.unit) : "—"}</Td>
                     <Td right className="font-semibold">{amount(r.total.close, r.unit)}</Td>
                   </Tr>
                 ))}

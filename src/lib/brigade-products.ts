@@ -3,6 +3,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { lockStock, STOCK_EPS } from "./stock-lock";
 import { brigadeLabel } from "./issue-target";
+import { madeWhere } from "./yard-month";
 
 /**
  * Brigada ombori — tayyor DONA mahsulot (ustun, plita, FBS blok…) qaysi brigada javobgarligida turgani.
@@ -123,17 +124,18 @@ export type OwnerTurnRow = { productId: string; name: string; unit: string; byOw
 
 /**
  * Sklad → «Hovli va tayyor mahsulot» Excel jadvali: mahsulot × ombor (brigadalar, oxirida umumiy hovli). Har omborda davrdagi
- * kirim (qty > 0), chiqim (qty < 0, musbat son bilan) va davr oxiridagi qoldiq (`to` gacha barcha harakatlar yig'indisi).
- * Ko'chirish (OWNER_TRANSFER) brigada ustunida kirim/chiqim bo'ladi, «Jami» kirim/chiqimiga esa qo'shilmaydi — sklad jami o'zgarmaydi.
+ * kirim, chiqim va davr oxiridagi qoldiq (`to` gacha barcha harakatlar yig'indisi). Kirim/chiqim qoidasi «Excel ko'rinish» bilan bir xil
+ * (`yard-month.ts` → `madeWhere`): kirim — ishlab chiqarilgani, chiqim — qolgan hamma harakat netto (qaytgani va storno ayirilgan),
+ * boshqa ombordan ko'chib kelgani ko'p bo'lsa chiqim manfiy. Ko'chirish «Jami» da o'zini yopadi — sklad jami o'zgarmaydi.
  * `to` — eksklyuziv (`components/stock-period.tsx`).
  */
 export async function ownerTurnover(period: { from: Date; to: Date }): Promise<{ columns: OwnerColumn[]; rows: OwnerTurnRow[] }> {
   const dona: Prisma.StockMoveWhereInput = { productId: { not: null }, product: { unit: { not: "m3" } } };
   const inPeriod: Prisma.StockMoveWhereInput = { ...dona, date: { gte: period.from, lt: period.to } };
-  const [close, plus, minus, products, names] = await Promise.all([
+  const [close, moved, made, products, names] = await Promise.all([
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: period.to } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId", "type"], where: { ...inPeriod, qty: { gt: 0 } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId", "type"], where: { ...inPeriod, qty: { lt: 0 } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: inPeriod, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { AND: [inPeriod, madeWhere()] }, _sum: { qty: true } }),
     db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, unit: true } }),
     brigadeNames(),
   ]);
@@ -159,15 +161,17 @@ export async function ownerTurnover(period: { from: Date; to: Date }): Promise<{
     x.c.close = r3(x.c.close + q);
     x.r.total.close = r3(x.r.total.close + q);
   }
-  for (const [list, key] of [[plus, "in"], [minus, "out"]] as const) {
-    for (const s of list) {
-      const q = r3(Math.abs(Number(s._sum.qty ?? 0)));
-      if (q <= STOCK_EPS) continue;
-      const x = at(s.productId, s.ownerBrigadeId);
-      if (!x) continue;
-      x.c[key] = r3(x.c[key] + q);
-      if (s.type !== "OWNER_TRANSFER") x.r.total[key] = r3(x.r.total[key] + q);
-    }
+  const ownKey = (s: { productId: string | null; ownerBrigadeId: string | null }) => `${s.productId}|${s.ownerBrigadeId ?? COMMON_KEY}`;
+  const madeBy = new Map(made.map((s) => [ownKey(s), Number(s._sum.qty ?? 0)]));
+  for (const s of moved) {
+    const qIn = r3(madeBy.get(ownKey(s)) ?? 0), qOut = r3(qIn - Number(s._sum.qty ?? 0));
+    if (Math.abs(qIn) <= STOCK_EPS && Math.abs(qOut) <= STOCK_EPS) continue;
+    const x = at(s.productId, s.ownerBrigadeId);
+    if (!x) continue;
+    x.c.in = qIn;
+    x.c.out = qOut;
+    x.r.total.in = r3(x.r.total.in + qIn);
+    x.r.total.out = r3(x.r.total.out + qOut);
   }
   const columns: OwnerColumn[] = [...used].filter((o): o is string => o !== null)
     .map((o) => ({ key: o, owner: o, name: names.get(o) ?? "Brigada" }))
