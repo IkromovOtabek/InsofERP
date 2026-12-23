@@ -28,7 +28,7 @@ import type { DetailField, MobileDetail } from "./detail";
 import type { HomeRow, HomeSection, Tone } from "./home";
 import type { BrigadeIssueKind, Role } from "@/generated/prisma";
 import { procReportDetail } from "./sklad-extra";
-import { opAt } from "@/lib/format";
+import { noSerial, opAt, tripAt } from "@/lib/format";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
 import { DIRECTOR_INFO, PNL_DRILL, betonDetail, factoryOutDetail, incomeDetail, plitaDetail, pnlDrillDetail } from "./director-home";
 
@@ -397,13 +397,13 @@ async function brigadierIssues(r: DashRange, ids: string[]): Promise<Part> {
 
 // ───────────────────────── Logistika / haydovchi ─────────────────────────
 
-const TRIP_SELECT = { id: true, deliveryNoteNo: true, qtyM3: true, status: true, createdAt: true, plannedAt: true, loadedAt: true, departedAt: true, deliveredAt: true, distanceKm: true, summaryAt: true, driver: { select: { id: true, fullName: true } }, vehicle: { select: { plate: true } }, order: { select: { distanceKm: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, product: { select: { unit: true } } } } } } } as const;
-type TripRow = { id: string; deliveryNoteNo: string; qtyM3: unknown; status: string; createdAt: Date; plannedAt: Date | null; loadedAt: Date | null; departedAt: Date | null; deliveredAt: Date | null; distanceKm: number | null; summaryAt: Date | null; driver: { id: string; fullName: string }; vehicle: { plate: string }; order: { distanceKm: unknown; customer: { name: string }; items: { qtyM3: unknown; product: { unit: string } }[] } };
+const TRIP_SELECT = { id: true, qtyM3: true, status: true, createdAt: true, plannedAt: true, loadedAt: true, departedAt: true, deliveredAt: true, distanceKm: true, summaryAt: true, driver: { select: { id: true, fullName: true } }, vehicle: { select: { plate: true } }, order: { select: { distanceKm: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, product: { select: { unit: true } } } } } } } as const;
+type TripRow = { id: string; qtyM3: unknown; status: string; createdAt: Date; plannedAt: Date | null; loadedAt: Date | null; departedAt: Date | null; deliveredAt: Date | null; distanceKm: number | null; summaryAt: Date | null; driver: { id: string; fullName: string }; vehicle: { plate: string }; order: { distanceKm: unknown; customer: { name: string }; items: { qtyM3: unknown; product: { unit: string } }[] } };
 const tripUnit = (t: TripRow) => t.order.items[0]?.product.unit ?? "m3";
 const tripMinutes = (t: TripRow) => (t.deliveredAt ? (t.deliveredAt.getTime() - (t.departedAt ?? t.loadedAt ?? t.createdAt).getTime()) / 60_000 : null);
 const tripLateMin = (t: TripRow) => (t.plannedAt && t.deliveredAt ? Math.round((t.deliveredAt.getTime() - t.plannedAt.getTime()) / 60_000) : 0);
 const tripRow = (t: TripRow, o: { right?: string; withDriver?: boolean } = {}): HomeRow => ({
-  id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`,
+  id: t.id, title: t.order.customer.name,
   subtitle: [dt(t.deliveredAt ?? t.loadedAt ?? t.createdAt), o.withDriver === false ? null : t.driver.fullName, t.vehicle.plate].filter(Boolean).join(" · "),
   right: o.right ?? tripQty(t as never), status: TRIP_LABEL[t.status] ?? t.status, tone: TRIP_TONE[t.status],
 });
@@ -485,7 +485,7 @@ async function lateTrips({ r }: Ctx): Promise<Part> {
 async function fuelLogs(r: DashRange, driverId: string | null): Promise<Part> {
   const rows = await db.fuelLog.findMany({
     where: { date: { gte: r.from, lt: r.to }, cancelledAt: null, ...(driverId ? { driverId } : {}) }, orderBy: { date: "desc" },
-    select: { id: true, date: true, createdAt: true, liters: true, amount: true, pricePerL: true, fuelType: true, station: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } } },
+    select: { id: true, date: true, createdAt: true, liters: true, amount: true, pricePerL: true, fuelType: true, station: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } },
   });
   const amount = sumBy(rows, (x) => sum(x.amount)), liters = sumBy(rows, (x) => sum(x.liters));
   return {
@@ -496,7 +496,7 @@ async function fuelLogs(r: DashRange, driverId: string | null): Promise<Part> {
       !driverId && breakdown("Haydovchilar bo'yicha", rows, (x) => x.driver?.fullName ?? "—", (x) => sum(x.amount), short, { icon: "id-card", unitWord: "yozuv" }),
       breakdown("Yoqilg'i turi", rows, (x) => FUEL_TYPE[x.fuelType], (x) => sum(x.liters), (v) => `${num(v)} l`, { icon: "droplets", unitWord: "yozuv" }),
       byDays(r, rows, (x) => x.date, (l) => short(sumBy(l, (x) => sum(x.amount))), (l) => `${num(sumBy(l, (x) => sum(x.liters)))} l`),
-      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${x.vehicle.plate} · ${num(sum(x.liters))} l ${FUEL_TYPE[x.fuelType]}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.station, x.trip?.deliveryNoteNo].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "droplets", empty: "Bu davrda yoqilg'i quyilmagan" }),
+      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${x.vehicle.plate} · ${num(sum(x.liters))} l ${FUEL_TYPE[x.fuelType]}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.station, x.trip ? `reys ${dt(tripAt(x.trip))}` : null].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "droplets", empty: "Bu davrda yoqilg'i quyilmagan" }),
     ),
   };
 }
@@ -504,7 +504,7 @@ async function fuelLogs(r: DashRange, driverId: string | null): Promise<Part> {
 async function transportCosts({ r }: Ctx): Promise<Part> {
   const rows = await db.transportExpense.findMany({
     where: { date: { gte: r.from, lt: r.to }, cancelledAt: null }, orderBy: { date: "desc" },
-    select: { id: true, date: true, createdAt: true, kind: true, amount: true, note: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } } },
+    select: { id: true, date: true, createdAt: true, kind: true, amount: true, note: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } },
   });
   const total = sumBy(rows, (x) => sum(x.amount));
   return {
@@ -514,7 +514,7 @@ async function transportCosts({ r }: Ctx): Promise<Part> {
       breakdown("Tur bo'yicha", rows, (x) => EXPENSE_KIND[x.kind], (x) => sum(x.amount), short, { icon: "wallet", unitWord: "yozuv" }),
       breakdown("Transport bo'yicha", rows, (x) => x.vehicle?.plate ?? "Umumiy", (x) => sum(x.amount), short, { icon: "truck", unitWord: "yozuv" }),
       byDays(r, rows, (x) => x.date, (l) => short(sumBy(l, (x) => sum(x.amount)))),
-      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${EXPENSE_KIND[x.kind]}${x.vehicle ? ` · ${x.vehicle.plate}` : ""}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.trip?.deliveryNoteNo, x.note].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "wallet", empty: "Bu davrda xarajat yo'q" }),
+      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${EXPENSE_KIND[x.kind]}${x.vehicle ? ` · ${x.vehicle.plate}` : ""}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.trip ? `reys ${dt(tripAt(x.trip))}` : null, noSerial(x.note)].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "wallet", empty: "Bu davrda xarajat yo'q" }),
     ),
   };
 }
@@ -522,7 +522,7 @@ async function transportCosts({ r }: Ctx): Promise<Part> {
 async function tripIssues(r: DashRange, driverId: string | null): Promise<Part> {
   const rows = await db.tripIssue.findMany({
     where: { createdAt: { gte: r.from, lt: r.to }, ...(driverId ? { trip: { driverId } } : {}) }, orderBy: { createdAt: "desc" },
-    select: { id: true, kind: true, note: true, createdAt: true, resolvedAt: true, resolution: true, trip: { select: { id: true, deliveryNoteNo: true, driver: { select: { fullName: true } }, order: { select: { customer: { select: { name: true } } } } } } },
+    select: { id: true, kind: true, note: true, createdAt: true, resolvedAt: true, resolution: true, trip: { select: { id: true, driver: { select: { fullName: true } }, order: { select: { customer: { select: { name: true } } } } } } },
   });
   const open = rows.filter((x) => !x.resolvedAt);
   const byTrip = groupBy(rows, (x) => x.trip.id);
@@ -533,7 +533,7 @@ async function tripIssues(r: DashRange, driverId: string | null): Promise<Part> 
       breakdown("Tur bo'yicha", rows, (x) => ISSUE_KIND[x.kind] ?? x.kind, () => 1, (v) => cnt(v, "ta"), { icon: "triangle-alert" }),
       !driverId && breakdown("Haydovchilar bo'yicha", rows, (x) => x.trip.driver.fullName, () => 1, (v) => cnt(v, "ta"), { icon: "id-card" }),
       sec("Reyslar bo'yicha", byTrip.slice(0, 50).map(([id, list]) => ({
-        id, title: `${list[0]!.trip.deliveryNoteNo} · ${list[0]!.trip.order.customer.name}`,
+        id, title: list[0]!.trip.order.customer.name,
         subtitle: list.map((x) => `${ISSUE_KIND[x.kind] ?? x.kind}${x.note ? ` (${x.note})` : ""}`).join(" · "),
         right: dt(list[0]!.createdAt), status: list.some((x) => !x.resolvedAt) ? "Ochiq" : "Hal qilindi", tone: list.some((x) => !x.resolvedAt) ? "danger" : "success",
       })), { target: "trips", empty: "Bu davrda muammo qayd qilinmagan" }),
@@ -1247,8 +1247,8 @@ async function blockedOrders(): Promise<Part> {
 type DashTripRow = Awaited<ReturnType<typeof logisticsDashboard>>["trips"][number];
 const LEVEL_TONE: Record<string, Tone> = { ok: "success", warn: "warning", crit: "danger" };
 const dashTripRow = (t: DashTripRow): HomeRow => ({
-  id: t.id, title: `${t.noteNo} · ${t.customer}`,
-  subtitle: [t.driver, t.plate, t.plannedAt ? `reja ${time(t.plannedAt)}` : null, t.delayMin && t.delayMin > 0 ? `kechikish ${t.delayMin} daq` : null, t.openIssues ? cnt(t.openIssues, "muammo") : null].filter(Boolean).join(" · "),
+  id: t.id, title: t.customer,
+  subtitle: [dt(t.at), t.driver, t.plate, t.plannedAt ? `reja ${time(t.plannedAt)}` : null, t.delayMin && t.delayMin > 0 ? `kechikish ${t.delayMin} daq` : null, t.openIssues ? cnt(t.openIssues, "muammo") : null].filter(Boolean).join(" · "),
   right: inUnit(t.qty, t.unit), status: TRIP_LABEL[t.status] ?? t.status, tone: t.level === "ok" ? TRIP_TONE[t.status] : LEVEL_TONE[t.level],
 });
 

@@ -77,15 +77,14 @@ export default async function MyTripsPage() {
       <Card className="mb-5" padded={false}>
         <div id="bajarilishi-kerak" className="scroll-mt-20 p-5"><CardHeader icon={Package} title="Bajarilishi kerak" info="Yuklash va yetkazish shu ro'yxat bo'yicha" /></div>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Mijoz</Th><Th>Manzil</Th><Th>Yetkazish</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
+          <thead><tr><Th>Yetkazish</Th><Th>Mijoz</Th><Th>Manzil</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
           <tbody>
             {open.length === 0 && <Empty text="Ochiq reys yo'q — yangi reys berilsa shu yerda chiqadi" icon={Bus} />}
             {open.map((t) => (
               <Tr key={t.id}>
-                <Td className="font-medium">{t.deliveryNoteNo}</Td>
+                <Td className="font-medium whitespace-nowrap tabular">{deliveryAt(t.order.deliveryDate, t.order.deliveryTime)}</Td>
                 <Td>{t.order.customer.name}</Td>
                 <Td className="text-slate-600"><span className="inline-flex items-start gap-1"><MapPin size={13} className="mt-0.5 shrink-0 text-slate-400" />{t.order.deliveryAddress}</span></Td>
-                <Td>{deliveryAt(t.order.deliveryDate, t.order.deliveryTime)}</Td>
                 <Td right className="whitespace-nowrap">{tripQty(t)}</Td>
                 <Td>
                   <TripStatusBadge status={t.status} />
@@ -99,14 +98,13 @@ export default async function MyTripsPage() {
 
       <h2 id="tarix" className="mb-3 scroll-mt-20 font-semibold">Tarix</h2>
       <Table>
-        <thead><tr><Th>Nakladnoy</Th><Th>Mijoz</Th><Th>Sana</Th><Th>Yetkazildi</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
+        <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Yetkazildi</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
         <tbody>
           {done.length === 0 && <Empty text="Hali yakunlangan reys yo'q" />}
           {done.map((t) => (
             <Tr key={t.id}>
-              <Td className="font-medium">{t.deliveryNoteNo}</Td>
+              <Td className="font-medium whitespace-nowrap tabular">{dateTime(t.createdAt)}</Td>
               <Td>{t.order.customer.name}</Td>
-              <Td className="whitespace-nowrap">{dateTime(t.createdAt)}</Td>
               <Td className="text-slate-600">{t.deliveredAt ? dateTime(t.deliveredAt) : "—"}{t.receiverName && <div className="text-xs text-slate-500">qabul qildi: {t.receiverName}</div>}</Td>
               <Td right className="whitespace-nowrap">{tripQty(t)}</Td>
               <Td><TripStatusBadge status={t.status} /></Td>

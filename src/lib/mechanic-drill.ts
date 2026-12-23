@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
+import { dateTime, money, noSerial } from "@/lib/format";
 import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
 import { EXPENSE_KIND, ISSUE_KIND, VEHICLE_ISSUE_KINDS } from "@/lib/logistics";
 
@@ -27,20 +27,20 @@ export async function mechDrill(from: Date, to: Date, period: string, o: { kind:
       where: { kind: { in: [...kinds] }, cancelledAt: null, date: range, ...veh } as Prisma.TransportExpenseWhereInput,
       select: { date: true, kind: true, amount: true, note: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } } },
     });
-    items = rows.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, e.note?.trim()].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" }));
+    items = rows.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" }));
   } else if (o.kind === "factory") {
     const rows = await db.mechanicRequest.findMany({
       where: { status: "PAID", paidAt: range, target: { in: ["FACTORY", "OTHER"] } },
-      select: { id: true, docNo: true, problem: true, amount: true, paidAt: true, createdBy: { select: { fullName: true } } },
+      select: { id: true, object: true, problem: true, amount: true, paidAt: true, createdBy: { select: { fullName: true } } },
     });
-    items = rows.map((r) => ({ date: r.paidAt, title: `${r.docNo} — ${r.problem}`, sub: r.createdBy.fullName, amount: Number(r.amount), href: `/mexanik-sorovlar/${r.id}` }));
+    items = rows.map((r) => ({ date: r.paidAt, when: r.paidAt ? dateTime(r.paidAt) : undefined, title: [r.object, r.problem].filter(Boolean).join(" — "), sub: r.createdBy.fullName, amount: Number(r.amount), href: `/mexanik-sorovlar/${r.id}` }));
   } else if (o.kind === "issues") {
     count = true;
     const rows = await db.tripIssue.findMany({
       where: { kind: { in: VEHICLE_ISSUE_KINDS }, createdAt: range, ...(o.vehicle && o.vehicle !== "*" ? { trip: { vehicleId: o.vehicle } } : {}) },
-      select: { createdAt: true, kind: true, note: true, resolvedAt: true, trip: { select: { id: true, deliveryNoteNo: true, vehicle: { select: { plate: true } } } } },
+      select: { createdAt: true, kind: true, note: true, resolvedAt: true, trip: { select: { id: true, createdAt: true, vehicle: { select: { plate: true } } } } },
     });
-    items = rows.map((i) => ({ date: i.createdAt, title: `${ISSUE_KIND[i.kind]} — ${i.trip.vehicle.plate}`, sub: [`Reys ${i.trip.deliveryNoteNo}`, i.resolvedAt ? "hal qilingan" : "hal qilinmagan", i.note?.trim()].filter(Boolean).join(" · "), amount: 1, href: `/trips/${i.trip.id}` }));
+    items = rows.map((i) => ({ date: i.createdAt, when: dateTime(i.createdAt), title: `${ISSUE_KIND[i.kind]} — ${i.trip.vehicle.plate}`, sub: [`Reys ${dateTime(i.trip.createdAt)}`, i.resolvedAt ? "hal qilingan" : "hal qilinmagan", i.note?.trim()].filter(Boolean).join(" · "), amount: 1, href: `/trips/${i.trip.id}` }));
   } else {
     count = true;
     const rows = await db.vehicleService.findMany({

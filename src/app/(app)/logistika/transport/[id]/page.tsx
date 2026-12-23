@@ -7,7 +7,7 @@ import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
 import { ACTIVE_TRIP, mainDriverOf, vehicleFormDrivers, EXPENSE_KIND, FUEL_TYPE, SERVICE_KINDS, serviceDueLevel, tripPhase, VEHICLE_TYPE, vehicleLive, vehicleServiceDue } from "@/lib/logistics";
 import { fuelConsumption } from "@/lib/logistics-costs";
-import { date, dateTime, fmtNum, isoDate, money, moneyShort, opAt, qty } from "@/lib/format";
+import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { vehicleReport } from "@/lib/vehicle-report";
 import { parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
@@ -77,7 +77,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
   return (
     <div>
       <PageHeader back={{ href: "/logistika/transport", label: "Transport" }} title={v.plate}
-        subtitle={<>{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand} ${v.model ?? ""}` : ""}{v.year ? ` · ${v.year}` : ""} · <VehicleLiveBadge live={live} note={v.statusNote} />{current && <> · <TripLink id={current.id} noteNo={current.deliveryNoteNo} plain={tripsClosed} /></>}</>} />
+        subtitle={<>{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand} ${v.model ?? ""}` : ""}{v.year ? ` · ${v.year}` : ""} · <VehicleLiveBadge live={live} note={v.statusNote} />{current && <> · reys <TripLink id={current.id} at={tripAt(current)} plain={tripsClosed} /></>}</>} />
 
       {due.length > 0 && (
         <Callout tone={due.some((d) => d.level === "crit") ? "danger" : "warning"} title="Texnik xizmat muddati">
@@ -132,7 +132,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               <tbody>
                 {v.fuelLogs.length === 0 && <Empty text="Zapravka yozilmagan" />}
                 {v.fuelLogs.slice(0, 10).map((f) => (
-                  <Tr key={f.id} className={f.cancelledAt ? "text-slate-400" : undefined}><Td className="text-sm"><span className="whitespace-nowrap">{opAt(f.date, f.createdAt)}</span><div className="text-xs text-slate-500">{FUEL_TYPE[f.fuelType]}{f.driver ? ` · ${f.driver.fullName}` : ""}</div>{f.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{cancelNote(f, names)}</div></div>}</Td><Td right className="tabular">{fmtNum(Number(f.liters), 1)}</Td><Td right className={`tabular ${f.cancelledAt ? "line-through" : ""}`}>{moneyShort(Number(f.amount))}</Td><Td right className="tabular">{f.odometerKm != null ? fmtNum(f.odometerKm) : "—"}</Td>{canCancelCost && <Td>{!f.cancelledAt && <ConfirmButton action={cancelFuel.bind(null, f.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`Zapravka ${date(f.date)} (${money(Number(f.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>
+                  <Tr key={f.id} className={f.cancelledAt ? "text-slate-400" : undefined}><Td className="text-sm"><span className="whitespace-nowrap">{opAt(f.date, f.createdAt)}</span><div className="text-xs text-slate-500">{FUEL_TYPE[f.fuelType]}{f.driver ? ` · ${f.driver.fullName}` : ""}</div>{f.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(f, names))}</div></div>}</Td><Td right className="tabular">{fmtNum(Number(f.liters), 1)}</Td><Td right className={`tabular ${f.cancelledAt ? "line-through" : ""}`}>{moneyShort(Number(f.amount))}</Td><Td right className="tabular">{f.odometerKm != null ? fmtNum(f.odometerKm) : "—"}</Td>{canCancelCost && <Td>{!f.cancelledAt && <ConfirmButton action={cancelFuel.bind(null, f.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`Zapravka ${date(f.date)} (${money(Number(f.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>
                 ))}
               </tbody>
             </Table>
@@ -144,7 +144,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
               <thead><tr><Th>Sana</Th><Th>Turi</Th><Th right>Summa</Th>{canCancelCost && <Th />}</tr></thead>
               <tbody>
                 {v.expenses.length === 0 && <Empty text="Xarajat yozilmagan" />}
-                {v.expenses.slice(0, 10).map((e) => <Tr key={e.id} className={e.cancelledAt ? "text-slate-400" : undefined}><Td className="whitespace-nowrap text-sm">{opAt(e.date, e.createdAt)}</Td><Td className="text-sm">{EXPENSE_KIND[e.kind]}{e.note ? <div className="text-xs text-slate-500">{e.note}</div> : null}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{cancelNote(e, names)}</div></div>}</Td><Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>{canCancelCost && <Td>{!e.cancelledAt && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${EXPENSE_KIND[e.kind]} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>)}
+                {v.expenses.slice(0, 10).map((e) => <Tr key={e.id} className={e.cancelledAt ? "text-slate-400" : undefined}><Td className="whitespace-nowrap text-sm">{opAt(e.date, e.createdAt)}</Td><Td className="text-sm">{EXPENSE_KIND[e.kind]}{noSerial(e.note) ? <div className="text-xs text-slate-500">{noSerial(e.note)}</div> : null}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(e, names))}</div></div>}</Td><Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>{canCancelCost && <Td>{!e.cancelledAt && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${EXPENSE_KIND[e.kind]} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>)}
               </tbody>
             </Table>
           </Card>
@@ -181,18 +181,17 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
       <Card padded={false} className="mt-5">
         <div id="oxirgi-reyslar" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Oxirgi reyslar" icon={Route} /></div>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Mijoz / manzil</Th><Th>Haydovchi</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Yuklandi</Th><Th>Yetkazildi</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Haydovchi</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Yuklandi</Th></tr></thead>
           <tbody>
             {v.trips.length === 0 && <Empty text="Reys yo'q" />}
             {v.trips.map((t) => (
               <Tr key={t.id}>
-                <Td><TripLink id={t.id} noteNo={t.deliveryNoteNo} plain={tripsClosed} /></Td>
+                <Td><TripLink id={t.id} at={tripAt(t)} plain={tripsClosed} /></Td>
                 <Td><div className="text-sm">{t.order.customer.name}</div><div className="max-w-xs truncate text-xs text-slate-500">{t.order.deliveryAddress}</div></Td>
                 <Td className="text-sm">{t.driver.fullName}</Td>
                 <Td right className="tabular">{qty(t.qtyM3)}</Td>
                 <Td><PhaseBadge phase={tripPhase(t)} /></Td>
                 <Td className="text-sm tabular">{t.loadedAt ? dateTime(t.loadedAt) : "—"}</Td>
-                <Td className="text-sm tabular">{t.deliveredAt ? dateTime(t.deliveredAt) : "—"}</Td>
               </Tr>
             ))}
           </tbody>

@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { logisticsDashboard, type DashOrder, type DashTrip } from "@/lib/logistics-dashboard";
 import { minutesLabel, TRIP_PHASE, VEHICLE_TYPE } from "@/lib/logistics";
-import { date, fmtNum, isoDate, money, moneyShort, qty } from "@/lib/format";
+import { date, dateTime, fmtNum, isoDate, money, moneyShort, qty } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, LinkButton, Progress, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { FleetMap, type FleetTrip } from "./fleet-map";
 import { LevelDot, OrderLogiBadge, TripLink, unitShort, VehicleLiveBadge } from "../logistika/ui";
@@ -19,7 +19,7 @@ import { LevelDot, OrderLogiBadge, TripLink, unitShort, VehicleLiveBadge } from 
 function toFleetTrip(t: DashTrip): FleetTrip {
   const ph = TRIP_PHASE[t.phase];
   return {
-    id: t.id, noteNo: t.noteNo, plate: t.plate, driver: t.driver, driverPhone: t.driverPhone,
+    id: t.id, noteNo: t.noteNo, when: dateTime(t.at), plate: t.plate, driver: t.driver, driverPhone: t.driverPhone,
     customer: t.customer, address: t.address,
     phase: { label: ph.label, color: ph.color }, onRoad: t.status === "ON_ROAD" && !t.arrivedAt,
     plannedAt: t.plannedAt ? t.plannedAt.toISOString() : null,
@@ -72,7 +72,7 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
                   const b = t.deliveredAt ?? (isToday && ["LOADED", "ON_ROAD"].includes(t.status) ? now : new Date(a.getTime() + 45 * 60000));
                   const l = pos(a), w = Math.max(1.2, pos(b) - l);
                   return (
-                    <Link key={t.id} href={`/trips/${t.id}`} prefetch={false} title={`${t.noteNo} · ${t.plate} · ${t.driver}`}
+                    <Link key={t.id} href={`/trips/${t.id}`} prefetch={false} title={`${dateTime(t.at)} · ${t.plate} · ${t.driver}`}
                       className={`absolute top-1 h-4 rounded ${COLOR[t.phase] ?? "bg-slate-300"} ${t.level === "crit" ? "ring-2 ring-red-500" : t.level === "warn" ? "ring-2 ring-amber-400" : ""}`}
                       style={{ left: `${l}%`, width: `${w}%` }} />
                   );
@@ -181,7 +181,7 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
                 return (
                   <Tr key={v.id}>
                     <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link><div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.capacity ? ` · ${v.capacity} m³` : ""}{v.docs === "crit" ? " · hujjat o'tgan" : ""}</div></Td>
-                    <Td><VehicleLiveBadge live={v.live} note={v.statusNote} />{v.trip && <div className="text-xs text-slate-500"><TripLink id={v.trip.id} noteNo={v.trip.noteNo} /></div>}</Td>
+                    <Td><VehicleLiveBadge live={v.live} note={v.statusNote} />{v.trip && <div className="text-xs text-slate-500">reys <TripLink id={v.trip.id} at={v.trip.at} /></div>}</Td>
                     <Td className="text-sm">{v.driver ?? <span className="text-slate-400">—</span>}</Td>
                     <Td right className="tabular">{v.todayTrips}</Td>
                     <Td className="w-32"><Progress value={v.busyMin} max={shift} tone={v.busyMin / shift > 0.8 ? "success" : "default"} /><div className="text-[11px] text-slate-500 tabular">{Math.round((v.busyMin / shift) * 100)}%</div></Td>

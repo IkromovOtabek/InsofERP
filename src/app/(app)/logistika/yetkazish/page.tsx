@@ -3,7 +3,7 @@ import { PackageCheck, PackageX, Scale, Undo2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { ISSUE_KIND, tripPhase } from "@/lib/logistics";
-import { dateTime, qty } from "@/lib/format";
+import { dateTime, qty, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, InfoButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { PhaseBadge, periodRange, RangeForm } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
@@ -55,7 +55,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
       ]} />
       <Card padded={false}>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Mijoz</Th><Th>Transport</Th><Th right>Yuklangan</Th><Th right>
+          <thead><tr><Th>Yetkazildi</Th><Th>Mijoz</Th><Th>Transport</Th><Th right>Yuklangan</Th><Th right>
             <span className="inline-flex items-center gap-1">
               Qabul
               <InfoButton title="Qabul">
@@ -63,7 +63,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
                 <p>Reysni yopish va miqdorni tuzatish — reys kartasida.</p>
               </InfoButton>
             </span>
-          </Th><Th right>Qaytgan</Th><Th>Qabul qiluvchi</Th><Th>Muammo / izoh</Th><Th>Holat</Th><Th>Yetkazildi</Th></tr></thead>
+          </Th><Th right>Qaytgan</Th><Th>Qabul qiluvchi</Th><Th>Muammo / izoh</Th><Th>Holat</Th></tr></thead>
           <tbody>
             {shown.length === 0 && <Empty text="Bu davrda yetkazish yo'q" />}
             {shown.map((t) => {
@@ -71,7 +71,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
               const short = Number(t.qtyM3) - a > 0.001;
               return (
                 <Tr key={t.id}>
-                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium tabular hover:underline">{t.deliveryNoteNo}</Link></Td>
+                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(tripAt(t))}</Link></Td>
                   <Td className="text-sm">{t.order.customer.name}</Td>
                   <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td right className="tabular">{qty(t.qtyM3)}</Td>
@@ -83,7 +83,6 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
                     {t.deliveryComment && <div className="text-slate-600">{t.deliveryComment}</div>}
                   </Td>
                   <Td>{t.closedAt ? <PhaseBadge phase={tripPhase(t)} /> : <Badge color="amber">yopilmagan</Badge>}</Td>
-                  <Td className="text-xs tabular">{t.deliveredAt ? dateTime(t.deliveredAt) : "—"}</Td>
                 </Tr>
               );
             })}

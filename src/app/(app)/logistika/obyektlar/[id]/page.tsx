@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { geoSearchEnabled } from "@/lib/geo";
 import { minutesLabel, orderLogistics, tripPhase } from "@/lib/logistics";
-import { dateTime, deliveryAt, qty } from "@/lib/format";
+import { deliveryAt, qty, tripAt } from "@/lib/format";
 import { Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { SiteForm } from "../site-form";
 import { OrderLogiBadge, PhaseBadge, TripLink } from "../../ui";
@@ -64,17 +64,16 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
       <Card padded={false}>
         <div id="tarix" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Yetkazib berish tarixi" icon={Package} /></div>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Transport</Th><Th right>Hajm</Th><Th right>Qabul</Th><Th>Bosqich</Th><Th>Yetkazildi</Th><Th>Qabul qildi</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Transport</Th><Th right>Hajm</Th><Th right>Qabul</Th><Th>Bosqich</Th><Th>Qabul qildi</Th></tr></thead>
           <tbody>
             {trips.length === 0 && <Empty text="Reys yo'q" />}
             {trips.map((t) => (
               <Tr key={t.id}>
-                <Td><TripLink id={t.id} noteNo={t.deliveryNoteNo} /></Td>
+                <Td><TripLink id={t.id} at={tripAt(t)} /></Td>
                 <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                 <Td right className="tabular">{qty(t.qtyM3)}</Td>
                 <Td right className="tabular">{t.acceptedQty != null ? qty(t.acceptedQty) : "—"}</Td>
                 <Td><PhaseBadge phase={tripPhase(t)} /></Td>
-                <Td className="text-sm tabular">{t.deliveredAt ? dateTime(t.deliveredAt) : "—"}</Td>
                 <Td className="text-sm">{t.receiverName ?? "—"}</Td>
               </Tr>
             ))}

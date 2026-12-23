@@ -7,7 +7,7 @@ import { notifyAfter, notifyRoles, notifyUsers } from "@/lib/notify";
 import { monthLocked, PAY_APPROVER_ROLES, PAY_TYPE_LABEL, PAY_TYPES, TRIP_PAY_PROBLEM } from "@/lib/driver-trip-pay";
 import { dayField, numIn } from "@/lib/logistics-admin";
 import { lastFuelPrice } from "@/lib/logistics-costs";
-import { fmtNum, money } from "@/lib/format";
+import { fmtNum, money, opAt } from "@/lib/format";
 import { LEDGER_REVENUE_REQUIRED, LEDGER_REVENUE_TYPES } from "@/lib/ledger-revenue";
 import { syncEntryRevenueTx } from "@/lib/logistics-finance";
 
@@ -148,7 +148,7 @@ export async function createLogisticsEntry(d: EntryInput, userId: string, opts: 
       return e;
     });
     if (pay > 0 && !opts.silent) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
-      type: "TRIP_PAY_APPROVE", title: `Qo'lda haydovchi haqi: ${row.docNo}`,
+      type: "TRIP_PAY_APPROVE", title: `Qo'lda haydovchi haqi: ${opAt(row.date, row.createdAt)}`,
       body: `${driver!.fullName}${vehicle ? ` · ${vehicle.plate}` : ""} · ${money(pay)} · ${PAY_TYPE_LABEL[d.payType as DriverPayType].toLowerCase()} — Haydovchilar tabelida tasdiqlang`,
     }, { except: userId }));
     return { ok: true, id: row.id, docNo: row.docNo };
@@ -293,7 +293,7 @@ export async function updateLogisticsEntry(id: string, d: EntryInput, userId: st
   });
   if (!ok) return { error: "Yozuv boshqa joyda o'zgartirildi — sahifani yangilang" };
   if (reapprove && pay > 0) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
-    type: "TRIP_PAY_APPROVE", title: `Qo'lda haq tahrirlandi: ${e.docNo}`,
+    type: "TRIP_PAY_APPROVE", title: `Qo'lda haq tahrirlandi: ${opAt(date, e.createdAt)}`,
     body: `${driver!.fullName}${vehicle ? ` · ${vehicle.plate}` : ""} · ${money(pay)} · ${PAY_TYPE_LABEL[payType!].toLowerCase()} — qayta tasdiqlang (Haydovchilar tabeli)`,
   }, { except: userId }));
   return { ok: true, id, docNo: e.docNo, reapprove };
@@ -349,7 +349,7 @@ export async function approveLogisticsEntries(ids: string[], userId: string): Pr
 export async function rejectLogisticsEntry(id: string, reason: string, userId: string): Promise<Result> {
   const why = String(reason ?? "").trim().slice(0, 280);
   if (why.length < 3) return { error: "Rad etish sababini yozing" };
-  const e = await db.logisticsEntry.findFirst({ where: { id, ...pendingEntryWhere() }, select: { docNo: true, payAmount: true, createdById: true } });
+  const e = await db.logisticsEntry.findFirst({ where: { id, ...pendingEntryWhere() }, select: { docNo: true, date: true, createdAt: true, payAmount: true, createdById: true } });
   if (!e) return { error: "Yozuv tasdiq kutayotganlar ichida yo'q — sahifani yangilang" };
   const now = new Date(), text = `Rad etildi: ${why}`;
   const ok = await db.$transaction(async (tx) => {
@@ -361,7 +361,7 @@ export async function rejectLogisticsEntry(id: string, reason: string, userId: s
   });
   if (!ok) return { error: "Yozuv boshqa joyda o'zgartirildi — sahifani yangilang" };
   notifyAfter(() => notifyUsers([e.createdById === userId ? null : e.createdById], {
-    type: "TRIP_PAY_REJECTED", title: `Qo'lda haq rad etildi: ${e.docNo}`, body: `${money(Number(e.payAmount ?? 0))} — sabab: ${why}. Kerak bo'lsa qayta yozing`,
+    type: "TRIP_PAY_REJECTED", title: `Qo'lda haq rad etildi: ${opAt(e.date, e.createdAt)}`, body: `${money(Number(e.payAmount ?? 0))} — sabab: ${why}. Kerak bo'lsa qayta yozing`,
   }));
   return { ok: true, id, docNo: e.docNo };
 }

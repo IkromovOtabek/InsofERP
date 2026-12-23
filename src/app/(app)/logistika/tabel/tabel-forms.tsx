@@ -155,7 +155,7 @@ export function EntryEditProvider({ options, children }: { options: EntryEditOpt
 }
 
 export type EntryEditEntry = {
-  id: string; docNo: string; date: string; driverId: string | null; driver: string | null; vehicleId: string | null; plate: string | null;
+  id: string; when: string; date: string; driverId: string | null; driver: string | null; vehicleId: string | null; plate: string | null;
   trips: number; km: number | null; pay: number; payType: string | null; revenue: number; note: string; approved: boolean;
 };
 
@@ -195,7 +195,7 @@ function EntryEditDialog({ entry, onClose }: { entry: EntryEditEntry; onClose: (
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}
         className="w-full max-w-2xl space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold tracking-tight">{entry.docNo} — tahrirlash</h2>
+          <h2 className="text-base font-semibold tracking-tight">{entry.when} — tahrirlash</h2>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={18} /></button>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">

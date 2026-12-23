@@ -437,7 +437,7 @@ async function kirimList(user: MobileUser, q?: string, filter?: string): Promise
     rows: rows.map((r) => ({
       id: r.id,
       title: `${mechSubject(r)}${r.urgent ? " · shoshilinch" : ""}`,
-      subtitle: `${r.problem} · ${r.docNo} · ${dt(r.createdAt)}${own ? "" : ` · ${r.createdBy.fullName}`}`,
+      subtitle: `${r.problem} · ${dt(r.createdAt)}${own ? "" : ` · ${r.createdBy.fullName}`}`,
       right: money(sum(r.amount)),
       status: MECH_STATUS_SHORT[r.status],
       tone: r.urgent && r.status === "NEW" ? "danger" : MECH_STATUS_TONE[r.status],
@@ -706,7 +706,7 @@ async function build(key: string, q?: string, driverId?: string, brigadeIds?: st
         },
         orderBy: { createdAt: "desc" }, take: TAKE, include: { order: { include: { customer: true } }, driver: true, vehicle: true },
       });
-      return list.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: `${t.driver.fullName} · ${t.vehicle.plate}${t.ecoStatus ? ` · ${ecoLabel(t.ecoStatus)?.label ?? t.ecoStatus}` : ""}`, right: m3(sum(t.qtyM3)), status: t.status, tone: t.ecoError ? "danger" : TRIP_TONE[t.status] }));
+      return list.map((t) => ({ id: t.id, title: `${dt(t.createdAt)} · ${t.order.customer.name}`, subtitle: `${t.driver.fullName} · ${t.vehicle.plate}${t.ecoStatus ? ` · ${ecoLabel(t.ecoStatus)?.label ?? t.ecoStatus}` : ""}`, right: m3(sum(t.qtyM3)), status: t.status, tone: t.ecoError ? "danger" : TRIP_TONE[t.status] }));
     }
     case "tasks": {
       const list = await db.brigadeTask.findMany({

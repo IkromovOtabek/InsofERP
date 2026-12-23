@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { dateRu } from "@/lib/format";
 import type { MobileUser } from "./auth";
 import type { FleetTruck, LiveTruck, Tone } from "./home";
 import { time } from "./fmt";
@@ -28,9 +29,11 @@ export async function toFleet(d: Dash, live: LiveTruck[], now = new Date()): Pro
   const byRef = new Map(live.map((l) => [l.ref, l]));
   const active = d.trips.filter((t) => ["PLANNED", "LOADED", "ON_ROAD"].includes(t.status));
   const g = await gpsExtras(active.map((t) => t.id), now);
-  const orders = await db.order.findMany({ where: { id: { in: [...new Set(active.map((t) => t.orderId))] } }, select: { id: true, lat: true, lng: true, site: { select: { lat: true, lng: true } }, items: { select: { product: { select: { name: true } } } } } });
+  const orders = await db.order.findMany({ where: { id: { in: [...new Set(active.map((t) => t.orderId))] } }, select: { id: true, deliveryDate: true, deliveryTime: true, lat: true, lng: true, site: { select: { lat: true, lng: true } }, items: { select: { product: { select: { name: true } } } } } });
   // Reys nima olib ketyapti — zayavka mahsulotlari
   const products = new Map(orders.map((o) => [o.id, [...new Set(o.items.map((i) => i.product.name))].join(", ")]));
+  // Zayavka nomi — yetkazish sanasi va soati (raqam ko'rsatilmaydi); ilovadagi maydon nomi eski: `orderNo`
+  const orderWhen = new Map(orders.map((o) => [o.id, `${dateRu(o.deliveryDate)}${o.deliveryTime ? ` ${o.deliveryTime}` : ""}`]));
   const dest = new Map(
     orders.map((o) => [o.id, o.lat != null && o.lng != null ? { lat: o.lat, lng: o.lng } : o.site?.lat != null && o.site?.lng != null ? { lat: o.site.lat, lng: o.site.lng } : null]),
   );
@@ -53,7 +56,7 @@ export async function toFleet(d: Dash, live: LiveTruck[], now = new Date()): Pro
       openIssues: t.openIssues,
       gps,
       // Yangi maydonlar (eski ilova e'tiborsiz qoldiradi): zayavka, holat, obyekt nuqtasi
-      orderId: t.orderId, orderNo: t.orderNo, status: t.status,
+      orderId: t.orderId, orderNo: orderWhen.get(t.orderId), status: t.status,
       qty: `${t.qty % 1 ? t.qty.toFixed(1) : t.qty} ${t.unit === "m3" ? "m³" : t.unit}`,
       dest: dest.get(t.orderId) ?? null,
       product: products.get(t.orderId) || null,

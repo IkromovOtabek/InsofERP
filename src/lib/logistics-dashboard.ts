@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { dateTime, noSerial, tripAt } from "@/lib/format";
 import { haversineMeters } from "@/lib/geo";
 import { liveTrips } from "@/lib/live";
 import { groupBy } from "@/lib/trip-track";
@@ -17,7 +18,7 @@ import {
 export type LiveFix = { lat: number; lng: number; at: Date; etaMin: number | null; remainingKm: number | null };
 
 export type DashTrip = {
-  id: string; noteNo: string; status: string; phase: TripPhase;
+  id: string; /** GPS kaliti (ECO `ref`) — ekranda ko'rsatilmaydi, o'rniga `at` */ noteNo: string; /** `tripAt()` */ at: Date; status: string; phase: TripPhase;
   orderId: string; orderNo: string; customerId: string; customer: string; address: string;
   plate: string; vehicleId: string; driver: string; driverId: string; driverPhone: string | null;
   /** Ko'chadan chaqirilgan mashina — ilova va GPS yo'q, "GPS jim" ogohlantirishi berilmaydi */
@@ -60,7 +61,7 @@ export type LogisticsDashboard = {
   vehicles: DashVehicle[];
   drivers: DashDriver[];
   alerts: DashAlert[];
-  issues: { id: string; tripId: string; noteNo: string; kind: string; note: string | null; at: Date; driver: string; plate: string }[];
+  issues: { id: string; tripId: string; kind: string; note: string | null; at: Date; driver: string; plate: string }[];
   week: { day: Date; m3: number; trips: number; onTime: number | null }[];
   pumps: { orderId: string; orderNo: string; customer: string; time: string | null }[];
   gpsError: string | null;
@@ -149,7 +150,7 @@ export async function logisticsDashboard(dayInput?: Date): Promise<LogisticsDash
     const fix = live.byRef.get(t.deliveryNoteNo) ?? null;
     const delay = tripDelayMin(t, t.order, now, t.status === "ON_ROAD" && !t.arrivedAt ? fix?.etaMin : null);
     return {
-      id: t.id, noteNo: t.deliveryNoteNo, status: t.status, phase: tripPhase(t),
+      id: t.id, noteNo: t.deliveryNoteNo, at: tripAt(t), status: t.status, phase: tripPhase(t),
       orderId: t.orderId, orderNo: t.order.orderNo, customerId: t.order.customerId, customer: t.order.customer.name, address: t.order.deliveryAddress,
       plate: t.vehicle.plate, vehicleId: t.vehicleId, driver: t.driver.fullName, driverId: t.driverId, driverPhone: t.driver.phone, external: t.vehicle.external,
       qty: Number(t.qtyM3), unit: unitOf(t.order.items),
@@ -231,7 +232,7 @@ export async function logisticsDashboard(dayInput?: Date): Promise<LogisticsDash
     }
     for (const t of dashTrips) {
       if (t.status === "ON_ROAD" && t.level !== "ok") {
-        alerts.push({ level: t.level, title: `${t.noteNo} kechikmoqda`, text: `${t.plate} · ${t.driver} · +${minutesLabel(t.delayMin)}`, href: `/trips/${t.id}` });
+        alerts.push({ level: t.level, title: `${t.plate} kechikmoqda`, text: `reys ${dateTime(t.at)} · ${t.driver} · +${minutesLabel(t.delayMin)}`, href: `/trips/${t.id}` });
       }
       if (t.status === "ON_ROAD" && !t.arrivedAt && !t.external) {
         // Oxirgi aloqa: nuqta yoki nuqtasiz "tirikman" (turgan mashina ham 60 s da yuboradi)
@@ -243,15 +244,15 @@ export async function logisticsDashboard(dayInput?: Date): Promise<LogisticsDash
       if (t.status === "LOADED" && t.loadedAt && mins(t.loadedAt, now) >= settings.loadedWarnMin) {
         const m = mins(t.loadedAt, now);
         // "Qotish xavfi" faqat beton reysida — yuk mashinadagi plita qotmaydi
-        alerts.push({ level: m >= settings.loadedWarnMin * 3 ? "crit" : "warn", title: `${t.noteNo} yuklangan, chiqmadi`, text: `${minutesLabel(m)} · ${t.plate}${t.concrete ? " · beton qotish xavfi" : ""}`, href: `/trips/${t.id}` });
+        alerts.push({ level: m >= settings.loadedWarnMin * 3 ? "crit" : "warn", title: `${t.plate} yuklangan, chiqmadi`, text: `${minutesLabel(m)} · reys ${dateTime(t.at)}${t.concrete ? " · beton qotish xavfi" : ""}`, href: `/trips/${t.id}` });
       }
       // Baraban vaqti: yuklangan beton yetkazilmasdan limitdan oshdi (yo'lda ham, zavodda ham)
       if (t.drumMin != null && t.drumMin >= DRUM_MAX_MIN * 0.8) {
         const over = t.drumMin >= DRUM_MAX_MIN;
         alerts.push({
           level: over ? "crit" : "warn",
-          title: over ? `${t.noteNo}: baraban vaqti oshdi` : `${t.noteNo}: baraban vaqti tugayapti`,
-          text: `yuklanganiga ${minutesLabel(t.drumMin)} (chegara ${DRUM_MAX_MIN} daq) · ${t.plate} · ${t.driver} · beton qotish xavfi`,
+          title: over ? `${t.plate}: baraban vaqti oshdi` : `${t.plate}: baraban vaqti tugayapti`,
+          text: `yuklanganiga ${minutesLabel(t.drumMin)} (chegara ${DRUM_MAX_MIN} daq) · reys ${dateTime(t.at)} · ${t.driver} · beton qotish xavfi`,
           href: `/trips/${t.id}`,
         });
       }
@@ -263,7 +264,7 @@ export async function logisticsDashboard(dayInput?: Date): Promise<LogisticsDash
       if (raw && raw.lat == null) alerts.push({ level: "warn", title: `${o.customer}: obyekt nuqtasi yo'q`, text: "navigatsiya va ETA ishlamaydi", href: `/orders/${o.id}` });
     }
     for (const t of trips) {
-      if (ACTIVE_TRIP.includes(t.status) && t.ecoError) alerts.push({ level: "warn", title: `${t.deliveryNoteNo}: haydovchi ilovasi`, text: t.ecoError, href: `/trips/${t.id}` });
+      if (ACTIVE_TRIP.includes(t.status) && t.ecoError) alerts.push({ level: "warn", title: `${t.vehicle.plate}: haydovchi ilovasi`, text: `reys ${dateTime(tripAt(t))} · ${noSerial(t.ecoError)}`, href: `/trips/${t.id}` });
     }
     for (const v of vehicles) {
       if (v.status === "REPAIR" && v.statusSince && now.getTime() - v.statusSince.getTime() > 3 * 86_400_000) {
@@ -274,9 +275,9 @@ export async function logisticsDashboard(dayInput?: Date): Promise<LogisticsDash
     }
   }
   const openIssues = trips.flatMap((t) => t.issues.filter((i) => !i.resolvedAt).map((i) => ({
-    id: i.id, tripId: t.id, noteNo: t.deliveryNoteNo, kind: ISSUE_KIND[i.kind], note: i.note, at: i.createdAt, driver: t.driver.fullName, plate: t.vehicle.plate,
+    id: i.id, tripId: t.id, kind: ISSUE_KIND[i.kind], note: i.note, at: i.createdAt, driver: t.driver.fullName, plate: t.vehicle.plate,
   })));
-  for (const i of openIssues) alerts.push({ level: "crit", title: `Muammo — ${i.noteNo}: ${i.kind}`, text: `${i.plate} · ${i.driver}${i.note ? ` · ${i.note}` : ""}`, href: `/trips/${i.tripId}` });
+  for (const i of openIssues) alerts.push({ level: "crit", title: `Muammo — ${i.plate}: ${i.kind}`, text: `${dateTime(i.at)} · ${i.driver}${i.note ? ` · ${i.note}` : ""}`, href: `/trips/${i.tripId}` });
   alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === "crit" ? -1 : b.level === "crit" ? 1 : a.level === "warn" ? -1 : 1));
 
   // ── Haydovchilar ──

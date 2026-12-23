@@ -15,7 +15,7 @@ export type TtnValues = {
   no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
   vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; delivery: string; note: string; lines: TtnLine[];
 };
-export type TtnOrder = { id: string; label: string; customerName: string; orderNo: string; date: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; /** Zayavkadagi ortish joyi: BRU yoki brigada nomi */ loadPlace: string; lines: TtnLine[] };
+export type TtnOrder = { id: string; customerName: string; /** Faqat qidiruv va tartib uchun — ekranda sana va vaqt turadi */ orderNo: string; date: string; time: string; /** Xuddi shunday ikkinchi zayavka bo'lsa — ochilgan vaqti */ opened?: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; /** Zayavkadagi ortish joyi: BRU yoki brigada nomi */ loadPlace: string; lines: TtnLine[] };
 export type TtnOptions = {
   customers: string[]; products: { name: string; unit: string; price: number; group: string }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; bruNames: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
@@ -296,9 +296,11 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
 }
 
 const dmy = (d: string) => (d ? d.split("-").reverse().join(".") : "—");
+/** Zayavkaning yetkazish sanasi va soati: «23.12.2026 14:00» (soati yozilmagan bo'lsa — faqat sana) */
+export const orderWhen = (o: Pick<TtnOrder, "date" | "time">) => `${dmy(o.date)}${o.date && o.time ? ` ${o.time}` : ""}`;
 
 /**
- * Zayavka tanlagich: qidiruv (№, mijoz, manzil) + ro'yxat. Bugungi va keyingi kunlar ochiq turadi; muddati o'tganlar
+ * Zayavka tanlagich: qidiruv (mijoz, manzil, sana, №) + ro'yxat. Bugungi va keyingi kunlar ochiq turadi; muddati o'tganlar
  * yig'ilgan (ular uchun TTN kamdan-kam yoziladi — qoldig'i pastdagi «Ochiq zayavkalar»da yopiladi).
  */
 function OrderPicker({ orders, value, onPick, disabled, required }: { orders: TtnOrder[]; value: string; onPick: (id: string) => void; disabled: boolean; required: boolean }) {
@@ -308,19 +310,18 @@ function OrderPicker({ orders, value, onPick, disabled, required }: { orders: Tt
   const today = isoDate();
   const cur = orders.find((o) => o.id === value);
   const needle = q.trim().toLowerCase();
-  const hit = (o: TtnOrder) => !needle || `${o.orderNo} ${o.customerName} ${o.destination}`.toLowerCase().includes(needle);
+  const hit = (o: TtnOrder) => !needle || `${o.orderNo} ${orderWhen(o)} ${o.customerName} ${o.destination}`.toLowerCase().includes(needle);
   const list = orders.filter(hit);
   // Kelgusi — eng yaqin sana tepada; o'tganlar — eng yangisi tepada
-  const upcoming = list.filter((o) => !o.date || o.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.orderNo.localeCompare(b.orderNo));
+  const upcoming = list.filter((o) => !o.date || o.date >= today).sort((a, b) => orderWhen(a) === orderWhen(b) ? a.orderNo.localeCompare(b.orderNo) : a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const past = list.filter((o) => o.date && o.date < today).sort((a, b) => b.date.localeCompare(a.date) || b.orderNo.localeCompare(a.orderNo));
   const pick = (id: string) => { onPick(id); setOpen(false); setQ(""); };
 
   const row = (o: TtnOrder, late: boolean) => (
     <button key={o.id} type="button" onClick={() => pick(o.id)}
-      className={cn("grid w-full grid-cols-[5.5rem_8.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-sky-50", o.id === value && "bg-sky-100")}>
-      <span className={cn("tabular-nums", late ? "text-red-600" : o.date === today ? "font-semibold text-emerald-700" : "text-slate-600")}>{o.date === today ? "Bugun" : dmy(o.date)}</span>
-      <span className="font-medium text-slate-700">{o.orderNo}</span>
-      <span className="min-w-0 truncate"><span className="font-semibold text-slate-900">{o.customerName}</span>{o.destination && <span className="text-slate-500"> · {o.destination}</span>}</span>
+      className={cn("grid w-full grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-b-0 hover:bg-sky-50", o.id === value && "bg-sky-100")}>
+      <span className={cn("whitespace-nowrap tabular-nums", late ? "text-red-600" : o.date === today ? "font-semibold text-emerald-700" : "text-slate-600")}>{o.date === today ? `Bugun${o.time ? ` ${o.time}` : ""}` : orderWhen(o)}</span>
+      <span className="min-w-0 truncate"><span className="font-semibold text-slate-900">{o.customerName}</span>{o.destination && <span className="text-slate-500"> · {o.destination}</span>}{o.opened && <span className="text-slate-500"> · ochilgan {o.opened}</span>}</span>
       <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">{o.restText}</span>
     </button>
   );
@@ -330,7 +331,7 @@ function OrderPicker({ orders, value, onPick, disabled, required }: { orders: Tt
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-sky-900">Zayavka{required ? " *" : ""}</span>
         {cur ? (
-          <span className="text-sm text-slate-800"><b>{cur.orderNo}</b> · {dmy(cur.date)} · {cur.customerName}{cur.destination ? ` · ${cur.destination}` : ""} · <b className="tabular-nums">{cur.restText}</b></span>
+          <span className="text-sm text-slate-800"><b className="tabular-nums">{orderWhen(cur)}</b> · {cur.customerName}{cur.destination ? ` · ${cur.destination}` : ""}{cur.opened ? ` · ochilgan ${cur.opened}` : ""} · <b className="tabular-nums">{cur.restText}</b></span>
         ) : value ? (
           <span className="text-sm text-slate-500">biriktirilgan zayavka ochiq ro&apos;yxatda yo&apos;q</span>
         ) : (
@@ -342,7 +343,7 @@ function OrderPicker({ orders, value, onPick, disabled, required }: { orders: Tt
       </div>
       {!disabled && open && (
         <div className="space-y-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish: zayavka №, mijoz, manzil" aria-label="Zayavka qidirish" autoFocus={!value} />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish: mijoz, manzil, sana yoki zayavka №" aria-label="Zayavka qidirish" autoFocus={!value} />
           <div className="max-h-80 overflow-y-auto rounded-md border border-slate-200 bg-white">
             {upcoming.map((o) => row(o, false))}
             {!upcoming.length && <div className="px-3 py-3 text-sm text-slate-500">{needle ? "Topilmadi" : "Bugun va keyingi kunlarga ochiq zayavka yo'q"}</div>}

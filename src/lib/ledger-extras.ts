@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { noSerial } from "@/lib/format";
 import { CASH_LINK_REF } from "@/lib/logistics-finance";
 
 /**
@@ -13,7 +14,7 @@ export const EXTRA_INCOME = ["Transport xizmati", "Boshqa kirim"] as const;
 const SKIP_EXPENSE = ["Yoqilg'i", "Haydovchi haqi"];
 
 export type LedgerExtra = {
-  id: string; docNo: string; at: Date; type: "INCOME" | "EXPENSE"; category: string; amount: number;
+  id: string; at: Date; /** yozilgan vaqti — soat shundan (`opAt`) */ createdAt: Date; type: "INCOME" | "EXPENSE"; category: string; amount: number;
   account: string; vehicle: string | null; who: string | null; note: string | null; createdBy: string;
 };
 
@@ -28,7 +29,7 @@ export async function ledgerExtras(from: Date, to: Date): Promise<{ income: Ledg
     },
     orderBy: { date: "desc" },
     select: {
-      id: true, docNo: true, date: true, type: true, category: true, amount: true, counterparty: true, note: true, vehicleId: true, driverId: true,
+      id: true, date: true, createdAt: true, type: true, category: true, amount: true, counterparty: true, note: true, vehicleId: true, driverId: true,
       accountId: true, cashTxId: true, createdById: true,
     },
   });
@@ -43,10 +44,10 @@ export async function ledgerExtras(from: Date, to: Date): Promise<{ income: Ledg
   const m = <T extends { id: string }>(xs: T[], f: (x: T) => string) => new Map(xs.map((x) => [x.id, f(x)]));
   const plate = m(vehs, (v) => v.plate), drv = m(drvs, (d) => d.fullName), acc = m(accs, (a) => a.name), ca = m(cash, (c) => c.cashAccount.name), usr = m(users, (u) => u.fullName);
   const rows: LedgerExtra[] = list.map((x) => ({
-    id: x.id, docNo: x.docNo, at: x.date, type: x.type === "INCOME" ? "INCOME" : "EXPENSE", category: x.category, amount: Number(x.amount),
+    id: x.id, at: x.date, createdAt: x.createdAt, type: x.type === "INCOME" ? "INCOME" : "EXPENSE", category: x.category, amount: Number(x.amount),
     account: (x.accountId ? acc.get(x.accountId) : null) ?? (x.cashTxId ? ca.get(x.cashTxId) : null) ?? "—",
     vehicle: x.vehicleId ? plate.get(x.vehicleId) ?? null : null,
-    who: (x.driverId ? drv.get(x.driverId) : null) ?? x.counterparty, note: x.note, createdBy: usr.get(x.createdById) ?? "—",
+    who: (x.driverId ? drv.get(x.driverId) : null) ?? x.counterparty, note: noSerial(x.note) || null, createdBy: usr.get(x.createdById) ?? "—",
   }));
   return { income: rows.filter((r) => r.type === "INCOME"), expense: rows.filter((r) => r.type === "EXPENSE") };
 }

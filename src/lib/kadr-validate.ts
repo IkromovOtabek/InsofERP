@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { dateTime } from "@/lib/format";
 import { normalizePhone } from "@/lib/phone";
 import type { Prisma } from "@/generated/prisma";
 
@@ -43,8 +44,8 @@ export async function duplicateProblem(selfId: string | null, phone: string | nu
 
 /** Haydovchining ochiq reysi bo'lsa — bo'shatish rad etiladi (reys egasiz qolmasin). */
 export async function openTripsProblem(employeeId: string, tx: Prisma.TransactionClient = db): Promise<string | null> {
-  const open = await tx.trip.findMany({ where: { driverId: employeeId, status: { in: ["PLANNED", "LOADED", "ON_ROAD"] } }, select: { deliveryNoteNo: true } });
-  return open.length ? `Haydovchida ochiq reys bor: ${open.map((t) => t.deliveryNoteNo).join(", ")} — avval yakunlang yoki bekor qiling` : null;
+  const open = await tx.trip.findMany({ where: { driverId: employeeId, status: { in: ["PLANNED", "LOADED", "ON_ROAD"] } }, select: { createdAt: true, vehicle: { select: { plate: true } } } });
+  return open.length ? `Haydovchida ochiq reys bor: ${open.map((t) => `${dateTime(t.createdAt)} · ${t.vehicle.plate}`).join(", ")} — avval yakunlang yoki bekor qiling` : null;
 }
 
 /**

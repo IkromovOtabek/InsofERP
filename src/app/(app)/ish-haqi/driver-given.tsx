@@ -34,8 +34,8 @@ export function DriverGivenCell({ driverId, month, given, payOpts, canUndo, comp
     <div className="flex flex-col items-end gap-1">
       {g.paidTxs.map((p) => (
         <div key={p.id} className="flex flex-wrap items-center justify-end gap-1.5">
-          <Badge color="green">{p.noCash ? "Reys haqi berildi (kassasiz)" : "Reys haqi berildi"}</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.docNo}</span>
-          {canUndo && !given?.lock && <CancelTx id={p.id} docNo={p.docNo} label="Berilmadi" />}
+          <Badge color="green">{p.noCash ? "Reys haqi berildi (kassasiz)" : "Reys haqi berildi"}</Badge><span className="text-xs text-slate-500 tabular">{money(p.amount)} · {p.when}</span>
+          {canUndo && !given?.lock && <CancelTx id={p.id} name={p.when} label="Berilmadi" />}
         </div>
       ))}
       {g.due > 0 && (given?.lock

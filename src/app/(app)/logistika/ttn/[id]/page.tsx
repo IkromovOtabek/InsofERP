@@ -24,8 +24,8 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
   const options = await ttnOptions({ excludeWaybillId: w.id, keepOrderId: w.orderId });
   // Tanlangan zayavka ochiq ro'yxatdan chiqib ketgan bo'lsa ham ko'rinsin
   if (w.orderId && !options.orders.some((o) => o.id === w.orderId)) {
-    const o = await db.order.findUnique({ where: { id: w.orderId }, select: { orderNo: true, customer: { select: { name: true } } } });
-    if (o) options.orders.unshift({ id: w.orderId, label: `${o.orderNo} · ${o.customer.name}`, customerName: o.customer.name, orderNo: o.orderNo, date: "", restText: "", restShort: "", destination: "", payGroup: w.payGroup, loadPlace: w.loadPlace ?? "", lines: [] });
+    const o = await db.order.findUnique({ where: { id: w.orderId }, select: { orderNo: true, deliveryDate: true, deliveryTime: true, customer: { select: { name: true } } } });
+    if (o) options.orders.unshift({ id: w.orderId, customerName: o.customer.name, orderNo: o.orderNo, date: isoDate(o.deliveryDate), time: o.deliveryTime ?? "", restText: "", restShort: "", destination: "", payGroup: w.payGroup, loadPlace: w.loadPlace ?? "", lines: [] });
   }
   const st = WAYBILL_STATUS[w.status]!;
   const users = await db.user.findMany({ where: { id: { in: [w.createdById, w.postedById, w.cancelledById].filter((x): x is string => !!x) } }, select: { id: true, fullName: true } });

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { notifyRoles } from "@/lib/notify";
+import { dateTime } from "@/lib/format";
 import { minutesLabel } from "@/lib/logistics";
 import { freezeMissingSummaries, saveTripSummary } from "@/lib/trip-summary";
 import { haversineMeters } from "@/lib/geo";
@@ -79,7 +80,7 @@ async function watchTrips(now: Date, cfg: { silentMin: number; stopMin: number; 
     // Ko'chadan chaqirilgan mashinada telefon GPS'i yo'q — "GPS jim" / "turibdi" baholanmaydi
     where: { OR: [{ status: "ON_ROAD", arrivedAt: null }, { status: "LOADED" }], vehicle: { external: false } },
     select: {
-      id: true, deliveryNoteNo: true, status: true, pickupLat: true, pickupLng: true, departedAt: true, loadedAt: true, lastSeenAt: true, lastAt: true, lastLat: true, lastLng: true, lastSpeedKmh: true,
+      id: true, createdAt: true, status: true, pickupLat: true, pickupLng: true, departedAt: true, loadedAt: true, lastSeenAt: true, lastAt: true, lastLat: true, lastLng: true, lastSpeedKmh: true,
       gpsPlatform: true, plannedRoute: true, ecoDeliveryId: true,
       vehicle: { select: { plate: true } }, driver: { select: { fullName: true } },
     },
@@ -145,8 +146,8 @@ async function watchTrips(now: Date, cfg: { silentMin: number; stopMin: number; 
         report.opened.push({ tripId: t.id, kind });
         await notifyRoles(["LOGISTICS"], {
           type: `TRIP_${kind}`,
-          title: `${ALERT_TITLE[kind]} — ${t.deliveryNoteNo}`,
-          body: info,
+          title: `${ALERT_TITLE[kind]} — ${t.vehicle.plate}`,
+          body: `${info} · reys ${dateTime(t.createdAt)}`,
           link: { key: "trips", id: t.id },
         }).catch((e) => console.error("[gps-watch] xabar", e));
       }

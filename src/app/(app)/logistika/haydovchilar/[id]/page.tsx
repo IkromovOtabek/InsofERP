@@ -8,7 +8,7 @@ import { canDo } from "@/lib/permissions";
 import { isDriverPosition } from "@/lib/positions";
 import { LOGIN_HINT } from "@/lib/self-account";
 import { delayLevel, ISSUE_KIND, logisticsSettings, minutesLabel, tripDelayMin, tripPhase } from "@/lib/logistics";
-import { dateTime, isoDate, qty } from "@/lib/format";
+import { dateTime, isoDate, qty, tripAt } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { DriverCardForm } from "../driver-card-form";
 import { DriverLoginForm } from "../driver-login-form";
@@ -28,7 +28,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
       user: { select: { id: true, login: true, role: true, isActive: true, ecoUserId: true, tempPasswordUntil: true } },
       trips: {
         orderBy: { createdAt: "desc" }, take: 60,
-        include: { order: { select: { orderNo: true, deliveryDate: true, deliveryTime: true, deliveryAddress: true, customer: { select: { name: true } } } }, vehicle: { select: { plate: true } }, issues: true },
+        include: { order: { select: { deliveryDate: true, deliveryTime: true, deliveryAddress: true, customer: { select: { name: true } } } }, vehicle: { select: { plate: true } }, issues: true },
       },
     },
   });
@@ -41,7 +41,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
   const delays = done.map((t) => tripDelayMin(t, t.order)).filter((x): x is number => x != null);
   const late = delays.filter((x) => delayLevel(x, settings) !== "ok").length;
   const durs = done.filter((t) => t.loadedAt && t.deliveredAt).map((t) => (t.deliveredAt!.getTime() - t.loadedAt!.getTime()) / 60000);
-  const issues = d.trips.flatMap((t) => t.issues.map((i) => ({ ...i, noteNo: t.deliveryNoteNo })));
+  const issues = d.trips.flatMap((t) => t.issues.map((i) => ({ ...i, trip: { id: t.id, at: tripAt(t) } })));
 
   return (
     <div>
@@ -69,11 +69,11 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
         <Card padded={false} className="xl:col-span-3">
           <div id="muammolar" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Kechikish va muammolar tarixi" icon={AlertTriangle} /></div>
           <Table>
-            <thead><tr><Th>Sana</Th><Th>Nakladnoy</Th><Th>Muammo</Th><Th>Holat</Th></tr></thead>
+            <thead><tr><Th>Sana</Th><Th>Reys</Th><Th>Muammo</Th><Th>Holat</Th></tr></thead>
             <tbody>
               {issues.length === 0 && <Empty text="Muammo qayd etilmagan" />}
               {issues.map((i) => (
-                <Tr key={i.id}><Td className="text-sm tabular">{dateTime(i.createdAt)}</Td><Td className="text-sm">{i.noteNo}</Td><Td className="text-sm">{ISSUE_KIND[i.kind]}{i.note && <div className="text-xs text-slate-500">{i.note}</div>}</Td><Td>{i.resolvedAt ? <Badge color="green">hal qilindi</Badge> : <Badge color="red">ochiq</Badge>}</Td></Tr>
+                <Tr key={i.id}><Td className="text-sm tabular">{dateTime(i.createdAt)}</Td><Td className="text-sm"><TripLink id={i.trip.id} at={i.trip.at} plain={tripsClosed} /></Td><Td className="text-sm">{ISSUE_KIND[i.kind]}{i.note && <div className="text-xs text-slate-500">{i.note}</div>}</Td><Td>{i.resolvedAt ? <Badge color="green">hal qilindi</Badge> : <Badge color="red">ochiq</Badge>}</Td></Tr>
               ))}
             </tbody>
           </Table>
@@ -82,14 +82,14 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
       <Card padded={false} className="mt-5">
         <div id="reyslar" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Reyslar" icon={Route} /></div>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Mijoz / manzil</Th><Th>Transport</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Reja</Th><Th>Kechikish</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Transport</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Reja</Th><Th>Kechikish</Th></tr></thead>
           <tbody>
             {d.trips.length === 0 && <Empty text="Reys yo'q" />}
             {d.trips.map((t) => {
               const dl = tripDelayMin(t, t.order);
               return (
                 <Tr key={t.id}>
-                  <Td><TripLink id={t.id} noteNo={t.deliveryNoteNo} plain={tripsClosed} /><div className="text-xs text-slate-500">{dateTime(t.createdAt)}</div></Td>
+                  <Td><TripLink id={t.id} at={tripAt(t)} plain={tripsClosed} /></Td>
                   <Td><div className="text-sm">{t.order.customer.name}</div><div className="max-w-xs truncate text-xs text-slate-500">{t.order.deliveryAddress}</div></Td>
                   <Td className="text-sm tabular">{t.vehicle.plate}</Td>
                   <Td right className="tabular">{qty(t.qtyM3)}</Td>

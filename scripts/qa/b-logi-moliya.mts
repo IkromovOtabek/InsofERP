@@ -11,7 +11,12 @@ const P = "/logistika/moliya?tab=jurnal";
 const prorab = await as("prorab"), mexanik = await as("mexanik"), disp = await as("dispetcher"), logist = await as("logistika");
 const kassa = await as("kassa"), buh = await as("buh");
 const { tripPayByDriver } = await import("../../src/lib/driver-trip-pay");
+const { dateTime } = await import("../../src/lib/format");
 const tag = Date.now() % 1_000_000;
+/** So'rov raqami haqiqiy ko'rinishda (MX-YYYY-…): ekranda shu ko'rinishdagi raqam olib tashlanadi */
+const num = String(tag).padStart(6, "0");
+/** Bazadagi vaqt ekrandagi ko'rinishda: «23/12/2026 14:32» (baza UTC'da saqlaydi) */
+const moment = (sql: string) => dateTime(new Date(`${q1(sql)!.replace(" ", "T")}Z`));
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const pad = (n: number) => String(n).padStart(2, "0");
 const now = new Date();
@@ -109,11 +114,12 @@ check(r.ok && cashBal() - c0 === 200000, "zavod chiqimi bekor: kassaga 200 ming 
 // ── Mexanik so'rovi: logistika so'rovini ish boshqaruvchi beradi, kassir emas ──
 const MR = `qa_lm_mx_${tag}`, MF = `qa_lm_mf_${tag}`;
 q(`insert into "MechanicRequest" (id, "docNo", target, "vehicleId", problem, amount, note, status, "createdById", "decidedById", "decidedAt", "createdAt")
-   values (${lit(MR)}, 'MX-QA-${tag}', 'TRANSPORT', ${lit(veh)}, 'Ta''mir', 100000, 'QA transport ta''miri', 'APPROVED', ${lit(mexId)}, ${lit(prorabId)}, now(), now())`);
+   values (${lit(MR)}, 'MX-2098-${num}', 'TRANSPORT', ${lit(veh)}, 'Ta''mir', 100000, 'QA transport ta''miri', 'APPROVED', ${lit(mexId)}, ${lit(prorabId)}, now(), now())`);
 q(`insert into "MechanicRequest" (id, "docNo", target, object, problem, amount, note, status, "createdById", "decidedById", "decidedAt", "createdAt")
-   values (${lit(MF)}, 'MX-QF-${tag}', 'FACTORY', 'Kompressor', 'Ta''mir', 70000, 'QA zavod ta''miri', 'APPROVED', ${lit(mexId)}, ${lit(prorabId)}, now(), now())`);
+   values (${lit(MF)}, 'MX-2099-${num}', 'FACTORY', 'Kompressor', 'Ta''mir', 70000, 'QA zavod ta''miri', 'APPROVED', ${lit(mexId)}, ${lit(prorabId)}, now(), now())`);
 let g = await kassa.get("/mexanik-sorovlar?tab=APPROVED");
-check(g.status === 200 && !g.text.includes(`MX-QA-${tag}`) && g.text.includes(`MX-QF-${tag}`), "kassir ro'yxatida faqat zavod so'rovi (logistika so'rovi yo'q)");
+check(g.status === 200 && !g.text.includes(`/mexanik-sorovlar/${MR}`) && g.text.includes(`/mexanik-sorovlar/${MF}`), "kassir ro'yxatida faqat zavod so'rovi (logistika so'rovi yo'q)");
+check(!g.text.includes(`MX-2099-${num}`) && g.text.includes(moment(`select "createdAt" from "MechanicRequest" where id=${lit(MF)}`)), "so'rovlar ro'yxatida raqam emas, sana va vaqt");
 r = await kassa.action(`${MX}#pay`, [MR, undefined, fd({ cashAccountId: cashAcc })], `/mexanik-sorovlar/${MR}`);
 check(!r.ok, "kassir logistika so'rovini to'lay olmaydi", r.error);
 r = await prorab.action(`${MX}#payLogi`, [MF, undefined, fd({ cashAccountId: L })], `/mexanik-sorovlar/${MF}`);
@@ -123,14 +129,15 @@ r = await prorab.action(`${MX}#payLogi`, [MR, undefined, fd({ cashAccountId: L }
 check(r.ok, "ish boshqaruvchi logistika so'rovini logistika hisobidan berdi", r.error ?? r.text.slice(0, 200));
 check(q1(`select status from "MechanicRequest" where id=${lit(MR)}`) === "PAID" && !!q1(`select "logisticsTxId" from "MechanicRequest" where id=${lit(MR)}`) && !q1(`select "cashTxId" from "MechanicRequest" where id=${lit(MR)}`), "so'rov PAID, logistika yozuviga bog'langan, kassa qatori yo'q");
 check(l0 - logiBal() === 100000 && cashBal() === c0, "so'rov puli: logistika −100 ming, zavod kassasi o'zgarmadi");
-check(n1(`select count(*) from "TransportExpense" where note like 'MX-QA-${tag}%'`) === 1, "so'rov: transport xarajati bir marta yozildi");
+check(n1(`select count(*) from "TransportExpense" where note like 'MX-2098-${num}%'`) === 1, "so'rov: transport xarajati bir marta yozildi");
 r = await kassa.action(`${MX}#pay`, [MF, undefined, fd({ cashAccountId: cashAcc })], `/mexanik-sorovlar/${MF}`);
 check(r.ok && !!q1(`select "cashTxId" from "MechanicRequest" where id=${lit(MF)}`), "kassir zavod so'rovini kassadan berdi (avvalgidek)", r.error);
 
 // ── Jurnal: qayerdan bo'lmasin — hammasi; zavod so'rovi jurnalga kirmaydi ──
 g = await prorab.get(P);
 const doc = (id: string) => q1(`select "docNo" from "LogisticsTx" where id=${lit(id)}`)!;
-check(g.status === 200 && g.text.includes(doc(tr)) && g.text.includes(`MX-QA-${tag}`) && !g.text.includes(`MX-QF-${tag}`), "jurnal: o'tkazma va logistika so'rovi bor, zavod so'rovi yo'q");
+check(g.status === 200 && g.text.includes(tr) && g.text.includes(`/mexanik-sorovlar/${MR}`) && !g.text.includes(`/mexanik-sorovlar/${MF}`), "jurnal: o'tkazma va logistika so'rovi bor, zavod so'rovi yo'q");
+check(!g.text.includes(doc(tr)) && !g.text.includes(`MX-2098-${num}`) && g.text.includes(moment(`select "createdAt" from "LogisticsTx" where id=${lit(tr)}`)), "jurnalda raqam emas, sana va vaqt");
 
 // ── Oylik reys haqi: logistika hisobidan to'lansa vedomostga tushmaydi, bekor qilinsa qaytadi ──
 const pos = q1(`select name from "WorkPosition" where "isDriver" and "isActive" order by name limit 1`) ?? "Haydovchi";

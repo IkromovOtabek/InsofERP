@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { date, dateTime, fmtNum, money } from "@/lib/format";
+import { date, dateTime, fmtNum, money, noSerial } from "@/lib/format";
 
 /**
  * «Amallar tarixi» — hujjat ustida kim, qachon, nima qilgani. Manba — audit jurnali (`lib/audit.ts`):
@@ -85,7 +85,7 @@ function describe(entity: string, action: string, before: Json, after: Json, lab
     case "Trip":
       if (action === "CREATE") return { text: `Reys${tag} ochildi`, details: [] };
       if (action === "DELETE") return { text: `Reys${tag} o'chirildi`, details: [] };
-      if (action === "STATUS_CHANGE" && st) return { text: `Reys${tag} ${TRIP_STATUS[st] ?? st}`, details: typeof after?.note === "string" && after.note ? [after.note] : [] };
+      if (action === "STATUS_CHANGE" && st) return { text: `Reys${tag} ${TRIP_STATUS[st] ?? st}`, details: typeof after?.note === "string" && noSerial(after.note) ? [noSerial(after.note)] : [] };
       if (action === "STATUS_CHANGE") return { text: after?.payApprovedAt ? `Reys${tag} haqi tasdiqlandi` : after?.payRejectReason ? `Reys${tag} haqi rad etildi` : `Reys${tag} o'zgardi`, details: diff(before, after) };
       if (typeof after?.phase === "string") return { text: `Reys${tag}: ${TRIP_PHASE[after.phase] ?? after.phase}`, details: [] };
       if (after && "returnedAt" in after) return { text: `Reys${tag}: zavodga qaytdi`, details: [] };
@@ -179,14 +179,14 @@ export async function orderActivity(orderId: string): Promise<ActivityRow[]> {
   const o = await db.order.findUnique({
     where: { id: orderId },
     select: {
-      trips: { select: { id: true, deliveryNoteNo: true, ttn: true } }, payments: { select: { id: true } }, invoices: { select: { id: true } },
+      trips: { select: { id: true, createdAt: true, ttn: true } }, payments: { select: { id: true } }, invoices: { select: { id: true } },
       tasks: { select: { id: true } }, batches: { select: { id: true } }, payRequest: { select: { id: true } },
     },
   });
   if (!o) return [];
   return activity([
     { entity: "Order", ids: [orderId] },
-    { entity: "Trip", ids: o.trips.map((t) => t.id), label: new Map(o.trips.map((t) => [t.id, t.ttn || t.deliveryNoteNo])) },
+    { entity: "Trip", ids: o.trips.map((t) => t.id), label: new Map(o.trips.map((t) => [t.id, t.ttn ? `TTN ${t.ttn}` : dateTime(t.createdAt)])) },
     { entity: "Payment", ids: o.payments.map((x) => x.id) },
     // Bosh to'lov so'rovi bekor qilinganda audit zayavka id'si bilan yoziladi (`cancelPaymentRequestTx`)
     { entity: "PaymentRequest", ids: [orderId, ...(o.payRequest ? [o.payRequest.id] : [])] },

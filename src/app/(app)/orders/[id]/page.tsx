@@ -7,7 +7,7 @@ import { requirePage } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { customerCredit } from "@/lib/finance";
 import { stockSnapshot } from "@/lib/stock";
-import { money, date, dateTime, qty, deliveryAt, isoDate, opAt } from "@/lib/format";
+import { money, date, dateTime, qty, deliveryAt, isoDate, opAt, tripAt } from "@/lib/format";
 import { Badge, Button, Callout, Card, CardHeader, DL, Empty, LinkButton, PageHeader, Progress, StatCard, StatusSteps, Td, Th, Tr } from "@/components/ui";
 import { TaskStatusBadge } from "../../tasks/status";
 import { itemTasks } from "@/lib/production";
@@ -480,10 +480,10 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           )}
           <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
-            <thead><tr><Th>Nakladnoy</Th><Th>Mikser</Th><Th>Haydovchi</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
+            <thead><tr><Th>Reys</Th><Th>Mikser</Th><Th>Haydovchi</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
             <tbody>
               {o.trips.length === 0 && <Empty text="Hali reys yo'q" icon={Truck} />}
-              {o.trips.map((t) => <Tr key={t.id}><Td><Link href={`/trips/${t.id}`} prefetch={false} className="hover:underline">{t.deliveryNoteNo}</Link></Td><Td className="tabular">{t.vehicle.plate}</Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{qty(t.qtyM3)}{orderUnit ? ` ${unitLabel(orderUnit)}` : ""}</Td><Td><TripStatusBadge status={t.status} /></Td></Tr>)}
+              {o.trips.map((t) => <Tr key={t.id}><Td><Link href={`/trips/${t.id}`} prefetch={false} className="whitespace-nowrap tabular hover:underline">{dateTime(tripAt(t))}</Link>{t.ttn && <div className="text-xs text-slate-500">TTN {t.ttn}</div>}</Td><Td className="tabular">{t.vehicle.plate}</Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{qty(t.qtyM3)}{orderUnit ? ` ${unitLabel(orderUnit)}` : ""}</Td><Td><TripStatusBadge status={t.status} /></Td></Tr>)}
             </tbody>
           </table>
           </div>

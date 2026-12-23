@@ -5,7 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { DELIVERY_EDIT_STATUSES, isEditable } from "@/lib/orders";
 import { geoSearchEnabled } from "@/lib/geo";
-import { isoDate, qty } from "@/lib/format";
+import { deliveryAt, isoDate, qty } from "@/lib/format";
 import { lastEdits } from "@/lib/audit";
 import { Callout, LinkButton, PageHeader } from "@/components/ui";
 import { EditedMark } from "@/components/edited-mark";
@@ -39,7 +39,7 @@ export default async function EditDeliveryPage({ params }: { params: Promise<{ i
   return (
     <div className="max-w-3xl">
       <PageHeader back={{ href: "/logistika/buyurtmalar", label: "Buyurtmalar" }} title="Buyurtmani tahrirlash"
-        subtitle={<>{o.customer.name} · {o.orderNo} · {o.items.map((i) => `${i.product.name} ${qty(i.qtyM3)}`).join(", ")} <EditedMark edit={edits.get(id)} full /></>} />
+        subtitle={<>{o.customer.name} · {o.dateUnknown ? "sanasi aniq emas" : deliveryAt(o.deliveryDate, o.deliveryTime)} · {o.items.map((i) => `${i.product.name} ${qty(i.qtyM3)}`).join(", ")} <EditedMark edit={edits.get(id)} full /></>} />
       {fullEdit
         ? <div className="mb-4"><LinkButton href={`/orders/${id}/edit`} variant="secondary"><PackageCheck size={16} /> To&apos;liq tahrirlash (mahsulot, miqdor, narx, to&apos;lov)</LinkButton></div>
         : <Callout tone="info">Mahsulot, miqdor va narx bu yerda o&apos;zgarmaydi — ularni sotuv bo&apos;limi zayavkaning to&apos;liq tahririda o&apos;zgartiradi.</Callout>}

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { canDoByUserId } from "@/lib/auth";
 import { customerCredit } from "@/lib/finance";
-import { date, isoDate, money } from "@/lib/format";
+import { date, dateTime, deliveryAt, isoDate, money } from "@/lib/format";
 import { notifyAfter, notifyEmployees, notifyRoles, notifyUsers } from "@/lib/notify";
 import { cancelOrderWithReason } from "@/lib/order-docs";
 import { orderTotal } from "@/lib/order-total";
@@ -73,7 +73,7 @@ async function restOf(orders: RestOrder[]): Promise<Map<string, OrderRestRow>> {
 export type RestTarget = { id: string; label: string; sameCustomer: boolean };
 export type RestHistory = { id: string; action: OrderRestAction; restText: string; fromDate: string | null; toDate: string | null; target: string | null; reason: string | null; by: string; at: string };
 export type OrderRestInfo = {
-  id: string; orderNo: string; customerName: string; customerId: string; deliveryDate: string; status: string; autoCarry: boolean;
+  id: string; customerName: string; customerId: string; deliveryDate: string; deliveryTime: string | null; status: string; autoCarry: boolean;
   items: RestItem[]; restText: string; hasRest: boolean; shippedAny: boolean; editable: boolean;
   /** Zames qilingan beton jo'natilganidan ko'p — ortiqcha beton (qaytgan) haqida ogohlantirish */
   zames: { made: number; shipped: number } | null;
@@ -81,10 +81,14 @@ export type OrderRestInfo = {
   can: { shift: boolean; move: boolean; cancel: boolean; auto: boolean };
 };
 
+/** Zayavka nomi (raqam ko'rsatilmaydi): «Mijoz · 23/12/2026 · 14:00» */
+const orderName = (o: { customer: { name: string }; deliveryDate: Date; deliveryTime: string | null }) => `${o.customer.name} · ${deliveryAt(o.deliveryDate, o.deliveryTime)}`;
+const NAME_SELECT = { deliveryDate: true, deliveryTime: true, customer: { select: { name: true } } } as const;
+
 export async function orderRestInfo(id: string, userId: string): Promise<OrderRestInfo | null> {
   const o = await db.order.findUnique({
     where: { id },
-    select: { ...ORDER_SELECT, orderNo: true, deliveryDate: true, customerId: true, customer: { select: { name: true, autoCarryRest: true } },
+    select: { ...ORDER_SELECT, deliveryDate: true, deliveryTime: true, customerId: true, customer: { select: { name: true, autoCarryRest: true } },
       batches: { where: { cancelledAt: null }, select: { qtyM3: true } } },
   });
   if (!o || o.kind !== "SALE") return null;
@@ -92,28 +96,32 @@ export async function orderRestInfo(id: string, userId: string): Promise<OrderRe
     restOf([o]),
     db.order.findMany({
       where: { kind: "SALE", status: { in: [...TARGET_STATUSES] }, id: { not: id }, ttnDoneAt: null }, orderBy: { deliveryDate: "desc" }, take: 200,
-      select: { id: true, orderNo: true, deliveryDate: true, customerId: true, customer: { select: { name: true } }, site: { select: { name: true } }, deliveryAddress: true },
+      select: { id: true, createdAt: true, customerId: true, ...NAME_SELECT, site: { select: { name: true } }, deliveryAddress: true },
     }),
     db.orderRestLog.findMany({ where: { OR: [{ orderId: id }, { targetOrderId: id }] }, orderBy: { createdAt: "desc" }, take: 30,
-      select: { id: true, action: true, restText: true, fromDate: true, toDate: true, reason: true, userId: true, createdAt: true, orderId: true, order: { select: { orderNo: true } }, targetOrder: { select: { orderNo: true } } } }),
+      select: { id: true, action: true, restText: true, fromDate: true, toDate: true, reason: true, userId: true, createdAt: true, orderId: true, order: { select: NAME_SELECT }, targetOrder: { select: NAME_SELECT } } }),
     canDoByUserId(userId, "orders", "rest_shift"), canDoByUserId(userId, "orders", "rest_move"), canDoByUserId(userId, "orders", "rest_cancel"), canDoByUserId(userId, "orders", "rest_auto"),
   ]);
   const users = new Map((await db.user.findMany({ where: { id: { in: [...new Set(logs.map((l) => l.userId).filter((x): x is string => !!x))] } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName]));
   const r = rest.get(id)!;
   const concreteShipped = r.items.filter((i) => i.unit === "m3").reduce((s, i) => s + i.shipped, 0);
   const made = o.batches.reduce((s, b) => s + Number(b.qtyM3), 0);
+  // Bir mijozning bir kunga, bir manzilga ikki zayavkasi — ochilgan vaqti bilan ajraladi (qoldiq boshqasiga tushib ketmasin)
+  const targetName = (t: (typeof targets)[number]) => `${deliveryAt(t.deliveryDate, t.deliveryTime)} · ${t.customer.name}${t.site?.name || t.deliveryAddress ? ` · ${t.site?.name || t.deliveryAddress}` : ""}`;
+  const twins = new Map<string, number>();
+  for (const t of targets) twins.set(targetName(t), (twins.get(targetName(t)) ?? 0) + 1);
   return {
-    id, orderNo: o.orderNo, customerName: o.customer.name, customerId: o.customerId, deliveryDate: isoDate(o.deliveryDate), status: o.status, autoCarry: o.customer.autoCarryRest,
+    id, customerName: o.customer.name, customerId: o.customerId, deliveryDate: isoDate(o.deliveryDate), deliveryTime: o.deliveryTime, status: o.status, autoCarry: o.customer.autoCarryRest,
     ...r, editable: (REST_STATUSES as readonly string[]).includes(o.status),
     zames: made > concreteShipped + 0.05 ? { made: r3(made), shipped: r3(concreteShipped) } : null,
     targets: targets
-      .map((t) => ({ id: t.id, sameCustomer: t.customerId === o.customerId, label: `${t.orderNo} · ${date(t.deliveryDate)} · ${t.customer.name}${t.site?.name || t.deliveryAddress ? ` · ${t.site?.name || t.deliveryAddress}` : ""}` }))
+      .map((t) => ({ id: t.id, sameCustomer: t.customerId === o.customerId, label: `${targetName(t)}${twins.get(targetName(t))! > 1 ? ` · ochilgan ${dateTime(t.createdAt)}` : ""}` }))
       .sort((a, b) => Number(b.sameCustomer) - Number(a.sameCustomer)),
     history: logs.map((l) => ({
       id: l.id, action: l.action, restText: l.restText, reason: l.reason, at: l.createdAt.toISOString(),
       fromDate: l.fromDate ? isoDate(l.fromDate) : null, toDate: l.toDate ? isoDate(l.toDate) : null,
-      // Shu zayavkaga boshqasidan kelgan qoldiq — «Z-… dan keldi»
-      target: l.orderId === id ? (l.targetOrder?.orderNo ?? null) : `${l.order.orderNo} dan keldi`,
+      // Shu zayavkaga boshqasidan kelgan qoldiq — «Mijoz · sana zayavkasidan keldi»
+      target: l.orderId === id ? (l.targetOrder ? orderName(l.targetOrder) : null) : `${orderName(l.order)} zayavkasidan keldi`,
       by: l.userId ? (users.get(l.userId) ?? "—") : "Avtomatik",
     })),
     can: { shift: canShift, move: canMove, cancel: canCancel, auto: canAuto },
@@ -169,7 +177,7 @@ export async function shiftRest(id: string, toDate: Date, userId: string | null,
     throw e;
   }
   notifyAfter(async () => {
-    const n = { type: "ORDER_RESCHEDULED", title: `Qoldiq ko'chirildi — ${info.customer}`, body: `${info.orderNo}: ${rest.restText} · ${date(info.from)} → ${date(to)}${opts?.auto ? " (avtomatik, doimiy mijoz)" : ""}${why ? ` · ${why}` : ""}`, link: { key: "orders", id } };
+    const n = { type: "ORDER_RESCHEDULED", title: `Qoldiq ko'chirildi — ${info.customer}`, body: `${rest.restText} · ${date(info.from)} → ${date(to)}${opts?.auto ? " (avtomatik, doimiy mijoz)" : ""}${why ? ` · ${why}` : ""}`, link: { key: "orders", id } };
     await notifyRoles(crewRoles(info.units), n, { except: userId });
     if (info.createdById !== userId) await notifyUsers([info.createdById], n);
   });
@@ -259,7 +267,7 @@ export async function moveRest(id: string, targetId: string, qtys: Record<string
   if (!(await canDoByUserId(userId, "orders", "rest_move"))) return { error: "Qoldiqni boshqa zayavkaga o'tkazishga ruxsatingiz yo'q" };
   if (!targetId || targetId === id) return { error: "Qaysi zayavkaga o'tkazilishini tanlang" };
   const why = String(reason ?? "").trim().slice(0, 300);
-  let res: { note: string; customer: string; target: string; targetCustomer: string; createdIds: string[]; units: string[]; leaders: string[]; restText: string };
+  let res: { note: string; customer: string; target: string; createdIds: string[]; units: string[]; leaders: string[]; restText: string };
   try {
     const rest = (await orderRest([id])).get(id);
     if (!rest?.hasRest) throw new RestError("Bu zayavkada qoldiq yo'q");
@@ -303,16 +311,16 @@ export async function moveRest(id: string, targetId: string, qtys: Record<string
       await tx.orderRestLog.create({ data: { orderId: id, action: "MOVE", restText, items: logItems(rows), targetOrderId: targetId, reason: why || null, userId } });
       await audit(tx, userId, "UPDATE", "Order", id, { total: oldTotal }, { total: newTotal, moved: restText, to: t.orderNo, reason: why || null, via: "rest-move" });
       await audit(tx, userId, "UPDATE", "Order", targetId, null, { added: restText, from: o.orderNo, createdItems: createdIds, via: "rest-move" });
-      return { note: `${restText} → ${t.orderNo} (${t.customer.name}) ga o'tkazildi · ${o.orderNo} summasi ${money(oldTotal)} → ${money(newTotal)}`, customer: o.customer.name, target: t.orderNo, targetCustomer: t.customer.name, createdIds, units: rows.map((r) => r.unit), leaders, restText };
+      return { note: `${restText} — ${orderName(t)} zayavkasiga o'tkazildi · bu zayavka summasi ${money(oldTotal)} → ${money(newTotal)}`, customer: o.customer.name, target: orderName(t), createdIds, units: rows.map((r) => r.unit), leaders, restText };
     });
   } catch (e) {
     if (e instanceof RestError) return { error: e.message };
     throw e;
   }
   notifyAfter(async () => {
-    const n = { type: "ORDER_CHANGED", title: `Qoldiq boshqa zayavkaga — ${res.customer}`, body: `${res.restText} → ${res.target} (${res.targetCustomer})${why ? ` · ${why}` : ""}`, link: { key: "orders", id: targetId } };
+    const n = { type: "ORDER_CHANGED", title: `Qoldiq boshqa zayavkaga — ${res.customer}`, body: `${res.restText} → ${res.target}${why ? ` · ${why}` : ""}`, link: { key: "orders", id: targetId } };
     await notifyRoles(crewRoles(res.units), n, { except: userId });
-    if (res.leaders.length) await notifyEmployees(res.leaders, { type: "TASK_CANCELLED", title: `Topshiriq kamaydi — ${res.customer}`, body: `Qoldiq ${res.target} zayavkasiga o'tdi` });
+    if (res.leaders.length) await notifyEmployees(res.leaders, { type: "TASK_CANCELLED", title: `Topshiriq kamaydi — ${res.customer}`, body: `Qoldiq «${res.target}» zayavkasiga o'tdi` });
   });
   return { ok: true, note: res.note };
 }
@@ -461,7 +469,7 @@ export async function runAutoCarry(now = new Date()): Promise<number> {
   for (const o of due) {
     const r = await shiftRest(o.id, to, null, { auto: true, reason: "Doimiy mijoz — avtomatik" });
     if ("ok" in r) { n++; continue; }
-    await notifyRoles(["LOGISTICS"], { type: "ORDER_REST", title: `Qoldiq avtomatik ko'chmadi — ${o.customer}`, body: `${o.orderNo}: ${o.restText} · ${r.error}`, link: { key: "orders", id: o.id } });
+    await notifyRoles(["LOGISTICS"], { type: "ORDER_REST", title: `Qoldiq avtomatik ko'chmadi — ${o.customer}`, body: `${date(o.deliveryDate)}: ${o.restText} · ${r.error}`, link: { key: "orders", id: o.id } });
   }
   return n;
 }

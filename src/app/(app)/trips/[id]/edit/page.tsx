@@ -10,7 +10,7 @@ import { activeBrus } from "@/lib/brigades";
 import { Callout, PageHeader } from "@/components/ui";
 import { TripForm } from "../../trip-form";
 import { unitLabel } from "@/lib/unit";
-import { date } from "@/lib/format";
+import { date, dateTime } from "@/lib/format";
 import { ECO_EDITABLE, READINESS_INCLUDE, orderLines, orderReadiness } from "@/lib/trips";
 import { ACTIVE_TRIP, VEHICLE_LIVE, vehicleLive } from "@/lib/logistics";
 
@@ -74,7 +74,7 @@ export default async function EditTrip({ params }: { params: Promise<{ id: strin
 
   return (
     <div>
-      <PageHeader back={{ href: `/trips/${id}`, label: `Nakladnoy ${t.deliveryNoteNo}` }} title={`Reysni tahrirlash — ${t.deliveryNoteNo}`} info="Faqat rejalashtirilgan (hali yuklanmagan) reys · zayavka va TTN o'zgarmaydi" />
+      <PageHeader back={{ href: `/trips/${id}`, label: "Reys" }} title={`Reysni tahrirlash — ${dateTime(t.createdAt)}`} info="Faqat rejalashtirilgan (hali yuklanmagan) reys · zayavka va TTN o'zgarmaydi" />
       {ecoLocked && (
         <Callout tone="warning" title={`Haydovchi ilovasida: ${ecoLabel(t.ecoStatus)?.label ?? t.ecoStatus}`}>
           Haydovchi reysni qabul qilgan — ilovadagi reys endi o&apos;zgarmaydi. Bu yerda faqat BRU ni o&apos;zgartirish mumkin; texnika, haydovchi, miqdor, vaqt yoki izoh uchun reysni o&apos;chirib, yangisini oching.

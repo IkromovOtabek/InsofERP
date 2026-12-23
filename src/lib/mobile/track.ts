@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import type { MobileUser } from "./auth";
 import { driverEmployeeId, ListError } from "./list";
+import { dateTime } from "@/lib/format";
 import { haversineMeters } from "@/lib/geo";
 import { reportTripIssue } from "@/lib/trips";
 import { audit } from "@/lib/audit";
@@ -269,11 +270,10 @@ async function checkArrival(
     const r = await db.trip.updateMany({ where: { id: tripId, status: "ON_ROAD", arrivedAt: null }, data: { arrivedAt: at } });
     if (r.count) await audit(db, userId, "UPDATE", "Trip", tripId, { phase: "ON_ROAD" }, { phase: "ARRIVED", note: `GPS: obyektdan ${SITE_RADIUS_M} m ichida` });
   }
-  const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
   notifyAfter(() => notifyRoles(["LOGISTICS"], {
     type: "TRIP_ARRIVED",
-    title: `Obyektga yetib keldi — ${trip.deliveryNoteNo}`,
-    body: `${trip.vehicle.plate} · ${trip.driver.fullName} · ${trip.order.customer.name} · ${hhmm}`,
+    title: `Obyektga yetib keldi — ${dateTime(at)}`,
+    body: `${trip.vehicle.plate} · ${trip.driver.fullName} · ${trip.order.customer.name}`,
     link: { key: "trips", id: tripId },
     channel: "oddiy",
   }));

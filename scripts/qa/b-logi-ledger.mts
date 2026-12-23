@@ -13,6 +13,7 @@ const { driverLedger, fuelBalanceAt, openFuelPays } = await import("../../src/li
 const { fuelUse } = await import("../../src/lib/ledger-totals");
 const { ledgerEditData } = await import("../../src/lib/ledger-edit");
 const { avtoReport } = await import("../../src/lib/fin-report/avto");
+const { noSerial, opAt } = await import("../../src/lib/format");
 const tag = Date.now() % 1_000_000;
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -123,7 +124,19 @@ check(a.trips === 2 && Math.round(a.km) === 42 && Math.round(a.hours * 10) === 6
 // ── Sahifa ──
 let g = await disp.get(P);
 const docNo = q1(`select "docNo" from "LogisticsEntry" where id=${lit(E)}`)!;
-check(g.status === 200 && g.text.includes(docNo) && g.text.includes(PLATE) && g.text.includes("Qator qo&#x27;shish"), "hisob varag'i: mashina tabi, qo'lda qator va «Qator qo'shish»", g.status);
+const at = q(`select date, "createdAt" from "LogisticsEntry" where id=${lit(E)}`)[0]!.map((x) => new Date(`${x.replace(" ", "T")}Z`));
+const when = opAt(at[0]!, at[1]!);
+check(g.status === 200 && g.text.includes(when) && g.text.includes(PLATE) && g.text.includes("Qator qo&#x27;shish"), "hisob varag'i: mashina tabi, qo'lda qator va «Qator qo'shish»", g.status);
+check(/ \d\d:\d\d$/.test(when) && !g.text.includes(docNo), "varaqda QY-raqam yo'q, o'rnida sana va vaqt", when);
+// Saqlangan izohdagi raqam ekranda ko'rinmaydi (bazada va tarixda qoladi)
+for (const [from, want] of [
+  ["MX-2026-00012 · Ta'mir · usta", "Ta'mir · usta"], ["Hisob varag'i · qo'lda qator QY-2026-01964", "Hisob varag'i · qo'lda qator"],
+  ["Hisob varag'ida tahrirlandi (qo'lda qator QY-2026-01964)", "Hisob varag'ida tahrirlandi (qo'lda qator)"], ["Qo'lda qator QY-2026-01964 bekor qilindi: sabab", "Qo'lda qator bekor qilindi: sabab"],
+  ["Takror: shu ish dispetcher qatori QY-2026-01964 da", "Takror: shu ish dispetcher qatorida"], ["Dastavka: zayavka Z-2026-00012 · reys N-2026-00044", "Dastavka"],
+  ["Reys N-2026-00044 · haydovchi Ali", "Reys · haydovchi Ali"], ["Avto chiqim: kirim K-2026-00310 → 996 — Mikser", "Avto chiqim: kirim → 996 — Mikser"],
+  ["Yuklash bekor qilindi (N-2026-00044): sabab", "Yuklash bekor qilindi: sabab"], ["OT-2026-00001", ""], ["TTN №744", "TTN №744"], ["Soat 14:30 da keldi", "Soat 14:30 da keldi"],
+  ["Zayavka Z-2026-00019 CANCELLED holatida — unga yangi reys qo'shib bo'lmaydi", "Zayavka CANCELLED holatida — unga yangi reys qo'shib bo'lmaydi"],
+] as const) if (noSerial(from) !== want) check(false, `izohdan raqam olinadi: ${from}`, noSerial(from));
 const optOf = (text: string) => text.replace(/\\"/g, '"').match(new RegExp(`"id":"${VEH}"[^{}]*?"bal":(null|-?[\\d.]+)`))?.[1];
 check(optOf(g.text) === "3", "forma ma'lumotida mashinaning hozirgi yoqilg'i qoldig'i — 3 m³", optOf(g.text));
 g = await prorab.get(P);

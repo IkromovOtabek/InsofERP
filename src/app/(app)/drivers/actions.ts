@@ -9,6 +9,7 @@ import { approveDriverInEco, linkDriverToEco } from "@/lib/eco/driver-link";
 import { pushTripToEco } from "@/lib/eco/sync";
 import { applyEcoDriver, pushVehicleToEco, syncDirectories } from "@/lib/eco/people";
 import type { ActionState } from "@/lib/action";
+import { dateTime } from "@/lib/format";
 
 const msg = (e: unknown) => (e instanceof EcoError ? e.message : String((e as Error)?.message ?? e));
 const guard = () => (ecoEnabled() ? null : { error: "ECO ulanmagan — .env da ECO_API_URL va ECO_API_KEY ni bering" });
@@ -93,9 +94,9 @@ export async function syncAll(): Promise<ActionState> {
 export async function resendPendingTrips(): Promise<ActionState> {
   await requireAction("trips", "drivers");
   const off = guard(); if (off) return off;
-  const trips = await db.trip.findMany({ where: { status: { in: ["PLANNED", "LOADED", "ON_ROAD"] }, OR: [{ ecoDeliveryId: null }, { ecoError: { not: null } }] }, select: { id: true, deliveryNoteNo: true } });
+  const trips = await db.trip.findMany({ where: { status: { in: ["PLANNED", "LOADED", "ON_ROAD"] }, OR: [{ ecoDeliveryId: null }, { ecoError: { not: null } }] }, select: { id: true, createdAt: true, vehicle: { select: { plate: true } } } });
   const bad: string[] = [];
-  for (const t of trips) { const r = await pushTripToEco(t.id); if (!r.ok) bad.push(`${t.deliveryNoteNo}: ${r.error ?? "?"}`); }
+  for (const t of trips) { const r = await pushTripToEco(t.id); if (!r.ok) bad.push(`${dateTime(t.createdAt)} · ${t.vehicle.plate}: ${r.error ?? "?"}`); }
   revalidatePath("/drivers"); revalidatePath("/trips");
   return bad.length ? { error: bad.join("; ") } : { ok: true };
 }

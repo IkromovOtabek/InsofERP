@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DateRangeBar } from "@/components/date-range-bar";
 import { Badge } from "@/components/ui";
-import { isoDate } from "@/lib/format";
+import { dateTime, isoDate } from "@/lib/format";
 import { minutesLabel, ORDER_LOGI, TRIP_PHASE, VEHICLE_LIVE, type Level, type OrderLogiStatus, type TripPhase, type VehicleLive } from "@/lib/logistics";
 
 /** Logistika sahifalari uchun umumiy belgilar — rang va nom `lib/logistics.ts` dan. */
@@ -74,9 +74,9 @@ export function RangeForm({ base, from, to, hidden = {} }: { base: string; from:
 }
 
 /** `plain` — reys sahifasi foydalanuvchiga yopiq (dispetcher): raqam havolasiz chiqadi. */
-export function TripLink({ id, noteNo, plain }: { id: string; noteNo: string; plain?: boolean }) {
-  if (plain) return <span className="font-medium tabular">{noteNo}</span>;
-  return <Link href={`/trips/${id}`} prefetch={false} className="font-medium tabular hover:underline">{noteNo}</Link>;
+export function TripLink({ id, at, plain }: { id: string; /** reys sanasi — `tripAt()` */ at: Date; plain?: boolean }) {
+  if (plain) return <span className="font-medium whitespace-nowrap tabular">{dateTime(at)}</span>;
+  return <Link href={`/trips/${id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(at)}</Link>;
 }
 
 /** Hajm yozuvi: beton m³, dona mahsulot o'z birligida. */

@@ -11,6 +11,7 @@
  */
 import type { Role } from "@/generated/prisma";
 import { db } from "@/lib/db";
+import { date, dateTime } from "@/lib/format";
 import { notifyRoles, notifyUsers, type NotifyLink } from "@/lib/notify";
 import { runRentReminders } from "@/lib/rent-tenant";
 import { runLeaseExpiry } from "@/lib/rent-contract";
@@ -104,14 +105,14 @@ const RULES: Rule[] = [
       const where = { kind: "SALE" as const, status: { in: ["DRAFT", "BLOCKED", "CONFIRMED", "IN_PRODUCTION"] as ("DRAFT" | "BLOCKED" | "CONFIRMED" | "IN_PRODUCTION")[] }, date: { lt: ago(now, OPEN_ORDER_DAYS * 24) } };
       const [n, list] = await Promise.all([
         db.order.count({ where }),
-        db.order.findMany({ where, orderBy: { date: "asc" }, take: 8, select: { orderNo: true, date: true, customer: { select: { name: true } } } }),
+        db.order.findMany({ where, orderBy: { date: "asc" }, take: 8, select: { date: true, customer: { select: { name: true } } } }),
       ]);
       if (!n) return [];
       const days = (d: Date) => Math.floor((now.getTime() - d.getTime()) / (24 * H));
       return [{
         id: `ochiq-${localIso(now)}`, link: { key: "orders-open", id: `ochiq-${localIso(now)}` }, roles: ["LOGISTICS", "DISPATCHER", "SALES"], tg: true,
         title: `${OPEN_ORDER_DAYS} kundan ortiq ochiq zayavkalar: ${n} ta`,
-        body: `${list.map((o) => `${o.orderNo} ${o.customer?.name ?? ""} — ${days(o.date)} kun`).join("; ")}${n > list.length ? ` va yana ${n - list.length} ta` : ""}. Zayavkalar → «${OPEN_ORDER_DAYS} kundan ortiq ochiq»: yetkazilganini yoping, bekorini bekor qiling.`,
+        body: `${list.map((o) => `${o.customer?.name ?? "Zayavka"} (${date(o.date)}) — ${days(o.date)} kun`).join("; ")}${n > list.length ? ` va yana ${n - list.length} ta` : ""}. Zayavkalar → «${OPEN_ORDER_DAYS} kundan ortiq ochiq»: yetkazilganini yoping, bekorini bekor qiling.`,
       }];
     },
   },
@@ -126,7 +127,7 @@ const RULES: Rule[] = [
       return [{
         id, link: { key: "orders-rest", id }, roles: ["LOGISTICS", "SALES"], tg: true,
         title: `Qoldig'i hal qilinmagan zayavkalar: ${due.length} ta`,
-        body: `${due.slice(0, 8).map((o) => `${o.orderNo} ${o.customer} — ${o.restText}`).join("; ")}${due.length > 8 ? ` va yana ${due.length - 8} ta` : ""}. «Qoldiq» tugmasi: boshqa kunga, boshqa zayavkaga yoki bekor qilish.`,
+        body: `${due.slice(0, 8).map((o) => `${o.customer} (${date(o.deliveryDate)}) — ${o.restText}`).join("; ")}${due.length > 8 ? ` va yana ${due.length - 8} ta` : ""}. «Qoldiq» tugmasi: boshqa kunga, boshqa zayavkaga yoki bekor qilish.`,
       }];
     },
   },
@@ -211,7 +212,7 @@ const RULES: Rule[] = [
     })).map((r) => ({
       // Logistika so'rovi pulini ish boshqaruvchi beradi (`lib/logistics-finance.ts`), zavodnikini — kassa
       id: r.id, link: { key: "kirim", id: r.id }, roles: (r.status === "NEW" || isLogiRequest(r) ? ["SUPERVISOR"] : ["CASHIER"]) as Role[],
-      title: `Mexanik so'rovi kutmoqda — ${r.docNo}`, body: `${hrs(r.decidedAt ?? r.createdAt, now)} soatdan beri ${r.status === "NEW" ? "tasdiqlanmagan" : "pul berilmagan"}`,
+      title: `Mexanik so'rovi kutmoqda — ${dateTime(r.createdAt)}`, body: `${hrs(r.decidedAt ?? r.createdAt, now)} soatdan beri ${r.status === "NEW" ? "tasdiqlanmagan" : "pul berilmagan"}`,
     })),
   },
   {

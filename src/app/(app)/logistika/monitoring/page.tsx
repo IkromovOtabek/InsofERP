@@ -32,12 +32,12 @@ export default async function MonitoringPage() {
           <p>ETA: ECO bersa o&apos;shani, bo&apos;lmasa obyektgacha masofa ÷ o&apos;rtacha tezlik (Logistika sozlamalari).</p>
         </>} icon={Radio} /></div>
         <Table>
-          <thead><tr><Th>Nakladnoy</Th><Th>Transport</Th><Th>Bosqich</Th><Th>Chiqdi</Th><Th right>Yurdi</Th><Th right>Tezlik</Th><Th>To'xtashlar</Th><Th right>Qoldi</Th><Th right>ETA</Th><Th>Reja</Th><Th>Kechikish</Th><Th>GPS</Th></tr></thead>
+          <thead><tr><Th>Reys</Th><Th>Transport</Th><Th>Bosqich</Th><Th>Chiqdi</Th><Th right>Yurdi</Th><Th right>Tezlik</Th><Th>To'xtashlar</Th><Th right>Qoldi</Th><Th right>ETA</Th><Th>Reja</Th><Th>Kechikish</Th><Th>GPS</Th></tr></thead>
           <tbody>
             {rows.length === 0 && <Empty text="Hozir yo'lda mashina yo'q" />}
             {rows.map((t) => (
               <Tr key={t.id}>
-                <Td><TripLink id={t.id} noteNo={t.noteNo} /><div className="max-w-[12rem] truncate text-xs text-slate-500">{t.customer}</div></Td>
+                <Td><TripLink id={t.id} at={t.at} /><div className="max-w-[12rem] truncate text-xs text-slate-500">{t.customer}</div></Td>
                 <Td><div className="tabular">{t.plate}</div><div className="text-xs text-slate-500">{t.driver}</div></Td>
                 <Td><PhaseBadge phase={t.phase} /></Td>
                 <Td className="tabular text-sm">{hm(t.departedAt ?? t.loadedAt)}</Td>

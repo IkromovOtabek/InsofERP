@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Coins, Fuel, Gauge, MapPin, Package, Receipt, Route, Users, Wallet, Wrench } from "lucide-react";
 import { fmtLoad, type VehicleReport } from "@/lib/vehicle-report";
 import { TRIP_STEP } from "@/lib/trips";
-import { date, dateTime, fmtNum, money, moneyShort, opAt } from "@/lib/format";
+import { date, fmtNum, money, moneyShort, opAt, time } from "@/lib/format";
 import { Badge, Empty, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { ExcelButton } from "../../excel-button";
 import { TripLink } from "../../ui";
@@ -31,7 +31,7 @@ export function VehicleActivity({ r, period, base, plate, tripsClosed, ordersOpe
     <div className="space-y-5">
       <DayRangeBar base={base} range={period}>
         <ExcelButton file={file} sheets={[
-          { name: "Reyslar", rows: r.trips.map((t) => ({ Sana: date(t.date), Nakladnoy: t.noteNo, Zayavka: t.orderNo, Mijoz: t.customer, Obyekt: t.place, Haydovchi: t.driver, "Beton, m3": t.load.m3 || null, Dona: t.load.dona || null, "Og'irlik, t": t.load.t ? Math.round(t.load.t * 100) / 100 : null, "Probeg, km": Math.round(t.km), ...(showMoney ? { Daromad: Math.round(t.revenue) } : {}), Holat: TRIP_STEP[t.status] ?? t.status })) },
+          { name: "Reyslar", rows: r.trips.map((t) => ({ Sana: date(t.date), Vaqt: time(t.date), Mijoz: t.customer, Obyekt: t.place, Haydovchi: t.driver, "Beton, m3": t.load.m3 || null, Dona: t.load.dona || null, "Og'irlik, t": t.load.t ? Math.round(t.load.t * 100) / 100 : null, "Probeg, km": Math.round(t.km), ...(showMoney ? { Daromad: Math.round(t.revenue) } : {}), Holat: TRIP_STEP[t.status] ?? t.status })) },
           { name: "Qayerga", rows: r.places.map((p) => ({ Obyekt: p.name, Manzil: p.address, Mijoz: p.customer, Reys: p.trips, Zayavka: p.orders, Yuk: fmtLoad(p.load), "Probeg, km": Math.round(p.km), ...(showMoney ? { Daromad: Math.round(p.revenue) } : {}) })) },
           { name: "Xarajatlar", rows: r.ledger.map((x) => ({ Sana: date(x.date), Turi: x.label, Izoh: x.note, Summa: x.amount, "Jamiga kiradi": x.counted ? "ha" : "yo'q (xizmat jurnali)" })) },
         ]} />
@@ -100,16 +100,14 @@ export function VehicleActivity({ r, period, base, plate, tripsClosed, ordersOpe
 
       <Section id="reyslar" title={`Reyslar — ${period.label}`}>
         <Table maxHeight="70vh">
-          <thead><tr><Th>Sana</Th><Th>Nakladnoy</Th><Th>Zayavka / mijoz</Th><Th>Qayerga</Th><Th>Haydovchi</Th><Th>Yuk</Th><Th right>Probeg</Th>{showMoney && <Th right>Daromad</Th>}<Th>Holat</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Qayerga</Th><Th>Haydovchi</Th><Th>Yuk</Th><Th right>Probeg</Th>{showMoney && <Th right>Daromad</Th>}<Th>Holat</Th></tr></thead>
           <tbody>
             {r.trips.length === 0 && <Empty text="Bu davrda reys yo'q" icon={Route} />}
             {r.trips.map((t) => (
               <Tr key={t.id}>
-                <Td className="whitespace-nowrap text-sm tabular">{dateTime(t.date)}</Td>
-                <Td><TripLink id={t.id} noteNo={t.noteNo} plain={tripsClosed} /></Td>
+                <Td className="text-sm"><TripLink id={t.id} at={t.date} plain={tripsClosed} /></Td>
                 <Td className="text-sm">
-                  {ordersOpen ? <Link href={`/orders/${t.orderId}`} prefetch={false} className="font-medium tabular hover:underline">{t.orderNo}</Link> : <span className="font-medium tabular">{t.orderNo}</span>}
-                  <div className="text-xs text-slate-500">{t.customer}</div>
+                  {ordersOpen ? <Link href={`/orders/${t.orderId}`} prefetch={false} className="font-medium hover:underline">{t.customer}</Link> : <span className="font-medium">{t.customer}</span>}
                 </Td>
                 <Td className="max-w-xs truncate text-sm">{t.place}</Td>
                 <Td className="whitespace-nowrap text-sm">{t.driver}</Td>

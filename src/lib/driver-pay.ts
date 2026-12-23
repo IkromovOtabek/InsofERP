@@ -34,14 +34,14 @@ function monthRange(month: string) {
 }
 
 const TRIP_SELECT = {
-  id: true, deliveryNoteNo: true, driverId: true, qtyM3: true, loadedAt: true, departedAt: true, deliveredAt: true, returnedAt: true,
+  id: true, driverId: true, ttn: true, qtyM3: true, loadedAt: true, departedAt: true, deliveredAt: true, returnedAt: true,
   distanceKm: true, summaryAt: true,
   vehicle: { select: { plate: true } },
   order: { select: { distanceKm: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, product: { select: { unit: true, name: true } } } } } },
 } as const;
 
 type TripRow = {
-  id: string; deliveryNoteNo: string; driverId: string; qtyM3: unknown;
+  id: string; driverId: string; ttn: string | null; qtyM3: unknown;
   loadedAt: Date | null; departedAt: Date | null; deliveredAt: Date | null; returnedAt: Date | null;
   distanceKm: number | null; summaryAt: Date | null;
   vehicle: { plate: string };
@@ -120,7 +120,7 @@ export async function driversMonth(rawMonth?: string | null): Promise<DriversMon
   };
 }
 
-export type DriverTrip = { id: string; no: string; time: string; customer: string; product: string; qtyText: string; km: number; plate: string };
+export type DriverTrip = { id: string; /** Ilova «№<no>» yozadi: qog'oz TTN raqami (tizim raqami emas), yozilmagan bo'lsa «—» */ no: string; time: string; customer: string; product: string; qtyText: string; km: number; plate: string };
 export type DriverDay = {
   date: string; day: number; weekday: string;
   trips: DriverTrip[]; tripCount: number; qtyText: string | null; km: number;
@@ -163,7 +163,7 @@ export async function driverMonth(employeeId: string, rawMonth?: string | null):
     return [{
       date: x.iso, day: x.day, weekday: WD[dayUtc(x.iso).getUTCDay()]!,
       trips: list.map((r) => ({
-        id: r.id, no: r.deliveryNoteNo, time: hm(r.deliveredAt!), customer: r.order.customer.name,
+        id: r.id, no: r.ttn || "—", time: hm(r.deliveredAt!), customer: r.order.customer.name,
         product: [...new Set(r.order.items.map((i) => i.product.name))].join(", "),
         qtyText: totalsText(qtyRows([r])), km: Math.round(kmOf(r)), plate: r.vehicle.plate,
       })),

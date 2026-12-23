@@ -4,7 +4,7 @@ import { moduleWriteAllowed } from "@/lib/auth";
 import { MECH_ROLES, MECH_STATUS_COLOR, MECH_STATUS_LABEL, TARGET_LABEL, factoryOnly, mechSubject, mechanicRequest, payAccounts } from "@/lib/mechanic-requests";
 import { canLogiPay, isLogiRequest, paySources } from "@/lib/logistics-finance";
 import { VEHICLE_TYPE } from "@/lib/logistics";
-import { money, dateTime } from "@/lib/format";
+import { money, dateTime, noSerial } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, DL, LinkButton, PageHeader, StatusSteps } from "@/components/ui";
 import { CancelPanel, DecidePanel, EditPanel, PayPanel } from "../panels";
 
@@ -49,8 +49,8 @@ export default async function MexanikSorovPage({ params }: { params: Promise<{ i
     <div>
       <PageHeader
         back={{ href: "/mexanik-sorovlar", label: "Mexanik so'rovlari" }}
-        title={<>{r.docNo} <Badge color={MECH_STATUS_COLOR[st]}>{MECH_STATUS_LABEL[st]}</Badge>{r.urgent && <Badge color="red">Shoshilinch</Badge>}</>}
-        subtitle={`${TARGET_LABEL[r.target]} · ${mechSubject(r)} · ${r.createdBy.fullName} · ${dateTime(r.createdAt)}`}
+        title={<>{mechSubject(r)} — {dateTime(r.createdAt)} <Badge color={MECH_STATUS_COLOR[st]}>{MECH_STATUS_LABEL[st]}</Badge>{r.urgent && <Badge color="red">Shoshilinch</Badge>}</>}
+        subtitle={`${TARGET_LABEL[r.target]} · ${r.problem} · ${r.createdBy.fullName}`}
         action={r.cashTxId && ["CASHIER", "ACCOUNTING", "FINANCE", "DIRECTOR"].includes(s.role) ? <LinkButton href="/cashflow?tab=EXPENSE" variant="secondary">Kirim-Chiqim</LinkButton> : undefined}
       />
 
@@ -60,7 +60,7 @@ export default async function MexanikSorovPage({ params }: { params: Promise<{ i
 
       {st === "REJECTED" && <Callout tone="danger" title="So'rov rad etildi">{r.rejectReason} · {r.decidedBy}{r.decidedAt ? ` · ${dateTime(r.decidedAt)}` : ""}</Callout>}
       {st === "CANCELLED" && <Callout tone="warning" title="Mexanik so'rovni bekor qildi">{r.decidedAt ? dateTime(r.decidedAt) : ""}</Callout>}
-      {st === "PAID" && <Callout tone="success" title="Pul berildi">{money(r.amount)} · {r.logistics ? `logistika hisobi: ${r.logistics.account} (${r.logistics.docNo})` : r.cashAccount?.name ?? "—"} · {r.paidBy}{r.paidAt ? ` · ${dateTime(r.paidAt)}` : ""}</Callout>}
+      {st === "PAID" && <Callout tone="success" title="Pul berildi">{money(r.amount)} · {r.logistics ? `logistika hisobi: ${r.logistics.account}` : r.cashAccount?.name ?? "—"} · {r.paidBy}{r.paidAt ? ` · ${dateTime(r.paidAt)}` : ""}</Callout>}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -72,12 +72,12 @@ export default async function MexanikSorovPage({ params }: { params: Promise<{ i
               ...(v ? [{ k: "Mashina", v: `${v.plate} · ${VEHICLE_TYPE[v.type] ?? v.type}${v.brand || v.model ? ` · ${[v.brand, v.model].filter(Boolean).join(" ")}` : ""}` }] : []),
               ...(r.object ? [{ k: r.target === "OTHER" ? "Nima uchun" : "Obyekt", v: r.object }] : []),
               { k: "Muammo", v: r.problem },
-              { k: "Tavsif", v: r.note ?? "—" },
+              { k: "Tavsif", v: noSerial(r.note) || "—" },
               { k: "Kim so'radi", v: `${r.createdBy.fullName} · ${dateTime(r.createdAt)}` },
               ...(r.decidedAt && st !== "CANCELLED" ? [{ k: st === "REJECTED" ? "Rad etdi" : "Tasdiqladi", v: `${r.decidedBy ?? "—"} · ${dateTime(r.decidedAt)}` }] : []),
               ...(r.paidAt ? [{ k: "Pul berdi", v: `${r.paidBy ?? "—"} · ${dateTime(r.paidAt)}` }] : []),
               ...(r.cashAccount ? [{ k: "Kassa", v: r.cashAccount.name }] : []),
-              ...(r.logistics ? [{ k: "Logistika hisobi", v: `${r.logistics.account} · ${r.logistics.docNo}` }] : []),
+              ...(r.logistics ? [{ k: "Logistika hisobi", v: r.logistics.account }] : []),
             ]} />
           </Card>
           {r.photo && (

@@ -41,5 +41,23 @@ const lastRec = q(`select s."materialId", s.date from "StockMove" s where s."ref
 const leaked = lastRec.filter(([m, d]) => last.materials.get(m)?.date.getTime() === new Date(d).getTime() && stornoMoveIds.has(m));
 check(leaked.length === 0, "storno qilingan kirim 'oxirgi kirim' bo'lib ko'rinmaydi", leaked);
 
+// Logistika ro'yxatlari va kartochkalarida tizim raqami (QY-, LM-, N-, MX-, Z-…) yo'q — o'rnida sana va vaqt. `ref` — GPS kaliti, ekranga chiqmaydi
+const SERIAL = /\b(?:QY|LM|N|MX|Z)-\d{4}-\d{5,}\b/;
+const shown = (x: unknown) => JSON.stringify(x, (k, v) => (k === "ref" || k === "id" ? undefined : v)).match(SERIAL)?.[0];
+const found: string[] = [];
+let cards = 0;
+for (const key of ["trips", "logi-orders", "logi-day", "vehicles", "fuel", "expenses", "waybills", "deliveries", "logi-report", "sites", "trip-pay", "ledger", "logi-moliya", "kirim", "drivers"]) {
+  const l = await mobileList(user, key);
+  const s = shown(l);
+  if (s) found.push(`${key}: ${s}`);
+  for (const r of l.rows.slice(0, 3)) {
+    const c = await mobileDetail(user, key, r.id);
+    cards++;
+    const n = shown(c);
+    if (n) found.push(`${key}/${r.id}: ${n}`);
+  }
+}
+check(found.length === 0 && cards > 10, `mobil logistika: ${cards} ta kartochkada tizim raqami ko'rinmaydi`, found);
+
 summary("b-mobile");
 process.exit();

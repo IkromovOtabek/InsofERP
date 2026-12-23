@@ -9,7 +9,7 @@ import { entryNds, withoutNds } from "@/lib/nds";
 import { customerNameKey } from "@/lib/customer-name";
 import { isConcreteLoad, productNameKey } from "@/lib/product-name";
 import { activeBrus } from "@/lib/brigades";
-import { fmtNum } from "@/lib/format";
+import { dateTime, fmtNum } from "@/lib/format";
 
 /**
  * Logistika → TTN (transport yuk xati), 2026-12-01. «Insof — Sotuv» Google jadvalining «Yuk xati» varag'i o'rnida:
@@ -114,9 +114,9 @@ async function noTaken(tx: Prisma.TransactionClient, no: string, exceptId: strin
   if (!k) return null;
   const same = await tx.waybill.findMany({ where: { status: { not: "CANCELLED" }, ...(exceptId ? { id: { not: exceptId } } : {}), no: { contains: k, mode: "insensitive" } }, select: { no: true } });
   if (same.some((w) => noKey(w.no) === k)) return `TTN №${no} allaqachon yozilgan`;
-  const trips = await tx.trip.findMany({ where: { status: { not: "CANCELLED" }, ttn: { contains: k, mode: "insensitive" } }, select: { ttn: true, deliveryNoteNo: true } });
+  const trips = await tx.trip.findMany({ where: { status: { not: "CANCELLED" }, ttn: { contains: k, mode: "insensitive" } }, select: { ttn: true, createdAt: true, vehicle: { select: { plate: true } } } });
   const t = trips.find((x) => noKey(x.ttn) === k);
-  return t ? `TTN №${no} reysda bor (${t.deliveryNoteNo})` : null;
+  return t ? `TTN №${no} reysda bor (${dateTime(t.createdAt)} · ${t.vehicle.plate})` : null;
 }
 
 const headerData = (d: WaybillInput) => ({

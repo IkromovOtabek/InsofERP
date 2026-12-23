@@ -36,7 +36,7 @@ import type { MobileUser } from "./auth";
 import type { HomeSection, Tone } from "./home";
 import { DETAIL_KEY, OSTATKI_SUM, PAY_LABEL, driverEmployeeId, journalGranted, listAllowed, moduleClosed, permOpens, myBrigadeIds, payreqMethods, qtyUnit, shortSum, skladPeriod, turnoverLow, turnoverSums, ListError } from "./list";
 import { unitLabel, unitShort, unitTotals, soleUnit, donePercent, type UnitRow } from "@/lib/unit";
-import { dateRu, fmtNum, opAt, time } from "@/lib/format";
+import { dateRu, fmtNum, noSerial, opAt, time, tripAt } from "@/lib/format";
 import { resolveReceiptPayments, waybillFromNote } from "@/lib/receipts";
 import { materialTurnover } from "@/lib/stock-turnover";
 import { ISSUE_STORNO, STORNO_NOTE_RE } from "@/lib/stock-issue";
@@ -796,7 +796,7 @@ async function orderDetail(user: MobileUser, id: string): Promise<MobileDetail> 
     ...(extra.photo ? { photo: extra.photo } : {}),
     sections: ([
       { title: "Mahsulotlar", empty: "Qator yo'q", icon: "package", rows: o.items.map((i) => ({ id: i.id, title: i.product.name, subtitle: `${money(sum(i.price))} / ${unitLabel(i.product.unit)}`, right: inUnit(sum(i.qtyM3), i.product.unit) })) },
-      { title: "Reyslar", empty: "Reys yo'q", target: "trips", rows: o.trips.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.vehicle.plate}`, subtitle: t.driver.fullName, right: inUnit(sum(t.qtyM3), orderUnit), status: t.status, tone: TRIP_TONE[t.status] })) },
+      { title: "Reyslar", empty: "Reys yo'q", target: "trips", rows: o.trips.map((t) => ({ id: t.id, title: `${shortDt(tripAt(t))} · ${t.vehicle.plate}`, subtitle: t.driver.fullName, right: inUnit(sum(t.qtyM3), orderUnit), status: t.status, tone: TRIP_TONE[t.status] })) },
       { title: "Zameslar", empty: "Zames yo'q", target: "production", rows: o.batches.map((b) => ({ id: b.id, title: `${b.batchNo} · ${b.product.name}`, subtitle: opAt(b.date, b.createdAt, day), right: inUnit(sum(b.qtyM3), b.product.unit) })) },
       { title: "Schyotlar", empty: "Schyot yo'q", target: "invoices", rows: o.invoices.map((i) => ({ id: i.id, title: i.invoiceNo, subtitle: opAt(i.date, i.createdAt, day), right: money(sum(i.amount)), status: i.status })) },
     ] as HomeSection[])
@@ -878,7 +878,7 @@ async function tripDetail(user: MobileUser, id: string): Promise<MobileDetail> {
   if (ecoEnabled() && can(user, "trip.eco")) actions.push({ id: "trip.eco", label: t.ecoDeliveryId ? "ECO'ga qayta yuborish" : "ECO'ga yuborish", tone: "warning" });
 
   return {
-    key: "trips", id: t.id, title: t.deliveryNoteNo, subtitle: t.order.customer.name, status: t.status,
+    key: "trips", id: t.id, title: `Reys · ${shortDt(tripAt(t))}`, subtitle: t.order.customer.name, status: t.status,
     fields: [
       { label: "Haydovchi", value: t.driver.fullName },
       { label: "Telefon", value: t.driver.phone ?? "—", tone: t.driver.phone ? undefined : "danger" },
@@ -907,7 +907,7 @@ async function tripDetail(user: MobileUser, id: string): Promise<MobileDetail> {
       ...(t.receiverName ? [{ label: "Qabul qildi", value: t.receiverName }] : []),
       ...(t.ecoStatus ? [{ label: "Haydovchi ilovasi", value: ecoLabel(t.ecoStatus)?.label ?? t.ecoStatus, tone: "info" as Tone }] : []),
       ...(t.ecoSyncedAt ? [{ label: "ECO sinxron", value: dt(t.ecoSyncedAt) }] : []),
-      ...(t.ecoError ? [{ label: "ECO xatosi", value: t.ecoError, tone: "danger" as Tone }] : []),
+      ...(t.ecoError ? [{ label: "ECO xatosi", value: noSerial(t.ecoError), tone: "danger" as Tone }] : []),
       ...(t.note ? [{ label: "Izoh", value: t.note }] : []),
     ],
     sections: [
@@ -1467,7 +1467,7 @@ async function employeeDetail(user: MobileUser, id: string): Promise<MobileDetai
           }]
         : []),
       ...(e.trips.length
-        ? [{ title: "So'nggi reyslar", empty: "Reys yo'q", target: "trips", rows: e.trips.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: dt(t.createdAt), right: inUnit(sum(t.qtyM3), soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 })))), status: t.status, tone: TRIP_TONE[t.status] })) }]
+        ? [{ title: "So'nggi reyslar", empty: "Reys yo'q", target: "trips", rows: e.trips.map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: dt(t.createdAt), right: inUnit(sum(t.qtyM3), soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 })))), status: t.status, tone: TRIP_TONE[t.status] })) }]
         : []),
       ...kadr.sections,
     ],
@@ -1491,7 +1491,7 @@ async function cashflowDetail(user: MobileUser, id: string): Promise<MobileDetai
     ...(t.counterparty ? [{ label: out ? "Kimga" : "Kimdan", value: t.counterparty }] : []),
     ...(t.supplier ? [{ label: "Yetkazuvchi", value: t.supplier.name }] : []),
     ...(t.refType === "SupplyRequest" && t.refId ? [{ label: "Talabnoma", value: t.refId }] : []),
-    ...(t.refType === MECH_REF && t.refId ? [{ label: "Mexanik so'rovi", value: (await db.mechanicRequest.findUnique({ where: { id: t.refId }, select: { docNo: true } }))?.docNo ?? t.refId }] : []),
+    ...(t.refType === MECH_REF && t.refId ? [{ label: "Mexanik so'rovi", value: await db.mechanicRequest.findUnique({ where: { id: t.refId }, select: { createdAt: true } }).then((m) => (m ? dt(m.createdAt) : t.refId!)) }] : []),
     { label: "Kim kiritdi", value: t.createdBy.fullName },
     ...(t.note ? [{ label: "Izoh", value: t.note }] : []),
   ];
@@ -1841,7 +1841,7 @@ async function kirimDetail(user: MobileUser, id: string): Promise<MobileDetail> 
   ];
 
   return {
-    key: "kirim", id: r.id, title: `${subject}${r.urgent ? " · shoshilinch" : ""}`, subtitle: `${r.docNo} · ${TARGET_LABEL[r.target]}`, status: MECH_STATUS_LABEL[st],
+    key: "kirim", id: r.id, title: `${subject}${r.urgent ? " · shoshilinch" : ""}`, subtitle: `${dt(r.createdAt)} · ${TARGET_LABEL[r.target]}`, status: MECH_STATUS_LABEL[st],
     fields: [
       { label: "Holat", value: MECH_STATUS_LABEL[st], tone: MECH_STATUS_TONE[st] },
       { label: "Summa", value: money(amount), tone: "brand" },
@@ -1849,14 +1849,14 @@ async function kirimDetail(user: MobileUser, id: string): Promise<MobileDetail> 
       ...(v ? [{ label: "Mashina", value: `${v.plate} · ${VEHICLE_TYPE[v.type] ?? v.type}${v.brand || v.model ? ` · ${[v.brand, v.model].filter(Boolean).join(" ")}` : ""}` }] : []),
       ...(r.object ? [{ label: r.target === "OTHER" ? "Nima uchun" : "Obyekt", value: r.object }] : []),
       { label: "Muammo", value: r.problem },
-      ...(r.note ? [{ label: "Tavsif", value: r.note }] : []),
+      ...(noSerial(r.note) ? [{ label: "Tavsif", value: noSerial(r.note) }] : []),
       ...(r.urgent ? [{ label: "Shoshilinch", value: "Ha", tone: "danger" as Tone }] : []),
       { label: "Kim so'radi", value: `${r.createdBy.fullName} · ${dt(r.createdAt)}` },
       ...(r.decidedAt && st !== "CANCELLED" ? [{ label: st === "REJECTED" ? "Rad etdi" : "Tasdiqladi", value: `${r.decidedBy ?? "—"} · ${dt(r.decidedAt)}`, tone: (st === "REJECTED" ? "danger" : "success") as Tone }] : []),
       ...(r.rejectReason ? [{ label: "Rad sababi", value: r.rejectReason, tone: "danger" as Tone }] : []),
       ...(r.paidAt ? [{ label: "Pul berdi", value: `${r.paidBy ?? "—"} · ${dt(r.paidAt)}`, tone: "success" as Tone }] : []),
       ...(r.cashAccount ? [{ label: "Kassa", value: r.cashAccount.name }] : []),
-      ...(r.logistics ? [{ label: "Logistika hisobi", value: `${r.logistics.account} · ${r.logistics.docNo}` }] : []),
+      ...(r.logistics ? [{ label: "Logistika hisobi", value: r.logistics.account }] : []),
       ...(r.photo ? [{ label: "Surat", value: "Biriktirilgan" }] : []),
     ],
     sections: [

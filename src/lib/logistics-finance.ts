@@ -6,7 +6,7 @@ import { MAX_AMOUNT } from "./action";
 import { canDo } from "./permissions";
 import type { Perms } from "./auth";
 import { accountBalances, cashOutflowError } from "./payments";
-import { money } from "./format";
+import { money, noSerial, opAt } from "./format";
 import { monthRange } from "./brigade-pay";
 import { LEDGER_REVENUE_LABEL } from "./ledger-revenue";
 
@@ -243,17 +243,17 @@ export async function addLogiTx(input: LogiTxInput, userId: string): Promise<Log
   if (!input.source) return { error: input.type === "EXPENSE" ? "Qaysi hisobdan chiqim — tanlang" : "Pul qaysi hisobga tushdi — tanlang" };
   if (input.clientToken) {
     const ex = await db.logisticsTx.findUnique({ where: { clientToken: input.clientToken }, select: { id: true, docNo: true } });
-    if (ex) return { id: ex.id, docNo: ex.docNo, note: `Allaqachon yozilgan: ${ex.docNo}` };
+    if (ex) return { id: ex.id, docNo: ex.docNo, note: "Allaqachon yozilgan" };
   }
   try {
     const r = await db.$transaction((tx) => writeLogiTx(tx, input, userId));
     const what = input.type === "EXPENSE" ? "Chiqim" : input.category === LOGI_TRANSFER_IN ? "O'tkazma" : "Kirim";
-    return { ...r, note: `${what} yozildi: ${r.docNo} · ${money(input.amount)}` };
+    return { ...r, note: `${what} yozildi: ${money(input.amount)}` };
   } catch (e) {
     if (e instanceof LogiError) return { error: e.message };
     if ((e as { code?: string }).code === "P2002" && input.clientToken) {
       const ex = await db.logisticsTx.findUnique({ where: { clientToken: input.clientToken }, select: { id: true, docNo: true } });
-      if (ex) return { id: ex.id, docNo: ex.docNo, note: `Allaqachon yozilgan: ${ex.docNo}` };
+      if (ex) return { id: ex.id, docNo: ex.docNo, note: "Allaqachon yozilgan" };
     }
     throw e;
   }
@@ -312,14 +312,14 @@ export async function cancelLogiTx(id: string, reason: string, userId: string): 
     if (e instanceof LogiError) return { error: e.message };
     throw e;
   }
-  return { id, docNo: t.docNo, note: link ? `${t.docNo} logistikadan ajratildi — kassa yozuvi o'z joyida` : `${t.docNo} bekor qilindi` };
+  return { id, docNo: t.docNo, note: link ? "Logistikadan ajratildi — kassa yozuvi o'z joyida" : "Bekor qilindi" };
 }
 
 // ───────────────────────── Jurnal: qayerdan bo'lmasin — hammasi ─────────────────────────
 
 export type LogiSourceKind = "LOGI" | "FACTORY" | "TRANSFER";
 export type LogiJournalRow = {
-  key: string; at: Date; docNo: string; kind: LogiSourceKind; account: string; type: CashTxType; category: string;
+  key: string; at: Date; /** Sana ustunidagi matn (`opAt`): soat — shu kuni yozilgan bo'lsa */ when: string; kind: LogiSourceKind; account: string; type: CashTxType; category: string;
   vehicle: string | null; who: string | null; amount: number; note: string | null; href: string | null;
   /** Logistika moliya yozuvi (bekor qilish shu orqali) — kassadan to'g'ridan yozilganlarda null */
   logiTxId: string | null; cancellable: boolean;
@@ -348,11 +348,11 @@ export async function logiJournal(from: Date, to: Date) {
       ],
     },
     orderBy: { date: "desc" },
-    select: { id: true, date: true, type: true, amount: true, category: true, subCategory: true, counterparty: true, note: true, refType: true, refId: true, cashAccount: { select: { name: true } } },
+    select: { id: true, date: true, createdAt: true, type: true, amount: true, category: true, subCategory: true, counterparty: true, note: true, refType: true, refId: true, cashAccount: { select: { name: true } } },
   });
   const reqIds = cashRows.filter((c) => c.refType === "MechanicRequest" && c.refId).map((c) => c.refId!);
   const reqs = new Map((reqIds.length
-    ? await db.mechanicRequest.findMany({ where: { id: { in: reqIds } }, select: { id: true, docNo: true, target: true, problem: true, tripId: true, payee: true, vehicle: { select: { plate: true } } } })
+    ? await db.mechanicRequest.findMany({ where: { id: { in: reqIds } }, select: { id: true, target: true, problem: true, tripId: true, payee: true, vehicle: { select: { plate: true } } } })
     : []).map((r) => [r.id, r]));
 
   const ownCashIds = own.flatMap((t) => (t.cashTxId ? [t.cashTxId] : []));
@@ -376,11 +376,11 @@ export async function logiJournal(from: Date, to: Date) {
     const la = t.accountId ? accName.get(t.accountId) ?? "Logistika hisobi" : null;
     const ca = t.cashTxId ? cashAcc.get(t.cashTxId) ?? "Zavod kassasi" : null;
     rows.push({
-      key: `L${t.id}`, at: t.date, docNo: t.docNo, kind,
+      key: `L${t.id}`, at: t.date, when: opAt(t.date, t.createdAt), kind,
       // Hisobsiz yozuv — oylik reys haqi «Kassasiz — pul oldin berilgan» (`writeNoCashMonth`)
       account: kind === "TRANSFER" ? `${ca} → ${la}` : (la ?? ca ?? (t.refType === DRIVER_MONTH_REF ? "Kassasiz (pul oldin berilgan)" : "—")),
       type: t.type, category: t.category, vehicle: t.vehicleId ? plate.get(t.vehicleId) ?? null : null,
-      who: t.driverId ? drv.get(t.driverId) ?? t.counterparty : t.counterparty, amount: Number(t.amount), note: t.note,
+      who: t.driverId ? drv.get(t.driverId) ?? t.counterparty : t.counterparty, amount: Number(t.amount), note: noSerial(t.note) || null,
       href: t.refType === "MechanicRequest" && t.refId ? `/mexanik-sorovlar/${t.refId}` : null,
       logiTxId: t.id, cancellable: t.refType !== "MechanicRequest" && t.refType !== DELIVERY_REF && t.refType !== ENTRY_REVENUE_REF, linked: t.refType === CASH_LINK_REF,
     });
@@ -389,9 +389,9 @@ export async function logiJournal(from: Date, to: Date) {
     const req = c.refType === "MechanicRequest" && c.refId ? reqs.get(c.refId) : null;
     if (c.refType === "MechanicRequest" && (!req || !isLogiRequest(req))) continue; // zavod ta'miri — logistika emas
     rows.push({
-      key: `C${c.id}`, at: c.date, docNo: req?.docNo ?? "Kassa", kind: "FACTORY", account: c.cashAccount.name, type: c.type,
+      key: `C${c.id}`, at: c.date, when: opAt(c.date, c.createdAt), kind: "FACTORY", account: c.cashAccount.name, type: c.type,
       category: req ? (req.problem === TRIP_PAY || req.tripId ? "Haydovchi haqi" : req.problem) : (c.subCategory ?? c.category),
-      vehicle: req?.vehicle?.plate ?? null, who: req?.payee ?? c.counterparty, amount: Number(c.amount), note: c.note,
+      vehicle: req?.vehicle?.plate ?? null, who: req?.payee ?? c.counterparty, amount: Number(c.amount), note: noSerial(c.note) || null,
       href: req ? `/mexanik-sorovlar/${req.id}` : null, logiTxId: null, cancellable: false, linked: false,
     });
   }
@@ -533,7 +533,7 @@ export async function linkCashToLogi(items: CashLinkItem[], userId: string): Pro
       }
       return out;
     }, { timeout: 120_000, maxWait: 10_000 });
-    return { count: docs.length, note: `Logistikaga olindi: ${docs.length} ta yozuv (${docs[0]}${docs.length > 1 ? ` … ${docs[docs.length - 1]}` : ""})` };
+    return { count: docs.length, note: `Logistikaga olindi: ${docs.length} ta yozuv` };
   } catch (e) {
     if (e instanceof LogiError) return { error: e.message };
     if ((e as { code?: string }).code === "P2002") return { error: "Kassa yozuvi allaqachon logistikaga olingan — sahifani yangilang" };
@@ -549,9 +549,9 @@ export async function payrollMonthLock(month: string): Promise<string | null> {
   // 2026-11-25 dan reys haqi vedomostga kirmaydi — faqat reys haqi ichiga olgan (eski) vedomost bloklaydi
   const run = await db.payrollRun.findFirst({
     where: { month, kind: "FINAL", status: { in: ["SUBMITTED", "APPROVED", "PAID"] }, lines: { some: { breakdown: { path: ["trips", "sum"], gt: 0 } } } },
-    select: { docNo: true, status: true },
+    select: { status: true },
   });
-  return run ? `Shu oy yakuniy vedomosti ${run.docNo} (reys haqi bilan) ${run.status === "SUBMITTED" ? "tasdiqqa yuborilgan" : "tasdiqlangan"}` : null;
+  return run ? `Shu oy yakuniy vedomosti (reys haqi bilan) ${run.status === "SUBMITTED" ? "tasdiqqa yuborilgan" : "tasdiqlangan"}` : null;
 }
 
 const monthTrips = (month: string) => {
@@ -573,13 +573,13 @@ export async function driverMonthPays(month: string) {
     db.payrollRun.count({ where: { month, kind: "FINAL", status: "DRAFT" } }),
     db.trip.groupBy({ by: ["driverId"], where: { ...monthTrips(month), payLogiTxId: null }, _sum: { payAmount: true }, _count: true }),
     db.logisticsEntry.groupBy({ by: ["driverId"], where: { ...monthEntries(month), payLogiTxId: null }, _sum: { payAmount: true }, _count: true }),
-    db.logisticsTx.findMany({ where: { refType: DRIVER_MONTH_REF, refId: { startsWith: `${month}:` }, cancelledAt: null }, select: { id: true, docNo: true, amount: true, driverId: true, date: true, accountId: true } }),
+    db.logisticsTx.findMany({ where: { refType: DRIVER_MONTH_REF, refId: { startsWith: `${month}:` }, cancelledAt: null }, select: { id: true, amount: true, driverId: true, date: true, createdAt: true, accountId: true } }),
   ]);
-  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidDocs: string[]; paidTxs: { id: string; docNo: string; amount: number; noCash: boolean }[] }>();
-  const get = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { driverId: id, trips: 0, entries: 0, due: 0, paid: 0, paidDocs: [], paidTxs: [] })); return x; };
+  const by = new Map<string, { driverId: string; trips: number; entries: number; due: number; paid: number; paidTxs: { id: string; when: string; amount: number; noCash: boolean }[] }>();
+  const get = (id: string) => { let x = by.get(id); if (!x) by.set(id, (x = { driverId: id, trips: 0, entries: 0, due: 0, paid: 0, paidTxs: [] })); return x; };
   for (const t of tripsDue) { const x = get(t.driverId); x.trips += t._count; x.due += Number(t._sum.payAmount ?? 0); }
   for (const e of entriesDue) { if (!e.driverId) continue; const x = get(e.driverId); x.entries += e._count; x.due += Number(e._sum.payAmount ?? 0); }
-  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidDocs.push(p.docNo); x.paidTxs.push({ id: p.id, docNo: p.docNo, amount: Number(p.amount), noCash: !p.accountId }); }
+  for (const p of paid) { if (!p.driverId) continue; const x = get(p.driverId); x.paid += Number(p.amount); x.paidTxs.push({ id: p.id, when: opAt(p.date, p.createdAt), amount: Number(p.amount), noCash: !p.accountId }); }
   const names = new Map((by.size ? await db.employee.findMany({ where: { id: { in: [...by.keys()] } }, select: { id: true, fullName: true } }) : []).map((e) => [e.id, e.fullName]));
   const rows = [...by.values()].map((x) => ({ ...x, due: r2(x.due), paid: r2(x.paid), driver: names.get(x.driverId) ?? "—" })).sort((a, b) => a.driver.localeCompare(b.driver));
   return { lock, draft: draft > 0, rows };
@@ -617,7 +617,7 @@ export async function payDriverMonth(month: string, driverId: string, source: st
       if (ut.count !== trips.length || ue.count !== entries.length) throw new LogiError("Reyslar boshqa joyda o'zgartirildi — sahifani yangilang");
       return { ...w, amount };
     });
-    return { id: r.id, docNo: r.docNo, note: `${noCash ? "Kassasiz «berildi»" : "To'landi"}: ${r.docNo} · ${money(r.amount)}` };
+    return { id: r.id, docNo: r.docNo, note: `${noCash ? "Kassasiz «berildi»" : "To'landi"}: ${money(r.amount)}` };
   } catch (e) {
     if (e instanceof LogiError) return { error: e.message };
     throw e;
@@ -641,7 +641,7 @@ async function writeNoCashMonth(tx: Tx, x: { amount: number; driverId: string; m
 export async function logiRequestsToPay() {
   return db.mechanicRequest.findMany({
     where: { status: "APPROVED", ...LOGI_REQUEST_WHERE }, orderBy: [{ urgent: "desc" }, { decidedAt: "asc" }], take: 200,
-    select: { id: true, docNo: true, amount: true, problem: true, payee: true, decidedAt: true, urgent: true, target: true, object: true, vehicle: { select: { plate: true } }, createdBy: { select: { fullName: true } } },
+    select: { id: true, amount: true, problem: true, payee: true, decidedAt: true, urgent: true, target: true, object: true, vehicle: { select: { plate: true } }, createdBy: { select: { fullName: true } } },
   });
 }
 

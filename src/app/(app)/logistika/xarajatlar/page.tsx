@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { transportCosts } from "@/lib/logistics-costs";
 import { EXPENSE_KIND } from "@/lib/logistics";
-import { date, money, moneyShort, opAt, qty } from "@/lib/format";
+import { date, dateTime, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelNote, cancellerNames } from "@/lib/cancelled";
@@ -34,7 +34,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const [rows, costs, opts, delivered, vehicles] = await Promise.all([
     db.transportExpense.findMany({
       where: { date: { gte: r.from, lt: r.to }, ...(sp.vehicleId ? { vehicleId: sp.vehicleId } : {}) },
-      include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { id: true, deliveryNoteNo: true } } },
+      include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { id: true, createdAt: true, deliveredAt: true } } },
       orderBy: { date: "desc" },
     }),
     transportCosts(r.from, r.to),
@@ -99,8 +99,8 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               {rows.map((e) => (
                 <Tr key={e.id} className={e.cancelledAt ? "bg-slate-50/60 text-slate-400" : undefined}>
                   <Td className="whitespace-nowrap text-sm tabular">{opAt(e.date, e.createdAt)}</Td>
-                  <Td className="text-sm">{EXPENSE_KIND[e.kind]}{e.note && <div className="text-xs text-slate-500">{e.note}</div>}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{cancelNote(e, names)}</div></div>}</Td>
-                  <Td className="text-sm">{e.vehicle?.plate ?? ""}{e.driver && <span className="text-slate-500"> · {e.driver.fullName}</span>}{e.trip && <> · <Link href={`/trips/${e.trip.id}`} prefetch={false} className="hover:underline">{e.trip.deliveryNoteNo}</Link></>}</Td>
+                  <Td className="text-sm">{EXPENSE_KIND[e.kind]}{noSerial(e.note) && <div className="text-xs text-slate-500">{noSerial(e.note)}</div>}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(e, names))}</div></div>}</Td>
+                  <Td className="text-sm">{e.vehicle?.plate ?? ""}{e.driver && <span className="text-slate-500"> · {e.driver.fullName}</span>}{e.trip && <> · <Link href={`/trips/${e.trip.id}`} prefetch={false} className="hover:underline">reys {dateTime(tripAt(e.trip))}</Link></>}</Td>
                   <Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>
                   <Td>{!e.cancelledAt && canCancel && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${EXPENSE_KIND[e.kind]} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>
                 </Tr>

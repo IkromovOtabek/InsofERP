@@ -15,8 +15,14 @@ const ids = {
   employee: q1(`select id from "Employee" order by "createdAt" desc limit 1`),
   driverEmp: q1(`select "driverId" from "Trip" limit 1`),
   site: q1(`select id from "Site" limit 1`),
-  vehicle: q1(`select id from "Vehicle" limit 1`),
+  vehicle: q1(`select "vehicleId" from "Trip" order by "createdAt" desc limit 1`),
+  order: q1(`select "orderId" from "Trip" order by "createdAt" desc limit 1`),
+  mech: q1(`select id from "MechanicRequest" order by "createdAt" desc limit 1`),
 };
+// Logistika sahifalarida tizim raqami (QY-, LM-, N-, MX-, Z-…) ko'rinmaydi — o'rnida sana va vaqt. Chop etiladigan nakladnoy bundan mustasno.
+const LOGI = /^\/(logistika|trips|drivers|mening-reyslarim|mexanik-sorovlar|bi-tahlil\/mexanik|orders\/)/;
+const SERIAL = /\b(?:QY|LM|N|MX|Z)-\d{4}-\d{5,}\b/;
+const seen = (html) => html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*?\b(?:title|aria-label|placeholder)="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " ");
 
 const pages = [
   "/stock", "/stock?tab=balance", "/stock?tab=capacity", "/stock?tab=brigades", "/stock?tab=moves",
@@ -30,6 +36,10 @@ const pages = [
   "/tasks", "/brigades", "/trips", "/trips/new", ids.trip && `/trips/${ids.trip}`, ids.trip && `/trips/${ids.trip}/print`,
   "/drivers", "/mening-reyslarim", "/mening-topshiriqlarim",
   "/logistika/analitika", "/logistika/buyurtmalar", "/logistika/haydovchilar", ids.driverEmp && `/logistika/haydovchilar/${ids.driverEmp}`,
+  "/logistika/tabel", "/logistika/tabel?bolim=reyslar", "/logistika/tabel?bolim=tasdiq", "/logistika/tabel?bolim=narxsiz", "/logistika/tabel?bolim=oylik",
+  "/logistika/moliya", "/logistika/moliya?tab=xarajat", "/logistika/moliya?tab=jurnal", "/logistika/moliya?tab=tolov",
+  "/logistika/ttn", "/logistika/ttn/new", "/mexanik-sorovlar", ids.mech && `/mexanik-sorovlar/${ids.mech}`,
+  "/bi-tahlil/mexanik", "/dashboard", ids.order && `/orders/${ids.order}`, ids.order && `/logistika/buyurtmalar/${ids.order}`,
   "/logistika/hisobotlar", "/logistika/kalendar", "/logistika/monitoring", "/logistika/nakladnoylar", "/logistika/obyektlar",
   ids.site && `/logistika/obyektlar/${ids.site}`, "/logistika/obyektlar/new", "/logistika/sozlamalar", "/logistika/transport",
   ids.vehicle && `/logistika/transport/${ids.vehicle}`, "/logistika/transport/new", "/logistika/xarajatlar", "/logistika/yetkazish", "/logistika/yoqilgi",
@@ -45,7 +55,7 @@ const logStart = logFile && fs.existsSync(logFile) ? fs.statSync(logFile).size :
 
 for (const role of roles) {
   const c = await as(role);
-  const bad = [];
+  const bad = [], serial = [];
   let okCount = 0, denied = 0;
   for (const p of pages) {
     const r = await c.get(p);
@@ -53,8 +63,11 @@ for (const role of roles) {
     else if (r.status === 200 && /"digest"/.test(r.text) && /NEXT_HTTP_ERROR|Error:/.test(r.text)) bad.push(`${p} → 200 + digest`);
     else if (r.status === 307 || r.status === 404 || r.status === 403) denied++;
     else okCount++;
+    const no = r.status === 200 && LOGI.test(p) && !p.endsWith("/print") && seen(r.text).match(SERIAL);
+    if (no) serial.push(`${p} → ${no[0]}`);
   }
   check(bad.length === 0, `${role}: ${okCount} sahifa ochildi, ${denied} ruxsatsiz/redirect`, bad.join("; "));
+  check(serial.length === 0, `${role}: logistika sahifalarida tizim raqami ko'rinmaydi`, serial.join("; "));
 }
 // Ochiq tekshiruv sahifasi (sessiyasiz)
 if (ids.noteNo) {

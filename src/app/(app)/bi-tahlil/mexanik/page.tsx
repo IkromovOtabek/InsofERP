@@ -118,14 +118,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </div>
         <div className="mt-3">
           <Table>
-            <thead><tr><Th>Hujjat</Th><Th>Nima uchun</Th><Th>Muammo</Th><Th right>Summa</Th><Th>Holat</Th></tr></thead>
+            <thead><tr><Th>Sana</Th><Th>Nima uchun</Th><Th>Muammo</Th><Th right>Summa</Th><Th>Holat</Th></tr></thead>
             <tbody>
               {open.length === 0 && <Empty text="Ochiq so'rov yo'q" icon={Wrench} />}
               {open.map((r) => (
                 <Tr key={r.id}>
                   <Td>
-                    <Link href={`/mexanik-sorovlar/${r.id}`} className="font-medium tabular hover:underline">{r.docNo}</Link>
-                    <div className="text-xs text-slate-500">{dateTime(r.createdAt)} · {r.createdBy.fullName}</div>
+                    <Link href={`/mexanik-sorovlar/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(r.createdAt)}</Link>
+                    <div className="text-xs text-slate-500">{r.createdBy.fullName}</div>
                   </Td>
                   <Td className="tabular">{mechSubject(r)}</Td>
                   <Td className="text-sm">{r.problem}{r.urgent && <span className="ml-1.5"><Badge color="red">Shoshilinch</Badge></span>}</Td>

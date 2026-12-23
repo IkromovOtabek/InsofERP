@@ -8,7 +8,7 @@ import { Button, FormError, FormSuccess, Input, Table, Td, Th, Tr } from "@/comp
 import { OrderRestButton } from "@/components/order-rest-dialog";
 import { closeRestAction, shiftRestAction } from "@/app/(app)/orders/rest-actions";
 import { isoDate } from "@/lib/format";
-import type { TtnOrder } from "./ttn-form";
+import { orderWhen, type TtnOrder } from "./ttn-form";
 
 const REASONS = ["Mijoz olmadi", "Obyekt tayyor emas", "Ob-havo", "Ortiqcha buyurtma"];
 
@@ -22,14 +22,14 @@ export function OpenOrders({ orders, today }: { orders: TtnOrder[]; today: strin
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [pending, start] = useTransition();
-  const sorted = useMemo(() => [...orders].sort((a, b) => a.date.localeCompare(b.date) || a.orderNo.localeCompare(b.orderNo)), [orders]);
+  const sorted = useMemo(() => [...orders].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.orderNo.localeCompare(b.orderNo)), [orders]);
   const past = sorted.filter((o) => o.date && o.date < today);
   const toggle = (id: string) => setSel((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [day, setDay] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return isoDate(d); });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
   const dmy = (iso: string) => iso.split("-").reverse().join(".");
-  const name = (id: string) => orders.find((o) => o.id === id)?.orderNo ?? "";
+  const name = (id: string) => { const o = orders.find((x) => x.id === id); return o ? `${o.customerName} (${orderWhen(o)})` : ""; };
   const bulk = (fn: (id: string) => Promise<{ ok: true; note: string; gone?: boolean } | { error: string }>, done: (ok: number, gone: number) => string) => start(async () => {
     let ok = 0, gone = 0; const errs: string[] = [];
     for (const id of sel) {
@@ -75,14 +75,13 @@ export function OpenOrders({ orders, today }: { orders: TtnOrder[]; today: strin
         <FormError error={msg.err} />
         <FormSuccess text={msg.ok} />
         <Table maxHeight="60vh">
-          <thead><tr><Th className="w-10" /><Th>Sana</Th><Th>Zayavka</Th><Th>Mijoz</Th><Th>Manzil</Th><Th right>Qoldi / jami</Th><Th right>Qoldiq</Th></tr></thead>
+          <thead><tr><Th className="w-10" /><Th>Sana</Th><Th>Mijoz</Th><Th>Manzil</Th><Th right>Qoldi / jami</Th><Th right>Qoldiq</Th></tr></thead>
           <tbody>
             {sorted.map((o) => (
               <Tr key={o.id} className="cursor-pointer" onClick={() => toggle(o.id)}>
-                <Td><input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} onClick={(e) => e.stopPropagation()} aria-label={`${o.orderNo} belgilash`} /></Td>
-                <Td className={o.date && o.date < today ? "text-red-600" : undefined}>{o.date ? o.date.split("-").reverse().join(".") : "—"}</Td>
-                <Td>{o.orderNo}</Td>
-                <Td>{o.customerName}</Td>
+                <Td><input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} onClick={(e) => e.stopPropagation()} aria-label={`${o.customerName}, ${orderWhen(o)} — belgilash`} /></Td>
+                <Td className={`whitespace-nowrap tabular${o.date && o.date < today ? " text-red-600" : ""}`}>{orderWhen(o)}</Td>
+                <Td>{o.customerName}{o.opened && <div className="text-xs text-slate-500">ochilgan {o.opened}</div>}</Td>
                 <Td>{o.destination}</Td>
                 <Td right>{o.restText}</Td>
                 <Td right><OrderRestButton orderId={o.id} restText={o.restShort} size="sm" /></Td>

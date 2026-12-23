@@ -82,6 +82,10 @@ const sameDay = (a: Date, b: Date) =>
  */
 export const opAt = (d: Date, created?: Date | null, fmt: (d: Date) => string = date) =>
   created && sameDay(d, created) ? `${fmt(d)} ${time(created)}` : fmt(d);
+/** `opAt` ning o'zi, vaqt sifatida (tartiblash uchun): shu kuni yozilgan bo'lsa — yozilgan vaqti, aks holda hujjat sanasi. */
+export const opMoment = (d: Date, created?: Date | null) => (created && sameDay(d, created) ? created : d);
+/** Reysning sana-vaqti (nakladnoy raqami logistikada ko'rsatilmaydi): topshirilgan vaqti, hali yo'lda bo'lsa — ochilgan vaqti. */
+export const tripAt = (t: { deliveredAt?: Date | null; createdAt: Date }) => t.deliveredAt ?? t.createdAt;
 export const isoDate = (d: Date = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** Ruscha jadvallar (Sklad → Приход/Расход): «20.04.2026» — Excel'dagidek nuqta bilan. */
 export const dateRu = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
@@ -90,6 +94,21 @@ export const dateShort = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 
 
 /** Yetkazish sanasi + soati: "18/09/2026 · 14:00" (soat kiritilmagan bo'lsa faqat sana). */
 export const deliveryAt = (d: Date, t?: string | null) => (t ? `${date(d)} · ${t}` : date(d));
+
+const SERIAL = String.raw`[A-Z]{1,3}-\d{4}-\d{5,}`;
+/**
+ * Saqlangan izohdan hujjat raqami («QY-2026-01964») olib tashlanadi: logistika sahifalarida raqam o'rnida sana va vaqt turadi.
+ * Bazada, tarixda, chop etilgan nakladnoyda va qidiruvda raqam o'zgarmaydi — faqat ko'rsatishda ishlatiladi.
+ */
+export function noSerial(s?: string | null): string {
+  if (!s || !new RegExp(SERIAL).test(s)) return s ?? "";
+  return s
+    .replace(new RegExp(`: zayavka ${SERIAL}(?: · reys ${SERIAL})?`, "g"), "")
+    .replace(new RegExp(` ${SERIAL} (?=(?:da|dan|ga|ni)\\b)`, "g"), "") // «qatori QY-… da» → «qatorida»
+    .replace(new RegExp(`(?:№ ?)?${SERIAL}`, "g"), "")
+    .replace(/\( *\)/g, "").replace(/ +\)/g, ")").replace(/ +:/g, ":").replace(/: *·/g, " ·").replace(/[·,] *(?=[·,])/g, "")
+    .replace(/ {2,}/g, " ").replace(/^[\s·—:,]+|[\s·—:,]+$/g, "");
+}
 
 /** Zayavka nomi (raqam UI'da ko'rsatilmaydi): "Mijoz · 18/09/2026". */
 export const orderLabel = (customer?: string | null, d?: Date | null) =>

@@ -161,7 +161,7 @@ check(Math.abs(pbal(M300, wh2) - 8) < 0.001 || pbal(M300, wh2) >= 8, "M300 ikkin
 // Haydovchi sahifasi — o'z reysi ko'rinadi
 let page = await hay.get("/mening-reyslarim");
 const note1 = q1(`select "deliveryNoteNo" from "Trip" where id='${t1}'`)!;
-check(page.status === 200 && page.text.includes(note1), "haydovchi /mening-reyslarim da reysni ko'radi", page.status);
+check(page.status === 200 && page.text.includes(t1) && !page.text.includes(note1), "haydovchi /mening-reyslarim da reysni ko'radi (raqamsiz — mijoz va vaqt bilan)", page.status);
 
 // Yuklash: logistika emas, ishlab chiqarish
 r = await logist.action(`${TA}#markLoaded`, [t1], `/trips/${t1}`);

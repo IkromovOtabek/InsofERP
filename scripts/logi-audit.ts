@@ -93,7 +93,7 @@ async function main() {
   if (near(re.revenue, t.revenue) && near(re.total, t.total)) ok(`Hisob varag'i jami qatorlardan: tushum ${money(t.revenue)}, xarajat ${money(t.total)}, foyda ${money(t.profit)}`);
   else bad("Hisob varag'i jami qatorlar yig'indisiga teng emas");
   const rowBad = led.rows.filter((r) => !near(r.total, r.pay + r.repair + r.parts + r.vulc + r.other + r.fuelCost + r.extCost) || !near(r.revenue, r.revBank + r.revCash + r.revDebt + r.svcBank + r.svcCash + r.revOther) || !near(r.profit, r.revenue - r.total));
-  if (rowBad.length) bad(`Qator jami ustunlarga mos emas: ${rowBad.length} (${rowBad.slice(0, 5).map((r) => r.no || r.id).join(", ")})`);
+  if (rowBad.length) bad(`Qator jami ustunlarga mos emas: ${rowBad.length} (${rowBad.slice(0, 5).map((r) => `${r.when} ${r.plate}`).join(", ")})`);
   else ok(`${led.rows.length} qatorda jami = ustunlar yig'indisi`);
   const ids = led.rows.map((r) => r.id);
   if (new Set(ids).size !== ids.length) bad("Hisob varag'ida bir qator ikki marta chiqqan"); else ok("Hisob varag'ida har qator bir marta");

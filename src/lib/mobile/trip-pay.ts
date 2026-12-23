@@ -26,7 +26,7 @@ function payState(r: PayTripRow): { status: string; tone: HomeRow["tone"] } {
 
 const row = (r: PayTripRow): HomeRow => ({
   id: r.id,
-  title: `${r.no} · ${r.driver}`,
+  title: r.driver,
   subtitle: `${dateRu(r.deliveredAt)} ${time(r.deliveredAt)} · ${r.plate} · ${fmtNum(r.km, 0)} km${wait(r)}${r.workHours != null ? ` · ${fmtNum(r.workHours, 1)} soat` : ""}`,
   right: money(r.amount ?? r.suggested),
   ...payState(r),
@@ -76,7 +76,7 @@ export async function tripPayDetail(user: MobileUser, id: string): Promise<Mobil
   const isMixer = r.vehicleType === "MIXER";
   const pending = !!r.pricedAt && !!r.payType && !r.approvedAt;
   return {
-    key: "trip-pay", id: r.id, title: `Reys haqi · ${r.no}`, subtitle: `${r.driver} · ${r.plate}`,
+    key: "trip-pay", id: r.id, title: `Reys haqi · ${dateRu(r.deliveredAt)} ${time(r.deliveredAt)}`, subtitle: `${r.driver} · ${r.plate}`,
     status: payState(r).status,
     fields: [
       { label: "Yetkazildi", value: dateTime(r.deliveredAt) },

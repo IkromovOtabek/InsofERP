@@ -4,7 +4,7 @@ import { db } from "./db";
 import { audit } from "./audit";
 import { nextNo } from "./numbering";
 import { MAX_AMOUNT } from "./action";
-import { date, money } from "./format";
+import { date, dateTime, money } from "./format";
 import { accountBalances, cashOutflowError } from "./payments";
 import { notifyAfter, notifyRoles, notifyUsers } from "./notify";
 import { removeRequestPhoto, saveRequestPhoto } from "./uploads";
@@ -131,10 +131,10 @@ export async function mechanicRequest(id: string) {
   const [users, acc, lt] = await Promise.all([
     ids.length ? db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } }) : Promise.resolve([]),
     r.cashAccountId ? db.cashAccount.findUnique({ where: { id: r.cashAccountId }, select: { id: true, name: true, type: true } }) : Promise.resolve(null),
-    r.logisticsTxId ? db.logisticsTx.findUnique({ where: { id: r.logisticsTxId }, select: { docNo: true, account: { select: { name: true } } } }) : Promise.resolve(null),
+    r.logisticsTxId ? db.logisticsTx.findUnique({ where: { id: r.logisticsTxId }, select: { account: { select: { name: true } } } }) : Promise.resolve(null),
   ]);
   const name = (uid: string | null) => (uid ? users.find((u) => u.id === uid)?.fullName ?? "—" : null);
-  return { ...r, decidedBy: name(r.decidedById), paidBy: name(r.paidById), cashAccount: acc, logistics: lt ? { docNo: lt.docNo, account: lt.account?.name ?? "Logistika hisobi" } : null };
+  return { ...r, decidedBy: name(r.decidedById), paidBy: name(r.paidById), cashAccount: acc, logistics: lt ? { account: lt.account?.name ?? "Logistika hisobi" } : null };
 }
 export type MechDetail = NonNullable<Awaited<ReturnType<typeof mechanicRequest>>>;
 
@@ -233,7 +233,7 @@ export async function createMechanicRequest(input: MechInput, userId: string): P
   if (saved && "error" in saved) return { error: saved.error };
   const photo = saved?.stored ?? null;
 
-  let r: { id: string; docNo: string };
+  let r: { id: string; docNo: string; createdAt: Date };
   try {
     r = await db.$transaction(async (tx) => {
       const x = await tx.mechanicRequest.create({
@@ -261,8 +261,8 @@ export async function createMechanicRequest(input: MechInput, userId: string): P
   // Ish boshqaruvchi tasdiqlaydi; kassa oldindan biladi ("tasdiq kutilmoqda" — hali pul bermaydi)
   const body = `${subject} · ${problem} · ${money(amount)}${input.urgent ? " · SHOSHILINCH" : ""}`;
   notifyAfter(async () => {
-    await notifyRoles(["SUPERVISOR"], { type: "KIRIM_NEW", title: `Mexanik so'rovi — ${r.docNo}`, body: `${body} — tasdiqlang yoki rad eting`, link: { key: "kirim", id: r.id } }, { except: userId });
-    if (!isLogiRequest({ target: input.target, problem })) await notifyRoles(["CASHIER"], { type: "KIRIM_NEW", title: `Mexanik so'rovi — ${r.docNo}`, body: `${body} — ish boshqaruvchi tasdig'i kutilmoqda`, link: { key: "kirim", id: r.id }, channel: "oddiy" }, { except: userId });
+    await notifyRoles(["SUPERVISOR"], { type: "KIRIM_NEW", title: `Mexanik so'rovi — ${dateTime(r.createdAt)}`, body: `${body} — tasdiqlang yoki rad eting`, link: { key: "kirim", id: r.id } }, { except: userId });
+    if (!isLogiRequest({ target: input.target, problem })) await notifyRoles(["CASHIER"], { type: "KIRIM_NEW", title: `Mexanik so'rovi — ${dateTime(r.createdAt)}`, body: `${body} — ish boshqaruvchi tasdig'i kutilmoqda`, link: { key: "kirim", id: r.id }, channel: "oddiy" }, { except: userId });
   });
   return { id: r.id, docNo: r.docNo, note: "So'rov yuborildi — ish boshqaruvchi tasdig'ini kutmoqda" };
 }
@@ -284,8 +284,8 @@ export async function approveMechanicRequest(id: string, userId: string): Promis
   const logi = isLogiRequest(r);
   notifyAfter(async () => {
     // Logistika so'rovi puli — ish boshqaruvchida (direktor tasdiqlagan bo'lsa ham u beradi), zavodniki — kassada
-    await notifyRoles([logi ? "SUPERVISOR" : "CASHIER"], { type: "KIRIM_APPROVED", title: `Pul berish kerak — ${r.docNo}`, body: `${subject} · ${r.problem} · ${money(Number(r.amount))} — tasdiqlandi${logi ? ", Logistika moliya → «To'lovlar»" : ""}`, link: { key: "kirim", id } }, { except: userId });
-    await notifyUsers([r.createdById === userId ? null : r.createdById], { type: "KIRIM_APPROVED", title: `So'rov tasdiqlandi — ${r.docNo}`, body: `${subject} · ${money(Number(r.amount))} — ${logi ? "pulni ish boshqaruvchi beradi" : "kassadan olishingiz mumkin"}`, link: { key: "kirim", id } });
+    await notifyRoles([logi ? "SUPERVISOR" : "CASHIER"], { type: "KIRIM_APPROVED", title: `Pul berish kerak — ${dateTime(r.createdAt)}`, body: `${subject} · ${r.problem} · ${money(Number(r.amount))} — tasdiqlandi${logi ? ", Logistika moliya → «To'lovlar»" : ""}`, link: { key: "kirim", id } }, { except: userId });
+    await notifyUsers([r.createdById === userId ? null : r.createdById], { type: "KIRIM_APPROVED", title: `So'rov tasdiqlandi — ${dateTime(r.createdAt)}`, body: `${subject} · ${money(Number(r.amount))} — ${logi ? "pulni ish boshqaruvchi beradi" : "kassadan olishingiz mumkin"}`, link: { key: "kirim", id } });
   });
   return { id, docNo: r.docNo, note: logi ? "Tasdiqlandi — endi pulni bering (zavod yoki logistika hisobidan)" : "Tasdiqlandi — kassa pul beradi" };
 }
@@ -303,11 +303,11 @@ export async function rejectMechanicRequest(id: string, reason: string, userId: 
   }).catch((e: Error) => { if (e instanceof MechError) return { error: e.message }; throw e; });
   if (res && "error" in res) return { error: res.error };
   notifyAfter(() => notifyUsers([r.createdById === userId ? null : r.createdById], {
-    type: "KIRIM_REJECTED", title: `So'rov rad etildi — ${r.docNo}`, body: `${mechSubject(r)} · ${money(Number(r.amount))} — sabab: ${why}`, link: { key: "kirim", id },
+    type: "KIRIM_REJECTED", title: `So'rov rad etildi — ${dateTime(r.createdAt)}`, body: `${mechSubject(r)} · ${money(Number(r.amount))} — sabab: ${why}`, link: { key: "kirim", id },
   }));
   // Kassaga yaratilganda «tasdiq kutilmoqda» xabari ketgan — endi pul berilmasligini bilsin (logistika so'rovi kassaga bormaydi)
   if (!isLogiRequest(r)) notifyAfter(() => notifyRoles(["CASHIER"], {
-    type: "KIRIM_REJECTED", title: `So'rov rad etildi — ${r.docNo}`, body: `${mechSubject(r)} · pul berilmaydi`, link: { key: "kirim", id }, channel: "oddiy",
+    type: "KIRIM_REJECTED", title: `So'rov rad etildi — ${dateTime(r.createdAt)}`, body: `${mechSubject(r)} · pul berilmaydi`, link: { key: "kirim", id }, channel: "oddiy",
   }, { except: userId }));
   return { id, docNo: r.docNo, note: "So'rov rad etildi" };
 }
@@ -367,11 +367,11 @@ export async function payMechanicRequest(id: string, input: { cashAccountId: str
   }).catch((e: Error) => { if (e instanceof MechError) return { error: e.message }; throw e; });
   if (res && "error" in res) return { error: res.error };
   notifyAfter(() => notifyUsers([r.createdById === userId ? null : r.createdById], {
-    type: "KIRIM_PAID", title: `Pul berildi — ${r.docNo}`, body: `${subject} · ${money(amount)} · ${acc.name}`, link: { key: "kirim", id },
+    type: "KIRIM_PAID", title: `Pul berildi — ${dateTime(r.createdAt)}`, body: `${subject} · ${money(amount)} · ${acc.name}`, link: { key: "kirim", id },
   }));
   // Tasdiqlagan ish boshqaruvchi — so'rov yopilganini bilsin
   notifyAfter(() => notifyUsers([r.decidedById === userId ? null : r.decidedById], {
-    type: "KIRIM_PAID", title: `Pul berildi — ${r.docNo}`, body: `${subject} · ${money(amount)}`, link: { key: "kirim", id }, channel: "oddiy",
+    type: "KIRIM_PAID", title: `Pul berildi — ${dateTime(r.createdAt)}`, body: `${subject} · ${money(amount)}`, link: { key: "kirim", id }, channel: "oddiy",
   }));
   return { id, docNo: r.docNo, note: `Pul berildi: ${money(amount)} · ${acc.name}` };
 }
@@ -410,9 +410,9 @@ async function payFromLogistics(r: NonNullable<Awaited<ReturnType<typeof db.mech
   }).catch((e: Error) => { if (e instanceof MechError) return { error: e.message }; throw e; });
   if ("error" in res) return { error: res.error };
   notifyAfter(() => notifyUsers([r.createdById === userId ? null : r.createdById], {
-    type: "KIRIM_PAID", title: `Pul berildi — ${r.docNo}`, body: `${subject} · ${money(amount)} · logistika hisobidan`, link: { key: "kirim", id: r.id },
+    type: "KIRIM_PAID", title: `Pul berildi — ${dateTime(r.createdAt)}`, body: `${subject} · ${money(amount)} · logistika hisobidan`, link: { key: "kirim", id: r.id },
   }));
-  return { id: r.id, docNo: r.docNo, note: `Pul berildi: ${money(amount)} · logistika hisobidan (${res.docNo})` };
+  return { id: r.id, docNo: r.docNo, note: `Pul berildi: ${money(amount)} · logistika hisobidan` };
 }
 
 // ───────────────────────── 4. Mexanik: bekor qilish ─────────────────────────
@@ -430,10 +430,10 @@ export async function cancelMechanicRequest(id: string, userId: string): Promise
   }).catch((e: Error) => { if (e instanceof MechError) return { error: e.message }; throw e; });
   if (res && "error" in res) return { error: res.error };
   notifyAfter(() => notifyRoles(["SUPERVISOR"], {
-    type: "KIRIM_CANCELLED", title: `So'rov bekor qilindi — ${r.docNo}`, body: `${mechSubject(r)} · ${money(Number(r.amount))} — mexanik o'zi bekor qildi`, link: { key: "kirim", id }, channel: "oddiy",
+    type: "KIRIM_CANCELLED", title: `So'rov bekor qilindi — ${dateTime(r.createdAt)}`, body: `${mechSubject(r)} · ${money(Number(r.amount))} — mexanik o'zi bekor qildi`, link: { key: "kirim", id }, channel: "oddiy",
   }, { except: userId }));
   if (!isLogiRequest(r)) notifyAfter(() => notifyRoles(["CASHIER"], {
-    type: "KIRIM_CANCELLED", title: `So'rov bekor qilindi — ${r.docNo}`, body: `${mechSubject(r)} · pul berilmaydi`, link: { key: "kirim", id }, channel: "oddiy",
+    type: "KIRIM_CANCELLED", title: `So'rov bekor qilindi — ${dateTime(r.createdAt)}`, body: `${mechSubject(r)} · pul berilmaydi`, link: { key: "kirim", id }, channel: "oddiy",
   }, { except: userId }));
   return { id, docNo: r.docNo, note: "So'rov bekor qilindi" };
 }

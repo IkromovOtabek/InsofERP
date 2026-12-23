@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import type { HrCallStatus, Prisma } from "@/generated/prisma";
 import { canDo } from "@/lib/permissions";
-import { dateRu, fmtNum, isoDate, opAt, time } from "@/lib/format";
+import { dateRu, fmtNum, isoDate, noSerial, opAt, time } from "@/lib/format";
 import { driverLedger } from "@/lib/driver-ledger";
 import { ledgerEditData, ledgerEditSchema, isLedgerKind, updateLedgerRow, type LedgerEditData } from "@/lib/ledger-edit";
 import { PAY_TYPE_LABEL as DRIVER_PAY_LABEL, PAY_TYPES } from "@/lib/driver-trip-pay";
@@ -79,20 +79,23 @@ export async function portList(user: MobileUser, key: string, title: string, q?:
   return fail("Bunday ro'yxat yo'q", 404);
 }
 
+/** «23/12/2026 14:32» → nuqtali: ECO qatorlarni shu sanadan kunlarga guruhlaydi */
+const dotted = (when: string) => when.replace(/\//g, ".");
+
 async function ledgerList(user: MobileUser, title: string, q?: string, filter?: string): Promise<MobileList> {
   const p = skladPeriod(filter);
   const { rows } = await driverLedger(p.from, p.to);
   const ql = q?.toLowerCase();
   const list = rows
-    .filter((r) => !ql || [r.plate, r.driver, r.pickup, r.dropoff, r.cargo, r.no].some((x) => x?.toLowerCase().includes(ql)))
+    .filter((r) => !ql || [r.plate, r.driver, r.pickup, r.dropoff, r.cargo, dotted(r.when)].some((x) => x?.toLowerCase().includes(ql)))
     .sort((a, b) => b.at.getTime() - a.at.getTime());
   const pay = list.reduce((s, r) => s + r.pay, 0);
   return {
     key: "ledger", title: `${title} · ${p.range}${pay ? ` · haq ${short(pay)}` : ""}`,
     rows: list.slice(0, TAKE).map((r) => ({
       id: ledgerId(r.kind, r.id),
-      title: `${dateRu(r.at)} · ${r.plate}${r.driver ? ` · ${r.driver}` : ""}`,
-      subtitle: [r.kind === "cost" ? "Reyssiz kun" : `${r.pickup || "—"} → ${r.dropoff || r.address || "—"}`, r.km ? `${fmtNum(r.km, 1)} km` : null, r.trips > 1 ? `${r.trips} reys` : null, r.no || null].filter(Boolean).join(" · "),
+      title: `${dotted(r.when)} · ${r.plate}${r.driver ? ` · ${r.driver}` : ""}`,
+      subtitle: [r.kind === "cost" ? "Reyssiz kun" : `${r.pickup || "—"} → ${r.dropoff || r.address || "—"}`, r.km ? `${fmtNum(r.km, 1)} km` : null, r.trips > 1 ? `${r.trips} reys` : null].filter(Boolean).join(" · "),
       right: r.pay ? money(r.pay) : r.total ? money(r.total) : undefined,
       tone: (r.kind === "entry" ? "info" : r.kind === "cost" ? "warning" : undefined) as Tone,
     })),
@@ -118,7 +121,7 @@ async function logiList(user: MobileUser, title: string, q?: string, filter?: st
     rows: tx.map((t) => ({
       id: t.id,
       title: `${t.type === "EXPENSE" ? "Chiqim" : "Kirim"} · ${t.category}`,
-      subtitle: [opAt(t.date, t.createdAt), t.account?.name, t.vehicleId ? plates.get(t.vehicleId) : null, t.counterparty, t.docNo].filter(Boolean).join(" · "),
+      subtitle: [opAt(t.date, t.createdAt), t.account?.name, t.vehicleId ? plates.get(t.vehicleId) : null, t.counterparty].filter(Boolean).join(" · "),
       right: seeMoney ? `${t.type === "EXPENSE" ? "−" : "+"}${money(n(t.amount))}` : undefined,
       tone: (t.cancelledAt ? undefined : t.type === "EXPENSE" ? "danger" : "success") as Tone | undefined,
       ...(t.cancelledAt ? { status: "Bekor" } : {}),
@@ -345,7 +348,7 @@ async function ledgerDetail(user: MobileUser, raw: string): Promise<MobileDetail
     ? [{ id: "ledger.edit", label: "Tahrirlash", tone: "brand", form: ledgerForm(r, canPay) }]
     : [];
   return {
-    key: "ledger", id: raw, title: `${r.plate} · ${r.dateText}`, subtitle: [r.no, r.driver].filter(Boolean).join(" · "),
+    key: "ledger", id: raw, title: `${r.plate} · ${dotted(r.dateText)}`, subtitle: r.driver ?? "",
     status: kind === "trip" ? "Reys" : kind === "entry" ? "Qo'lda qator" : "Reyssiz kun",
     fields: [
       ...opt("Yuklash", r.pickup), ...opt("Tushirish", r.dropoff || r.address), ...opt("Yuk", r.cargo),
@@ -374,15 +377,15 @@ async function logiDetail(user: MobileUser, id: string): Promise<MobileDetail> {
   ]);
   const seeMoney = canSeeLogiMoney(who(user));
   const actions: DetailAction[] = !t.cancelledAt && canDo(who(user), "logistika", "fin_write")
-    ? [{ id: "logitx.cancel", label: "Bekor qilish", tone: "danger", confirm: `${t.docNo} bekor qilinsinmi?`, form: [{ name: "reason", label: "Sabab", type: "text", required: true }] }]
+    ? [{ id: "logitx.cancel", label: "Bekor qilish", tone: "danger", confirm: `${opAt(t.date, t.createdAt, dateRu)} — «${t.category}» yozuvi bekor qilinsinmi?`, form: [{ name: "reason", label: "Sabab", type: "text", required: true }] }]
     : [];
   return {
-    key: "logi-moliya", id: t.id, title: `${t.type === "EXPENSE" ? "Chiqim" : "Kirim"} · ${t.category}`, subtitle: `${t.docNo} · ${dateRu(t.date)}`,
+    key: "logi-moliya", id: t.id, title: `${t.type === "EXPENSE" ? "Chiqim" : "Kirim"} · ${t.category}`, subtitle: opAt(t.date, t.createdAt, dateRu),
     status: t.cancelledAt ? "Bekor qilingan" : undefined,
     fields: [
       ...(seeMoney ? [{ label: "Summa", value: money(n(t.amount)), tone: (t.type === "EXPENSE" ? "danger" : "success") as Tone }] : []),
       ...opt("Hisob", t.account?.name), ...opt("Transport", t.vehicleId ? plates.get(t.vehicleId) : null), ...opt("Haydovchi", driver?.fullName),
-      ...opt("Kimdan / kimga", t.counterparty), ...opt("Izoh", t.note), ...opt("Bekor sababi", t.cancelReason),
+      ...opt("Kimdan / kimga", t.counterparty), ...opt("Izoh", noSerial(t.note)), ...opt("Bekor sababi", noSerial(t.cancelReason)),
       { label: "Yozdi", value: `${author?.fullName ?? "—"} · ${dateRu(t.createdAt)} ${time(t.createdAt)}` },
     ],
     sections: [], actions,
@@ -814,7 +817,7 @@ export async function portCreate(user: MobileUser, key: string, payload: unknown
       counterparty: str(p.counterparty) || null, note: str(p.note) || null, clientToken: str(p.clientToken) || null,
     }, user.id);
     if (r.error || !r.id) return fail(r.error ?? "Saqlanmadi");
-    return { key: "logi-moliya", id: r.id, message: r.note ?? `${r.docNo ?? ""} saqlandi`.trim() };
+    return { key: "logi-moliya", id: r.id, message: r.note ?? "Saqlandi" };
   }
   if (key === "kassa-yopish") {
     const acc = await db.cashAccount.findFirst({ where: { id: str(p.cashAccountId), type: "CASH", isActive: true }, select: { id: true } });

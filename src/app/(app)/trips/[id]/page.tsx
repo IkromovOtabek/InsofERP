@@ -9,7 +9,7 @@ import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
 import { fuelNormText, PAY_TYPE_LABEL, payTrips } from "@/lib/driver-trip-pay";
 import { PriceForm } from "../../logistika/tabel/tabel-forms";
-import { qty, date, dateTime, opAt } from "@/lib/format";
+import { qty, date, dateTime, noSerial, opAt, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, DL, LinkButton, PageHeader, StatCard, StatusSteps } from "@/components/ui";
 import { cancelTrip, revertLoad } from "../actions";
 import { cancelExpense, cancelFuel } from "../../logistika/actions";
@@ -96,8 +96,8 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const openIssues = t.issues.filter((i) => !i.resolvedAt);
   // Bekor qilingan xarajat ro'yxatda belgisi bilan qoladi, jamiga kirmaydi
   const cNames = await cancellerNames([...t.fuelLogs, ...t.expenses]);
-  const costs = [...t.fuelLogs.map((f) => ({ id: f.id, fuel: true, date: f.date, createdAt: f.createdAt, label: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${Number(f.liters)} l`, note: f.note, amount: Number(f.amount), cancel: cancelNote(f, cNames) })),
-    ...t.expenses.map((e) => ({ id: e.id, fuel: false, date: e.date, createdAt: e.createdAt, label: EXPENSE_KIND[e.kind], note: e.note, amount: Number(e.amount), cancel: cancelNote(e, cNames) }))].sort((a, b) => b.date.getTime() - a.date.getTime());
+  const costs = [...t.fuelLogs.map((f) => ({ id: f.id, fuel: true, date: f.date, createdAt: f.createdAt, label: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${Number(f.liters)} l`, note: noSerial(f.note), amount: Number(f.amount), cancel: noSerial(cancelNote(f, cNames)) })),
+    ...t.expenses.map((e) => ({ id: e.id, fuel: false, date: e.date, createdAt: e.createdAt, label: EXPENSE_KIND[e.kind], note: noSerial(e.note), amount: Number(e.amount), cancel: noSerial(cancelNote(e, cNames)) }))].sort((a, b) => b.date.getTime() - a.date.getTime());
   const costSum = costs.filter((c) => !c.cancel).reduce((a, c) => a + c.amount, 0);
   // Xarajatni bekor qilish — Yoqilg'i / Transport xarajatlari sahifalari bilan bir xil (`cancelFuel` / `cancelExpense` → `logistika` → `fuel`)
   const canCancelCost = canDo(s, "logistika", "fuel");
@@ -110,7 +110,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
     <div>
       <PageHeader
         back={{ href: "/trips", label: "Reyslar" }}
-        title={`Nakladnoy ${t.deliveryNoteNo}`}
+        title={`Reys — ${dateTime(tripAt(t))}`}
         subtitle={<><CustomerName name={t.order.customer.name} blacklisted={blacklisted} contracted={marks.contract.has(t.order.customerId)} href={`/customers/${t.order.customerId}`} /></>}
         action={
           <>
@@ -120,11 +120,11 @@ export default async function TripPage({ params, searchParams }: { params: Promi
             {canEdit && <LinkButton href={`/trips/${id}/edit`} variant="secondary"><Pencil size={16} /> Tahrirlash</LinkButton>}
             {canRevertLoad && (
               <ConfirmButton action={revertLoad.bind(null, id)} label="Yuklashni bekor qilish" icon={<RotateCcw size={16} />} reason="required" okText="Yuklash bekor qilindi"
-                question={`${t.deliveryNoteNo}: yuklash bekor qilinsinmi? Skladdan chiqim teskari yoziladi, reys rejaga qaytadi`} className="h-10 px-3" />
+                question={`${t.vehicle.plate}: yuklash bekor qilinsinmi? Skladdan chiqim teskari yoziladi, reys rejaga qaytadi`} className="h-10 px-3" />
             )}
             {t.status === "PLANNED" && canCancel && (
               <ConfirmButton action={cancelTrip.bind(null, id)} label="O'chirish" icon={<Trash2 size={16} />} reason="optional" okText="O'chirildi"
-                question={`${t.deliveryNoteNo} reysi o'chirilsinmi? Haydovchiga xabar boradi`} goTo={`/orders/${t.orderId}`} className="h-10 px-3" />
+                question={`${dateTime(t.createdAt)} · ${t.vehicle.plate} reysi o'chirilsinmi? Haydovchiga xabar boradi`} goTo={`/orders/${t.orderId}`} className="h-10 px-3" />
             )}
           </>
         }
@@ -327,7 +327,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
               {t.ecoSyncedAt && <span className="text-slate-500">sinxron: {dateTime(t.ecoSyncedAt)}</span>}
               {!t.driver.phone && <span className="text-amber-700">Haydovchi telefoni yo'q — ilovada ko'rinmaydi</span>}
             </div>
-            {t.ecoError && <p className="mt-2 text-sm text-red-600">{t.ecoError}</p>}
+            {t.ecoError && <p className="mt-2 text-sm text-red-600">{noSerial(t.ecoError)}</p>}
           </Card>
         );
       })()}

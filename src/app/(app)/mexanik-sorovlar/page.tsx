@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CircleCheck, Clock, HandCoins, Wrench } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { MECH_STATUS_COLOR, MECH_STATUS_SHORT, MECH_TABS, TARGET_LABEL, factoryOnly, mechSubject, mechTab, mechanicCounts, mechanicList, tabCount } from "@/lib/mechanic-requests";
-import { money, dateTime } from "@/lib/format";
+import { money, dateTime, noSerial } from "@/lib/format";
 import { Badge, Empty, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 
 /**
@@ -32,21 +32,20 @@ export default async function MexanikSorovlarPage({ searchParams }: { searchPara
 
       <Tabs current={t.key} items={MECH_TABS.map((x) => ({ key: x.key, label: x.label, href: `/mexanik-sorovlar?tab=${x.key}`, count: tabCount(c.counts, x) }))} />
       <Table>
-        <thead><tr><Th>№</Th><Th>Sana</Th><Th>Nima uchun</Th><Th>Muammo</Th><Th right>Summa</Th><Th>Holat</Th>{!own && <Th>Kim so&apos;radi</Th>}</tr></thead>
+        <thead><tr><Th>Sana</Th><Th>Nima uchun</Th><Th>Muammo</Th><Th right>Summa</Th><Th>Holat</Th>{!own && <Th>Kim so&apos;radi</Th>}</tr></thead>
         <tbody>
           {rows.length === 0 && <Empty text={`"${t.label}" bo'yicha so'rov yo'q`} icon={Wrench} />}
           {rows.map((r) => (
             <Tr key={r.id} className={r.urgent && r.status === "NEW" ? "bg-red-50/60" : undefined}>
               <Td>
-                <Link href={`/mexanik-sorovlar/${r.id}`} className="font-medium hover:underline">{r.docNo}</Link>
+                <Link href={`/mexanik-sorovlar/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(r.createdAt)}</Link>
                 {r.urgent && <div className="mt-0.5"><Badge color="red">Shoshilinch</Badge></div>}
               </Td>
-              <Td className="whitespace-nowrap text-slate-600">{dateTime(r.createdAt)}</Td>
               <Td>
                 <div className="font-medium">{mechSubject(r)}</div>
                 <div className="text-xs text-slate-500">{TARGET_LABEL[r.target]}</div>
               </Td>
-              <Td className="text-slate-600">{r.problem}{r.note && <div className="max-w-xs truncate text-xs text-slate-500">{r.note}</div>}</Td>
+              <Td className="text-slate-600">{r.problem}{noSerial(r.note) && <div className="max-w-xs truncate text-xs text-slate-500">{noSerial(r.note)}</div>}</Td>
               <Td right className="font-medium">{money(r.amount)}</Td>
               <Td><Badge color={MECH_STATUS_COLOR[r.status]}>{MECH_STATUS_SHORT[r.status]}</Badge></Td>
               {!own && <Td className="text-slate-600">{r.createdBy.fullName}</Td>}

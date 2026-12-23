@@ -5,7 +5,7 @@ import { DRILL_LIMIT, sortDrill } from "@/lib/drill";
 import { NO_VEHICLE, type LedgerRow } from "@/lib/driver-ledger";
 import type { LedgerExtra } from "@/lib/ledger-extras";
 import { PAY_TYPE_LABEL } from "@/lib/driver-trip-pay";
-import { date, dateTime, fmtNum, money } from "@/lib/format";
+import { date, dateTime, fmtNum, money, opAt, opMoment } from "@/lib/format";
 import { Badge } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -41,9 +41,10 @@ const COST: Metric[] = [
 const costOf = (r: LedgerRow) => r.fuelCost + r.repair + r.parts + r.vulc + r.other + r.extCost;
 const EXTRA_IN = "jurnal_kirim", EXTRA_OUT = "jurnal_chiqim";
 
+// Sarlavhada hujjat raqami yo'q (sana va vaqt — Sana ustunida): mashina · haydovchi.
 // Mashinasiz kassa xarajati (kunlik bitta qator) — sarlavhada «Mashina yo'q» emas, nima ekani: izohda kassa yozuvlari
 const looseCost = (r: LedgerRow) => r.kind === "cost" && r.vehicleId === NO_VEHICLE;
-const rowTitle = (r: LedgerRow) => (looseCost(r) ? "Kassa: mashinaga bog'lanmagan xarajat" : [r.no || (r.kind === "cost" ? "Reyssiz kun" : "Qo'lda qator"), r.plate, r.driver].filter(Boolean).join(" · "));
+const rowTitle = (r: LedgerRow) => (looseCost(r) ? "Kassa: mashinaga bog'lanmagan xarajat" : [r.plate, r.driver ?? (r.kind === "cost" ? "Reyssiz kun" : null)].filter(Boolean).join(" · "));
 const rowSub = (r: LedgerRow) => (looseCost(r) ? r.remarks.map((x) => x.replace(/^Kassa:\s*/, "")).join(" · ")
   : [r.dropoff ? `${r.pickup} → ${r.dropoff}` : null, r.cargo !== "—" ? r.cargo : null].filter(Boolean).join(" · "));
 
@@ -53,9 +54,9 @@ const rowSub = (r: LedgerRow) => (looseCost(r) ? r.remarks.map((x) => x.replace(
  */
 export function ledgerCardDrill(key: CardKey, tur: string | null, rows: LedgerRow[], extras: { income: LedgerExtra[]; expense: LedgerExtra[] } | null,
   period: string, href: (p: Record<string, string>) => string): Drill {
-  const rowItem = (r: LedgerRow, amount: number): DrillItem => ({ date: r.at, title: rowTitle(r), sub: rowSub(r) || undefined, amount, href: href({ karta: key, ...(tur ? { tur } : {}), qator: r.id }) });
+  const rowItem = (r: LedgerRow, amount: number): DrillItem => ({ date: opMoment(r.at, r.createdAt), when: r.when, title: rowTitle(r), sub: rowSub(r) || undefined, amount, href: href({ karta: key, ...(tur ? { tur } : {}), qator: r.id }) });
   const extraItem = (x: LedgerExtra, sign = 1): DrillItem => ({
-    date: x.at, title: `${x.docNo} · ${x.category}`, sub: [x.account, x.vehicle, x.who, x.note].filter(Boolean).join(" · ") || undefined,
+    date: opMoment(x.at, x.createdAt), when: opAt(x.at, x.createdAt), title: x.category, sub: [x.account, x.vehicle, x.who, x.note].filter(Boolean).join(" · ") || undefined,
     amount: sign * x.amount, href: href({ karta: key, ...(tur ? { tur } : {}), jt: x.id }),
   });
   const sumOf = (xs: LedgerExtra[]) => xs.reduce((s, x) => s + x.amount, 0);
@@ -158,8 +159,10 @@ export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: Ledg
   // «100 l × 14 000» — faqat summa shu ko'paytmaga teng bo'lsa (boshqa turdagi yoqilg'i ham quyilgan bo'lsa — u izohda)
   const fuelCalc = r.refuelPrice != null && Math.abs(r.refuel * r.refuelPrice - r.fuelCost) <= r.refuelPrice * 0.06 ? ` (${fmtNum(r.refuel, 1)} ${r.unit} × ${fmtNum(r.refuelPrice, 0)})` : "";
   const link = "inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50";
+  // Orqa sana bilan yozilgan qator: ish soati noma'lum (sarlavhada faqat sana) — qachon yozilgani alohida
+  const late = r.createdAt && opMoment(r.at, r.createdAt) !== r.createdAt ? r.createdAt : null;
   return (
-    <Modal title={r.no || KIND_LABEL[r.kind]} sub={`${dateTime(r.at)} · ${r.plate}${r.driver ? ` · ${r.driver}` : ""}`} closeHref={closeHref}
+    <Modal title={r.when} sub={`${r.plate}${r.driver ? ` · ${r.driver}` : ""}`} closeHref={closeHref}
       actions={<>
         {r.kind === "trip" && <Link href={`/trips/${r.id}`} className={link}><ExternalLink size={14} /> Reysni ochish</Link>}
         {editHref && <Link href={editHref} scroll={false} className={link}>Varaqda tahrirlash</Link>}
@@ -167,6 +170,7 @@ export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: Ledg
       <div className="flex flex-wrap gap-1.5"><Badge color={r.kind === "trip" ? "blue" : r.kind === "entry" ? "amber" : "slate"}>{KIND_LABEL[r.kind]}</Badge>
         {r.fuelPriceMissing && <Badge color="red">Yoqilg&apos;i narxi yo&apos;q</Badge>}</div>
       <Block title="Ish">
+        {late && <Row label="Yozilgan">{dateTime(late)}</Row>}
         <Row label="Qayerdan → qayerga">{r.pickup} → {r.dropoff ?? "—"}</Row>
         {r.address && <Row label="Manzil">{r.address}</Row>}
         <Row label="Yuk">{r.cargo}</Row>
@@ -209,7 +213,7 @@ export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: Ledg
 /** Logistika moliya jurnali yozuvi — batafsil oyna. */
 export function ExtraDetail({ x, closeHref }: { x: LedgerExtra; closeHref: string }) {
   return (
-    <Modal title={x.docNo} sub={`${dateTime(x.at)} · ${x.type === "INCOME" ? "Kirim" : "Chiqim"}`} closeHref={closeHref}
+    <Modal title={opAt(x.at, x.createdAt)} sub={x.type === "INCOME" ? "Kirim" : "Chiqim"} closeHref={closeHref}
       actions={<Link href="/logistika/moliya?tab=jurnal" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"><ExternalLink size={14} /> Jurnalda ochish</Link>}>
       <Block title="Logistika moliya yozuvi">
         <Row label="Toifa">{x.category}</Row>

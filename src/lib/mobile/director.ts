@@ -76,8 +76,8 @@ export async function approvalsList(title: string, q?: string, filter?: string):
   }));
 
   const kirimRows: HomeRow[] = kirim.map((r) => ({
-    id: `kirim:${r.id}`, title: `${r.docNo} · ${mechSubject(r)}${r.urgent ? " · shoshilinch" : ""}`,
-    subtitle: `${r.status === "NEW" ? "Mexanik so'rovi — tasdiq kutmoqda" : "Tasdiqlangan — kassa kutmoqda"} · ${r.createdBy.fullName}`,
+    id: `kirim:${r.id}`, title: `${mechSubject(r)}${r.urgent ? " · shoshilinch" : ""}`,
+    subtitle: `${r.status === "NEW" ? "Mexanik so'rovi — tasdiq kutmoqda" : "Tasdiqlangan — kassa kutmoqda"} · ${r.createdBy.fullName} · ${dayLabel(r.createdAt)} ${hm(r.createdAt)}`,
     right: money(Number(r.amount)),
     status: r.status === "NEW" ? "Tasdiq" : "To'lov", tone: r.status === "NEW" ? "warning" : "info",
   }));
@@ -131,16 +131,20 @@ const STATUS_WORD: Record<string, string> = {
   NEW: "yangi holatga qaytarildi", PLANNED: "rejalashtirildi", IN_PROGRESS: "ishga olindi", CONVERTED: "mijozga aylantirildi", REJECTED: "rad etildi", DONE: "bajarildi",
 };
 
+/** Raqami ko'rsatilmaydigan logistika hujjatlari */
+const LOGI_DOCS = new Set(["Trip", "MechanicRequest", "LogisticsEntry", "LogisticsTx"]);
+
 type AuditRow = { action: string; entity: string; entityId: string; after: Prisma.JsonValue; before: Prisma.JsonValue; createdAt: Date };
 
 /**
- * Audit yozuvi → odam o'qiydigan bir qator: "Yangi zayavka · 1 200 000", "Reys N-… yetkazildi" (zayavka raqami ko'rsatilmaydi).
+ * Audit yozuvi → odam o'qiydigan bir qator: "Yangi zayavka · 1 200 000", "Reys — yetkazildi" (zayavka va logistika hujjatlari raqami
+ * ko'rsatilmaydi — qatorda amal vaqti bor).
  * Brigada topshirig'ining raqami ham ko'rsatilmaydi — o'rniga brigada nomi (`brigadeOf`: topshiriq id → brigada).
  */
 function describe(a: AuditRow, brigadeOf?: Map<string, string>): string {
   const x = (a.after ?? {}) as Record<string, unknown>;
   const task = a.entity === "BrigadeTask" ? brigadeOf?.get(a.entityId) ?? "" : null;
-  const ref = String(task ?? x.deliveryNoteNo ?? x.docNo ?? x.invoiceNo ?? x.batchNo ?? x.name ?? x.fullName ?? x.plate ?? x.title ?? x.product ?? "");
+  const ref = String(task ?? (LOGI_DOCS.has(a.entity) ? x.plate : x.docNo) ?? x.invoiceNo ?? x.batchNo ?? x.name ?? x.fullName ?? x.plate ?? x.title ?? x.product ?? "");
   const what = ENTITY[a.entity] ?? a.entity;
   const amount = typeof x.amount === "number" || typeof x.amount === "string" ? ` · ${money(Number(x.amount))}` : "";
   const refTxt = ref ? ` ${ref}` : "";

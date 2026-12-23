@@ -351,7 +351,7 @@ function CellPopover({ kind, id, field, label, at, onClose }: { kind: LedgerKind
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[13px] font-semibold">{label}</div>
-            {data && <div className="truncate text-[11px] text-slate-500">{data.no || KIND_LABEL[kind]} · {data.dateText} · {data.plate}</div>}
+            {data && <div className="truncate text-[11px] text-slate-500">{KIND_LABEL[kind]} · {data.dateText} · {data.plate}</div>}
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={15} /></button>
         </div>
@@ -500,8 +500,8 @@ function LedgerEditDialog({ kind, id, onClose, intro }: { kind: LedgerKind; id: 
         className="w-full max-w-4xl space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold tracking-tight">{data?.no || KIND_LABEL[kind]} — tahrirlash</h2>
-            {data && <p className="text-xs text-slate-500">{KIND_LABEL[kind]} · {data.dateText} · {data.plate}</p>}
+            <h2 className="text-base font-semibold tracking-tight">{data ? data.dateText : KIND_LABEL[kind]} — tahrirlash</h2>
+            {data && <p className="text-xs text-slate-500">{KIND_LABEL[kind]} · {data.plate}{data.driver ? ` · ${data.driver}` : ""}</p>}
             {intro && <p className="mt-1 text-sm font-medium text-emerald-700">{intro}</p>}
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={18} /></button>

@@ -8,7 +8,7 @@ import { customerMarks } from "@/lib/finance";
 import { receivablesReport } from "@/lib/receivables";
 import { CustomerName } from "@/components/customer-name";
 import { materialOutlook, mixerStatus, todayTrips } from "@/lib/dashboard";
-import { money, qty, fmtNum, pct } from "@/lib/format";
+import { dateTime, money, qty, fmtNum, pct, tripAt } from "@/lib/format";
 import { MODULE_OFF_MESSAGE } from "@/lib/platform-modules";
 import { unitLabel, fmtUnitTotals, soleUnit, donePercent } from "@/lib/unit";
 import { Badge, Callout, Card, Empty, LinkButton, Progress, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
@@ -233,7 +233,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 </div>
                 {m.active ? (
                   <div className="mt-3 text-sm">
-                    <Link href={`/trips/${m.active.id}`} prefetch={false} className="font-medium hover:underline">{m.active.noteNo}</Link> · {m.active.qtyM3} m³
+                    <Link href={`/trips/${m.active.id}`} prefetch={false} className="font-medium tabular hover:underline">reys {dateTime(m.active.at)}</Link> · {m.active.qtyM3} m³
                     <div className="mt-0.5 truncate text-slate-500"><CustomerName name={m.active.customer} blacklisted={marks.black.has(m.active.customerId)} contracted={marks.contract.has(m.active.customerId)} short /></div>
                     <div className="truncate text-slate-500">{m.active.driver}</div>
                   </div>
@@ -250,12 +250,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {showLogistics && (
         <Section title="Bugungi reyslar" className="mt-0" action={<Link href="/trips" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">Hammasi <ArrowRight size={14} /></Link>}>
           <Table>
-            <thead><tr><Th>Nakladnoy</Th><Th>Mijoz</Th><Th>Mikser</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
+            <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Mikser</Th><Th right>Miqdor</Th><Th>Holat</Th></tr></thead>
             <tbody>
               {trips.length === 0 && <Empty text="Bugun reys yo'q" icon={Truck} />}
               {trips.map((t) => (
                 <Tr key={t.id}>
-                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="hover:underline">{t.deliveryNoteNo}</Link></Td>
+                  <Td><Link href={`/trips/${t.id}`} prefetch={false} className="whitespace-nowrap tabular hover:underline">{dateTime(tripAt(t))}</Link></Td>
                   <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></Td><Td className="tabular">{t.vehicle.plate}</Td><Td right>{qty(t.qtyM3)}</Td><Td><TripStatusBadge status={t.status} /></Td>
                 </Tr>
               ))}

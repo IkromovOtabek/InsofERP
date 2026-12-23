@@ -5,7 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
 import { ACTIVE_TRIP, dayRange, delayLevel, driverEmployees, expiryLevel, logisticsSettings, tripDelayMin } from "@/lib/logistics";
-import { date, qty } from "@/lib/format";
+import { date, qty, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
 import { TripLink } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
@@ -28,7 +28,7 @@ export default async function DriversPage() {
   const [trips, att, vehicles, issues, users] = await Promise.all([
     db.trip.findMany({
       where: { driverId: { in: ids }, status: { not: "CANCELLED" }, OR: [{ createdAt: { gte: monthFrom } }, { status: { in: ACTIVE_TRIP } }] },
-      select: { id: true, deliveryNoteNo: true, driverId: true, status: true, qtyM3: true, createdAt: true, loadedAt: true, deliveredAt: true, plannedAt: true, order: { select: { deliveryDate: true, deliveryTime: true } } },
+      select: { id: true, driverId: true, status: true, qtyM3: true, createdAt: true, loadedAt: true, deliveredAt: true, plannedAt: true, order: { select: { deliveryDate: true, deliveryTime: true } } },
     }),
     db.attendance.findMany({ where: { employeeId: { in: ids }, date: today }, select: { employeeId: true, status: true } }),
     db.vehicle.findMany({ select: { id: true, plate: true } }),
@@ -71,7 +71,7 @@ export default async function DriversPage() {
               return (
                 <Tr key={d.id} className={d.isActive ? "" : "opacity-60"}>
                   <Td><Link href={`/logistika/haydovchilar/${d.id}`} className="font-medium hover:underline">{d.fullName}</Link><div className="text-xs text-slate-500 tabular">{d.phone ?? <span className="text-amber-700">telefon yo'q</span>}</div></Td>
-                  <Td><Badge color={avail.color}>{avail.label}</Badge>{active && <div className="text-xs"><TripLink id={active.id} noteNo={active.deliveryNoteNo} plain={tripsClosed} /></div>}</Td>
+                  <Td><Badge color={avail.color}>{avail.label}</Badge>{active && <div className="text-xs text-slate-500">reys <TripLink id={active.id} at={tripAt(active)} plain={tripsClosed} /></div>}</Td>
                   {canLogin && <Td className="text-sm"><LoginCell id={d.id} active={d.isActive} u={d.userId ? userBy.get(d.userId) : undefined} /></Td>}
                   <Td className="text-sm">{d.licenseNo ? <>{d.licenseCategory ?? ""} <span className="text-xs text-slate-500">{d.licenseNo}</span></> : <span className="text-xs text-amber-700">kiritilmagan</span>}
                     {d.licenseExpiry && <div className={`text-xs ${lic === "crit" ? "font-medium text-red-700" : lic === "warn" ? "font-medium text-amber-700" : "text-slate-500"}`}>{date(d.licenseExpiry)} gacha</div>}</Td>

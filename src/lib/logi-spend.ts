@@ -4,7 +4,7 @@ import { DISPATCH_WH_NAME, fuelOf, isAutoStock } from "@/lib/dispatcher-stock";
 import { cashDayHref, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
 import { driverLedger, fuelBalanceAt, fuelNormOf, type LedgerCost } from "@/lib/driver-ledger";
 import { fuelUnit, PAY_SINCE } from "@/lib/driver-trip-pay";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, noSerial } from "@/lib/format";
 import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
 import { guessLogiCategory } from "@/lib/logistics-finance";
 import { lineTotal } from "@/lib/receipt-vat";
@@ -383,8 +383,8 @@ export function purposeDrill(p: Purpose, period: string, o: { plateOf: (vehicleI
   const items = sortDrill(list.map((c): DrillItem => {
     const cash = c.key.startsWith("C"), note = c.note?.trim(), who = c.who?.trim();
     return {
-      date: c.date, amount: fuel ? c.amount : c.cost, title: note || who || (NEEDS_NOTE.includes(p.key) ? "Nimaga ketgani yozilmagan" : c.cat),
-      sub: [c.cat, note ? who : null, c.vehicleId ? o.plateOf(c.vehicleId) : null, cash ? "Kassa" : c.docNo].filter(Boolean).join(" · "),
+      date: c.date, when: c.when, amount: fuel ? c.amount : c.cost, title: note || who || (NEEDS_NOTE.includes(p.key) ? "Nimaga ketgani yozilmagan" : c.cat),
+      sub: [c.cat, note ? who : null, c.vehicleId ? o.plateOf(c.vehicleId) : null, cash ? "Kassa" : c.key.startsWith("L") ? "Jurnal" : null].filter(Boolean).join(" · "),
       href: cash && o.cashHref ? cashDayHref(c.date) : undefined,
     };
   }));
@@ -404,7 +404,7 @@ export function fuelHolderDrill(h: FuelHolder, period: string, who: string | nul
       { key: "boshida", label: "Davr boshida qo'lida", value: h.opening }, { key: "oldi", label: "Oldi", value: h.given },
       { key: "ishlatdi", label: h.norm ? "Ishlatdi (norma: km va soat)" : "Ishlatdi", value: -h.used || 0 },
     ],
-    items: sortDrill(h.rows.filter((r) => Math.abs(r.q) > 0.0005).map((r) => ({ date: r.date, amount: r3(r.q), title: r.src === "sklad" ? "Skladdan" : "Varaqdagi zapravka", sub: r.note?.trim() || undefined }))),
+    items: sortDrill(h.rows.filter((r) => Math.abs(r.q) > 0.0005).map((r) => ({ date: r.date, amount: r3(r.q), title: r.src === "sklad" ? "Skladdan" : "Varaqdagi zapravka", sub: noSerial(r.note) || undefined }))),
     note: [
       `${fmtNum(price, 0)} so'mdan: oldi ${som(h.given)}, ishlatdi ${som(h.used)}, qo'lida ${som(h.held)} so'mlik.`,
       h.unwritten > 1 ? `Skladdan berilgan ${fmtNum(h.unwritten, 0)} ${u} Hisob varag'iga zapravka qilib yozilmagan — varaqdagi qoldiq ${sheet}.`
@@ -418,6 +418,6 @@ export function fuelHolderDrill(h: FuelHolder, period: string, who: string | nul
 export function partHolderDrill(h: PartHolder, period: string, who: string | null, issueHref: (ref: string) => string): Drill {
   return {
     title: [h.name, who].filter(Boolean).join(" · "), period: `Moy va ehtiyot qism · ${period}`, value: h.sum, parts: [],
-    items: sortDrill(h.rows.map((r) => ({ date: r.date, amount: r.sum, title: `${r.name} — ${fmtNum(r.q, 3)} ${unitShort(r.unit)}`, sub: r.note?.trim() || undefined, href: r.ref ? issueHref(r.ref) : undefined }))),
+    items: sortDrill(h.rows.map((r) => ({ date: r.date, amount: r.sum, title: `${r.name} — ${fmtNum(r.q, 3)} ${unitShort(r.unit)}`, sub: noSerial(r.note) || undefined, href: r.ref ? issueHref(r.ref) : undefined }))),
   };
 }

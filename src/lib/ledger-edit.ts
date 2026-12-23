@@ -7,7 +7,7 @@ import type { FuelNorm } from "@/lib/ledger-totals";
 import { driverTariff, monthLocked, priceTrip, suggestPay } from "@/lib/driver-trip-pay";
 import { entrySchema, updateLogisticsEntry } from "@/lib/logistics-entry";
 import { lastFuelPrice } from "@/lib/logistics-costs";
-import { date as fmtDate } from "@/lib/format";
+import { date as fmtDate, opAt } from "@/lib/format";
 
 /**
  * Hisob varag'i (Haydovchilar tabeli → mashina varag'i) qatorini tahrirlash — qatordagi qalam, Excel'dagidek hamma ustun
@@ -34,7 +34,7 @@ export const isLedgerKind = (k: string): k is LedgerKind => k === "trip" || k ==
 
 /** Tahrir oynasi qiymatlari — ochilganda serverdan (jadvalda har qatorga yuborilmaydi). */
 export type LedgerEditData = {
-  kind: LedgerKind; id: string; no: string; date: string; dateText: string; vehicleId: string; plate: string; unit: string;
+  kind: LedgerKind; id: string; date: string; /** sana va vaqt (`LedgerRow.when`) */ dateText: string; vehicleId: string; plate: string; unit: string;
   driverId: string | null; driver: string | null;
   pickup: string; dropoff: string; address: string | null; cargo: string; trips: number; km: number; hours: number | null;
   /** Excel importidagi qo'lda qator: km / baraban soatining gazda qismi (null — bo'linmagan) */
@@ -111,7 +111,7 @@ export async function ledgerEditData(kind: LedgerKind, id: string): Promise<Ledg
   // Izoh yozilmagan qo'lda qatorda `note` = «yuklash → tushirish» — oynada bo'sh (saqlaganda yangi joylardan qayta tuziladi)
   const autoNote = [r.src.pickup, r.src.dropoff].filter(Boolean).join(" → ");
   return {
-    kind, id, no: r.no, date: isoDay(r.at), dateText: fmtDate(r.at), vehicleId: r.vehicleId === NO_VEHICLE ? "" : r.vehicleId, plate: r.plate, unit: r.unit,
+    kind, id, date: isoDay(r.at), dateText: r.when, vehicleId: r.vehicleId === NO_VEHICLE ? "" : r.vehicleId, plate: r.plate, unit: r.unit,
     driverId: r.driverId, driver: r.driver,
     pickup: r.kind === "cost" ? "" : r.src.pickup ?? "", dropoff: r.kind === "trip" ? r.dropoff : r.src.dropoff ?? "", address: r.address,
     cargo: r.kind === "trip" ? r.cargo : r.src.cargo ?? "", trips: r.trips, km: r.km, hours: r.workHours, kmGas: r.kmGas, hoursGas: r.hoursGas,
@@ -163,15 +163,15 @@ async function planCosts(r: LedgerRow, d: LedgerEditInput, fuelType: FuelType, m
   // Logistika moliyada to'langan (yoki kassadan biriktirilgan) xarajat — varaqda o'zgartirilsa, pul yozuvi bilan ajralib qoladi
   // (kassa/jurnalda to'langan, varaqda yo'q). Bunday xarajat o'sha yozuv orqali o'zgaradi
   const paid = new Map((await db.logisticsTx.findMany({
-    where: { cancelledAt: null, transportExpenseId: { in: exps.map((x) => x.id) } }, select: { docNo: true, transportExpenseId: true },
-  })).map((t) => [t.transportExpenseId!, t.docNo]));
+    where: { cancelledAt: null, transportExpenseId: { in: exps.map((x) => x.id) } }, select: { date: true, createdAt: true, transportExpenseId: true },
+  })).map((t) => [t.transportExpenseId!, opAt(t.date, t.createdAt)]));
   const costs: CostPlan[] = [];
   for (const c of CATS) {
     const old = exps.filter((x) => refs[c.key].includes(x.id));
     const want = Math.round(d[c.key] ?? 0);
     if (Math.abs(want - old.reduce((a, x) => a + Number(x.amount), 0)) < 0.5) continue;
-    const doc = old.map((x) => paid.get(x.id)).find(Boolean);
-    if (doc) return { error: `${c.title} Logistika moliyada ${doc} bilan to'langan — summani o'sha yozuv orqali o'zgartiring (Logistika moliya → Kirim-chiqim: bekor qilib qayta yozing)` };
+    const when = old.map((x) => paid.get(x.id)).find(Boolean);
+    if (when) return { error: `${c.title} Logistika moliyada to'langan (${when}) — summani o'sha yozuv orqali o'zgartiring (Logistika moliya → Kirim-chiqim: bekor qilib qayta yozing)` };
     costs.push({
       title: c.title, ids: old.map((x) => x.id), single: old.length === 1 ? old[0]!.id : null, amount: want,
       kind: old.length && old.every((x) => x.kind === old[0]!.kind) ? old[0]!.kind : c.kind,
@@ -252,7 +252,7 @@ export async function updateLedgerRow(kind: LedgerKind, id: string, d: LedgerEdi
         apply: (tx, c) => applyCosts(tx, plan, { date: c.date, driverId: c.driverId, vehicleId: c.vehicleId ?? r.vehicleId, tripId: null, entryId: id, label: `qo'lda qator ${c.docNo}` }, userId),
       });
       if ("error" in res) return res;
-      return { ok: true, note: `${res.docNo} saqlandi${res.reapprove ? " — haq ish boshqaruvchi tasdig'iga qaytdi" : ""}` };
+      return { ok: true, note: `Qator saqlandi${res.reapprove ? " — haq ish boshqaruvchi tasdig'iga qaytdi" : ""}` };
     }
     if (kind === "trip") return await updateTripRow(r, d, plan, userId, canPay, !!opts.silent);
     if (!plan.fuel && !plan.costs.length) return { ok: true, note: "O'zgarish yo'q" };
@@ -311,5 +311,5 @@ async function updateTripRow(r: LedgerRow, d: LedgerEditInput, plan: Plan, userI
     });
   }
   if (!changed && !payChanged) return { ok: true, note: "O'zgarish yo'q" };
-  return { ok: true, note: `${r.no} saqlandi${payChanged ? " — haq ish boshqaruvchi tasdig'iga yuborildi" : ""}` };
+  return { ok: true, note: `Reys saqlandi${payChanged ? " — haq ish boshqaruvchi tasdig'iga yuborildi" : ""}` };
 }

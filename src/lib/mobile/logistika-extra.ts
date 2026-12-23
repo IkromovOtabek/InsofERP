@@ -25,7 +25,7 @@ import { ecoEnabled, normalizePhone } from "@/lib/eco/client";
 import { ecoLabel } from "@/lib/eco/labels";
 import { pullTripFromEco, pushTripStatus, pushTripToEco } from "@/lib/eco/sync";
 import { approveDriverInEco, linkDriverToEco } from "@/lib/eco/driver-link";
-import { date, dateRu, dateTime, deliveryAt, fmtNum, money, moneyShort, opAt } from "@/lib/format";
+import { date, dateRu, dateTime, deliveryAt, fmtNum, money, moneyShort, noSerial, opAt, tripAt } from "@/lib/format";
 import { unitLabel, unitShort } from "@/lib/unit";
 import type { FuelType, Role, TripStatus } from "@/generated/prisma";
 import type { MobileUser } from "./auth";
@@ -62,6 +62,8 @@ const dm = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getM
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 /** Ro'yxat qatoridagi vaqt — nuqtali «09.11.2026 14:32» (ECO qatorlarni shu sanadan kunlarga guruhlaydi). */
 const dtRu = (d: Date) => `${dateRu(d)} ${hhmm(d)}`;
+/** Reys nomi (raqam o'rnida) — qisqa «09.11 14:32», telefon qatoriga sig'adi; ECO shundan ham kunlarga guruhlaydi. */
+const dtShort = (d: Date) => `${dm(d)} ${hhmm(d)}`;
 
 /** Zod xatosi → bitta o'zbekcha satr (`lib/action.ts` `parseForm` bilan bir xil uslub). */
 const ZOD_DEFAULT = /^(required|invalid|expected|too (small|big)|string must|number must|array must|unrecognized)/i;
@@ -245,7 +247,7 @@ async function vehiclesList(title: string, q?: string, filter?: string): Promise
         drivers: { where: { isActive: true }, select: { fullName: true } },
         trips: {
           where: { OR: [{ status: { in: ACTIVE_TRIP } }, { deliveredAt: { gte: new Date(Date.now() - 3 * 3600_000) } }, { createdAt: { gte: monthFrom } }] },
-          select: { deliveryNoteNo: true, status: true, deliveredAt: true, returnedAt: true, createdAt: true },
+          select: { status: true, deliveredAt: true, returnedAt: true, createdAt: true },
           orderBy: { createdAt: "desc" },
         },
         fuelLogs: { where: { date: { gte: monthFrom }, cancelledAt: null }, select: { amount: true } },
@@ -283,7 +285,7 @@ async function vehiclesList(title: string, q?: string, filter?: string): Promise
       return {
         id: v.id,
         title: `${v.plate} · ${VEHICLE_TYPE[v.type] ?? v.type}${capText(v) ? ` · ${capText(v)}` : ""}`,
-        subtitle: [v.drivers.map((d) => d.fullName).join(", ") || "haydovchi biriktirilmagan", current ? current.deliveryNoteNo : null, v.statusNote, ...warn].filter(Boolean).join(" · "),
+        subtitle: [v.drivers.map((d) => d.fullName).join(", ") || "haydovchi biriktirilmagan", current ? `reys ${dtRu(current.createdAt)}` : null, v.statusNote, ...warn].filter(Boolean).join(" · "),
         right: costSum ? `${month} reys · ${moneyShort(costSum)}` : `${month} reys`,
         status: VEHICLE_LIVE[live].label,
         tone: crit ? "danger" : warn.length ? "warning" : COLOR_TONE[VEHICLE_LIVE[live].color],
@@ -300,7 +302,7 @@ async function fuelList(title: string, q?: string, filter?: string): Promise<Mob
   const p = logiPeriod(filter, "month");
   const logs = await db.fuelLog.findMany({
     where: { date: { gte: p.from, lt: p.to }, ...(q ? { OR: [{ vehicle: { plate: { contains: q, mode: "insensitive" } } }, { driver: { fullName: { contains: q, mode: "insensitive" } } }, { station: { contains: q, mode: "insensitive" } }] } : {}) },
-    include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } } },
+    include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } },
     orderBy: { date: "desc" },
   });
   // Bekor qilingan zapravka ro'yxatda «Bekor qilingan» bo'lib qoladi, lekin jamiga kirmaydi
@@ -313,7 +315,7 @@ async function fuelList(title: string, q?: string, filter?: string): Promise<Mob
     rows: logs.slice(0, TAKE).map((f) => ({
       id: f.id,
       title: `${f.vehicle.plate} · ${fmtNum(n(f.liters), 1)} l`,
-      subtitle: [opAt(f.date, f.createdAt, dateRu), FUEL_TYPE[f.fuelType], f.driver?.fullName, f.station, f.trip?.deliveryNoteNo, f.odometerKm != null ? `${fmtNum(f.odometerKm)} km` : null].filter(Boolean).join(" · "),
+      subtitle: [opAt(f.date, f.createdAt, dateRu), FUEL_TYPE[f.fuelType], f.driver?.fullName, f.station, f.trip ? `reys ${dtRu(tripAt(f.trip))}` : null, f.odometerKm != null ? `${fmtNum(f.odometerKm)} km` : null].filter(Boolean).join(" · "),
       right: money(n(f.amount)),
       ...(f.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : { tone: "info" as Tone }),
     })),
@@ -326,7 +328,7 @@ async function expensesList(title: string, q?: string, filter?: string): Promise
   const p = logiPeriod(filter, "month");
   const rows = await db.transportExpense.findMany({
     where: { date: { gte: p.from, lt: p.to }, ...(q ? { OR: [{ vehicle: { plate: { contains: q, mode: "insensitive" } } }, { driver: { fullName: { contains: q, mode: "insensitive" } } }, { note: { contains: q, mode: "insensitive" } }] } : {}) },
-    include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } } },
+    include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } },
     orderBy: { date: "desc" },
   });
   const ok = rows.filter((e) => !e.cancelledAt);
@@ -337,7 +339,7 @@ async function expensesList(title: string, q?: string, filter?: string): Promise
     rows: rows.slice(0, TAKE).map((e) => ({
       id: e.id,
       title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` · ${e.vehicle.plate}` : ""}`,
-      subtitle: [opAt(e.date, e.createdAt, dateRu), e.driver?.fullName, e.trip?.deliveryNoteNo, e.note].filter(Boolean).join(" · "),
+      subtitle: [opAt(e.date, e.createdAt, dateRu), e.driver?.fullName, e.trip ? `reys ${dtRu(tripAt(e.trip))}` : null, noSerial(e.note)].filter(Boolean).join(" · "),
       right: money(n(e.amount)),
       ...(e.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : { tone: "warning" as Tone }),
     })),
@@ -365,8 +367,8 @@ async function waybillsList(title: string, q?: string, filter?: string): Promise
     key: "waybills", title,
     rows: trips.map((t) => ({
       id: t.id,
-      title: `${t.deliveryNoteNo} · ${t.order.customer.name}`,
-      subtitle: [t.vehicle.plate, t.driver.fullName, [...new Set(t.order.items.map((i) => i.product.code ?? i.product.name))].join(", "), t.loadedAt ? `yuklandi ${dtRu(t.loadedAt)}` : null, t.receiverName ? `qabul: ${t.receiverName}` : null].filter(Boolean).join(" · "),
+      title: `${dtShort(t.createdAt)} · ${t.order.customer.name}`,
+      subtitle: [t.ttn ? `TTN ${t.ttn}` : null, t.vehicle.plate, t.driver.fullName, [...new Set(t.order.items.map((i) => i.product.code ?? i.product.name))].join(", "), t.loadedAt ? `yuklandi ${dtRu(t.loadedAt)}` : null, t.receiverName ? `qabul: ${t.receiverName}` : null].filter(Boolean).join(" · "),
       right: `${fmtNum(n(t.qtyM3), 1)} ${unitShort(orderUnit(t.order.items))}`,
       status: TRIP_PHASE[tripPhase(t)].label,
       tone: tripTone(t),
@@ -417,7 +419,7 @@ async function deliveriesList(title: string, q?: string, filter?: string): Promi
       const openIssue = t.issues.some((i) => !i.resolvedAt);
       return {
         id: t.id,
-        title: `${t.deliveryNoteNo} · ${t.order.customer.name}`,
+        title: t.order.customer.name,
         subtitle: [t.vehicle.plate, t.driver.fullName, t.receiverName ? `qabul: ${t.receiverName}` : null, t.deliveredAt ? dtRu(t.deliveredAt) : null, n(t.returnedQty) > 0 ? `qaytgan ${fmtNum(n(t.returnedQty), 1)}` : null, t.issues.length ? `${t.issues.length} muammo` : null].filter(Boolean).join(" · "),
         right: `${fmtNum(a, 1)} / ${fmtNum(n(t.qtyM3), 1)} ${unitShort(orderUnit(t.order.items))}`,
         status: t.closedAt ? "Yopilgan" : "Yopilmagan",
@@ -492,7 +494,7 @@ export async function tripsList(user: MobileUser, title: string, q?: string, fil
       },
       orderBy: { createdAt: "desc" }, take: TAKE, include: { order: { include: { customer: true } }, driver: true, vehicle: true },
     }).then((list) => list.map((t): HomeRow => ({
-      id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`,
+      id: t.id, title: `${dtShort(t.createdAt)} · ${t.order.customer.name}`,
       subtitle: `${t.driver.fullName} · ${t.vehicle.plate}${t.ecoStatus ? ` · ${ecoLabel(t.ecoStatus)?.label ?? t.ecoStatus}` : ""}`,
       right: `${n(t.qtyM3).toFixed(n(t.qtyM3) % 1 ? 1 : 0)} m³`, status: t.status, tone: t.ecoError ? "danger" : TRIP_TONE[t.status],
     }))),
@@ -636,8 +638,8 @@ export async function tripExtras(user: MobileUser, tripId: string): Promise<Trip
   // ── Xarajatlar (yoqilg'i + boshqa) ── bekor qilingani «Bekor qilingan» bo'lib qoladi, jamiga kirmaydi
   const cNames = await cancellerNames([...t.fuelLogs, ...t.expenses]);
   const costs = [
-    ...t.fuelLogs.map((f) => ({ id: `fuel:${f.id}`, at: f.date, createdAt: f.createdAt, title: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${fmtNum(n(f.liters), 1)} l`, note: f.note, amount: n(f.amount), cancel: cancelNote(f, cNames) })),
-    ...t.expenses.map((e) => ({ id: `expenses:${e.id}`, at: e.date, createdAt: e.createdAt, title: EXPENSE_KIND[e.kind], note: e.note, amount: n(e.amount), cancel: cancelNote(e, cNames) })),
+    ...t.fuelLogs.map((f) => ({ id: `fuel:${f.id}`, at: f.date, createdAt: f.createdAt, title: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${fmtNum(n(f.liters), 1)} l`, note: noSerial(f.note), amount: n(f.amount), cancel: noSerial(cancelNote(f, cNames)) })),
+    ...t.expenses.map((e) => ({ id: `expenses:${e.id}`, at: e.date, createdAt: e.createdAt, title: EXPENSE_KIND[e.kind], note: noSerial(e.note), amount: n(e.amount), cancel: noSerial(cancelNote(e, cNames)) })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const costSum = costs.filter((c) => !c.cancel).reduce((a, c) => a + c.amount, 0);
   if (costs.length) {
@@ -853,14 +855,14 @@ async function fuelFields(vehicleId?: string): Promise<FormField[]> {
   const [vehicles, drivers, trips, price] = await Promise.all([
     db.vehicle.findMany({ where: { isActive: true, ...(vehicleId ? { id: vehicleId } : {}) }, orderBy: { plate: "asc" }, include: { drivers: { where: { isActive: true }, select: { id: true } } } }),
     driverEmployees({ activeOnly: true }),
-    db.trip.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" }, ...(vehicleId ? { vehicleId } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, deliveryNoteNo: true, vehicleId: true, order: { select: { customer: { select: { name: true } } } } } }),
+    db.trip.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" }, ...(vehicleId ? { vehicleId } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true, vehicleId: true, order: { select: { customer: { select: { name: true } } } } } }),
     lastFuelPrice(),
   ]);
   const own = vehicleId ? vehicles[0] : undefined;
   return [
     ...(vehicleId ? [] : [{ name: "vehicleId", label: "Transport", type: "select" as const, required: true, options: vehicles.map((v) => ({ value: v.id, label: v.plate, extra: { ...(mainDriverOf(v) ? { driverId: mainDriverOf(v)!.id } : {}), ...(refuelDefault(v.fuelType) ? { fuelType: refuelDefault(v.fuelType)! } : {}) } })) }]),
     { name: "driverId", label: "Haydovchi", type: "select", value: own ? mainDriverOf(own)?.id : undefined, options: [{ value: "", label: "—" }, ...drivers.map((d) => ({ value: d.id, label: d.fullName }))] },
-    { name: "tripId", label: "Reys (oxirgi 7 kun)", type: "select", options: [{ value: "", label: "—" }, ...trips.map((t) => ({ value: t.id, label: `${t.deliveryNoteNo} · ${t.order.customer.name}`, extra: { vehicleId: t.vehicleId } }))], ...(vehicleId ? {} : { dependsOn: "vehicleId" }) },
+    { name: "tripId", label: "Reys (oxirgi 7 kun)", type: "select", options: [{ value: "", label: "—" }, ...trips.map((t) => ({ value: t.id, label: `${dtShort(t.createdAt)} · ${t.order.customer.name}`, extra: { vehicleId: t.vehicleId } }))], ...(vehicleId ? {} : { dependsOn: "vehicleId" }) },
     { name: "fuelType", label: "Yoqilg'i turi", type: "select", value: refuelDefault(own?.fuelType) ?? undefined, options: fuelTypeOptions, hint: "Bo'sh — transport kartasidagi tur («Dizel + metan» transportda tanlash shart)" },
     { name: "liters", label: "Litr", type: "number", required: true },
     { name: "pricePerL", label: "1 litr narxi, so'm", type: "number", required: true, value: price ? String(price) : undefined },
@@ -888,13 +890,13 @@ async function expenseFields(role: Role, vehicleId?: string): Promise<FormField[
   const [vehicles, drivers, trips] = await Promise.all([
     vehicleId ? Promise.resolve([]) : db.vehicle.findMany({ where: { isActive: true }, orderBy: { plate: "asc" }, select: { id: true, plate: true } }),
     driverEmployees({ activeOnly: true }),
-    db.trip.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" }, ...(vehicleId ? { vehicleId } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, deliveryNoteNo: true, vehicleId: true, order: { select: { customer: { select: { name: true } } } } } }),
+    db.trip.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" }, ...(vehicleId ? { vehicleId } : {}) }, orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true, vehicleId: true, order: { select: { customer: { select: { name: true } } } } } }),
   ]);
   return [
     ...head,
     ...(vehicleId ? [] : [{ name: "vehicleId", label: "Transport", type: "select" as const, options: [{ value: "", label: "—" }, ...vehicles.map((v) => ({ value: v.id, label: v.plate }))], hint: "Transport, haydovchi yoki reysdan biri" }]),
     { name: "driverId", label: "Haydovchi", type: "select", options: [{ value: "", label: "—" }, ...drivers.map((d) => ({ value: d.id, label: d.fullName }))] },
-    { name: "tripId", label: "Reys (oxirgi 7 kun)", type: "select", options: [{ value: "", label: "—" }, ...trips.map((t) => ({ value: t.id, label: `${t.deliveryNoteNo} · ${t.order.customer.name}`, extra: { vehicleId: t.vehicleId } }))], hint: "Reys tanlansa transport va haydovchi undan olinadi" },
+    { name: "tripId", label: "Reys (oxirgi 7 kun)", type: "select", options: [{ value: "", label: "—" }, ...trips.map((t) => ({ value: t.id, label: `${dtShort(t.createdAt)} · ${t.order.customer.name}`, extra: { vehicleId: t.vehicleId } }))], hint: "Reys tanlansa transport va haydovchi undan olinadi" },
     ...tail,
   ];
 }
@@ -906,7 +908,7 @@ async function vehicleDetail(user: MobileUser, id: string): Promise<MobileDetail
     where: { id },
     include: {
       drivers: { where: { isActive: true }, select: { id: true, fullName: true } },
-      trips: { orderBy: { createdAt: "desc" }, take: 30, include: { order: { select: { orderNo: true, customer: { select: { name: true } } } }, driver: { select: { fullName: true } } } },
+      trips: { orderBy: { createdAt: "desc" }, take: 30, include: { order: { select: { customer: { select: { name: true } } } }, driver: { select: { fullName: true } } } },
       fuelLogs: { orderBy: { date: "desc" }, take: 30, include: { driver: { select: { fullName: true } } } },
       expenses: { orderBy: { date: "desc" }, take: 30 },
       services: { orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 50, include: { createdBy: { select: { fullName: true } } } },
@@ -962,7 +964,7 @@ async function vehicleDetail(user: MobileUser, id: string): Promise<MobileDetail
     status: VEHICLE_LIVE[live].label,
     fields: [
       { label: "Joriy holat", value: `${VEHICLE_LIVE[live].label}${v.statusNote ? ` · ${v.statusNote}` : ""}`, tone: COLOR_TONE[VEHICLE_LIVE[live].color] },
-      ...(current ? [{ label: "Hozirgi reys", value: current.deliveryNoteNo }] : []),
+      ...(current ? [{ label: "Hozirgi reys", value: dtRu(current.createdAt) }] : []),
       { label: v.drivers.length > 1 ? "Haydovchilar (smena)" : "Haydovchi", value: v.drivers.map((d) => `${d.fullName}${v.drivers.length > 1 && d.id === mainDriverOf(v)?.id ? " (asosiy)" : ""}`).join(", ") || "biriktirilmagan", tone: v.drivers.length ? undefined : "warning" },
       ...(capText(v) ? [{ label: "Sig'im", value: capText(v) }] : []),
       ...(dual ? [
@@ -985,18 +987,18 @@ async function vehicleDetail(user: MobileUser, id: string): Promise<MobileDetail
       // Veb transport kartasi «Faoliyat» tabi (mexanik): shu oy yuk, reys, xarajat va foyda (`lib/vehicle-report.ts`)
       ...(await vehicleActivity(user, v.id)),
       ...(due.length ? [{ title: "Texnik xizmat muddati", empty: "", icon: "wrench", rows: due.map((d) => ({ id: d.serviceId, title: d.kind, subtitle: d.text, tone: (d.level === "crit" ? "danger" : "warning") as Tone })) }] : []),
-      { title: "Oxirgi reyslar", empty: "Reys yo'q", target: "trips", rows: v.trips.slice(0, 10).map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: `${t.driver.fullName} · ${t.loadedAt ? dtRu(t.loadedAt) : dtRu(t.createdAt)}`, right: fmtNum(n(t.qtyM3), 1), status: TRIP_PHASE[tripPhase(t)].label, tone: tripTone(t) })) },
+      { title: "Oxirgi reyslar", empty: "Reys yo'q", target: "trips", rows: v.trips.slice(0, 10).map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: `${t.driver.fullName} · ${t.loadedAt ? dtRu(t.loadedAt) : dtRu(t.createdAt)}`, right: fmtNum(n(t.qtyM3), 1), status: TRIP_PHASE[tripPhase(t)].label, tone: tripTone(t) })) },
       {
         title: "Yoqilg'i", empty: "Zapravka yozilmagan", icon: "droplets", ...(fuelOpen ? { target: "fuel" } : {}),
         rows: v.fuelLogs.slice(0, 10).map((f) => ({
-          id: f.id, title: `${fmtNum(n(f.liters), 1)} l · ${FUEL_TYPE[f.fuelType]}`, subtitle: [opAt(f.date, f.createdAt, dateRu), f.driver?.fullName, f.odometerKm != null ? `${fmtNum(f.odometerKm)} km` : null, f.cancelledAt ? `bekor qilindi: ${cancelNote(f, cNames)}` : null].filter(Boolean).join(" · "), right: money(n(f.amount)),
+          id: f.id, title: `${fmtNum(n(f.liters), 1)} l · ${FUEL_TYPE[f.fuelType]}`, subtitle: [opAt(f.date, f.createdAt, dateRu), f.driver?.fullName, f.odometerKm != null ? `${fmtNum(f.odometerKm)} km` : null, f.cancelledAt ? `bekor qilindi: ${noSerial(cancelNote(f, cNames))}` : null].filter(Boolean).join(" · "), right: money(n(f.amount)),
           ...(f.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : {}),
         })),
       },
       {
         title: "Boshqa xarajatlar", empty: "Xarajat yozilmagan", icon: "wallet", ...(expOpen ? { target: "expenses" } : {}),
         rows: v.expenses.slice(0, 10).map((e) => ({
-          id: e.id, title: EXPENSE_KIND[e.kind], subtitle: [opAt(e.date, e.createdAt, dateRu), e.note, e.cancelledAt ? `bekor qilindi: ${cancelNote(e, cNames)}` : null].filter(Boolean).join(" · "), right: money(n(e.amount)),
+          id: e.id, title: EXPENSE_KIND[e.kind], subtitle: [opAt(e.date, e.createdAt, dateRu), noSerial(e.note), e.cancelledAt ? `bekor qilindi: ${noSerial(cancelNote(e, cNames))}` : null].filter(Boolean).join(" · "), right: money(n(e.amount)),
           ...(e.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : {}),
         })),
       },
@@ -1007,7 +1009,7 @@ async function vehicleDetail(user: MobileUser, id: string): Promise<MobileDetail
           const next = [x.nextDueAt ? date(x.nextDueAt) : null, x.nextDueKm != null ? `${fmtNum(x.nextDueKm)} km` : null].filter(Boolean).join(" / ");
           return {
             id: `s${x.id}`, title: `${x.kind} · ${opAt(x.date, x.createdAt, dateRu)}`,
-            subtitle: [x.odometerKm != null ? `${fmtNum(x.odometerKm)} km` : null, next ? `keyingisi ${next}` : null, x.note, x.createdBy.fullName, x.cancelledAt ? `bekor qilindi: ${cancelNote(x, cNames)}` : null].filter(Boolean).join(" · "),
+            subtitle: [x.odometerKm != null ? `${fmtNum(x.odometerKm)} km` : null, next ? `keyingisi ${next}` : null, noSerial(x.note), x.createdBy.fullName, x.cancelledAt ? `bekor qilindi: ${noSerial(cancelNote(x, cNames))}` : null].filter(Boolean).join(" · "),
             right: x.cost != null ? money(n(x.cost)) : undefined,
             ...(x.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : lv ? { status: lv.level === "crit" ? "O'tgan" : "Yaqin", tone: (lv.level === "crit" ? "danger" : "warning") as Tone } : {}),
           };
@@ -1023,10 +1025,11 @@ const cancelForm = (hint: string): FormField[] => [{ name: "reason", label: "Sab
 
 /** Zapravka kartochkasi — yozuv va xato bo'lsa bekor qilish (veb «Yoqilg'i» jadvalidagi «Bekor qilish» tugmasi). */
 async function fuelDetail(user: MobileUser, id: string): Promise<MobileDetail> {
-  const f = await db.fuelLog.findUnique({ where: { id }, include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } }, } });
+  const f = await db.fuelLog.findUnique({ where: { id }, include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } } });
   if (!f) throw new ListError("NOT_FOUND", "Zapravka topilmadi", 404);
   const by = await db.user.findUnique({ where: { id: f.createdById }, select: { fullName: true } });
-  const cancel = cancelNote(f, await cancellerNames([f]));
+  const cancel = noSerial(cancelNote(f, await cancellerNames([f])));
+  const note = noSerial(f.note);
   return {
     key: "fuel", id: f.id, title: `Zapravka · ${f.vehicle.plate}`, subtitle: opAt(f.date, f.createdAt, dateRu),
     ...(cancel ? { status: CANCELLED_LABEL } : {}),
@@ -1037,9 +1040,9 @@ async function fuelDetail(user: MobileUser, id: string): Promise<MobileDetail> {
       { label: "1 litr narxi", value: money(n(f.pricePerL)) },
       ...(f.odometerKm != null ? [{ label: "Probeg", value: `${fmtNum(f.odometerKm)} km` }] : []),
       ...(f.driver ? [{ label: "Haydovchi", value: f.driver.fullName }] : []),
-      ...(f.trip ? [{ label: "Reys", value: f.trip.deliveryNoteNo }] : []),
+      ...(f.trip ? [{ label: "Reys", value: dtRu(tripAt(f.trip)) }] : []),
       ...(f.station ? [{ label: "Zapravka", value: f.station }] : []),
-      ...(f.note ? [{ label: "Izoh", value: f.note }] : []),
+      ...(note ? [{ label: "Izoh", value: note }] : []),
       { label: "Kim yozdi", value: `${by?.fullName ?? "—"} · ${dateTime(f.createdAt)}` },
     ],
     sections: [],
@@ -1048,10 +1051,11 @@ async function fuelDetail(user: MobileUser, id: string): Promise<MobileDetail> {
 }
 
 async function expenseDetail(user: MobileUser, id: string): Promise<MobileDetail> {
-  const e = await db.transportExpense.findUnique({ where: { id }, include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { deliveryNoteNo: true } } } });
+  const e = await db.transportExpense.findUnique({ where: { id }, include: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } }, trip: { select: { createdAt: true, deliveredAt: true } } } });
   if (!e) throw new ListError("NOT_FOUND", "Xarajat topilmadi", 404);
   const by = await db.user.findUnique({ where: { id: e.createdById }, select: { fullName: true } });
-  const cancel = cancelNote(e, await cancellerNames([e]));
+  const cancel = noSerial(cancelNote(e, await cancellerNames([e])));
+  const note = noSerial(e.note);
   return {
     key: "expenses", id: e.id, title: EXPENSE_KIND[e.kind], subtitle: opAt(e.date, e.createdAt, dateRu),
     ...(cancel ? { status: CANCELLED_LABEL } : {}),
@@ -1060,8 +1064,8 @@ async function expenseDetail(user: MobileUser, id: string): Promise<MobileDetail
       { label: "Summa", value: money(n(e.amount)) },
       ...(e.vehicle ? [{ label: "Transport", value: e.vehicle.plate }] : []),
       ...(e.driver ? [{ label: "Haydovchi", value: e.driver.fullName }] : []),
-      ...(e.trip ? [{ label: "Reys", value: e.trip.deliveryNoteNo }] : []),
-      ...(e.note ? [{ label: "Izoh", value: e.note }] : []),
+      ...(e.trip ? [{ label: "Reys", value: dtRu(tripAt(e.trip)) }] : []),
+      ...(note ? [{ label: "Izoh", value: note }] : []),
       { label: "Kim yozdi", value: `${by?.fullName ?? "—"} · ${dateTime(e.createdAt)}` },
     ],
     sections: [],
@@ -1127,7 +1131,7 @@ async function siteDetail(user: MobileUser, id: string): Promise<MobileDetail> {
     ],
     sections: [
       { title: "Buyurtmalar", empty: "Zayavka yo'q", target: "orders", rows: s.orders.slice(0, 20).map((o) => { const l = orderLogistics(o); return { id: o.id, title: deliveryAt(o.deliveryDate, o.deliveryTime), subtitle: o.items.map((i) => i.product.name).join(", "), right: fmtNum(l.total, 1), status: ORDER_LOGI[l.status].label, tone: l.problem || l.late ? "danger" as Tone : COLOR_TONE[ORDER_LOGI[l.status].color] }; }) },
-      { title: "Yetkazib berish tarixi", empty: "Reys yo'q", target: "trips", rows: trips.slice(0, 20).map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.vehicle.plate}`, subtitle: [t.driver.fullName, t.receiverName ? `qabul: ${t.receiverName}` : null, t.deliveredAt ? dtRu(t.deliveredAt) : null].filter(Boolean).join(" · "), right: `${t.acceptedQty != null ? `${fmtNum(n(t.acceptedQty), 1)} / ` : ""}${fmtNum(n(t.qtyM3), 1)}`, status: TRIP_PHASE[tripPhase(t)].label, tone: tripTone(t) })) },
+      { title: "Yetkazib berish tarixi", empty: "Reys yo'q", target: "trips", rows: trips.slice(0, 20).map((t) => ({ id: t.id, title: t.vehicle.plate, subtitle: [dtRu(tripAt(t)), t.driver.fullName, t.receiverName ? `qabul: ${t.receiverName}` : null].filter(Boolean).join(" · "), right: `${t.acceptedQty != null ? `${fmtNum(n(t.acceptedQty), 1)} / ` : ""}${fmtNum(n(t.qtyM3), 1)}`, status: TRIP_PHASE[tripPhase(t)].label, tone: tripTone(t) })) },
     ],
     actions: can(user, "site.save") ? [{ id: "site.save", label: "Obyekt kartasini tahrirlash", tone: "brand", form: await siteFormFields(s) }] : [],
   };
@@ -1143,7 +1147,7 @@ async function reportDetail(user: MobileUser, id: string): Promise<MobileDetail>
     logisticsReport(p.from, p.to),
     db.trip.findMany({
       where: { status: "DELIVERED", deliveredAt: { gte: p.from, lt: p.to } },
-      select: { id: true, deliveryNoteNo: true, qtyM3: true, acceptedQty: true, returnedQty: true, closedAt: true, deliveredAt: true, order: { select: { customer: { select: { name: true } } } } },
+      select: { id: true, qtyM3: true, acceptedQty: true, returnedQty: true, closedAt: true, deliveredAt: true, order: { select: { customer: { select: { name: true } } } } },
       orderBy: { deliveredAt: "desc" },
     }),
   ]);
@@ -1185,7 +1189,7 @@ async function reportDetail(user: MobileUser, id: string): Promise<MobileDetail>
     ],
     sections: [
       { title: "Boshqa davr", empty: "", target: "logi-report", icon: "calendar-days", rows: PERIODS.filter((x) => x.key !== p.key).map((x) => ({ id: x.key, title: logiPeriod(x.key).label })) },
-      ...(open.length ? [{ title: "Yopilmagan reyslar", empty: "", target: "trips", rows: open.slice(0, 15).map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: t.deliveredAt ? dtRu(t.deliveredAt) : undefined, right: `${fmtNum(n(t.acceptedQty ?? t.qtyM3), 1)} / ${fmtNum(n(t.qtyM3), 1)}`, tone: "warning" as Tone })) }] : []),
+      ...(open.length ? [{ title: "Yopilmagan reyslar", empty: "", target: "trips", rows: open.slice(0, 15).map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: t.deliveredAt ? dtRu(t.deliveredAt) : undefined, right: `${fmtNum(n(t.acceptedQty ?? t.qtyM3), 1)} / ${fmtNum(n(t.qtyM3), 1)}`, tone: "warning" as Tone })) }] : []),
       { title: "Kunlar bo'yicha", empty: "Bu davrda reys yo'q", icon: "chart-column", chart: bars, rows: days.map((d) => ({ id: d.day, title: d.day.split("-").reverse().join("."), subtitle: `${d.delivered} reys · o'z vaqtida ${onTimePct(d) ?? "—"}%`, right: `${fmtNum(d.m3, 1)} m³` })) },
       { title: "Transport bandligi", empty: "Transport yo'q", target: "vehicles", chart: utilChart, rows: rep.byVehicle.slice(0, 20).map((v) => ({ id: v.id, title: v.plate, subtitle: `${v.trips} reys · ${fmtNum(v.km, 0)} km · ${moneyShort(v.fuel + v.other)}${v.m3 ? ` · 1 m³ ga ${moneyShort((v.fuel + v.other) / v.m3)}` : ""}`, right: `${v.utilization}%`, tone: (v.utilization >= 80 ? "success" : v.utilization >= 40 ? "warning" : "info") as Tone })) },
       {
@@ -1215,7 +1219,7 @@ export function logisticsHomeSections(d: LogisticsDashboard): HomeSection[] {
       rows: d.vehicles.filter((v) => v.live !== "INACTIVE").map((v) => ({
         id: v.id,
         title: `${v.plate} · ${VEHICLE_TYPE[v.type] ?? v.type}${v.capacity ? ` · ${v.capacity} m³` : ""}`,
-        subtitle: [v.driver ?? "haydovchisiz", `${v.todayTrips} reys`, `bandlik ${Math.round((v.busyMin / shift) * 100)}%`, v.trip?.noteNo, v.statusNote, v.docs === "crit" ? "hujjat o'tgan" : null].filter(Boolean).join(" · "),
+        subtitle: [v.driver ?? "haydovchisiz", `${v.todayTrips} reys`, `bandlik ${Math.round((v.busyMin / shift) * 100)}%`, v.trip ? `reys ${dtRu(v.trip.at)}` : null, v.statusNote, v.docs === "crit" ? "hujjat o'tgan" : null].filter(Boolean).join(" · "),
         status: VEHICLE_LIVE[v.live].label,
         tone: v.docs === "crit" ? "danger" as Tone : COLOR_TONE[VEHICLE_LIVE[v.live].color],
       })),
@@ -1367,7 +1371,7 @@ export async function runLogiAction(user: MobileUser, action: string, id: string
       const qtyM3 = numOf(payload, "qtyM3");
       if (!textOf(payload, "vehicleId")) fail("Texnika tanlanmagan");
       if (!textOf(payload, "driverId")) fail("Haydovchi tanlanmagan");
-      let r: { id: string; deliveryNoteNo: string; loaded?: boolean; warn?: string };
+      let r: { id: string; loaded?: boolean; warn?: string };
       try {
         r = await createTrip({ orderId: id, vehicleId: textOf(payload, "vehicleId"), driverId: textOf(payload, "driverId"), qtyM3, note: textOf(payload, "note") || null, plannedAt: plannedAtOf(payload, o.deliveryDate), driverReason: textOf(payload, "driverReason") || null, ttn: textOf(payload, "ttn") || null }, user.id);
       } catch (e) { if (e instanceof ListError) throw e; return fail((e as Error).message); }
@@ -1375,10 +1379,10 @@ export async function runLogiAction(user: MobileUser, action: string, id: string
       const extra = r.warn ? ` ${r.warn}` : r.loaded ? " TTN bilan yuklandi — skladdan chiqdi." : "";
       if (ecoEnabled()) {
         const push = await pushTripToEco(r.id);
-        if (push.error) return `${r.deliveryNoteNo} ochildi. ${push.error}${extra}`;
+        if (push.error) return `Reys ochildi. ${push.error}${extra}`;
         if (r.loaded) await pushTripStatus(r.id, "LOADING");
       }
-      return `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi.${extra}`;
+      return `Reys ochildi va haydovchi ilovasiga yuborildi.${extra}`;
     }
     case "vehicle.edit": {
       done(await saveVehicleRecord(id, parse(vehicleSchema, withShiftDrivers((payload ?? {}) as Record<string, unknown>)), user.id));

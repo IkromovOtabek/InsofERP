@@ -5,8 +5,11 @@
  * Panel — `components/drill-panel.tsx`, URL'da `?drill=<qator kaliti>&m=<oy>` (oy yo'q — davr jami).
  */
 
-/** Katakni tashkil qilgan bitta yozuv: kassa yozuvi, reys/zayavka, vedomost, sklad harakati… `amount` — jadvaldagi ishora bilan. */
-export type DrillItem = { date: Date | null; title: string; sub?: string; amount: number; href?: string };
+/**
+ * Katakni tashkil qilgan bitta yozuv: kassa yozuvi, reys/zayavka, vedomost, sklad harakati… `amount` — jadvaldagi ishora bilan.
+ * `when` — Sana ustunidagi matn (soati bilan, `opAt`); berilmasa — `date` ning kuni.
+ */
+export type DrillItem = { date: Date | null; when?: string; title: string; sub?: string; amount: number; href?: string };
 
 /** Jami qatorning tarkibi (Yalpi foyda = Daromad + Tannarx…): har biri o'z navbatida bosiladi. */
 export type DrillPart = { key: string; label: string; value: number };

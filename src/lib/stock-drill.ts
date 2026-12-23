@@ -97,8 +97,8 @@ export async function stockDrill(o: { materialId?: string; productId?: string; f
   };
 }
 
-/** Kirim qatori — panelda bitta bo'lak: «05.11.2026 · KR-… · Ta'minotchi · TTN … · 4 dona × 85 000». */
-type ReceiptPick = { qty: number; price: number; vat: number; receipt: { id: string; docNo: string; date: Date; waybillNo: string | null; supplier: { name: string } } };
+/** Kirim qatori — panelda bitta bo'lak: «05.11.2026 · Ta'minotchi · TTN … · 4 dona × 85 000». */
+type ReceiptPick = { qty: number; price: number; vat: number; receipt: { id: string; date: Date; waybillNo: string | null; supplier: { name: string } } };
 const dmy = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
 
 /**
@@ -118,7 +118,7 @@ export async function stockIssueDrill(ref: string, o: { receiptHref: boolean }):
   const recs = await db.goodsReceiptItem.findMany({
     where: { materialId: { in: ids }, receipt: { cancelledAt: null, date: { lte: first.date } } },
     orderBy: [{ receipt: { date: "desc" } }, { receipt: { createdAt: "desc" } }], take: 60 * ids.length,
-    select: { materialId: true, qty: true, price: true, vatAmount: true, receipt: { select: { id: true, docNo: true, date: true, waybillNo: true, supplier: { select: { name: true } } } } },
+    select: { materialId: true, qty: true, price: true, vatAmount: true, receipt: { select: { id: true, date: true, waybillNo: true, supplier: { select: { name: true } } } } },
   });
   const byMat = new Map<string, ReceiptPick[]>();
   for (const r of recs) {
@@ -137,7 +137,7 @@ export async function stockIssueDrill(ref: string, o: { receiptHref: boolean }):
     }
     const sub = picks.length
       ? picks.map((r) => [
-          `Kirim ${dmy(r.receipt.date)}`, r.receipt.docNo, r.receipt.supplier.name,
+          `Kirim ${dmy(r.receipt.date)}`, r.receipt.supplier.name,
           r.receipt.waybillNo ? (/^ttn/i.test(r.receipt.waybillNo) ? r.receipt.waybillNo : `TTN ${r.receipt.waybillNo}`) : null,
           `${fmtNum(r.qty, 3)} ${u} × ${fmtNum(r.price)}${r.vat > 0 ? " + QQS" : ""}`,
         ].filter(Boolean).join(" · ")).join("; ")

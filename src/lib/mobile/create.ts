@@ -1163,7 +1163,7 @@ export async function mobileCreate(user: MobileUser, key: string, payload: unkno
         amount: d.amount, note: d.note, urgent: !!d.urgent, photo, clientToken: typeof d.clientToken === "string" ? d.clientToken : null,
       }, user.id);
       if (r.error || !r.id) throw new Error(r.error ?? "Saqlanmadi");
-      return { key: "kirim", id: r.id, message: r.existed ? `${r.docNo} allaqachon yuborilgan` : "So'rov yuborildi — ish boshqaruvchi tasdig'ini kutmoqda" };
+      return { key: "kirim", id: r.id, message: r.existed ? "Bu so'rov allaqachon yuborilgan" : "So'rov yuborildi — ish boshqaruvchi tasdig'ini kutmoqda" };
     }
 
     if (key === "orders") {
@@ -1358,10 +1358,10 @@ export async function mobileCreate(user: MobileUser, key: string, payload: unkno
     const extra = r.warn ? ` ${r.warn}` : r.loaded ? " TTN bilan yuklandi — skladdan chiqdi." : "";
     if (ecoEnabled()) {
       const push = await pushTripToEco(r.id);
-      if (push.error) return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi. ${push.error}${extra}` };
+      if (push.error) return { key: "trips", id: r.id, message: `Reys ochildi. ${push.error}${extra}` };
       if (r.loaded) await pushTripStatus(r.id, "LOADING");
     }
-    return { key: "trips", id: r.id, message: `${r.deliveryNoteNo} ochildi va haydovchi ilovasiga yuborildi.${extra}` };
+    return { key: "trips", id: r.id, message: `Reys ochildi va haydovchi ilovasiga yuborildi.${extra}` };
   } catch (e) {
     if (e instanceof ListError) throw e;
     // Prisma xatosi (so'rov, ustun, constraint tafsiloti) mijozga ko'rsatilmaydi — faqat jurnalga.

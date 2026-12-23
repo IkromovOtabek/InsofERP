@@ -14,7 +14,7 @@ type BadgeColor = NonNullable<React.ComponentProps<typeof Badge>["color"]>;
 
 /** Serverdan keladigan faol reys — sanalar ISO satr, bosqich va kechikish tayyor matn (bu fayl faqat chizadi). */
 export type FleetTrip = {
-  id: string; noteNo: string; plate: string; driver: string; driverPhone: string | null;
+  id: string; /** GPS kaliti (`ref`) */ noteNo: string; /** reys sana-vaqti — ro'yxatda shu ko'rinadi */ when: string; plate: string; driver: string; driverPhone: string | null;
   customer: string; address: string;
   phase: { label: string; color: BadgeColor }; onRoad: boolean;
   plannedAt: string | null;
@@ -173,7 +173,7 @@ export function FleetMap({ trips, isToday, gpsError }: { trips: FleetTrip[]; isT
                     <div className="min-w-0">
                       <div className="font-semibold tabular text-slate-900">{t.plate}</div>
                       <div className="truncate text-xs text-slate-500">{t.driver}</div>
-                      <Link href={`/trips/${t.id}`} prefetch={false} onClick={(e) => e.stopPropagation()} className="text-xs tabular text-slate-500 hover:text-slate-900 hover:underline">{t.noteNo}</Link>
+                      <Link href={`/trips/${t.id}`} prefetch={false} onClick={(e) => e.stopPropagation()} className="text-xs tabular text-slate-500 hover:text-slate-900 hover:underline">{t.when}</Link>
                     </div>
                     <div className="min-w-0">
                       <div className="truncate font-medium text-slate-900">{t.customer}</div>

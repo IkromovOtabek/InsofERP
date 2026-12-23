@@ -68,10 +68,10 @@ export function DrillPanel({ drill, closeHref, partHref }: { drill: Drill; close
                   {drill.items.length === 0 && <tr><td colSpan={3} className="px-4 py-6 text-center text-sm text-slate-500">Bu katakka yozuv tushmagan.</td></tr>}
                   {drill.items.map((it, k) => (
                     <Tr key={k}>
-                      <Td className="hidden whitespace-nowrap text-slate-500 sm:table-cell">{it.date ? date(it.date) : "—"}</Td>
+                      <Td className="hidden whitespace-nowrap text-slate-500 sm:table-cell">{it.when ?? (it.date ? date(it.date) : "—")}</Td>
                       <Td>
                         {it.href ? <Link href={it.href} className="drill-link font-medium text-slate-900 hover:underline">{it.title}</Link> : <span className="font-medium text-slate-900">{it.title}</span>}
-                        <div className="text-[12px] text-slate-500">{it.date && <span className="sm:hidden">{date(it.date)}{it.sub ? " · " : ""}</span>}{it.sub}</div>
+                        <div className="text-[12px] text-slate-500">{it.date && <span className="sm:hidden">{it.when ?? date(it.date)}{it.sub ? " · " : ""}</span>}{it.sub}</div>
                       </Td>
                       <Td right className={cn("whitespace-nowrap font-semibold", it.amount < 0 && "text-red-600")}>{fmt(it.amount)}</Td>
                     </Tr>

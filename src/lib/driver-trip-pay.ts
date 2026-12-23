@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { nextNo } from "@/lib/numbering";
 import { notifyAfter, notifyRoles, notifyUsers } from "@/lib/notify";
 import { tripPayKm } from "@/lib/trip-summary";
-import { fmtNum, money } from "@/lib/format";
+import { dateTime, fmtNum, money, tripAt } from "@/lib/format";
 
 /**
  * Haydovchi tabeli va reys haqi (dispetcher).
@@ -99,7 +99,7 @@ export function fuelNormText(r: { fuelNorm: number | null; fuelUnit: string; gas
 }
 
 const TRIP_PAY_SELECT = {
-  id: true, deliveryNoteNo: true, status: true, deliveredAt: true, arrivedAt: true, unloadingAt: true, distanceKm: true, summaryAt: true,
+  id: true, status: true, deliveredAt: true, arrivedAt: true, unloadingAt: true, distanceKm: true, summaryAt: true,
   loadedAt: true, departedAt: true, pricedAt: true, driverId: true, vehicle: { select: { type: true } }, order: { select: { distanceKm: true } },
 } as const;
 
@@ -121,7 +121,7 @@ export async function snapshotTripPay(tripId: string, opts: { notify?: boolean }
   if (opts.notify !== false && t.deliveredAt && t.deliveredAt >= PAY_SINCE) {
     notifyAfter(() => notifyRoles(PRICER_ROLES, {
       type: "TRIP_UNPRICED",
-      title: `Narx belgilanmagan reys: ${t.deliveryNoteNo}`,
+      title: `Narx belgilanmagan reys: ${dateTime(t.deliveredAt!)}`,
       body: `${t.driver.fullName} · ${Math.round(km)} km${isMixer && wait ? ` · kutish ${wait} daq` : ""} · taklif ${money(suggested)}`,
       link: { key: "trip-pay", id: t.id },
     }));
@@ -170,7 +170,7 @@ export async function unpricedCount(): Promise<number> {
 }
 
 export type PayTripRow = {
-  id: string; no: string; deliveredAt: Date; driverId: string; driver: string; plate: string; vehicleType: string;
+  id: string; deliveredAt: Date; driverId: string; driver: string; plate: string; vehicleType: string;
   customer: string; km: number; waitMin: number | null; drumTurns: number | null; workHours: number | null;
   suggested: number; suggestText: string; amount: number | null; pricedAt: Date | null; note: string | null;
   payType: DriverPayType | null; approvedAt: Date | null; rejectReason: string | null;
@@ -205,7 +205,7 @@ export async function payTrips(where: object, take = 500): Promise<PayTripRow[]>
     const isMixer = r.vehicle.type === "MIXER";
     const hours = r.workHours != null ? Number(r.workHours) : autoDrumHours(r, r.vehicle.type);
     return {
-      id: r.id, no: r.deliveryNoteNo, deliveredAt: r.deliveredAt!, driverId: r.driverId, driver: r.driver.fullName, plate: r.vehicle.plate, vehicleType: r.vehicle.type,
+      id: r.id, deliveredAt: r.deliveredAt!, driverId: r.driverId, driver: r.driver.fullName, plate: r.vehicle.plate, vehicleType: r.vehicle.type,
       customer: r.order.customer.name, km, waitMin: wait, drumTurns: r.drumTurns, workHours: hours,
       suggested: r.paySuggested != null ? Number(r.paySuggested) : suggestPay(tariff, km, wait, isMixer),
       suggestText: suggestText(tariff, km, wait, isMixer),
@@ -232,7 +232,7 @@ export async function priceTrip(tripId: string, amount: number, note: string | n
   if (!(PAY_TYPES as readonly string[]).includes(payType)) return { error: "To'lov turini tanlang: naqd yoki oylik" };
   const t = await db.trip.findUnique({
     where: { id: tripId },
-    select: { status: true, deliveredAt: true, payAmount: true, pricedAt: true, payNote: true, payType: true, payApprovedAt: true, deliveryNoteNo: true, driver: { select: { fullName: true } } },
+    select: { status: true, deliveredAt: true, payAmount: true, pricedAt: true, payNote: true, payType: true, payApprovedAt: true, createdAt: true, driver: { select: { fullName: true } } },
   });
   if (!t) return { error: "Reys topilmadi" };
   if (t.status !== "DELIVERED" || !t.deliveredAt) return { error: "Narx faqat yetkazilgan reysga qo'yiladi" };
@@ -248,7 +248,7 @@ export async function priceTrip(tripId: string, amount: number, note: string | n
     { payAmount: t.payAmount, pricedAt: t.pricedAt, payNote: t.payNote, payType: t.payType, payApprovedAt: t.payApprovedAt },
     { payAmount: amount, payNote: note, payType });
   if (!opts.silent) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
-    type: "TRIP_PAY_APPROVE", title: `Reys haqi tasdig'i: ${t.deliveryNoteNo}`,
+    type: "TRIP_PAY_APPROVE", title: `Reys haqi tasdig'i: ${dateTime(tripAt(t))}`,
     body: `${t.driver.fullName} · ${money(amount)} · ${PAY_TYPE_LABEL[payType].toLowerCase()} — tasdiqlang yoki rad eting`,
     link: { key: "trip-pay", id: tripId },
   }, { except: userId }));
@@ -312,7 +312,7 @@ export async function approveTripPays(tripIds: string[], userId: string): Promis
 export async function rejectTripPay(tripId: string, reason: string, userId: string): Promise<{ ok: true } | { error: string }> {
   const why = reason.trim().slice(0, 300);
   if (why.length < 3) return { error: "Rad etish sababini yozing" };
-  const t = await db.trip.findFirst({ where: { id: tripId, ...pendingApprovalWhere() }, select: { payAmount: true, payType: true, pricedAt: true, pricedById: true, deliveryNoteNo: true } });
+  const t = await db.trip.findFirst({ where: { id: tripId, ...pendingApprovalWhere() }, select: { payAmount: true, payType: true, pricedAt: true, pricedById: true, createdAt: true, deliveredAt: true } });
   if (!t) return { error: "Reys tasdiq kutayotganlar ichida yo'q — sahifani yangilang" };
   const r = await db.trip.updateMany({
     where: { id: tripId, pricedAt: t.pricedAt, payApprovedAt: null },
@@ -321,7 +321,7 @@ export async function rejectTripPay(tripId: string, reason: string, userId: stri
   if (!r.count) return { error: "Reys boshqa joyda o'zgartirildi — sahifani yangilang" };
   await audit(db, userId, "STATUS_CHANGE", "Trip", tripId, { payAmount: t.payAmount, payType: t.payType, pricedAt: t.pricedAt }, { pricedAt: null, payRejectReason: why });
   notifyAfter(() => notifyUsers([t.pricedById === userId ? null : t.pricedById], {
-    type: "TRIP_PAY_REJECTED", title: `Reys haqi rad etildi: ${t.deliveryNoteNo}`, body: `${money(Number(t.payAmount ?? 0))} — sabab: ${why}. Narxni qayta qo'ying`, link: { key: "trip-pay", id: tripId },
+    type: "TRIP_PAY_REJECTED", title: `Reys haqi rad etildi: ${dateTime(tripAt(t))}`, body: `${money(Number(t.payAmount ?? 0))} — sabab: ${why}. Narxni qayta qo'ying`, link: { key: "trip-pay", id: tripId },
   }));
   return { ok: true };
 }

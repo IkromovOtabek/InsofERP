@@ -91,7 +91,7 @@ export async function dailyReportXlsx(user: MobileUser, rawDate?: string | null)
     }),
     db.payment.findMany({ where: { date: range }, orderBy: { date: "asc" }, include: { customer: { select: { name: true } }, cashAccount: { select: { name: true } }, invoice: { select: { invoiceNo: true } }, createdBy: { select: { fullName: true } } } }),
     db.cashTransaction.findMany({ where: { date: range, type: { not: "OPENING" }, cancelledAt: null }, orderBy: { date: "asc" }, include: { cashAccount: { select: { name: true } }, createdBy: { select: { fullName: true } } } }),
-    db.tripIssue.findMany({ where: { OR: [{ createdAt: range }, { resolvedAt: range }] }, orderBy: { createdAt: "asc" }, include: { trip: { select: { deliveryNoteNo: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } } } } } }),
+    db.tripIssue.findMany({ where: { OR: [{ createdAt: range }, { resolvedAt: range }] }, orderBy: { createdAt: "asc" }, include: { trip: { select: { vehicle: { select: { plate: true } }, driver: { select: { fullName: true } } } } } }),
     db.brigadeIssue.findMany({ where: { OR: [{ createdAt: range }, { resolvedAt: range }] }, orderBy: { createdAt: "asc" }, include: { brigade: { select: { name: true } }, createdBy: { select: { fullName: true } }, resolvedBy: { select: { fullName: true } } } }),
     // Egasi qarorini kutayotgan masalalar — "hozirgi holat", shuning uchun faqat bugungi hisobotda
     isToday ? ownerCached().catch(() => null) : Promise.resolve(null),
@@ -115,7 +115,7 @@ export async function dailyReportXlsx(user: MobileUser, rawDate?: string | null)
   const tripRows: Cell[][] = trips.map((t) => {
     const unit = t.order.items.every((i) => i.product.unit === "m3") ? "m3" : t.order.items[0]?.product.unit ?? "m3";
     return [
-      t.deliveryNoteNo, t.order.customer.name, t.order.deliveryAddress, t.vehicle.plate, t.driver.fullName,
+      `${dmy(t.createdAt)} ${hm(t.createdAt)}`, t.ttn ?? "", t.order.customer.name, t.order.deliveryAddress, t.vehicle.plate, t.driver.fullName,
       n(t.qtyM3), unitLabel(unit), t.status === "CANCELLED" ? "Bekor qilindi" : TRIP_PHASE[tripPhase(t)].label, hm(t.loadedAt), hm(t.departedAt), hm(t.deliveredAt),
     ];
   });
@@ -135,7 +135,7 @@ export async function dailyReportXlsx(user: MobileUser, rawDate?: string | null)
 
   // ── Muammolar ──
   const problemRows: Cell[][] = [
-    ...tripIssues.map((i) => [hm(i.createdAt), "Reys", `${i.trip.deliveryNoteNo} · ${i.trip.vehicle.plate}`, ISSUE_KIND[i.kind], i.note ?? "", i.trip.driver.fullName, i.resolvedAt ? `Hal qilindi ${hm(i.resolvedAt)}${i.resolution ? ` — ${i.resolution}` : ""}` : "Ochiq"] as Cell[]),
+    ...tripIssues.map((i) => [hm(i.createdAt), "Reys", i.trip.vehicle.plate, ISSUE_KIND[i.kind], i.note ?? "", i.trip.driver.fullName, i.resolvedAt ? `Hal qilindi ${hm(i.resolvedAt)}${i.resolution ? ` — ${i.resolution}` : ""}` : "Ochiq"] as Cell[]),
     ...brigIssues.map((i) => [hm(i.createdAt), "Brigada", i.brigade.name, BRIGADE_ISSUE[i.kind]?.label ?? i.kind, i.note, i.createdBy.fullName, i.resolvedAt ? `Hal qilindi ${hm(i.resolvedAt)}${i.resolvedBy ? ` · ${i.resolvedBy.fullName}` : ""}${i.resolution ? ` — ${i.resolution}` : ""}` : "Ochiq"] as Cell[]),
     ...(owner?.decisions ?? []).map((d) => ["hozir", "Egasi qarori", d.owner, d.problem, `${d.decision}${d.effect ? ` · ${d.effect}` : ""}`, `muddat: ${d.due}`, LEVEL_LABEL[d.level] ?? d.level] as Cell[]),
   ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -171,7 +171,7 @@ export async function dailyReportXlsx(user: MobileUser, rawDate?: string | null)
   ], madeRows), "Ishlab chiqarish");
 
   XLSX.utils.book_append_sheet(wb, sheet(title("Otgruzka va reyslar"), [
-    { h: "Nakladnoy" }, { h: "Mijoz" }, { h: "Manzil", w: 36 }, { h: "Mashina" }, { h: "Haydovchi" }, { h: "Miqdor", z: F_QTY }, { h: "Birlik" }, { h: "Bosqich" }, { h: "Yuklandi" }, { h: "Yo'lga chiqdi" }, { h: "Yetkazildi" },
+    { h: "Sana" }, { h: "TTN" }, { h: "Mijoz" }, { h: "Manzil", w: 36 }, { h: "Mashina" }, { h: "Haydovchi" }, { h: "Miqdor", z: F_QTY }, { h: "Birlik" }, { h: "Bosqich" }, { h: "Yuklandi" }, { h: "Yo'lga chiqdi" }, { h: "Yetkazildi" },
   ], tripRows), "Reyslar");
 
   XLSX.utils.book_append_sheet(wb, sheet(title("Mijoz to'lovlari"), [

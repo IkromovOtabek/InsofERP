@@ -5,7 +5,7 @@ import { PAY_APPROVER_ROLES } from "@/lib/driver-trip-pay";
 import { createLogisticsEntry, entrySchema } from "@/lib/logistics-entry";
 import { ledgerEditData, updateLedgerRow, type LedgerEditInput } from "@/lib/ledger-edit";
 import { matchKey } from "@/lib/excel";
-import { money } from "@/lib/format";
+import { dateTime, money, opAt } from "@/lib/format";
 import { LEDGER_TEXT_MAX as TEXT_MAX } from "@/lib/ledger-revenue";
 
 /**
@@ -40,12 +40,13 @@ export const importRowSchema = z.object({
 });
 export type ImportRow = z.infer<typeof importRowSchema>;
 
-/** Bog'langan sotuv reysi: `label` — varaqdagidek «zayavka|mashina|TTN», `revenue` — dastavka haqidan ulushi. */
-export type LinkTrip = { id: string; label: string; customer: string; revenue: number };
+/** Bog'langan sotuv reysi: `label` — reys vaqti, mashina va TTN, `revenue` — dastavka haqidan ulushi. */
+export type LinkTrip = { id: string; /** «23/12/2026 14:32 · 996 · TTN 744» */ label: string; customer: string; revenue: number };
 export type LinkState =
   | { status: "linked"; auto: boolean; trips: LinkTrip[]; missing: number }
   | { status: "ttn-missing"; count: number }
   | { status: "ttn-notfound"; ttn: string[] }
+  /** `dup` — shu ish avval kiritilgan qatorning sana-vaqti */
   | { status: "no-sales"; dup: string | null }
   /** Reys soni bo'sh / 0 va TTN yo'q — remont, kunlik haq kabi reyssiz qator: bog'lanmaydi */
   | { status: "no-trip" };
@@ -74,13 +75,13 @@ export async function checkLedgerImport(rows: CheckRow[]): Promise<Record<string
       where: { status: "DELIVERED", vehicleId: { in: vehicleIds }, deliveredAt: { gte: from, lt: to } }, orderBy: { deliveredAt: "asc" },
       select: {
         id: true, deliveryNoteNo: true, ttn: true, deliveredAt: true, vehicleId: true, orderId: true, qtyM3: true, vehicle: { select: { plate: true } },
-        order: { select: { orderNo: true, deliveryFee: true, customer: { select: { name: true, aliases: true } }, site: { select: { name: true } }, items: { select: { product: { select: { name: true } } } } } },
+        order: { select: { deliveryFee: true, customer: { select: { name: true, aliases: true } }, site: { select: { name: true } }, items: { select: { product: { select: { name: true } } } } } },
       },
     }),
     // Takror tekshiruvi: shu mashinaning shu kunlardagi qo'lda qatorlari
     db.logisticsEntry.findMany({
       where: { cancelledAt: null, vehicleId: { in: vehicleIds }, date: { gte: from, lt: to } },
-      select: { docNo: true, date: true, vehicleId: true, dropoff: true, trips: true, km: true },
+      select: { date: true, createdAt: true, vehicleId: true, dropoff: true, trips: true, km: true },
     }),
   ]);
   // Dastavka haqi zayavkaning barcha reyslariga hajm ulushida (`driverLedger` dagidek)
@@ -95,7 +96,7 @@ export async function checkLedgerImport(rows: CheckRow[]): Promise<Record<string
   const link = (t: T): LinkTrip => {
     const fee = Number(t.order.deliveryFee ?? 0), oq = orderQty.get(t.orderId);
     const revenue = fee > 0 && oq ? (oq.qty > 0 ? (fee * Number(t.qtyM3)) / oq.qty : fee / oq.n) : 0;
-    return { id: t.id, label: `${t.order.orderNo}|${t.vehicle.plate}|${t.ttn?.trim() || t.deliveryNoteNo}`, customer: t.order.site?.name ?? t.order.customer.name, revenue: Math.round(revenue) };
+    return { id: t.id, label: [dateTime(t.deliveredAt!), t.vehicle.plate, t.ttn?.trim() ? `TTN ${t.ttn.trim()}` : null].filter(Boolean).join(" · "), customer: t.order.site?.name ?? t.order.customer.name, revenue: Math.round(revenue) };
   };
   const names = (t: T) => [t.order.customer.name, ...t.order.customer.aliases, t.order.site?.name ?? ""].filter(Boolean);
 
@@ -121,7 +122,7 @@ export async function checkLedgerImport(rows: CheckRow[]): Promise<Record<string
       const km = (r.kmDt ?? 0) + (r.kmGas ?? 0);
       const dup = entries.find((e) => e.vehicleId === r.vehicleId && dayOf(e.date) === r.date && matchKey(e.dropoff ?? "") === matchKey(r.dropoff)
         && e.trips === Math.round(r.trips ?? 0) && Math.abs(Number(e.km ?? 0) - km) < 0.05);
-      out[r.key] = { status: "no-sales", dup: dup?.docNo ?? null };
+      out[r.key] = { status: "no-sales", dup: dup ? opAt(dup.date, dup.createdAt) : null };
       continue;
     }
     const free = list.filter((t) => !used.has(t.id));
@@ -208,7 +209,7 @@ export async function saveLedgerImport(rows: ImportRow[], token: string, userId:
       const c = await createLogisticsEntry(p.data, userId, { silent: true });
       if ("error" in c) { res[r.key] = { error: c.error }; continue; }
       if ((p.data.payAmount ?? 0) > 0) { paid++; paySum += Math.round(p.data.payAmount ?? 0); }
-      res[r.key] = { ok: true, note: `${c.docNo} qo'shildi` };
+      res[r.key] = { ok: true, note: "Qator qo'shildi" };
     } catch (e) {
       res[r.key] = { error: e instanceof Error ? e.message : "Saqlab bo'lmadi" };
     }

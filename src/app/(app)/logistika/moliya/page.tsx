@@ -9,7 +9,7 @@ import {
 import { driverEmployees } from "@/lib/logistics";
 import { pathAllowed } from "@/lib/nav";
 import { db } from "@/lib/db";
-import { date, dateTime, money, moneyShort } from "@/lib/format";
+import { date, dateTime, money, moneyShort, noSerial } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { AvtoView } from "@/app/(app)/bi-tahlil/logistika/avto-view";
 import { DayRangeBar, MonthBar, monthTitle, parseDayRange, parseMonth } from "@/app/(app)/bi-tahlil/month-bar";
@@ -143,7 +143,7 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
               <LinkCashForm
                 rows={links.rows.map((r) => ({
                   id: r.id, date: date(r.date), type: r.type as "INCOME" | "EXPENSE", amount: money(r.amount), account: r.account, source: r.source,
-                  counterparty: r.counterparty, note: r.note, category: r.category, vehicleId: r.vehicleId,
+                  counterparty: r.counterparty, note: noSerial(r.note) || null, category: r.category, vehicleId: r.vehicleId,
                 }))}
                 vehicles={vehicles.map((v) => ({ id: v.id, label: v.plate }))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
                 expense={LOGI_EXPENSE} income={LOGI_INCOME.filter((c) => c !== LOGI_TRANSFER_IN)} />
@@ -158,19 +158,18 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
           </>}>
             {j.rows.length === 0 ? <Empty text="Bu davrda logistika kirim-chiqimi yo'q" /> : (
               <Table>
-                <thead><Tr><Th>Sana</Th><Th>Hujjat</Th><Th>Hisob</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th>Izoh</Th>{write && <Th />}</Tr></thead>
+                <thead><Tr><Th>Sana</Th><Th>Hisob</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th>Izoh</Th>{write && <Th />}</Tr></thead>
                 <tbody>
                   {j.rows.map((r) => (
                     <Tr key={r.key}>
-                      <Td className="whitespace-nowrap tabular">{dateTime(r.at)}</Td>
-                      <Td className="whitespace-nowrap">{r.href ? <Link href={r.href} className="font-medium hover:underline">{r.docNo}</Link> : <span className="font-medium">{r.docNo}</span>}</Td>
+                      <Td className="whitespace-nowrap tabular">{r.href ? <Link href={r.href} className="font-medium hover:underline">{r.when}</Link> : r.when}</Td>
                       <Td><Badge color={KIND_COLOR[r.kind]}>{KIND_LABEL[r.kind]}</Badge><div className="text-xs text-slate-500">{r.account}</div></Td>
                       <Td>{r.category}</Td>
                       <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
                       <Td right className="tabular text-emerald-700">{r.type === "INCOME" ? money(r.amount) : ""}</Td>
                       <Td right className="tabular">{r.type === "EXPENSE" ? money(r.amount) : ""}</Td>
                       <Td className="max-w-72 text-xs text-slate-500">{r.note ?? ""}</Td>
-                      {write && <Td>{r.logiTxId && r.cancellable ? <CancelTx id={r.logiTxId} docNo={r.docNo} unlink={r.linked} /> : null}</Td>}
+                      {write && <Td>{r.logiTxId && r.cancellable ? <CancelTx id={r.logiTxId} name={r.when} unlink={r.linked} /> : null}</Td>}
                     </Tr>
                   ))}
                 </tbody>
@@ -201,14 +200,13 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
         <Section title="Pul berish kerak — tasdiqlangan so'rovlar">
           {toPay.length === 0 ? <Empty text="Berilmagan logistika so'rovi yo'q" /> : (
             <Table>
-              <thead><Tr><Th>Hujjat</Th><Th>Nima uchun</Th><Th>Kimga</Th><Th>Tasdiqlangan</Th><Th right>Summa</Th><Th /></Tr></thead>
+              <thead><Tr><Th>Tasdiqlangan</Th><Th>Nima uchun</Th><Th>Kimga</Th><Th right>Summa</Th><Th /></Tr></thead>
               <tbody>
                 {toPay.map((r) => (
                   <Tr key={r.id}>
-                    <Td className="whitespace-nowrap font-medium">{r.docNo}{r.urgent && <> <Badge color="red">Shoshilinch</Badge></>}</Td>
+                    <Td className="whitespace-nowrap tabular">{r.decidedAt ? dateTime(r.decidedAt) : "—"}{r.urgent && <> <Badge color="red">Shoshilinch</Badge></>}</Td>
                     <Td>{r.vehicle?.plate ?? r.object ?? "—"} · {r.problem}</Td>
                     <Td>{r.payee ?? r.createdBy.fullName}</Td>
-                    <Td className="whitespace-nowrap tabular">{r.decidedAt ? dateTime(r.decidedAt) : "—"}</Td>
                     <Td right className="tabular font-medium">{money(r.amount)}</Td>
                     <Td><Link href={`/mexanik-sorovlar/${r.id}`} className="text-sm font-medium text-blue-700 hover:underline">{pay ? "Pul berish" : "Ochish"}</Link></Td>
                   </Tr>
@@ -235,7 +233,7 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
                     <Td right className="tabular">{r.trips || ""}</Td>
                     <Td right className="tabular">{r.entries || ""}</Td>
                     <Td right className="tabular font-medium">{r.due ? money(r.due) : "—"}</Td>
-                    <Td right className="tabular text-emerald-700">{r.paid ? <>{money(r.paid)}<div className="text-xs text-slate-500">{r.paidTxs.map((t) => t.noCash ? `${t.docNo} (kassasiz)` : t.docNo).join(", ")}</div></> : "—"}</Td>
+                    <Td right className="tabular text-emerald-700">{r.paid ? <>{money(r.paid)}<div className="text-xs text-slate-500">{r.paidTxs.map((t) => t.noCash ? `${t.when} (kassasiz)` : t.when).join(", ")}</div></> : "—"}</Td>
                     <Td>{(pay || noCashOk) && !mp.lock && r.due > 0 ? <MonthPayForm month={month} driverId={r.driverId} amount={moneyShort(r.due)} sources={srcOpts} /> : null}</Td>
                   </Tr>
                 ))}
@@ -281,12 +279,11 @@ async function SpendView({ sp }: { sp: Record<string, string | undefined> }) {
       <Section title={`Chiqimlar — ${period.label}`}>
         {spent.length === 0 ? <Empty text="Bu davrda chiqim yo'q" /> : (
           <Table>
-            <thead><Tr><Th>Sana</Th><Th>Hujjat</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Summa</Th><Th>Izoh</Th></Tr></thead>
+            <thead><Tr><Th>Sana</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Summa</Th><Th>Izoh</Th></Tr></thead>
             <tbody>
               {spent.map((r) => (
                 <Tr key={r.key}>
-                  <Td className="whitespace-nowrap tabular">{dateTime(r.at)}</Td>
-                  <Td className="whitespace-nowrap font-medium">{r.docNo}</Td>
+                  <Td className="whitespace-nowrap tabular">{r.when}</Td>
                   <Td>{r.category}</Td>
                   <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
                   <Td right className="tabular">{money(r.amount)}</Td>

@@ -4,7 +4,7 @@ import { EXPENSE_KIND, FUEL_TYPE } from "./logistics";
 import { tripPayKm } from "./trip-summary";
 import { itemTons } from "./trip-plan";
 import { fmtUnitTotals, type UnitRow } from "./unit";
-import { fmtNum } from "./format";
+import { fmtNum, noSerial, tripAt } from "./format";
 
 /**
  * Transport faoliyati tanlangan davrda (Transport ro'yxati, transport kartasi, Mexanik bosh sahifasi):
@@ -92,7 +92,7 @@ const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 // ───────────────────────── Bitta transport (karta) ─────────────────────────
 
 export type VehicleTripRow = {
-  id: string; noteNo: string; date: Date; status: string; orderId: string; orderNo: string;
+  id: string; date: Date; status: string; orderId: string;
   customer: string; place: string; driver: string; qty: number; load: LoadSum; km: number; revenue: number;
 };
 export type VehiclePlace = { key: string; name: string; address: string; siteId: string | null; customer: string; trips: number; orders: number; load: LoadSum; km: number; revenue: number };
@@ -116,9 +116,9 @@ export async function vehicleReport(vehicleId: string, from: Date, to: Date): Pr
     db.trip.findMany({
       where: tripWhere(from, to, vehicleId), orderBy: [{ createdAt: "desc" }],
       select: {
-        id: true, deliveryNoteNo: true, status: true, orderId: true, qtyM3: true, deliveredAt: true, createdAt: true, distanceKm: true, summaryAt: true,
+        id: true, status: true, orderId: true, qtyM3: true, deliveredAt: true, createdAt: true, distanceKm: true, summaryAt: true,
         driver: { select: { fullName: true } },
-        order: { select: { orderNo: true, deliveryAddress: true, distanceKm: true, deliveryFee: true, siteId: true, site: { select: { name: true } }, customer: { select: { id: true, name: true } }, items: orderItems } },
+        order: { select: { deliveryAddress: true, distanceKm: true, deliveryFee: true, siteId: true, site: { select: { name: true } }, customer: { select: { id: true, name: true } }, items: orderItems } },
       },
     }),
     db.fuelLog.findMany({ where: { vehicleId, cancelledAt: null, date: inRange }, orderBy: { date: "desc" }, select: { id: true, date: true, createdAt: true, fuelType: true, liters: true, amount: true, station: true, driver: { select: { fullName: true } } } }),
@@ -137,7 +137,7 @@ export async function vehicleReport(vehicleId: string, from: Date, to: Date): Pr
   const tripRows: VehicleTripRow[] = trips.map((t) => {
     const qty = Number(t.qtyM3), fee = Number(t.order.deliveryFee ?? 0), oq = orderQty.get(t.orderId);
     return {
-      id: t.id, noteNo: t.deliveryNoteNo, date: t.deliveredAt ?? t.createdAt, status: t.status, orderId: t.orderId, orderNo: t.order.orderNo,
+      id: t.id, date: tripAt(t), status: t.status, orderId: t.orderId,
       customer: t.order.customer.name, place: t.order.site?.name || t.order.deliveryAddress, driver: t.driver.fullName,
       qty, load: tripLoad(qty, t.order.items), km: kmOf.get(t.id) ?? 0,
       revenue: fee > 0 && oq ? (oq.qty > 0 ? (fee * qty) / oq.qty : fee / oq.n) : 0,
@@ -181,7 +181,7 @@ export async function vehicleReport(vehicleId: string, from: Date, to: Date): Pr
   }
   for (const e of expenses) {
     cost(EXPENSE_KIND[e.kind], Number(e.amount));
-    ledger.push({ id: e.id, date: e.date, createdAt: e.createdAt, kind: "expense", label: EXPENSE_KIND[e.kind], note: e.note, amount: Number(e.amount), counted: true });
+    ledger.push({ id: e.id, date: e.date, createdAt: e.createdAt, kind: "expense", label: EXPENSE_KIND[e.kind], note: noSerial(e.note) || null, amount: Number(e.amount), counted: true });
   }
   // Reys haqi (Trip.payAmount) avtoReport'da ish haqiga qo'shiladi — alohida qator bo'lib ko'rinsin
   const tripPay = row.pay - expenses.filter((e) => e.kind === "DRIVER_PAY").reduce((s, e) => s + Number(e.amount), 0);

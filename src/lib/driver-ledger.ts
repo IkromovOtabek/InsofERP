@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import type { DriverPayType, LedgerRevenueType } from "@/generated/prisma";
 import { PAY_SINCE, payTrips, tripFuelNorm } from "@/lib/driver-trip-pay";
-import { fmtNum } from "@/lib/format";
+import { date, dateTime, fmtNum, noSerial, opAt } from "@/lib/format";
 import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
 import { fuelUse, ledgerTotals, type FuelNorm } from "@/lib/ledger-totals";
 import { CASH_LINK_REF, transportCashNames } from "@/lib/logistics-finance";
@@ -62,9 +62,11 @@ export type LedgerRow = {
   kind: LedgerKind;
   /** Reys yoki qo'lda yozuv id; `cost` — `<mashina>:<kun>` */
   id: string;
-  /** Nakladnoy yoki QY-raqam */
-  no: string;
   at: Date;
+  /** Ko'rsatiladigan sana va vaqt (hujjat raqami o'rnida): reys — topshirilgan vaqti, qo'lda qator — shu kuni yozilgan bo'lsa soati bilan */
+  when: string;
+  /** Qo'lda qator qachon yozilgan (orqa sanali qatorda ish soati noma'lum — oynada shu ko'rinadi) */
+  createdAt: Date | null;
   driverId: string | null; driver: string | null;
   vehicleId: string; plate: string;
   pickup: string; dropoff: string; address: string | null; cargo: string;
@@ -106,7 +108,7 @@ export type LedgerRow = {
   realId: string | null;
   /** To'ldirilmagan asosiy kataklar: mashina, haydovchi, km, haq — bo'lsa qator «Qisman» */
   partial: string[];
-  /** Ehtimoliy takror: Realizatsiya qatori va shu kun, shu mashinadagi boshqa qator (raqami) */
+  /** Ehtimoliy takror: Realizatsiya qatori va shu kun, shu mashinadagi boshqa qator («reys 14:32», «qo'lda qator 09:15») */
   dup: string | null;
 };
 
@@ -118,11 +120,13 @@ export type LedgerCost = {
   /** F — zapravka, C — kassa, L — Logistika moliya jurnali, X — transport xarajati; keyin yozuv id'si */
   key: string;
   date: Date; vehicleId: string | null;
+  /** Sana, shu kuni yozilgan bo'lsa — soati bilan (`opAt`) */
+  when: string;
   /** Xarajatga kirgan qismi (zapravkalar bilan yopilgan yoqilg'i to'lovida 0) va yozuvning to'liq summasi */
   cost: number; amount: number;
   fuel: boolean;
   /** Toifa: kassada sub manba (bo'lmasa manba), transport xarajatida — turi */
-  cat: string; who: string | null; note: string | null; docNo: string | null;
+  cat: string; who: string | null; note: string | null;
 };
 
 export type LedgerTotals = Pick<LedgerRow, "km" | "refuel" | "fuelSum" | "pay" | "repair" | "parts" | "vulc" | "other" | "fuelCost" | "extCost" | "fuelOpen" | "total" | "revBank" | "revCash" | "revDebt" | "svcBank" | "svcCash" | "revOther" | "revenue" | "profit"> & {
@@ -285,18 +289,18 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       orderBy: [{ date: "asc" }, { createdAt: "asc" }],
       select: {
         realizationEntryId: true,
-        id: true, docNo: true, date: true, driverId: true, vehicleId: true, trips: true, km: true, drumHours: true, payAmount: true, payType: true, payApprovedAt: true,
+        id: true, date: true, createdAt: true, driverId: true, vehicleId: true, trips: true, km: true, drumHours: true, payAmount: true, payType: true, payApprovedAt: true,
         revenue: true, revenueType: true, pickup: true, dropoff: true, cargo: true, note: true, kmGas: true, drumHoursGas: true, driver: { select: { fullName: true } },
       },
     }),
-    db.fuelLog.findMany({ where: { cancelledAt: null, date: period, ...vf }, orderBy: { date: "asc" }, select: { id: true, vehicleId: true, tripId: true, entryId: true, date: true, fuelType: true, liters: true, pricePerL: true, amount: true } }),
+    db.fuelLog.findMany({ where: { cancelledAt: null, date: period, ...vf }, orderBy: { date: "asc" }, select: { id: true, vehicleId: true, tripId: true, entryId: true, date: true, createdAt: true, fuelType: true, liters: true, pricePerL: true, amount: true } }),
     db.transportExpense.findMany({
       where: { cancelledAt: null, kind: { not: "DRIVER_PAY" }, date: period, ...(opts.vehicleId ? { OR: [{ vehicleId: opts.vehicleId }, { trip: { vehicleId: opts.vehicleId } }] } : {}) },
-      orderBy: { date: "asc" }, select: { id: true, vehicleId: true, tripId: true, entryId: true, date: true, kind: true, amount: true, note: true, trip: { select: { vehicleId: true } } },
+      orderBy: { date: "asc" }, select: { id: true, vehicleId: true, tripId: true, entryId: true, date: true, createdAt: true, kind: true, amount: true, note: true, trip: { select: { vehicleId: true } } },
     }),
     db.cashTransaction.findMany({
       where: { ...cashOutWhere(names), date: period, ...cashVf },
-      orderBy: { date: "asc" }, select: { id: true, date: true, amount: true, category: true, subCategory: true, counterparty: true, note: true, vehicleId: true },
+      orderBy: { date: "asc" }, select: { id: true, date: true, createdAt: true, amount: true, category: true, subCategory: true, counterparty: true, note: true, vehicleId: true },
     }),
     // Logistika moliya: mashina xarajati yaratilmagan chiqim (haq to'lovi — Oylikda) va varaqqa tushmaydigan kirim
     db.logisticsTx.findMany({
@@ -308,14 +312,14 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
         ],
       },
       orderBy: { date: "asc" },
-      select: { id: true, docNo: true, date: true, type: true, amount: true, category: true, counterparty: true, note: true, vehicleId: true, account: { select: { type: true } } },
+      select: { id: true, date: true, createdAt: true, type: true, amount: true, category: true, counterparty: true, note: true, vehicleId: true, account: { select: { type: true } } },
     }),
     unloggedFuelPays(from, names),
   ]);
   // Kassa va jurnal yozuvlari: `cost` — xarajatga tushadigan qismi (yoqilg'i to'lovida — faqat zapravka qilib yozilmagani)
   const moneyRows = [
-    ...cashOut.map((c) => ({ key: `C${c.id}`, date: c.date, vehicleId: c.vehicleId, amount: Number(c.amount), cat: c.subCategory ?? c.category, who: c.counterparty, note: c.note, source: "Kassa", income: false, bank: false })),
-    ...ltx.map((t) => ({ key: `L${t.id}`, date: t.date, vehicleId: t.vehicleId, amount: Number(t.amount), cat: t.category, who: t.counterparty, note: t.note, source: t.docNo, income: t.type === "INCOME", bank: t.account?.type === "BANK" })),
+    ...cashOut.map((c) => ({ key: `C${c.id}`, date: c.date, when: opAt(c.date, c.createdAt), vehicleId: c.vehicleId, amount: Number(c.amount), cat: c.subCategory ?? c.category, who: c.counterparty, note: noSerial(c.note) || null, cash: true, income: false, bank: false })),
+    ...ltx.map((t) => ({ key: `L${t.id}`, date: t.date, when: opAt(t.date, t.createdAt), vehicleId: t.vehicleId, amount: Number(t.amount), cat: t.category, who: t.counterparty, note: noSerial(t.note) || null, cash: false, income: t.type === "INCOME", bank: t.account?.type === "BANK" })),
   ].map((x) => {
     const fuel = !x.income && isFuelPay(x.cat, x.note);
     return { ...x, fuel, cost: x.income ? 0 : fuel ? unlogged.get(x.key) ?? 0 : x.amount };
@@ -418,7 +422,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   for (const f of fuelLogs) {
     const id = target(f.vehicleId, f.tripId, f.entryId, f.date); if (!id) continue;
     fuelCostOf.set(id, (fuelCostOf.get(id) ?? 0) + Number(f.amount));
-    costs.push({ key: `F${f.id}`, date: f.date, vehicleId: f.vehicleId, cost: Number(f.amount), amount: Number(f.amount), fuel: true, cat: FUEL_TYPE[f.fuelType], who: null, note: null, docNo: null });
+    costs.push({ key: `F${f.id}`, date: f.date, when: opAt(f.date, f.createdAt), vehicleId: f.vehicleId, cost: Number(f.amount), amount: Number(f.amount), fuel: true, cat: FUEL_TYPE[f.fuelType], who: null, note: null });
     const v = vById.get(f.vehicleId);
     if (!v || kindOfLog(f.fuelType) !== trackedOf(v.fuelType)) {
       // Boshqa turdagi yoqilg'i (masalan metan mashinaga dizel) Zapravka ustunida yo'q — puli qayerdanligi izohda ko'rinsin
@@ -432,14 +436,14 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   }
   const looseId = (at: Date) => `${NO_VEHICLE}:${dayKey(at)}`;
   for (const m of moneyRows) {
-    if (!m.income) costs.push({ key: m.key, date: m.date, vehicleId: m.vehicleId, cost: m.cost, amount: m.amount, fuel: m.fuel, cat: m.cat, who: m.who, note: m.note, docNo: m.source === "Kassa" ? null : m.source });
+    if (!m.income) costs.push({ key: m.key, date: m.date, when: m.when, vehicleId: m.vehicleId, cost: m.cost, amount: m.amount, fuel: m.fuel, cat: m.cat, who: m.who, note: m.note });
     const id = m.vehicleId ? target(m.vehicleId, null, null, m.date) : counts(m) ? looseId(m.date) : null; if (!id) continue;
     const x = out(id);
     if (m.income) { if (m.bank) x.svcBank += m.amount; else x.svcCash += m.amount; }
     else { x.ext += m.cost; if (m.fuel) x.open += m.cost; }
-    const label = [m.cat, m.who, m.source === "Kassa" ? m.note : null].filter(Boolean).join(", ");
+    const label = [m.cat, m.who, m.cash ? m.note : null].filter(Boolean).join(", ");
     const part = !m.fuel ? "" : m.cost <= 0 ? " — zapravka puliga kiradi" : m.cost < m.amount ? ` — zapravka qilib yozilmagani ${fmtNum(m.cost, 0)}` : " — zapravka yozilmagan";
-    x.notes.push(`${m.source}: ${label} ${m.income ? "+" : ""}${fmtNum(m.amount, 0)}${part}`);
+    x.notes.push(`${m.cash ? "Kassa" : `Jurnal ${m.when}`}: ${label} ${m.income ? "+" : ""}${fmtNum(m.amount, 0)}${part}`);
   }
 
   const expOf = new Map<string, { repair: number; parts: number; vulc: number; other: number; notes: string[] }>();
@@ -449,7 +453,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     const a = Number(e.amount);
     const cat = isVulc(e.note) ? "vulc" : e.kind === "REPAIR" ? "repair" : e.kind === "PARTS" ? "parts" : "other";
     x[cat] += a;
-    costs.push({ key: `X${e.id}`, date: e.date, vehicleId: expVehicle(e), cost: a, amount: a, fuel: false, cat: cat === "vulc" ? "Vulkanizator" : EXPENSE_KIND[e.kind], who: null, note: e.note, docNo: null });
+    costs.push({ key: `X${e.id}`, date: e.date, when: opAt(e.date, e.createdAt), vehicleId: expVehicle(e), cost: a, amount: a, fuel: false, cat: cat === "vulc" ? "Vulkanizator" : EXPENSE_KIND[e.kind], who: null, note: noSerial(e.note) || null });
     refs(id)[cat].push(e.id);
     if (e.entryId === id) ownCosts.add(id);
     // Qo'lda qatorning o'z xarajati izohi qatorning o'zida bor — takrorlanmasin
@@ -484,7 +488,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       const unit = t.order.items[0]?.product.unit === "m3" ? "m³" : t.order.items[0]?.product.unit ?? "";
       const hr = r.deliveredAt.getHours();
       row = {
-        kind: "trip", id: r.id, no: r.no, at: r.deliveredAt, driverId: r.driverId, driver: r.driver, vehicleId: t.vehicleId, plate: r.plate,
+        kind: "trip", id: r.id, at: r.deliveredAt, when: dateTime(r.deliveredAt), createdAt: null, driverId: r.driverId, driver: r.driver, vehicleId: t.vehicleId, plate: r.plate,
         pickup: t.pickupAddress?.trim() || "Zavod", dropoff: t.order.site?.name ?? r.customer, address: t.order.deliveryAddress || null,
         cargo: `${names.join(", ") || "—"} · ${fmtNum(Number(t.qtyM3), 2)} ${unit}`.trim(),
         trips: 1, km: r.km, workHours: r.workHours, kmGas: null, hoursGas: null,
@@ -507,7 +511,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       useExtra = dual && (!split || dKm > 0 || dH > 0) ? tripFuelNorm(v, dKm, dH) : null;
       const rev = Number(q.revenue ?? 0), pay = Number(q.payAmount ?? 0);
       row = {
-        kind: "entry", id: q.id, no: q.docNo, at: q.date, driverId: q.driverId, driver: q.driver?.fullName ?? null, vehicleId: v.id, plate: v.plate,
+        kind: "entry", id: q.id, at: q.date, when: opAt(q.date, q.createdAt), createdAt: q.createdAt, driverId: q.driverId, driver: q.driver?.fullName ?? null, vehicleId: v.id, plate: v.plate,
         pickup: q.pickup || "—", dropoff: q.dropoff || q.note, address: null, cargo: q.cargo || "—",
         trips: q.trips, km, workHours: hours, kmGas: split ? gKm : null, hoursGas: split && hours != null ? gH : null,
         pay, amount: pay > 0 ? pay : null, suggestText: null, payType: q.payType, approvedAt: q.payApprovedAt,
@@ -524,7 +528,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
       const at = new Date(s.sortAt - DAY + 1000);
       use = null; useExtra = null;
       row = {
-        kind: "cost", id: s.id, no: "", at, driverId: null, driver: null, vehicleId: v.id, plate: v.plate,
+        kind: "cost", id: s.id, at, when: date(at), createdAt: null, driverId: null, driver: null, vehicleId: v.id, plate: v.plate,
         pickup: "—", dropoff: v.id === NO_VEHICLE ? "Mashinasiz xarajat" : "Reyssiz kun", address: null, cargo: "—", trips: 0, km: 0, workHours: null, kmGas: null, hoursGas: null,
         pay: 0, amount: null, suggestText: null, payType: null, approvedAt: null,
         revBank: 0, revCash: 0, revDebt: 0, svcBank: 0, svcCash: 0, revOther: 0, revenue: 0, remarks: e.notes,
@@ -554,6 +558,8 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
 
     all.push({
       ...row,
+      // Avto izohlardagi hujjat raqamlari («MX-… · Ta'mir») ko'rsatilmaydi — qatorda sana va vaqt bor
+      remarks: row.remarks.map(noSerial).filter(Boolean),
       unit: tracked === "gas" ? "m³" : "l",
       balBefore: r1(balBefore), refuel: r1(refuel), use: use != null ? r1(use) : null, drumUse: drumUse != null ? r1(drumUse) : null, balAfter: r1(balAfter),
       useExtra: useExtra != null ? r1(useExtra) : null,
@@ -568,7 +574,9 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
     });
   }
   // Ehtimoliy takror: Realizatsiyadan tushgan qator va shu kun, shu mashinadagi boshqa ish (reys yoki qo'lda qator) — bir ish
-  // ikki joyda yozilgan bo'lishi mumkin. Ikkalasiga ham belgi; dispetcher keraksizini bekor qiladi
+  // ikki joyda yozilgan bo'lishi mumkin. Ikkalasiga ham belgi; dispetcher keraksizini bekor qiladi.
+  // Belgida ikkinchi qator nima va soati («reys 14:32»); boshqa mashinaniki bo'lsa — davlat raqami ham
+  const twin = (o: LedgerRow, r: LedgerRow) => [o.kind === "trip" ? "reys" : "qo'lda qator", o.when.split(" ")[1], o.vehicleId !== r.vehicleId ? `(${o.plate})` : null].filter(Boolean).join(" ");
   const byDay = new Map<string, LedgerRow[]>();
   for (const r of all) {
     if (r.kind === "cost" || r.vehicleId === NO_VEHICLE) continue;
@@ -578,8 +586,8 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   for (const list of byDay.values()) {
     const real = list.filter((r) => r.realId), other = list.filter((r) => !r.realId);
     if (!real.length || !other.length) continue;
-    for (const r of real) r.dup = other.map((o) => o.no).join(", ");
-    for (const o of other) o.dup = real.map((r) => r.no).join(", ");
+    for (const r of real) r.dup = other.map((o) => twin(o, r)).join(", ");
+    for (const o of other) o.dup = real.map((r) => twin(r, o)).join(", ");
   }
   // Bitta TTN (shu kun) ikki faol qatorda — bitta reys ikki marta yozilgan: ikkalasiga «Dublikat» (mashinasi yozilmagani ham)
   const byTtn = new Map<string, LedgerRow[]>();
@@ -591,7 +599,7 @@ export async function driverLedger(from: Date, to: Date, opts: { driverId?: stri
   }
   for (const list of byTtn.values()) {
     if (list.length < 2) continue;
-    for (const r of list) r.dup = [...new Set([...(r.dup ? r.dup.split(", ") : []), ...list.filter((o) => o !== r).map((o) => o.no)])].filter(Boolean).join(", ");
+    for (const r of list) r.dup = [...new Set([...(r.dup ? r.dup.split(", ") : []), ...list.filter((o) => o !== r).map((o) => twin(o, r))])].join(", ");
   }
 
   const rows = opts.driverId ? all.filter((r) => r.driverId === opts.driverId) : all;

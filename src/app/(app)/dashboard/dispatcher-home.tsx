@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { ACTIVE_TRIP, dayRange, driverEmployees, expiryLevel, ISSUE_KIND, VEHICLE_ISSUE_KINDS, vehicleLive, vehicleServiceDue, type VehicleLive } from "@/lib/logistics";
 import { unpricedWhere } from "@/lib/driver-trip-pay";
 import { driverLedger, fuelBalances } from "@/lib/driver-ledger";
-import { date, dateTime, fmtNum } from "@/lib/format";
+import { date, dateTime, fmtNum, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, InfoButton, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 
 const more = (href: string, text: string) => (
@@ -40,7 +40,7 @@ export async function DispatcherHome() {
     // Ochiq transport muammolari (buzilish, avariya) — dispetcher hal qiladi
     db.tripIssue.findMany({
       where: { resolvedAt: null, kind: { in: VEHICLE_ISSUE_KINDS } }, orderBy: { createdAt: "desc" }, take: 20,
-      select: { id: true, kind: true, note: true, createdAt: true, trip: { select: { id: true, deliveryNoteNo: true, driver: { select: { fullName: true } }, vehicle: { select: { id: true, plate: true } } } } },
+      select: { id: true, kind: true, note: true, createdAt: true, trip: { select: { id: true, createdAt: true, deliveredAt: true, driver: { select: { fullName: true } }, vehicle: { select: { id: true, plate: true } } } } },
     }),
     // Yoqilg'i qoldig'i — Haydovchilar tabeli bilan bir manba (joriy oy, mashina bo'yicha oxirgi reysdan keyin)
     driverLedger(new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)),
@@ -89,7 +89,7 @@ export async function DispatcherHome() {
                 <Tr key={i.id}>
                   <Td><Link href={`/logistika/transport/${i.trip.vehicle.id}`} className="font-medium tabular hover:underline">{i.trip.vehicle.plate}</Link></Td>
                   <Td className="text-sm"><Badge color="red">{ISSUE_KIND[i.kind]}</Badge>{i.note && <div className="mt-0.5 text-xs text-slate-600">{i.note}</div>}</Td>
-                  <Td className="text-sm">{i.trip.driver.fullName} · <Link href={`/trips/${i.trip.id}`} prefetch={false} className="tabular hover:underline">{i.trip.deliveryNoteNo}</Link></Td>
+                  <Td className="text-sm">{i.trip.driver.fullName} · <Link href={`/trips/${i.trip.id}`} prefetch={false} className="tabular hover:underline">reys {dateTime(tripAt(i.trip))}</Link></Td>
                   <Td className="text-sm tabular">{dateTime(i.createdAt)}</Td>
                 </Tr>
               ))}

@@ -3,6 +3,7 @@ import { db } from "./db";
 import { COMMON_YARD } from "./brigade-products";
 import { STOCK_EPS, lockStock } from "./stock-lock";
 import { audit } from "./audit";
+import { dateTime, tripAt } from "./format";
 import { adjustManualConsume } from "./brigade-stock";
 import { MANUAL_OUTPUT_REF } from "./product-stock";
 import { madeWhere, notMadeWhere } from "./yard-month";
@@ -107,7 +108,7 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
   const ids = (t: string) => [...new Set(moves.filter((m) => m.refType === t && m.refId).map((m) => m.refId!))];
   const outIds = moves.filter((m) => m.type === "OWNER_TRANSFER").map((m) => (m.refId ?? m.id));
   const [trips, tasks, pairs] = await Promise.all([
-    ids("Trip").length ? db.trip.findMany({ where: { id: { in: ids("Trip") } }, select: { id: true, deliveryNoteNo: true, ttn: true, order: { select: { customer: { select: { name: true } } } } } }) : [],
+    ids("Trip").length ? db.trip.findMany({ where: { id: { in: ids("Trip") } }, select: { id: true, createdAt: true, deliveredAt: true, ttn: true, order: { select: { customer: { select: { name: true } } } } } }) : [],
     ids("BrigadeTask").length ? db.brigadeTask.findMany({ where: { id: { in: ids("BrigadeTask") } }, select: { id: true, orderId: true, order: { select: { orderNo: true, kind: true, customer: { select: { name: true } } } } } }) : [],
     outIds.length ? db.stockMove.findMany({ where: { type: "OWNER_TRANSFER", OR: [{ id: { in: outIds } }, { refId: { in: outIds } }] }, select: { id: true, refId: true, ownerBrigade: { select: { name: true } } } }) : [],
   ]);
@@ -125,7 +126,7 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
     let doc: YardMoveRow["doc"] = null;
     if (m.refType === "Trip" && m.refId) {
       const t = tripBy.get(m.refId);
-      doc = { label: t ? `Reys ${t.ttn || t.deliveryNoteNo} · ${t.order.customer.name}` : "Reys", href: `/trips/${m.refId}` };
+      doc = { label: t ? `Reys ${t.ttn ? `TTN ${t.ttn}` : dateTime(tripAt(t))} · ${t.order.customer.name}` : "Reys", href: `/trips/${m.refId}` };
     } else if (m.refType === "BrigadeTask" && m.refId) {
       const t = taskBy.get(m.refId);
       doc = t ? { label: `Topshiriq · ${t.order.kind === "STOCK" ? "sklad zayavkasi" : t.order.customer.name} (${t.order.orderNo})`, href: `/orders/${t.orderId}` } : { label: "Brigada topshirig'i", href: null };

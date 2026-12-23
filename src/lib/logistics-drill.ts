@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
-import { fmtNum } from "@/lib/format";
+import { dateTime, fmtNum, noSerial, tripAt } from "@/lib/format";
 import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
 import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
 
@@ -23,8 +23,8 @@ export async function logiDrill(from: Date, to: Date, period: string, o: { kind:
       db.transportExpense.findMany({ where: { date: { gte: from, lt: to }, cancelledAt: null, ...by }, select: { date: true, amount: true, kind: true, note: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } } } }),
     ]);
     const items: DrillItem[] = [
-      ...fuel.map((f) => ({ date: f.date, title: `Yoqilg'i — ${f.vehicle.plate}`, sub: [`${FUEL_TYPE[f.fuelType]} ${fmtNum(Number(f.liters), 2)} l`, f.station, f.note?.trim()].filter(Boolean).join(" · "), amount: Number(f.amount), href: "/logistika/yoqilgi" })),
-      ...other.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, e.note?.trim()].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" })),
+      ...fuel.map((f) => ({ date: f.date, title: `Yoqilg'i — ${f.vehicle.plate}`, sub: [`${FUEL_TYPE[f.fuelType]} ${fmtNum(Number(f.liters), 2)} l`, f.station, noSerial(f.note)].filter(Boolean).join(" · "), amount: Number(f.amount), href: "/logistika/yoqilgi" })),
+      ...other.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" })),
     ];
     const shown = sortDrill(items);
     return {
@@ -40,14 +40,14 @@ export async function logiDrill(from: Date, to: Date, period: string, o: { kind:
   const trips = await db.trip.findMany({
     where, orderBy: { createdAt: "desc" },
     select: {
-      id: true, deliveryNoteNo: true, qtyM3: true, createdAt: true, deliveredAt: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } },
+      id: true, qtyM3: true, createdAt: true, deliveredAt: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } },
       order: { select: { customer: { select: { name: true } }, site: { select: { name: true } }, deliveryAddress: true, items: { select: { product: { select: { unit: true } } } } } },
     },
   });
   const items: DrillItem[] = trips.map((t) => {
     const unit = t.order.items.every((i) => i.product.unit === "m3") ? "m³" : "dona";
     return {
-      date: t.deliveredAt ?? t.createdAt, title: `${t.deliveryNoteNo} — ${t.order.customer.name}`,
+      date: tripAt(t), when: dateTime(tripAt(t)), title: t.order.customer.name,
       sub: [t.order.site?.name ?? t.order.deliveryAddress, t.vehicle.plate, t.driver?.fullName, `${fmtNum(Number(t.qtyM3), 3)} ${unit}`].filter(Boolean).join(" · "),
       amount: 1, href: `/trips/${t.id}`,
     };

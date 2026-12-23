@@ -14,7 +14,7 @@ import { driverEmployees, mainDriverOf } from "@/lib/logistics";
 import { driverPayRows, payEarned } from "@/lib/driver-pay";
 import { avtoReport } from "@/lib/fin-report/avto";
 import { entryRows, pendingEntryWhere, type EntryRow } from "@/lib/logistics-entry";
-import { date, dateTime, fmtNum, isoDate, money, moneyShort, opAt } from "@/lib/format";
+import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, InfoButton, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { AllCheck, ApproveButton, EntryEditButton, EntryEditProvider, MasterPayForm, PriceAllButton, PriceForm, RejectPayForm, RowCheck, Selectable, TariffForm, TopRows } from "./tabel-forms";
 import { LedgerSheet } from "./ledger-sheet";
@@ -49,7 +49,7 @@ function PayStatus({ r }: { r: PayTripRow }) {
 
 /** Qo'lda yozuv holati: bekor qilingan (sababi bilan), tasdiq / oylik / kassa bosqichi; haqsiz yozuv — faqat kirim. */
 function EntryStatus({ e }: { e: EntryRow }) {
-  if (e.cancelledAt) return <><Badge color="slate">Bekor qilingan</Badge>{e.cancelReason && <div className="mt-0.5 max-w-48 text-[11px] text-slate-500">{e.cancelReason}</div>}</>;
+  if (e.cancelledAt) return <><Badge color="slate">Bekor qilingan</Badge>{e.cancelReason && <div className="mt-0.5 max-w-48 text-[11px] text-slate-500">{noSerial(e.cancelReason)}</div>}</>;
   if (e.pay <= 0) return <Badge color="slate" dot={false}>Faqat kirim</Badge>;
   const [color, text] = !e.approvedAt ? ["amber", "Tasdiq kutilmoqda"] as const
     : e.payType === "PAYROLL" ? ["green", "Oylikka tasdiqlangan"] as const
@@ -65,11 +65,11 @@ function EntryTable({ rows, canCancel, edit }: { rows: EntryRow[]; canCancel: bo
   const actions = canCancel || !!edit;
   const table = (
     <Table>
-      <thead><tr><Th>Sana · №</Th><Th>Haydovchi</Th><Th>Transport</Th><Th>Ish</Th><Th right>Haydovchi haqi</Th><Th right>Kirim</Th><Th>Holat</Th>{actions && <Th className="w-20" />}</tr></thead>
+      <thead><tr><Th>Sana</Th><Th>Haydovchi</Th><Th>Transport</Th><Th>Ish</Th><Th right>Haydovchi haqi</Th><Th right>Kirim</Th><Th>Holat</Th>{actions && <Th className="w-20" />}</tr></thead>
       <tbody>
         {rows.map((e) => (
           <Tr key={e.id} className={e.cancelledAt ? "opacity-60" : undefined}>
-            <Td className="text-sm"><span className="whitespace-nowrap tabular">{opAt(e.date, e.createdAt)}</span><div className="text-xs text-slate-500 tabular">{e.docNo}</div></Td>
+            <Td className="text-sm whitespace-nowrap tabular">{opAt(e.date, e.createdAt)}</Td>
             <Td className="text-sm">{e.driver ?? <span className="text-slate-300">—</span>}</Td>
             <Td className="text-sm tabular">{e.plate ?? <span className="text-slate-300">—</span>}</Td>
             <Td className="max-w-72 text-sm">{e.note}<div className="text-xs text-slate-500">{[e.trips ? `${e.trips} reys` : null, e.km != null ? `${fmtNum(e.km, 0)} km` : null, `yozdi: ${e.createdBy}`].filter(Boolean).join(" · ")}</div></Td>
@@ -79,11 +79,11 @@ function EntryTable({ rows, canCancel, edit }: { rows: EntryRow[]; canCancel: bo
             {actions && <Td>{!e.cancelledAt && !(e.payType === "CASH" && e.approvedAt) && (
               <div className="flex items-center justify-end gap-0.5">
                 {edit && <EntryEditButton entry={{
-                  id: e.id, docNo: e.docNo, date: isoDate(e.date), driverId: e.driverId, driver: e.driver, vehicleId: e.vehicleId, plate: e.plate,
+                  id: e.id, when: opAt(e.date, e.createdAt), date: isoDate(e.date), driverId: e.driverId, driver: e.driver, vehicleId: e.vehicleId, plate: e.plate,
                   trips: e.trips, km: e.km, pay: e.pay, payType: e.payType, revenue: e.revenue, note: e.note, approved: !!e.approvedAt,
                 }} />}
                 {canCancel && <ConfirmButton action={cancelEntryAction.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />}
-                  question={`${e.docNo} (${date(e.date)}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}
+                  question={`${[opAt(e.date, e.createdAt), e.driver ?? e.plate].filter(Boolean).join(" · ")} yozuvi bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}
               </div>
             )}</Td>}
           </Tr>
@@ -101,7 +101,7 @@ function TripRows({ rows, canPrice, showDriver, bal, select }: { rows: PayTripRo
       <thead>
         <tr>
           {select && <Th className="w-10"><AllCheck /></Th>}
-          <Th>Sana · nakladnoy</Th>{showDriver && <Th>Haydovchi</Th>}<Th>Obyekt</Th>
+          <Th>Sana · transport</Th>{showDriver && <Th>Haydovchi</Th>}<Th>Obyekt</Th>
           <Th right>Km</Th><Th right>Kutish</Th><Th right>Aylantirish</Th><Th right>Ishladi</Th><Th right>Norma (yoqilg&apos;i)</Th>
           <Th right>Qoldiq (yoqilg&apos;i)</Th><Th right>Taklif</Th><Th right>Narx</Th>
         </tr>
@@ -110,7 +110,7 @@ function TripRows({ rows, canPrice, showDriver, bal, select }: { rows: PayTripRo
         {rows.map((r) => (
           <Tr key={r.id}>
             {select && <Td><RowCheck id={r.id} /></Td>}
-            <Td className="text-sm"><span className="font-medium tabular">{r.no}</span><div className="text-xs text-slate-500">{dateTime(r.deliveredAt)} · {r.plate}</div></Td>
+            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{dateTime(r.deliveredAt)}</span><div className="text-xs text-slate-500">{r.plate}</div></Td>
             {showDriver && <Td className="text-sm"><Link href={`/logistika/tabel?bolim=reyslar&driver=${r.driverId}&oy=${isoDate(r.deliveredAt).slice(0, 7)}`} className="hover:underline">{r.driver}</Link></Td>}
             <Td className="max-w-48 truncate text-sm">{r.customer}</Td>
             <Td right className="tabular">{fmtNum(r.km, 0)}</Td>
@@ -177,7 +177,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
     db.mechanicRequest.findMany({
       where: { payee: { not: null }, tripId: null, problem: { in: [...MASTER_PROBLEMS] }, OR: [{ status: { in: ["DEFERRED", "NEW", "APPROVED"] } }, { createdAt: { gte: monthAgo } }] },
       orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }], take: 60,
-      select: { id: true, docNo: true, createdAt: true, payee: true, problem: true, amount: true, status: true, dueAt: true, note: true, vehicle: { select: { plate: true } } },
+      select: { id: true, createdAt: true, payee: true, problem: true, amount: true, status: true, dueAt: true, note: true, vehicle: { select: { plate: true } } },
     }),
     db.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true }, orderBy: { plate: "asc" } }),
     db.mechanicRequest.findMany({ where: { payee: { not: null }, tripId: null }, distinct: ["payee"], select: { payee: true }, orderBy: { payee: "asc" }, take: 200 }),
@@ -336,12 +336,12 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
         {pending.length === 0 ? <div className="px-5 pb-5 text-sm text-slate-500">Tasdiq kutayotgan reys haqi yo&apos;q</div> : (
           <Selectable ids={canApprove ? pending.map((r) => r.id) : []} mode="approve">
             <Table>
-              <thead><tr>{canApprove && <Th className="w-10"><AllCheck /></Th>}<Th>Sana · nakladnoy</Th><Th>Haydovchi</Th><Th>Obyekt</Th><Th right>Km</Th><Th right>Reys haqi</Th><Th>To&apos;lov turi</Th>{canApprove && <Th right>Qaror</Th>}</tr></thead>
+              <thead><tr>{canApprove && <Th className="w-10"><AllCheck /></Th>}<Th>Sana · transport</Th><Th>Haydovchi</Th><Th>Obyekt</Th><Th right>Km</Th><Th right>Reys haqi</Th><Th>To&apos;lov turi</Th>{canApprove && <Th right>Qaror</Th>}</tr></thead>
               <tbody>
                 {pending.map((r) => (
                   <Tr key={r.id}>
                     {canApprove && <Td><RowCheck id={r.id} /></Td>}
-                    <Td className="text-sm"><span className="font-medium tabular">{r.no}</span><div className="text-xs text-slate-500">{dateTime(r.deliveredAt)} · {r.plate}</div></Td>
+                    <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{dateTime(r.deliveredAt)}</span><div className="text-xs text-slate-500">{r.plate}</div></Td>
                     <Td className="text-sm">{r.driver}</Td>
                     <Td className="max-w-48 truncate text-sm">{r.customer}</Td>
                     <Td right className="tabular">{fmtNum(r.km, 0)}</Td>
@@ -368,11 +368,11 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
             action={canApprove && pendingEntries.length > 1 ? <ApproveButton ids={pendingEntries.map((e) => e.id)} label="Hammasini tasdiqlash" entry /> : undefined} />
         </div>
         <Table>
-          <thead><tr><Th>Sana · №</Th><Th>Haydovchi</Th><Th>Transport</Th><Th>Ish</Th><Th right>Haq</Th><Th>To&apos;lov turi</Th>{canApprove && <Th right>Qaror</Th>}</tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Haydovchi</Th><Th>Transport</Th><Th>Ish</Th><Th right>Haq</Th><Th>To&apos;lov turi</Th>{canApprove && <Th right>Qaror</Th>}</tr></thead>
           <tbody>
             {pendingEntries.map((e) => (
               <Tr key={e.id}>
-                <Td className="text-sm"><span className="whitespace-nowrap tabular">{opAt(e.date, e.createdAt)}</span><div className="text-xs text-slate-500 tabular">{e.docNo}</div></Td>
+                <Td className="text-sm whitespace-nowrap tabular">{opAt(e.date, e.createdAt)}</Td>
                 <Td className="text-sm">{e.driver}</Td>
                 <Td className="text-sm tabular">{e.plate ?? <span className="text-slate-300">—</span>}</Td>
                 <Td className="max-w-72 text-sm">{e.note}<div className="text-xs text-slate-500">{[e.trips ? `${e.trips} reys` : null, e.km != null ? `${fmtNum(e.km, 0)} km` : null, `yozdi: ${e.createdBy}`].filter(Boolean).join(" · ")}</div></Td>
@@ -420,7 +420,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                   <tbody>
                     {masters.map((m) => (
                       <Tr key={m.id}>
-                        <Td className="text-sm"><span className="whitespace-nowrap tabular">{dateTime(m.createdAt)}</span><div className="text-xs text-slate-500">{m.docNo}</div></Td>
+                        <Td className="text-sm whitespace-nowrap tabular">{dateTime(m.createdAt)}</Td>
                         <Td className="text-sm font-medium">{m.payee}</Td>
                         <Td className="text-sm">{m.vehicle?.plate ?? "—"}</Td>
                         <Td className="text-sm">{m.problem}</Td>
@@ -429,7 +429,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                           <Badge color={MECH_STATUS_COLOR[m.status]}>{MECH_STATUS_LABEL[m.status]}</Badge>
                           {m.status === "DEFERRED" && m.dueAt && <div className="mt-0.5 text-[11px] text-slate-500">muddat {date(m.dueAt)}</div>}
                         </Td>
-                        <Td className="max-w-56 truncate text-sm text-slate-600">{m.note}</Td>
+                        <Td className="max-w-56 truncate text-sm text-slate-600">{noSerial(m.note)}</Td>
                       </Tr>
                     ))}
                   </tbody>
@@ -628,7 +628,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                 </div>
                 {monthTrips.length === 0 ? <div className="px-5 pb-5 text-sm text-slate-500">Bu oyda tizimda yetkazilgan reysi yo&apos;q</div> : (
                 <Table>
-                  <thead><tr><Th>Sana · nakladnoy</Th><Th>Obyekt</Th><Th right>Km</Th><Th right>Reys haqi</Th><Th>To&apos;lov turi</Th><Th>Holat</Th></tr></thead>
+                  <thead><tr><Th>Sana · transport</Th><Th>Obyekt</Th><Th right>Km</Th><Th right>Reys haqi</Th><Th>To&apos;lov turi</Th><Th>Holat</Th></tr></thead>
                   <tbody>
                     {[...monthTrips].reverse().map((r) => {
                       const [color, text] = !r.pricedAt ? ["amber", "Narxsiz"] as const
@@ -638,7 +638,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                         : r.cashStatus === "PAID" ? ["green", "Kassa berdi"] as const : ["blue", "Kassa kutilmoqda"] as const;
                       return (
                         <Tr key={r.id}>
-                          <Td className="text-sm"><Link href={`/trips/${r.id}`} className="font-medium tabular hover:underline">{r.no}</Link><div className="text-xs text-slate-500">{dateTime(r.deliveredAt)} · {r.plate}</div></Td>
+                          <Td className="text-sm"><Link href={`/trips/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(r.deliveredAt)}</Link><div className="text-xs text-slate-500">{r.plate}</div></Td>
                           <Td className="max-w-56 truncate text-sm">{r.customer}</Td>
                           <Td right className="tabular">{fmtNum(r.km, 0)}</Td>
                           <Td right className="tabular">{r.pricedAt ? <span className="font-semibold">{money(r.amount ?? 0)}</span> : <span className="text-slate-400" title="Tarif bo'yicha taklif">{money(r.suggested)}</span>}</Td>

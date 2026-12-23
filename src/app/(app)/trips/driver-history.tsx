@@ -126,18 +126,17 @@ export async function DriverTrips({ driverId }: { driverId: string }) {
 
       <Card padded={false}>
         <div id="nakladnoylar" className="scroll-mt-20 px-5 pt-5">
-          <CardHeader title="Nakladnoylar" description={`Yetkazilgan jami ${qty(m3)} m³`} info="Eng yangisi tepada." icon={Route} />
+          <CardHeader title="Reyslar" description={`Yetkazilgan jami ${qty(m3)} m³`} info="Eng yangisi tepada." icon={Route} />
         </div>
         <Table>
           <thead>
-            <tr><Th>Nakladnoy</Th><Th>Sana</Th><Th>Mijoz</Th><Th>Texnika</Th><Th right>Miqdor</Th><Th>Holat</Th><Th>Yetkazilgan</Th>{eco && <Th>ECO</Th>}</tr>
+            <tr><Th>Sana</Th><Th>Mijoz</Th><Th>Texnika</Th><Th right>Miqdor</Th><Th>Holat</Th><Th>Yetkazilgan</Th>{eco && <Th>ECO</Th>}</tr>
           </thead>
           <tbody>
             {trips.length === 0 && <Empty text="Bu haydovchida hali reys yo'q" />}
             {trips.map((t) => (
               <Tr key={t.id}>
-                <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium hover:underline">{t.deliveryNoteNo}</Link></Td>
-                <Td>{dateTime(t.createdAt)}</Td>
+                <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(t.createdAt)}</Link></Td>
                 <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td>
                 <Td>{t.vehicle.plate}</Td>
                 <Td right>{qty(t.qtyM3)}</Td>

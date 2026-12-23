@@ -175,7 +175,7 @@ check(r.ok && tp?.sum === 320000, "qayta tasdiqdan keyin vedomost: 320 000", [r.
 g = await disp.get(P);
 // «Qo'lda yozuvlar» bo'limi olib tashlandi (2026-11-26): eski havola Hisob varag'ini ochadi, yozuv — «Qator qo'shish» bilan
 check(g.status === 200 && g.text.includes("Qator qo&#x27;shish") && !g.text.includes("Qo&#x27;lda yozuvlar:"), "eski «Qo'lda yozuvlar» havolasi → Hisob varag'i («Qator qo'shish» bor)", g.status);
-check(g.status === 200 && g.text.includes(q1(`select "docNo" from "LogisticsEntry" where id=${lit(ePay)}`)!), "qo'lda yozuv Hisob varag'ida qator bo'lib ko'rinadi", g.status);
+check(g.status === 200 && g.text.includes(ePay) && g.text.includes(NAME) && !g.text.includes(q1(`select "docNo" from "LogisticsEntry" where id=${lit(ePay)}`)!), "qo'lda yozuv Hisob varag'ida qator bo'lib ko'rinadi (raqamsiz)", g.status);
 g = await disp.get(`/logistika/tabel?bolim=oylik&driver=${DRV}`);
 check(g.status === 200 && g.text.includes("Qo&#x27;lda yozilgan haq"), "haydovchi oyligi: qo'lda yozilgan haq ko'rinadi", g.status);
 g = await sklad.get(P);

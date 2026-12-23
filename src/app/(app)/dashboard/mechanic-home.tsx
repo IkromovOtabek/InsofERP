@@ -88,7 +88,7 @@ export async function MechanicTech({ period }: { period?: { from: Date; to: Date
     db.supplyRequest.findMany({
       where: { status: { in: ["NEW", "PRICED", "APPROVED", "FUNDED"] }, OR: [{ department: "Texnika" }, { createdBy: { role: "MECHANIC" } }] },
       orderBy: { date: "desc" }, take: 10,
-      select: { id: true, docNo: true, date: true, createdAt: true, status: true, needBy: true, items: { select: { name: true }, orderBy: { sortOrder: "asc" } }, createdBy: { select: { fullName: true } } },
+      select: { id: true, date: true, createdAt: true, status: true, needBy: true, items: { select: { name: true }, orderBy: { sortOrder: "asc" } }, createdBy: { select: { fullName: true } } },
     }),
     db.vehicle.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { plate: "asc" }], select: { id: true, plate: true, type: true, brand: true, model: true, status: true, statusNote: true } }),
     fleetPeriod(p.from, p.to),
@@ -138,14 +138,14 @@ export async function MechanicTech({ period }: { period?: { from: Date; to: Date
       <Section title="Snabjenetsga zayavkalar"
         action={<div className="flex items-center gap-3">{more("/taminot", "Hammasi")}<LinkButton href="/stock/supply/new" size="sm"><ShoppingBasket size={15} /> Zayavka yuborish</LinkButton></div>}>
         <Table>
-          <thead><tr><Th>Hujjat</Th><Th>Nima kerak</Th><Th>Kerak sana</Th><Th>Holat</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Nima kerak</Th><Th>Kerak sana</Th><Th>Holat</Th></tr></thead>
           <tbody>
             {supply.length === 0 && <Empty text="Ochiq zayavka yo'q — texnikaga kerakli narsani «Zayavka yuborish» orqali so'rang" icon={ShoppingBasket} />}
             {supply.map((r) => (
               <Tr key={r.id}>
                 <Td>
-                  <Link href={`/taminot/${r.id}`} className="font-medium tabular hover:underline">{r.docNo}</Link>
-                  <div className="text-xs text-slate-500">{opAt(r.date, r.createdAt)} · {r.createdBy.fullName}</div>
+                  <Link href={`/taminot/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{opAt(r.date, r.createdAt)}</Link>
+                  <div className="text-xs text-slate-500">{r.createdBy.fullName}</div>
                 </Td>
                 <Td className="max-w-72 truncate text-sm">{r.items.map((i) => i.name).join(", ")}</Td>
                 <Td className="tabular text-sm">{r.needBy ? date(r.needBy) : "—"}</Td>
@@ -350,7 +350,6 @@ export function ZayavkaTable({ orders, empty, orderHref }: { orders: SlOrder[]; 
           <Tr key={o.id} className="align-top">
             <Td className="min-w-44">
               {orderHref ? <Link href={`/orders/${o.id}`} prefetch={false} className="font-semibold text-slate-900 hover:underline">{o.customer}</Link> : <div className="font-semibold text-slate-900">{o.customer}</div>}
-              <div className="text-xs font-normal tabular text-slate-500">{o.orderNo}</div>
               {o.phone && <div className="text-xs font-normal text-slate-500">{o.phone}</div>}
             </Td>
             <Td className="tabular">{o.time ?? "—"}</Td>

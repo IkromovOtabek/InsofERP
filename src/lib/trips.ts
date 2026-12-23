@@ -5,6 +5,7 @@ import { nextNo } from "@/lib/numbering";
 import { haversineMeters } from "@/lib/geo";
 import { notifyAfter, notifyEmployees, notifyRoles, notifyUsers } from "@/lib/notify";
 import { randomBytes } from "node:crypto";
+import { dateTime } from "@/lib/format";
 import { soleUnit, unitLabel } from "@/lib/unit";
 import { ISSUE_KIND, logisticsSettings, VEHICLE_ISSUE_KINDS } from "@/lib/logistics";
 import { lockStock, STOCK_EPS } from "@/lib/stock-lock";
@@ -382,13 +383,13 @@ export async function tripDelivered(id: string, userId: string, receiverName: st
   notifyAfter(async () => {
     await notifyUsers([t.order.createdById], {
       type: done ? "ORDER_DELIVERED" : "TRIP_DELIVERED",
-      title: done ? `Zayavka yopildi — ${t.order.customer.name}` : `Reys yetkazildi — ${t.deliveryNoteNo}`,
-      body: `Qabul qildi: ${receiverName}`,
+      title: done ? `Zayavka yopildi — ${t.order.customer.name}` : `Reys yetkazildi — ${dateTime(now)}`,
+      body: done ? `Qabul qildi: ${receiverName}` : `${t.order.customer.name} · qabul qildi: ${receiverName}`,
       link: { key: done ? "orders" : "trips", id: done ? t.orderId : id },
     });
     await notifyRoles(["LOGISTICS"], {
       type: "TRIP_DELIVERED",
-      title: `Reys yetkazildi — ${t.deliveryNoteNo}`,
+      title: `Reys yetkazildi — ${dateTime(now)}`,
       body: `${t.order.customer.name} · qabul qildi: ${receiverName}`,
       link: { key: "trips", id },
       channel: "oddiy",
@@ -556,8 +557,8 @@ export async function reportTripIssue(
   // Transport muammosi (buzilish, avariya) — dispetcher hal qiladi (`VEHICLE_ISSUE_KINDS`)
   notifyAfter(() => notifyRoles(VEHICLE_ISSUE_KINDS.includes(input.kind) ? ["LOGISTICS", "DISPATCHER"] : ["LOGISTICS"], {
     type: "TRIP_ISSUE",
-    title: `Muammo — ${t.deliveryNoteNo}: ${ISSUE_KIND[input.kind]}`,
-    body: `${t.driver.fullName} · ${t.vehicle.plate}${note ? ` · ${note}` : ""}`,
+    title: `Muammo — ${t.vehicle.plate}: ${ISSUE_KIND[input.kind]}`,
+    body: `${t.driver.fullName} · reys ${dateTime(t.createdAt)}${note ? ` · ${note}` : ""}`,
     link: { key: "trips", id: tripId },
   }, { except: userId }));
   return { id: issue.id };
@@ -586,7 +587,7 @@ export async function tripCancelled(id: string, userId: string, note?: string): 
   // Haydovchi zavodga yo'lga chiqib qolmasin (ECO haydovchisiga status ECO orqali ketadi).
   // Havolasiz: bekor qilingan reys chaqiruvchida bazadan o'chiriladi (`lib/purge-cancelled.ts`)
   notifyAfter(() => notifyEmployees([t.driverId], {
-    type: "TRIP_CANCELLED", title: `Reys bekor qilindi — ${t.deliveryNoteNo}`, body: note ? `Sabab: ${note}` : "Dispetcher reysni bekor qildi",
+    type: "TRIP_CANCELLED", title: `Reys bekor qilindi — ${dateTime(t.createdAt)}`, body: note ? `Sabab: ${note}` : "Dispetcher reysni bekor qildi",
   }));
   return { changed: true, orderId: t.orderId };
 }
@@ -902,8 +903,8 @@ export const cleanTtn = (v: string | null | undefined) => v?.replace(/^\s*[№#]
 
 /** Shu TTN boshqa (bekor qilinmagan) reysda bormi — xato matni yoki null. */
 async function ttnTaken(tx: Prisma.TransactionClient, ttn: string, exceptId?: string): Promise<string | null> {
-  const t = await tx.trip.findFirst({ where: { ttn: { equals: ttn, mode: "insensitive" }, status: { not: "CANCELLED" }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { deliveryNoteNo: true } });
-  return t ? `TTN № ${ttn} allaqachon ${t.deliveryNoteNo} reysida yozilgan` : null;
+  const t = await tx.trip.findFirst({ where: { ttn: { equals: ttn, mode: "insensitive" }, status: { not: "CANCELLED" }, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { createdAt: true, vehicle: { select: { plate: true } } } });
+  return t ? `TTN № ${ttn} allaqachon boshqa reysda yozilgan (${dateTime(t.createdAt)} · ${t.vehicle.plate})` : null;
 }
 
 /** Reysning TTN raqamini yozish/tuzatish (bo'sh — olib tashlanadi). Bekor qilingan reysda o'zgarmaydi. */
@@ -1152,14 +1153,14 @@ export async function createTrip(input: NewTripInput, userId: string): Promise<{
       },
     });
     await audit(tx, userId, "CREATE", "Trip", t.id, undefined, { ...t, verifyToken: undefined, ...(unpaidNow ? { prepayShort: unpaidNow } : {}) });
-    return { id: t.id, deliveryNoteNo: t.deliveryNoteNo, unpaid: unpaidNow && t.unpaidReason ? { short: unpaidNow, reason: t.unpaidReason } : null };
+    return { id: t.id, deliveryNoteNo: t.deliveryNoteNo, createdAt: t.createdAt, unpaid: unpaidNow && t.unpaidReason ? { short: unpaidNow, reason: t.unpaidReason } : null };
   });
   // Pul nazorati chetlab o'tildi — direktor darhol bilsin
   if (created.unpaid) {
     const u = created.unpaid;
     notifyAfter(() => notifyRoles(["DIRECTOR"], {
       type: "TRIP_UNPAID",
-      title: `Bosh to'lovsiz reys — ${created.deliveryNoteNo}`,
+      title: `Bosh to'lovsiz reys — ${dateTime(created.createdAt)}`,
       body: `${u.short.replace(/ — qolgan .*$/, "")}. Sabab: ${u.reason}`,
       link: { key: "trips", id: created.id },
     }, { except: userId }));
@@ -1169,7 +1170,7 @@ export async function createTrip(input: NewTripInput, userId: string): Promise<{
   // mashinada yoki hovlida bo'ladi. Shu sababli bu eng muhim bildirishnoma. Ko'chadan haydovchida ilova yo'q
   if (!c.ext) notifyAfter(() => notifyEmployees([input.driverId], {
     type: "TRIP_ASSIGNED",
-    title: `Yangi reys — ${created.deliveryNoteNo}`,
+    title: `Yangi reys — ${dateTime(created.createdAt)}`,
     body: tripBody(input.qtyM3, c),
     link: { key: "trips", id: created.id },
   }));
@@ -1248,12 +1249,12 @@ export async function updatePlannedTrip(id: string, input: TripEditInput, userId
   // Yangi haydovchi reysni bilsin, eskisi zavodga kelib o'tirmasin. Ko'chadan haydovchida ilova yo'q
   if (!c.ext) notifyAfter(() => notifyEmployees([ids.driverId], {
     type: "TRIP_ASSIGNED",
-    title: driverChanged ? `Yangi reys — ${t.deliveryNoteNo}` : `Reys o'zgardi — ${t.deliveryNoteNo}`,
+    title: `${driverChanged ? "Yangi reys" : "Reys o'zgardi"} — ${dateTime(t.createdAt)}`,
     body: tripBody(qtyM3, c),
     link: { key: "trips", id },
   }));
   if (driverChanged && !t.vehicle.external) notifyAfter(() => notifyEmployees([t.driverId], {
-    type: "TRIP_CANCELLED", title: `Reys sizdan olindi — ${t.deliveryNoteNo}`, body: "Dispetcher reysni boshqa haydovchiga berdi",
+    type: "TRIP_CANCELLED", title: `Reys sizdan olindi — ${dateTime(t.createdAt)}`, body: "Dispetcher reysni boshqa haydovchiga berdi",
   }));
   if (keys.includes("qtyM3")) await syncOrderDelivery(t.orderId, userId);
   return { changed: true, orderId: t.orderId, external: !!c.ext };
@@ -1277,7 +1278,7 @@ class LoadRevertError extends Error {}
  */
 export async function revertTripLoad(id: string, userId: string, reason: string): Promise<TripResult & { note?: string }> {
   const why = reason.trim().slice(0, 300);
-  const t = await db.trip.findUnique({ where: { id }, select: { orderId: true, status: true, departedAt: true, loadedAt: true, deliveryNoteNo: true, ttn: true, driverId: true, ecoStatus: true, vehicle: { select: { external: true } } } });
+  const t = await db.trip.findUnique({ where: { id }, select: { orderId: true, status: true, createdAt: true, departedAt: true, loadedAt: true, deliveryNoteNo: true, ttn: true, driverId: true, ecoStatus: true, vehicle: { select: { external: true } } } });
   if (!t) return { changed: false, orderId: "", error: "Reys topilmadi" };
   if (why.length < 3) return { changed: false, orderId: t.orderId, error: "Bekor qilish sababini yozing" };
   if (t.status !== "LOADED" || t.departedAt) {
@@ -1316,9 +1317,9 @@ export async function revertTripLoad(id: string, userId: string, reason: string)
     if (!done) return { changed: false, orderId: t.orderId, error: "Reys shu payt yo'lga chiqdi yoki o'zgardi — sahifani yangilang" };
     // Haydovchi mashinani yuklangan deb o'ylab yo'lga chiqmasin
     if (!t.vehicle.external) notifyAfter(() => notifyEmployees([t.driverId], {
-      type: "TRIP_CANCELLED", title: `Yuklash bekor qilindi — ${t.deliveryNoteNo}`, body: `Sabab: ${why}. Reys rejaga qaytdi — dispetcher bilan bog'laning`, link: { key: "trips", id },
+      type: "TRIP_CANCELLED", title: `Yuklash bekor qilindi — ${dateTime(t.createdAt)}`, body: `Sabab: ${why}. Reys rejaga qaytdi — dispetcher bilan bog'laning`, link: { key: "trips", id },
     }));
-    const batchNote = done.batches.length ? `, zames ${done.batches.join(", ")} storno qilindi` : "";
+    const batchNote = done.batches.length ? `, ${done.batches.length > 1 ? `${done.batches.length} ta ` : ""}zames storno qilindi` : "";
     return { changed: true, orderId: t.orderId, note: `Yuklash bekor qilindi: ${done.moves} ta sklad harakati teskari yozildi${batchNote}. Reys rejaga qaytdi` };
   } catch (e) {
     if (e instanceof LoadRevertError || isStornoError(e)) return { changed: false, orderId: t.orderId, error: (e as Error).message };

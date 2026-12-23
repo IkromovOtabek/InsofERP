@@ -255,7 +255,7 @@ export async function createEntryAction(_prev: ActionState, fd: FormData): Promi
   const res = await createLogisticsEntry(r.data, s.userId);
   if ("error" in res) return { error: res.error };
   refresh();
-  return { ok: true, note: `${res.docNo} yozildi${r.data.payAmount ? " — haq ish boshqaruvchi tasdig'ini kutmoqda" : ""}` };
+  return { ok: true, note: `Yozildi${r.data.payAmount ? " — haq ish boshqaruvchi tasdig'ini kutmoqda" : ""}` };
 }
 
 /** Dispetcher: qo'lda yozuvni tahrirlash («Qo'lda yozuvlar» → qalam) — `lib/logistics-entry.ts`. */
@@ -266,7 +266,7 @@ export async function updateEntryAction(id: string, _prev: ActionState, fd: Form
   const res = await updateLogisticsEntry(id, r.data, s.userId);
   if ("error" in res) return { error: res.error };
   refresh();
-  return { ok: true, note: `${res.docNo} saqlandi${res.reapprove ? " — haq ish boshqaruvchi tasdig'iga qaytdi" : ""}` };
+  return { ok: true, note: `Saqlandi${res.reapprove ? " — haq ish boshqaruvchi tasdig'iga qaytdi" : ""}` };
 }
 
 /** Bekor qilish: «Qo'lda yozuvlar» (dispetcher, `pay`) yoki hisob varag'i qatori (logistika ham, `ledger`). */
@@ -296,7 +296,7 @@ export async function createLedgerRowAction(_prev: ActionState, fd: FormData): P
   const res = await createLogisticsEntry(r.data, s.userId);
   if ("error" in res) return { error: res.error };
   refresh();
-  return { ok: true, note: `${res.docNo} qo'shildi${r.data.payAmount ? " — haq ish boshqaruvchi tasdig'ini kutmoqda" : ""}` };
+  return { ok: true, note: `Qator qo'shildi${r.data.payAmount ? " — haq ish boshqaruvchi tasdig'ini kutmoqda" : ""}` };
 }
 
 const kmFixSchema = z.object({

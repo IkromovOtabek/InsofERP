@@ -49,7 +49,7 @@ const CELLS: Record<LedgerKind, readonly LedgerField[]> = {
 const sheetName = (s: string) => s.replace(/[[\]:*?/\\]/g, " ").trim().slice(0, 31) || "Varaq";
 
 const excelRow = (r: LedgerRow, money: boolean) => ({
-  Sana: date(r.at), Hujjat: r.no, Manba: r.kind === "trip" ? "ECO / reys" : r.kind === "entry" ? "Qo'lda" : "Reyssiz xarajat",
+  Sana: date(r.at), Vaqt: r.when.split(" ")[1] ?? null, Manba: r.kind === "trip" ? "ECO / reys" : r.kind === "entry" ? "Qo'lda" : "Reyssiz xarajat",
   Mashina: r.plate, Haydovchi: r.driver, "Yuklash joyi": r.pickup, "Tushirish joyi": r.dropoff, Reys: r.trips, Yuk: r.cargo,
   "Probeg, km": r.km, "shundan gazda, km": r.kmGas, "Baraban, soat": r.workHours, "shundan gazda, soat": r.hoursGas,
   "Baraban sarfi": r.drumUse, Birlik: r.unit, "Qoldiq (oldin)": r.balBefore, Zapravka: r.refuel, Sarf: r.use, "Sarf, dizel l": r.useExtra, "Qoldiq (keyin)": r.balAfter,
@@ -316,8 +316,8 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
                 <SheetTd className={cn("relative whitespace-nowrap", r.dup && "pt-4")}>
                   {/* Takror: shu TTN / shu ish boshqa qatorda ham bor — dispetcher keraksizini bekor qiladi */}
                   {r.dup && <span className="absolute top-0.5 left-1 rounded bg-red-600 px-1 text-[9px] leading-[14px] font-bold text-white uppercase" title={`Dublikat — shu ish boshqa qatorda ham bor: ${r.dup}`}>Dublikat · {r.dup}</span>}
-                  {r.kind === "trip" ? <Link href={`/trips/${r.id}`} prefetch={false} className="hover:underline">{dateTime(r.at)}</Link> : ed("date", "Sana", date(r.at))}
-                  {r.kind === "entry" && <span className="block text-[10px] font-semibold text-amber-700" title={r.no}>qo&apos;lda · {r.no}</span>}
+                  {r.kind === "trip" ? <Link href={`/trips/${r.id}`} prefetch={false} className="hover:underline">{r.when}</Link> : ed("date", "Sana", r.when)}
+                  {r.kind === "entry" && <span className="block text-[10px] font-semibold text-amber-700" title={r.createdAt ? `Yozilgan: ${dateTime(r.createdAt)}` : undefined}>qo&apos;lda</span>}
                   {r.kind === "cost" && <span className="block text-[10px] font-semibold text-slate-400">reyssiz</span>}
                   {showPlate && <div className="text-[11px] text-slate-500">{r.plate}</div>}
                 </SheetTd>
@@ -361,7 +361,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
                       <LedgerEditButton kind={r.kind} id={r.id} autoOpen={!!openTrip && r.kind === "trip" && r.id === openTrip} />
                       {r.kind === "entry" && !(r.payType === "CASH" && r.approvedAt) && (
                         <ConfirmButton action={cancelEntryAction.bind(null, r.id)} reason="required" label="" title="Qatorni bekor qilish" icon={<Undo2 size={14} />}
-                          question={`${r.no} (${date(r.at)} · ${r.plate}) bekor qilinsinmi? Zapravka va xarajati ham bekor bo'ladi.`} okText="Bekor qilindi" className="h-7 px-1.5" />
+                          question={`${r.when} · ${r.plate} qatori bekor qilinsinmi? Zapravka va xarajati ham bekor bo'ladi.`} okText="Bekor qilindi" className="h-7 px-1.5" />
                       )}
                     </span>
                   </SheetTd>

@@ -5,7 +5,7 @@ import { realizationOptions } from "@/lib/realization-log";
 import { PAY_GROUPS, payGroupOf } from "@/lib/order-day-sheet";
 import { driverPositionNames } from "@/lib/positions";
 import { withoutNds } from "@/lib/nds";
-import { dateRu, fmtNum, isoDate } from "@/lib/format";
+import { dateTime, fmtNum, isoDate } from "@/lib/format";
 import { ttnOrderRest } from "@/lib/waybill";
 import type { TtnOptions } from "./ttn-form";
 
@@ -19,7 +19,7 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
     db.order.findMany({
       where: { kind: "SALE", status: { in: ["CONFIRMED", "IN_PRODUCTION"] }, OR: [{ ttnDoneAt: null }, ...(keep ? [{ id: keep }] : [])] }, orderBy: { deliveryDate: "desc" }, take: 300,
       select: {
-        id: true, orderNo: true, deliveryDate: true, deliveryAddress: true, onCredit: true, payMethod: true,
+        id: true, orderNo: true, createdAt: true, deliveryDate: true, deliveryTime: true, deliveryAddress: true, onCredit: true, payMethod: true,
         customer: { select: { name: true } }, site: { select: { name: true } },
         items: { orderBy: { id: "asc" }, select: { qtyM3: true, price: true, nds: true, product: { select: { name: true, unit: true } }, bru: { select: { name: true } }, loadBrigade: { select: { name: true } } } },
       },
@@ -35,6 +35,10 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
   const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
   const catPrice = new Map(catalog.map((p) => [p.name.toLowerCase(), Number(p.price)]));
   const names = new Set(driverNames.map((n) => n.trim().toLowerCase()));
+  // Raqam ko'rsatilmaydi: bir mijozning bir kunga, bir manzilga ikki zayavkasi ochilgan vaqti bilan ajraladi
+  const nameOf = (o: (typeof orders)[number]) => [isoDate(o.deliveryDate), o.deliveryTime ?? "", o.customer.name, o.site?.name || o.deliveryAddress || ""].join("|");
+  const twins = new Map<string, number>();
+  for (const o of orders) twins.set(nameOf(o), (twins.get(nameOf(o)) ?? 0) + 1);
   const drivers = employees.filter((e) => names.has(e.position.trim().toLowerCase()))
     .map((e) => ({ id: e.id, name: e.fullName, plate: e.mainOfVehicles[0]?.plate ?? e.vehicle?.plate ?? null }));
   return {
@@ -60,8 +64,8 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
       const restText = [...byUnit].map(([u, c]) => (c.left < c.all - 0.0005 ? `${fmtNum(c.left, 3)} / ${fmtNum(c.all, 3)} ${u}` : `${fmtNum(c.all, 3)} ${u}`)).join(" · ");
       const restShort = [...byUnit].filter(([, c]) => c.left > 0.0005).map(([u, c]) => `${fmtNum(c.left, 3)} ${u}`).join(" · ");
       return [{
-        id: o.id, label: `${o.orderNo} · ${dateRu(o.deliveryDate)} · ${o.customer.name} · ${restText}`, customerName: o.customer.name,
-        orderNo: o.orderNo, date: isoDate(o.deliveryDate), restText, restShort,
+        id: o.id, customerName: o.customer.name, orderNo: o.orderNo, date: isoDate(o.deliveryDate), time: o.deliveryTime ?? "",
+        ...(twins.get(nameOf(o))! > 1 ? { opened: dateTime(o.createdAt) } : {}), restText, restShort,
         destination: o.site?.name || o.deliveryAddress || "", payGroup: payGroupOf(o),
         loadPlace,
         lines: items.map(({ i, left: q }) => ({ productName: i.product.name, unit: i.product.unit, qty: String(q), price: String(i.nds ? withoutNds(Number(i.price)) : Number(i.price)), note: "" })),

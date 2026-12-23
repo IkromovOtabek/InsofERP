@@ -144,7 +144,7 @@ export async function plitaDetail(r: DashRange): Promise<Part> {
     db.trip.findMany({
       where: { status: "DELIVERED", deliveredAt: { gte: r.from, lt: r.to }, order: { items: { some: { product: { unit: { not: "m3" } } } } } },
       orderBy: { deliveredAt: "desc" }, take: 200,
-      select: { id: true, qtyM3: true, deliveredAt: true, deliveryNoteNo: true, driver: { select: { fullName: true } }, vehicle: { select: { plate: true } }, order: { select: { orderNo: true, deliveryAddress: true, customer: { select: { name: true } }, items: { select: { product: { select: { name: true, unit: true, group: { select: { name: true } } } } } } } } },
+      select: { id: true, qtyM3: true, deliveredAt: true, driver: { select: { fullName: true } }, vehicle: { select: { plate: true } }, order: { select: { deliveryAddress: true, customer: { select: { name: true } }, items: { select: { product: { select: { name: true, unit: true, group: { select: { name: true } } } } } } } } },
     }),
   ]);
   const P = D.plita, total = qtySum(P);

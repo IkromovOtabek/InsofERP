@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit";
 import { canDoByUserId } from "@/lib/auth";
 import { customerCredit, defaultCreditLimit, type CustomerCredit } from "@/lib/finance";
 import { nextNo } from "@/lib/numbering";
-import { date, deliveryAt, fmtNum, isoDate, money } from "@/lib/format";
+import { date, dateTime, deliveryAt, fmtNum, isoDate, money, tripAt } from "@/lib/format";
 import { routeDistance, type Distance } from "@/lib/geo";
 import { notifyAfter, notifyEmployees, notifyRoles, notifyUsers } from "@/lib/notify";
 import { eco, ecoEnabled } from "@/lib/eco/client";
@@ -336,7 +336,7 @@ export async function orderCancel(id: string, userId: string, opts?: { started?:
   const started = mode === "started" && !!opts?.started;
   if (o.batches.length || o.trips.length || started) {
     const busy = o.trips.filter((t) => t.status !== "PLANNED");
-    if (busy.length) return { changed: false, error: `Reys bor: ${busy.map((t) => `${t.deliveryNoteNo} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Yuklangan bo'lsa avval reys kartasida yuklashni bekor qiling, yetkazilgan bo'lsa zayavkani yetkazilganicha yoping` };
+    if (busy.length) return { changed: false, error: `Reys bor: ${busy.map((t) => `${dateTime(tripAt(t))} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Yuklangan bo'lsa avval reys kartasida yuklashni bekor qiling, yetkazilgan bo'lsa zayavkani yetkazilganicha yoping` };
     if (!started) return { changed: false, error: "Zames yoki reys bor — bekor qilib bo'lmaydi" };
     if (!(await canDoByUserId(userId, "orders", "cancel_started"))) return { changed: false, error: "Zames yoki reys bor — bekor qilish uchun «Zames yoki reysi bor zayavkani bekor qilish» ruxsati kerak (direktor Ruxsatlar → Zayavkalar'da beradi)" };
     const ttn = await db.waybill.findMany({ where: { orderId: id, status: { not: "CANCELLED" } }, select: { no: true } });
@@ -383,13 +383,13 @@ export async function orderCancel(id: string, userId: string, opts?: { started?:
   if (started && o.trips.length) notifyAfter(async () => {
     // Reys bazadan o'chgan — ECO'dagi yetkazma nakladnoy raqami bo'yicha yopiladi
     if (ecoEnabled()) for (const t of o.trips) if (t.ecoDeliveryId) await eco.setStatus(t.deliveryNoteNo, "CANCELLED", { at: new Date() }).catch((e) => console.error("[eco] reys bekor qilinmadi", t.deliveryNoteNo, e));
-    for (const t of o.trips) await notifyEmployees([t.driverId], { type: "TRIP_CANCELLED", title: `Reys bekor qilindi — ${t.deliveryNoteNo}`, body: `Zayavka bekor qilindi — ${o.customer.name}` });
+    for (const t of o.trips) await notifyEmployees([t.driverId], { type: "TRIP_CANCELLED", title: `Reys bekor qilindi — ${dateTime(t.createdAt)}`, body: `Zayavka bekor qilindi — ${o.customer.name}` });
   });
   // Tasdiqlangan zayavkani sex va logistika rejalashtirgan bo'lishi mumkin — bekor qilingani darhol bilinsin.
   // Havolasiz: zayavka o'chirilgan, ochiladigan sahifa yo'q
   const accepted = o.status === "CONFIRMED" || o.status === "IN_PRODUCTION";
   notifyAfter(async () => {
-    const n = { type: "ORDER_CANCELLED", title: `Zayavka bekor qilindi — ${o.customer.name}`, body: `${o.orderNo} · ${o.deliveryAddress} — ${accepted ? "ishlab chiqarish va reys rejalashtirmang" : "qoralama bekor qilindi"}` };
+    const n = { type: "ORDER_CANCELLED", title: `Zayavka bekor qilindi — ${o.customer.name}`, body: `${deliveryAt(o.deliveryDate, o.deliveryTime)} · ${o.deliveryAddress} — ${accepted ? "ishlab chiqarish va reys rejalashtirmang" : "qoralama bekor qilindi"}` };
     if (accepted) await notifyRoles(crewRoles(o.items.map((i) => i.product.unit)), n, { except: userId });
     await notifyUsers([o.createdById].filter((u) => u !== userId), n);
     const leaders = openTasks.map((t) => t.brigade.leaderId);
@@ -1104,7 +1104,7 @@ export async function orderCloseAtDelivered(id: string, reason: string, userId: 
         include: {
           customer: { select: { name: true } },
           items: { include: { product: { select: { name: true, unit: true } }, tasks: { select: { id: true, qty: true, doneQty: true, status: true, brigade: { select: { leaderId: true } } } } } },
-          trips: { where: { status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, deliveryNoteNo: true, productId: true, vehicle: { select: { type: true } } } },
+          trips: { where: { status: { not: "CANCELLED" } }, select: { status: true, qtyM3: true, acceptedQty: true, returnedQty: true, createdAt: true, productId: true, vehicle: { select: { type: true, plate: true } } } },
           invoices: { where: { status: { not: "CANCELLED" } }, select: { invoiceNo: true, amount: true, status: true } },
         },
       });
@@ -1112,7 +1112,7 @@ export async function orderCloseAtDelivered(id: string, reason: string, userId: 
       if (o.status !== "CONFIRMED" && o.status !== "IN_PRODUCTION") throw new CloseError("Faqat ishlab chiqarish / yetkazish jarayonidagi zayavka yetkazilganicha yopiladi");
       const inFlight = o.trips.filter((t) => (TRIP_IN_FLIGHT as readonly string[]).includes(t.status));
       if (inFlight.length) {
-        throw new CloseError(`Yetkazilmagan reys bor: ${inFlight.map((t) => `${t.deliveryNoteNo} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Avval uni yetkazing yoki bekor qiling`);
+        throw new CloseError(`Yetkazilmagan reys bor: ${inFlight.map((t) => `${dateTime(t.createdAt)} · ${t.vehicle.plate} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Avval uni yetkazing yoki bekor qiling`);
       }
       if (!o.trips.some((t) => t.status === "DELIVERED")) throw new CloseError("Hali yetkazilgan reys yo'q — yopib bo'lmaydi");
       const plan = closeAtDeliveredPlan(o);

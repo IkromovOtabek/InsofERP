@@ -5,7 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
 import { ACTIVE_TRIP, capText, expiryLevel, FUEL_TYPE, VEHICLE_TYPE, vehicleLive, VEHICLE_LIVE, vehicleServiceDue, type VehicleLive } from "@/lib/logistics";
-import { date, moneyShort } from "@/lib/format";
+import { date, moneyShort, tripAt } from "@/lib/format";
 import { fleetPeriod, fmtLoad } from "@/lib/vehicle-report";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { Badge, Card, Empty, InfoButton, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
@@ -46,7 +46,7 @@ export default async function TransportPage({ searchParams }: { searchParams: Pr
       drivers: { where: { isActive: true }, select: { id: true, fullName: true } },
       trips: {
         where: { OR: [{ status: { in: ACTIVE_TRIP } }, { deliveredAt: { gte: new Date(Date.now() - 3 * 3600_000) } }] },
-        select: { id: true, deliveryNoteNo: true, status: true, deliveredAt: true, returnedAt: true, qtyM3: true, createdAt: true },
+        select: { id: true, status: true, deliveredAt: true, returnedAt: true, qtyM3: true, createdAt: true },
         orderBy: { createdAt: "desc" },
       },
     },
@@ -112,7 +112,7 @@ export default async function TransportPage({ searchParams }: { searchParams: Pr
                     <Link href={withQs(`/logistika/transport/${v.id}`)} className="font-medium tabular hover:underline">{v.plate}</Link>
                     <div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand}${v.model ? ` ${v.model}` : ""}` : ""}{v.fuelType ? ` · ${FUEL_TYPE[v.fuelType]}` : ""}</div>
                   </Td>
-                  <Td><VehicleLiveBadge live={live} note={v.statusNote} />{current && <div className="text-xs"><TripLink id={current.id} noteNo={current.deliveryNoteNo} plain={tripsClosed} /></div>}
+                  <Td><VehicleLiveBadge live={live} note={v.statusNote} />{current && <div className="text-xs text-slate-500">reys <TripLink id={current.id} at={tripAt(current)} plain={tripsClosed} /></div>}
                     {(dueBy.get(v.id) ?? []).map((d) => <div key={d.serviceId} className={`text-xs ${d.level === "crit" ? "font-medium text-red-700" : "text-amber-700"}`}>{d.text}</div>)}</Td>
                   <Td className="text-sm">{v.drivers.map((d) => <Link key={d.id} href={`/logistika/haydovchilar/${d.id}`} className="block hover:underline">{d.fullName}</Link>)}{v.drivers.length === 0 && <span className="text-xs text-amber-700">biriktirilmagan</span>}</Td>
                   <Td right className="tabular">{capText(v) || "—"}</Td>

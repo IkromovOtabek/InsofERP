@@ -119,12 +119,12 @@ export function SpendForm({ sources, vehicles, drivers, expense, today }: { sour
 }
 
 /** Jurnal qatorini bekor qilish (sababi bilan). Kassadan biriktirilgani (`unlink`) — bekor emas, logistikadan ajratiladi. */
-export function CancelTx({ id, docNo, unlink = false, label }: { id: string; docNo: string; unlink?: boolean; label?: string }) {
+export function CancelTx({ id, name, unlink = false, label }: { id: string; /** qaysi yozuv (sana-vaqt) — ekran o'quvchi uchun */ name: string; unlink?: boolean; label?: string }) {
   const [state, action, pending] = useActionState(cancelTx.bind(null, id), undefined);
   const [open, setOpen] = useState(false);
   if (state?.ok) return <span className="text-xs text-emerald-700">{unlink ? "Ajratildi" : "Bekor qilindi"}</span>;
   if (!open) return (
-    <button type="button" onClick={() => setOpen(true)} className="text-xs text-red-700 hover:underline" aria-label={`${docNo} ni ${unlink ? "ajratish" : "bekor qilish"}`}
+    <button type="button" onClick={() => setOpen(true)} className="text-xs text-red-700 hover:underline" aria-label={`${name} yozuvini ${unlink ? "ajratish" : "bekor qilish"}`}
       title={unlink ? "Logistikadan ajratish — kassa yozuvi o'z joyida qoladi" : undefined}>
       {unlink ? <Unlink size={13} className="inline" /> : <Ban size={13} className="inline" />} {label ?? (unlink ? "Ajratish" : "Bekor")}
     </button>

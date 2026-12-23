@@ -306,7 +306,7 @@ async function kirimSection(title: string, empty: string, status: MechanicReques
     title, empty, target: "kirim", icon: "wrench",
     rows: rows.map((r) => ({
       id: r.id, title: `${mechSubject(r)}${r.urgent ? " · shoshilinch" : ""}`,
-      subtitle: `${r.problem} · ${r.docNo} · ${day(r.createdAt)} ${time(r.createdAt)}${createdById ? "" : ` · ${r.createdBy.fullName}`}`,
+      subtitle: `${r.problem} · ${day(r.createdAt)} ${time(r.createdAt)}${createdById ? "" : ` · ${r.createdBy.fullName}`}`,
       right: money(sum(r.amount)), status: MECH_STATUS_SHORT[r.status], tone: r.urgent && r.status === "NEW" ? "danger" : MECH_STATUS_TONE[r.status],
     })),
   };
@@ -543,7 +543,7 @@ export async function mobileHome(user: MobileUser, opts: HomeOpts = {}): Promise
           // Birinchi qator — bugungi jonli hisobot (08:00 dan hozirgacha soatma-soat); direktor faqat ko'radi
           rows: [{ id: "sex:report", title: "Bugun — jonli ko'rinish", subtitle: "08:00 dan hozirgacha soatma-soat · har qator bosiladi", tone: "info" as Tone }, ...prodReports.map((r) => ({ id: r.id, title: `${r.iso.split("-").reverse().join(".")}${r.latest ? "" : " (avvalgi nusxa)"}`, subtitle: `${r.summary} · ${r.by}`, right: r.seenAt ? "ko'rildi" : "yangi", tone: (r.seenAt ? "success" : "warning") as Tone }))],
         },
-        { title: "Yo'ldagi reyslar", empty: "Yo'lda reys yo'q", target: "trips", rows: trips.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: `${t.driver.fullName} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: TRIP_TONE[t.status] })) },
+        { title: "Yo'ldagi reyslar", empty: "Yo'lda reys yo'q", target: "trips", rows: trips.map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: `${day(t.createdAt)} ${time(t.createdAt)} · ${t.driver.fullName} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: TRIP_TONE[t.status] })) },
       );
       break;
     }
@@ -870,8 +870,8 @@ export async function mobileHome(user: MobileUser, opts: HomeOpts = {}): Promise
         { key: "todayAll", label: "Bugungi reyslar", value: String(todayTrips.length), tone: "info", icon: "today", open: { key: "dash", id: "trips.day" } },
       );
       sections.push(
-        { title: "Ochiq reyslarim", empty: "Ochiq reys yo'q", target: "trips", rows: active.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: `${t.order.deliveryAddress} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: TRIP_TONE[t.status] })) },
-        { title: "Yaqinda yetkazganlarim", empty: "Hali yetkazilgan reys yo'q", target: "trips", rows: upcoming.map((t) => ({ id: t.id, title: `${t.deliveryNoteNo} · ${t.order.customer.name}`, subtitle: `${t.deliveredAt ? `${day(t.deliveredAt)} ${time(t.deliveredAt)}` : ""} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: "success" })) },
+        { title: "Ochiq reyslarim", empty: "Ochiq reys yo'q", target: "trips", rows: active.map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: `${day(t.createdAt)} ${time(t.createdAt)} · ${t.order.deliveryAddress} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: TRIP_TONE[t.status] })) },
+        { title: "Yaqinda yetkazganlarim", empty: "Hali yetkazilgan reys yo'q", target: "trips", rows: upcoming.map((t) => ({ id: t.id, title: t.order.customer.name, subtitle: `${t.deliveredAt ? `${day(t.deliveredAt)} ${time(t.deliveredAt)}` : ""} · ${t.vehicle.plate}`, right: tripQty(t), status: t.status, tone: "success" })) },
       );
       break;
     }

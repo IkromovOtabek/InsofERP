@@ -142,7 +142,7 @@ export async function anomaliesTab(filter: { level?: string; source?: string; pa
     const h = b.date.getHours(); if (h >= 22 || h < 5) out.push({ id: `bh-${b.id}`, date: b.date, level: "Low", score: 30, source: "Ishlab chiqarish", pattern: "Ish vaqtidan tashqari", title: `${b.batchNo}: soat ${String(h).padStart(2, "0")}:00 da zames`, detail: b.product.name, amount: 0, href: "/production", who: b.createdBy.fullName });
   }
   for (const m of adjustments) out.push({ id: `s-${m.id}`, date: m.date, level: m.type === "WRITE_OFF" ? "Medium" : Math.abs(Number(m.qty)) > 100 ? "High" : "Medium", score: m.type === "WRITE_OFF" ? 60 : 75, source: "Sklad", pattern: m.type === "WRITE_OFF" ? "Hisobdan chiqarish" : "Inventarizatsiya farqi", title: `${m.material?.name ?? m.product?.name ?? "?"}: ${Number(m.qty) > 0 ? "+" : ""}${Number(m.qty)}`, detail: m.note ?? "—", amount: 0, href: "/stock", who: m.createdBy.fullName });
-  for (const t of trips) out.push({ id: `c-${t.id}`, date: t.createdAt, level: "Low", score: 40, source: "Logistika", pattern: "Bekor qilingan reys", title: `${t.deliveryNoteNo}: ${Number(t.qtyM3)} m³ bekor qilindi`, detail: `${t.vehicle.plate} · ${t.driver.fullName} · ${t.order.customer.name}`, amount: 0, href: `/trips/${t.id}` });
+  for (const t of trips) out.push({ id: `c-${t.id}`, date: t.createdAt, level: "Low", score: 40, source: "Logistika", pattern: "Bekor qilingan reys", title: `${Number(t.qtyM3)} m³ bekor qilindi`, detail: `${t.vehicle.plate} · ${t.driver.fullName} · ${t.order.customer.name}`, amount: 0, href: `/trips/${t.id}` });
 
   const all = out.sort((a, b) => b.score - a.score || b.date.getTime() - a.date.getTime());
   let list = all;
