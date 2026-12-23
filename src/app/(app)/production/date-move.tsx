@@ -131,7 +131,7 @@ export function DateMove({ o, name, label, className, compact }: { o: { id: stri
     <span className={cn("relative inline-flex flex-col", compact && "max-w-full")}>
       <button ref={btn} type="button" onClick={toggle} disabled={pending} title="Bosing — boshqa sanaga ko'chirish" aria-expanded={!!pos} aria-haspopup="dialog"
         className={cn("inline-flex items-center gap-1 rounded px-1 -mx-1 whitespace-nowrap underline decoration-dotted underline-offset-2 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60",
-          compact && "mx-0 max-w-full flex-wrap justify-center px-0.5 whitespace-normal [overflow-wrap:anywhere]", className,
+          compact && "mx-0 max-w-full justify-center px-0.5", className,
           moved && moved === current && "bg-emerald-600 text-[#fff] no-underline ring-2 ring-emerald-300 hover:bg-emerald-600 hover:text-[#fff]")}>
         {pending ? <Loader2 size={11} className="animate-spin" /> : moved && moved === current ? <Check size={11} /> : !compact && <CalendarDays size={11} />} {label}
       </button>
@@ -153,7 +153,7 @@ export function DateMove({ o, name, label, className, compact }: { o: { id: stri
         document.body,
       )}
       {err && (
-        <span role="alert" className="absolute top-full left-0 z-40 mt-1 flex w-60 items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-left text-[11px] leading-snug font-medium whitespace-normal text-red-700 shadow-md">
+        <span role="alert" className="[writing-mode:horizontal-tb] absolute top-full left-0 z-40 mt-1 flex w-60 items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-left text-[11px] leading-snug font-medium whitespace-normal text-red-700 shadow-md">
           <span className="min-w-0 flex-1">{err}</span>
           <button type="button" onClick={() => setErr(null)} aria-label="Yopish" className="shrink-0 text-red-500 hover:text-red-800"><X size={12} /></button>
         </span>

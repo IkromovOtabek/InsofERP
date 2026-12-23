@@ -564,6 +564,9 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
 @layer components {
   .ui-td { @apply border-t border-slate-100 px-4 py-3 text-slate-700; }
   .ui-tr { @apply transition-colors; }
+  /* Son ikki qatorga bo'linmasin («4 000» ustma-ust 000): jadvalning o'ngga tekislangan kataklari — bitta qator.
+     Birlashgan (colspan) kataklarda matn bo'ladi, ularga tegmaydi; kerak bo'lsa `whitespace-normal` bilan bekor qilinadi */
+  td.text-right:not([colspan]) { white-space: nowrap; }
   .ui-std {
     @apply border-r border-b border-slate-200 px-2.5 py-1.5 align-middle;
     /* SheetTd `tone` foni: katakning o'zida hisoblanadi (tungi rejim va palitra shu yerdagi --color-white bilan) */

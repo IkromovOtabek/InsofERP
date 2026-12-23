@@ -5,7 +5,8 @@ import { requirePage } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { date, dateTime, isoDate, money, opAt } from "@/lib/format";
+import { date, dateTime, isoDate, money as moneyText, opAt } from "@/lib/format";
+import { glueNums } from "@/lib/num-text";
 import { daysLeft, dueLabel } from "@/lib/production";
 import {
   PAYREQ_STATUS_COLOR, PAYREQ_STATUS_LABEL, PAYREQ_TABS, getPaymentRequest, listPaymentRequests, methodsFor, payReqCounts, payReqTab, receiveAccounts,
@@ -17,6 +18,9 @@ import { payReqSummary } from "./summary";
 import { ReceiveForm } from "./receive-form";
 import { CashRow } from "../payments/cash-detail";
 import { CashEditProvider } from "../payments/cash-edit";
+
+/** Izoh ichidagi summa ikki qatorga bo'linmasin */
+const money = (v: Parameters<typeof moneyText>[0]) => glueNums(moneyText(v));
 
 const TAB_ICON: Record<PayReqTab, typeof Layers> = { all: Layers, open: ListTodo, today: CalendarDays, overdue: AlarmClock, done: CheckCheck, history: History };
 const SUBTITLE: Record<PayMethod, string> = {

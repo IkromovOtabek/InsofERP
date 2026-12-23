@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Grid3x3, Search, Check, X, HardHat, Boxes, Factory, ClipboardList, KanbanSquare, AlarmClock, ArrowDownWideNarrow } from "lucide-react";
 import { Card, CardHeader, Checkbox, Input, Select, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, StatCard, type SheetTone } from "@/components/ui";
@@ -19,8 +19,9 @@ import type { UnitTotal } from "@/lib/unit";
  * ko'chiriladi; son rangi — brigada holati, son bosilsa shu zayavka qatori «Brigada tayinlash» formasida ochiladi
  * (`/production?order=…&item=…`), u yerda brigada va miqdor tanlanadi.
  * Zayavka obyektning bir nechta blokiga bo'lingan bo'lsa — har blok alohida ustun (bir xil mijoz/obyekt, har xil blok).
- * Excel'dagidek bitta varaq: ~110 qator × 25 zayavka ustuni ichki aylantirishsiz ko'rinadi — ustunlar ekran eniga teng bo'linadi,
- * qator 25 px, uzun matn kesilmaydi (pastki qatorga o'raladi), sarlavha sahifa bo'ylab yopishib turadi.
+ * Excel'dagidek bitta varaq: ustunlar ekran eniga bo'linadi, qator 25 px, sarlavha sahifa bo'ylab yopishib turadi.
+ * Son hech qachon ikki qatorga, so'z esa o'rtasidan bo'linmaydi: ustun eni eng uzun son bo'yicha (`numW`), nomlar sig'masa
+ * tik yoziladi, tik holda ham sig'masa — jadval o'z qutisida aylanadi (№ va mahsulot joyida qoladi).
  * Ostida «Zayavkalar doskasi»: holat bo'yicha ustunlar. Mahsulot tanlansa, doska shu mahsulotni olayotgan zayavkalarga toraytiriladi.
  * Ma'lumot `lib/production-matrix.ts` dan; bu yerda faqat filtr va ko'rinish.
  */
@@ -42,12 +43,17 @@ const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtNum(Math.a
 const short = (o: MatrixOrder) => (o.dateUnknown ? "sanasiz" : date(new Date(o.deliveryDate)).slice(0, 5));
 const isLate = (o: MatrixOrder, today: number) => !o.dateUnknown && o.status !== "ready" && new Date(o.deliveryDate).getTime() < today;
 
-// Ustun kengliklari `<colgroup>` da (table-fixed): №, mahsulot, qoldiq va natija qat'iy, zayavka ustunlari qolgan enni teng bo'lishadi.
+// Ustun kengliklari `<colgroup>` da (table-fixed): №, mahsulot, qoldiq va natija qat'iy, zayavka ustunlari qolgan enni bo'lishadi.
 // Qoldiq va natija ustunlari chegarasi qalinroq — zayavkalar bloki ko'zga ajralib tursin.
 const C_ST = "px-1.5 shadow-[inset_-2px_0_0_var(--color-slate-300)]";
 const C_TT = "px-1.5 shadow-[inset_2px_0_0_var(--color-slate-300)]";
-/** Matn kesilmaydi: so'z sig'masa ham bo'linib keyingi qatorga o'tadi */
-const WRAP = "whitespace-normal [overflow-wrap:anywhere]";
+/** Matn faqat so'zlar orasidan keyingi qatorga o'tadi — so'z o'rtasidan bo'linmaydi */
+const WRAP = "whitespace-normal";
+const W_NO = 36;
+/** Matn eni, px (Inter, yarim qalin; biroz zaxira bilan): bosh harf va raqam-belgi har xil kenglikda */
+const textW = (t: string, size: number) => [...t].reduce((w, c) => w + (c === " " ? 0.3 : /[.,]/.test(c) ? 0.32 : /[\d+−-]/.test(c) ? 0.66 : c !== c.toLowerCase() ? 0.8 : 0.64), 0) * size;
+const numW = (t: string, size = 13) => Math.ceil(textW(t, size));
+const wordW = (t: string | null | undefined, size: number) => Math.max(0, ...(t ?? "").split(/[\s-]+/).map((w) => textW(w, size)));
 
 /**
  * Matritsa qatorlari tartibi. Sukut — nomi bo'yicha (server tartibi). «O'lchami» — nomdagi raqamlar bo'yicha:
@@ -127,6 +133,46 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
   const groups = FLOW.map((s) => ({ s, n: cols.filter((o) => readyOf(o) === s).length })).filter((g) => g.n);
   const maxDef = Math.max(1, ...data.products.map((p) => -net(p)));
 
+  // Jadval qutisining eni — ustunlar sig'ish-sig'masligi shundan
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxW, setBoxW] = useState(0);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => { const cs = getComputedStyle(el); setBoxW(el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const stockSum = rows.reduce((s, p) => s + Math.max(0, p.stock), 0), defSum = rows.reduce((s, p) => s + Math.min(0, net(p)), 0);
+  const colSum = (o: MatrixOrder) => rows.reduce((s, p) => s + (o.items[p.id] ?? 0), 0);
+  const wStock = Math.max(74, 16 + Math.max(numW(n0(stockSum), 14), ...rows.map((p) => numW(n0(p.stock), 14))));
+  const wNet = Math.max(108, 16 + Math.max(numW(signed(defSum), 14), ...rows.map((p) => 26 + numW(signed(net(p)), 14))));
+  const wName = boxW >= 1300 ? 230 : 170;
+  // Blokli ustun tik holda 4 qator: mijoz, obyekt, blok, sana — 62 px
+  // Har zayavka ustunining eng kichik eni: sonlar bir qatorda (qisman tayinlanganda «120 −40»); `word` — nomlar yotiq yozilganda
+  const minCols = cols.map((o) => {
+    const num = Math.max(o.block ? 62 : 26, 8 + numW(n0(colSum(o)), 12), ...rows.map((p) => {
+      const v = o.items[p.id], c = o.cells[p.id];
+      if (!v || !c) return 0;
+      const left = c.qty - c.given;
+      return 12 + numW(n0(v)) + (c.given > 0 && left > 0.0005 ? 6 + numW(`−${n0(left)}`, 10) : 0);
+    }));
+    // 34 — sana yotiq yozilganda («15/11»); tik holda sana ham tik
+    const word = 10 + Math.max(34, wordW(o.customer, 12), o.block ? Math.max(wordW(o.site, 10.5), 24 + wordW(o.block, 10.5)) : 0);
+    return { num, word: Math.ceil(Math.max(num, word)) };
+  });
+  const free = boxW - 2 - W_NO - wName - wStock - wNet;
+  const sum = (k: "num" | "word") => minCols.reduce((s, c) => s + c[k], 0);
+  const upright = boxW > 0 && sum("word") > free;
+  const need = upright ? sum("num") : sum("word");
+  const scroll = boxW > 0 && need > free;
+  // Bo'sh joy ustunlarga teng qo'shiladi
+  const extra = cols.length && !scroll ? Math.max(0, free - need) / cols.length : 0;
+  const colW = (i: number) => (boxW ? minCols[i]![upright ? "num" : "word"] + extra : undefined);
+  const stick = (left: number, bg?: string) => (scroll ? cn("sticky z-[5]", left ? "left-9" : "left-0", bg) : undefined);
+
   // Kartalar — serverdagi birlik bo'yicha yig'indi (dona, m² alohida; beton sexga tushmaydi)
   const sm = data.summary;
   // Har birlik alohida qatorda — tor kartada ham o'qiladi
@@ -183,28 +229,28 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
           </label>
         </div>
 
-        <div id="matritsa" className="scroll-mt-20 p-5 pt-3">
-          {/* Ichki aylantirish yo'q: hamma qator ochiq, sahifa o'zi aylanadi, sarlavha yuqori panel (h-14) ostida yopishadi.
-              Tor ekranda (< lg) 25 ustun sig'maydi — u yerda jadval gorizontal aylanadi */}
-          <Sheet lang="uz" maxHeight="none" className="lg:overflow-visible [&_table]:table-fixed [&_table]:text-[14px] max-lg:[&_table]:min-w-[960px] lg:[&_thead]:top-14 [&_tbody_tr]:h-[25px] [&_tbody_td]:py-0.5 [&_tbody_td]:leading-5 [&_tfoot_td]:py-1">
+        <div id="matritsa" ref={boxRef} className="scroll-mt-20 p-5 pt-3">
+          {/* Sig'sa — ichki aylantirish yo'q: sahifa o'zi aylanadi, sarlavha yuqori panel (h-14) ostida yopishadi.
+              Sonlar sig'maydigan darajada ko'p ustun bo'lsa — jadval o'z qutisida aylanadi */}
+          <Sheet lang="uz" maxHeight={scroll ? "calc(100dvh - 90px)" : "none"} className={cn("[&_table]:table-fixed [&_table]:text-[14px] [&_tbody_tr]:h-[25px] [&_tbody_td]:py-0.5 [&_tbody_td]:leading-5 [&_tfoot_td]:py-1", !scroll && "lg:overflow-visible lg:[&_thead]:top-14", scroll && "[&_table]:w-max")}>
             <colgroup>
-              <col className="w-9" />
-              <col className="w-[170px] 2xl:w-[230px]" />
-              <col className="w-[68px]" />
-              {cols.map((o) => <col key={o.key} />)}
-              <col className="w-[100px]" />
+              <col style={{ width: W_NO }} />
+              <col style={{ width: wName }} />
+              <col style={{ width: wStock }} />
+              {cols.map((o, i) => <col key={o.key} style={{ width: colW(i) }} />)}
+              <col style={{ width: wNet }} />
             </colgroup>
             <SheetHead>
               <tr>
-                <SheetTh tone="plain" className="px-1"><span className="sr-only">№</span></SheetTh>
-                <SheetTh tone="plain" className="text-left">Mahsulot</SheetTh>
+                <SheetTh tone="plain" className={cn("px-1", stick(0))}><span className="sr-only">№</span></SheetTh>
+                <SheetTh tone="plain" className={cn("text-left", stick(1))}>Mahsulot</SheetTh>
                 <SheetTh tone="plain" className={C_ST}>Skladda</SheetTh>
                 {groups.map((g) => <SheetTh key={g.s} tone={READY_TONE[g.s]} colSpan={g.n} className={cn(WRAP, "px-1")}>{READY_LABEL[g.s]}</SheetTh>)}
                 <SheetTh tone="plain" className={C_TT}>Natija</SheetTh>
               </tr>
               <tr>
-                <SheetTh tone="plain" className="px-1">№</SheetTh>
-                <SheetTh tone="plain" className="text-left font-medium whitespace-normal text-slate-500">
+                <SheetTh tone="plain" className={cn("px-1", stick(0))}>№</SheetTh>
+                <SheetTh tone="plain" className={cn("text-left font-medium whitespace-normal text-slate-500", stick(1))}>
                   {rows.length} / {data.products.length} qator
                   {hiddenEmpty > 0 && <button type="button" onClick={() => setHideEmpty(false)} className="block text-[11px] font-medium text-slate-900 underline-offset-2 hover:underline">{hiddenEmpty} ta bo&apos;sh qator yashirilgan — ko&apos;rsatish</button>}
                 </SheetTh>
@@ -213,19 +259,22 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
                   const r = readyOf(o), dateCls = cn("text-[11px] font-medium", isLate(o, today) ? "text-red-700" : "text-slate-600");
                   return (
                     <SheetTh key={o.key} tone={READY_TONE[r]} className={cn(WRAP, "px-1 align-bottom")} title={`${[o.customer, o.block && o.site, o.block].filter(Boolean).join(" · ")} · ${o.dateUnknown ? "sana aniq emas" : date(new Date(o.deliveryDate))} · ${READY_LABEL[r]} · ${ASSIGN_LABEL[o.assign].toLowerCase()}`}>
-                      <Link href={`/orders/${o.id}`} prefetch={false} className="block text-[12px] leading-tight hover:underline">{o.customer}</Link>
+                      {/* Nomlar yotiq sig'masa — tik (pastdan tepaga) yoziladi: so'z bo'linmaydi */}
+                      <div className={upright ? "mx-auto max-h-72 w-fit [writing-mode:vertical-rl] rotate-180 text-left leading-none" : undefined}>
+                      <Link href={`/orders/${o.id}`} prefetch={false} className={cn("text-[12px] leading-tight hover:underline", !upright && "block")}>{o.customer}</Link>
                       {/* Blokli ustun: bir xil obyekt nomi, ostida o'z bloki */}
                       {o.block && <>
-                        {o.site && <span className="mt-0.5 block text-[10.5px] leading-tight font-medium text-slate-600">{o.site}</span>}
-                        <BlockTag name={o.block} className="mt-1 gap-0.5 px-1 text-[10.5px]" />
+                        {o.site && <span className={cn("block text-[10.5px] leading-tight font-medium text-slate-600", !upright && "mt-0.5")}>{o.site}</span>}
+                        <BlockTag name={o.block} className={cn("gap-0.5 text-[10.5px]", upright ? "px-px py-1" : "mt-1 px-1")} />
                       </>}
-                      {/* Ustun tor (25 tagacha): sana va «zarur» alohida qatorda, sig'masa o'raladi — qo'shni ustunga chiqmaydi */}
-                      <span className="mt-1 block">
+                      {/* Sana va «zarur» alohida qatorda */}
+                      <span className={upright ? (o.block ? "block" : "mt-1.5") : "mt-1 block"}>
                         {canMove && (allById.get(o.id)?.movable ?? true)
                           ? <DateMove o={o} name={o.customer} label={short(o)} className={dateCls} compact />
                           : <span className={dateCls}>{short(o)}</span>}
                       </span>
-                      {o.isUrgent && <span className="block text-[10.5px] leading-tight font-semibold text-red-700">zarur</span>}
+                      {o.isUrgent && <span className={cn("text-[10.5px] leading-tight font-semibold text-red-700", upright ? "mt-1.5" : "block")}>zarur</span>}
+                      </div>
                     </SheetTh>
                   );
                 })}
@@ -239,8 +288,8 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
                 const bg = on ? "bg-brand-50" : "bg-white";
                 return (
                   <SheetTr key={p.id} className={cn("cursor-pointer", on && "[&>td]:bg-brand-50")}>
-                    <SheetTd center muted className={cn("px-1", bg)}><button type="button" onClick={() => pick(p.id)} className="w-full">{i + 1}</button></SheetTd>
-                    <SheetTd strong className={cn("px-2", bg)}><button type="button" onClick={() => pick(p.id)} className={cn("block w-full text-left", WRAP)} title={p.name}>{p.name}</button></SheetTd>
+                    <SheetTd center muted className={cn("px-1", bg, stick(0))}><button type="button" onClick={() => pick(p.id)} className="w-full">{i + 1}</button></SheetTd>
+                    <SheetTd strong className={cn("px-2", bg, stick(1))}><button type="button" onClick={() => pick(p.id)} className={cn("block w-full text-left", WRAP)} title={p.name}>{p.name}</button></SheetTd>
                     <SheetTd right strong className={cn(C_ST, bg)}>{n0(p.stock)}</SheetTd>
                     {cols.map((o) => {
                       const v = o.items[p.id], c = o.cells[p.id];
@@ -250,7 +299,7 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
                         <SheetTd key={o.key} center className="px-0.5">
                           <Link href={`/production?order=${o.id}&item=${c.itemId}`}
                             title={`${o.customer}${o.block ? ` · ${o.block}` : ""} · ${p.name}\n${st === "full" ? "Tayinlangan" : st === "part" ? `Tayinlangan ${n0(c.given)} / ${n0(c.qty)}, qolgan ${n0(left)}` : "Brigada tayinlanmagan"}${c.brigades.length ? ` · ${c.brigades.join(", ")}` : ""}\nBosing — brigada tayinlash`}
-                            className={cn("flex w-full flex-wrap items-center justify-center gap-x-1 rounded-sm px-0.5 text-[13px] leading-5 font-semibold tabular ring-1 ring-inset transition [overflow-wrap:anywhere] hover:ring-2",
+                            className={cn("flex w-full items-center justify-center gap-x-1 rounded-sm px-0.5 text-[13px] leading-5 font-semibold tabular whitespace-nowrap ring-1 ring-inset transition hover:ring-2",
                               st === "full" ? "bg-emerald-50 text-emerald-700 ring-emerald-200 hover:ring-emerald-400" : st === "part" ? "bg-amber-50 text-amber-700 ring-amber-200 hover:ring-amber-400" : "bg-red-50 text-red-700 ring-red-200 hover:ring-red-400")}>
                             {n0(v)}
                             {st === "part" && <span className="text-[10px] leading-4 font-medium">−{n0(left)}</span>}
@@ -270,11 +319,11 @@ export function ProductionMatrixView({ data, board, all, filters, tab, stockHref
             </tbody>
             <SheetFoot>
               <tr>
-                <SheetTd className="px-1" />
-                <SheetTd className="px-2">Jami</SheetTd>
-                <SheetTd right className={C_ST}>{n0(rows.reduce((s, p) => s + Math.max(0, p.stock), 0))}</SheetTd>
-                {cols.map((o) => <SheetTd key={o.key} center className={cn(WRAP, "px-0.5 text-[12px]")}>{n0(rows.reduce((s, p) => s + (o.items[p.id] ?? 0), 0))}</SheetTd>)}
-                <SheetTd right className={cn(C_TT, "text-red-700")}>{signed(rows.reduce((s, p) => s + Math.min(0, net(p)), 0))}</SheetTd>
+                <SheetTd className={cn("px-1", stick(0))} />
+                <SheetTd className={cn("px-2", stick(1))}>Jami</SheetTd>
+                <SheetTd right className={C_ST}>{n0(stockSum)}</SheetTd>
+                {cols.map((o) => <SheetTd key={o.key} center className="px-0.5 text-[12px] whitespace-nowrap">{n0(colSum(o))}</SheetTd>)}
+                <SheetTd right className={cn(C_TT, "text-red-700")}>{signed(defSum)}</SheetTd>
               </tr>
             </SheetFoot>
           </Sheet>
@@ -392,7 +441,7 @@ function Board({ orders, filters, tab, data, sel, net, today, canMove, onClear, 
                           <button key={it.itemId} type="button" onClick={() => dona && onPick(it.productId)} disabled={!dona}
                             title={v !== undefined ? `Skladdan ${n0(g)} / ${n0(v)}` : undefined}
                             className={cn("grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-2 rounded px-1 py-0.5 text-left", dona && "hover:bg-slate-50", sel?.id === it.productId && "bg-brand-50")}>
-                            <span className="min-w-0 text-slate-700">{it.block && <BlockTag name={it.block} className="mr-1 align-[1px]" />}<span className="[overflow-wrap:anywhere]">{it.name}</span></span>
+                            <span className="min-w-0 text-slate-700">{it.block && <BlockTag name={it.block} className="mr-1 align-[1px]" />}<span className="break-words">{it.name}</span></span>
                             <span className="font-semibold whitespace-nowrap tabular text-slate-900">{n0(it.qty)} <span className="text-[11px] font-normal text-slate-400">{unitLabel(it.unit)}</span></span>
                             {v === undefined ? <span /> : g >= v ? <Check size={14} className="justify-self-end text-emerald-600" /> : <span className="justify-self-end text-[11px] font-semibold tabular text-red-700">−{n0(v - g)}</span>}
                           </button>

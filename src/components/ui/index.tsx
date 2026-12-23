@@ -14,6 +14,7 @@ export { Sheet, SheetHead, SheetTh, SheetTd, SheetTr, SheetFoot, type SheetTone 
 export { ColumnFilter, type FilterOption, type SortDir } from "./column-filter";
 export { InfoButton } from "./info-button";
 import { InfoButton } from "./info-button";
+import { glueNums, glueText, isNumText } from "@/lib/num-text";
 import { PageExcelButton } from "@/components/excel-export";
 
 /* ═══════════════════════ Layout ═══════════════════════ */
@@ -126,7 +127,7 @@ export function StatCard({ label, value, hint, icon: Icon, tone = "default", hre
         )}
       </div>
       <div className={cn("mt-1 break-words font-display leading-[1.1] font-semibold tracking-[-0.03em]", small ? "[font-size:clamp(16px,calc(100cqw/(var(--n)*0.62)),26px)]" : "[font-size:clamp(18px,calc(100cqw/(var(--n)*0.62)),40px)]", t.value)}>{value}</div>
-      {hint && <div title={small && typeof hint === "string" ? hint : undefined} className={cn("text-xs leading-snug text-slate-500", compact ? "mt-0.5" : "mt-1.5", small && "truncate")}>{hint}</div>}
+      {hint && <div title={small && typeof hint === "string" ? hint : undefined} className={cn("text-xs leading-snug text-slate-500", compact ? "mt-0.5" : "mt-1.5", small && "truncate")}>{typeof hint === "string" ? glueNums(hint) : hint}</div>}
     </div>
   );
   // drill-link — son bosilib ochilgan sahifada (menyu sahifasi bo'lsa ham) «Ortga» chiqadi
@@ -312,7 +313,7 @@ export function Th({ children, right, className }: { children?: React.ReactNode;
 export function Td({ children, right, className, colSpan }: { children?: React.ReactNode; right?: boolean; className?: string; colSpan?: number }) {
   // Asosiy uslub — `ui-td` (globals.css): har katakda uzun sinflar qatori takrorlanmasin.
   // `colSpan` faqat berilganda — aks holda RSC har katakka `"colSpan":"$undefined"` yozadi
-  return <td {...(colSpan ? { colSpan } : null)} className={cn("ui-td", right && "whitespace-nowrap text-right tabular", className)}>{children}</td>;
+  return <td {...(colSpan ? { colSpan } : null)} className={cn("ui-td", right ? "whitespace-nowrap text-right tabular" : isNumText(children) && "whitespace-nowrap", className)}>{right ? children : glueText(children)}</td>;
 }
 export function Tr({ children, className, ...p }: React.HTMLAttributes<HTMLTableRowElement>) {
   return <tr className={cn("ui-tr", className)} {...p}>{children}</tr>;

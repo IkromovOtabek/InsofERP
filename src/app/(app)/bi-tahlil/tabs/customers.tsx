@@ -1,3 +1,4 @@
+import { glueNums } from "@/lib/num-text";
 import Link from "next/link";
 import { DRILL_LINK } from "@/components/drill-panel";
 import { Users, CheckCircle2, Star, AlertTriangle, Receipt, FileWarning, PhoneCall } from "lucide-react";
@@ -54,7 +55,7 @@ export async function CustomersTab({ range, sp }: { range: Range; sp: SP }) {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
         {quick.map((q) => (
           <div key={q.title} className={`rounded-(--radius-card) border border-slate-200/80 border-l-4 bg-white p-3.5 shadow-(--shadow-card) ${q.color}`}>
-            <div className="flex items-baseline justify-between"><div className="text-[13px] font-semibold">{q.title}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{q.sub}</div></div>
+            <div className="flex items-baseline justify-between"><div className="text-[13px] font-semibold">{q.title}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{glueNums(q.sub)}</div></div>
             <div className="mt-1 text-2xl font-bold tabular">{q.n}</div>
             <div className="text-xs text-slate-500">{q.text}</div>
             <Link href={q.href} className="mt-1.5 inline-block text-xs font-medium text-blue-600 hover:underline">Jadvalda ko'rish →</Link>

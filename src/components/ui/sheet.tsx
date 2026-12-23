@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { glueText, isNumText } from "@/lib/num-text";
 
 /**
  * Excel uslubidagi jadval — Sklad → «Приход», «Расход», «Остатки» (foydalanuvchi Excel jurnallari ko'rinishida).
@@ -65,8 +66,8 @@ export function SheetTd({ children, right, center, tone, strong, muted, classNam
   return (
     // `data-nav-cell` + tabIndex -1: katak bosilsa tanlanadi, ↑↓←→ bilan qo'shni katakka o'tiladi (`components/keyboard-nav.tsx`)
     <td {...(colSpan ? { colSpan } : null)} {...(tone && TONED.has(tone) ? { "data-t": tone } : null)} data-nav-cell="" tabIndex={-1}
-      className={cn("ui-std", right && "text-right whitespace-nowrap", center && "text-center", strong && "font-semibold text-slate-900", muted && "text-slate-400", className)}>
-      {children}
+      className={cn("ui-std", right && "text-right whitespace-nowrap", !right && isNumText(children) && "whitespace-nowrap", center && "text-center", strong && "font-semibold text-slate-900", muted && "text-slate-400", className)}>
+      {right ? children : glueText(children)}
     </td>
   );
 }

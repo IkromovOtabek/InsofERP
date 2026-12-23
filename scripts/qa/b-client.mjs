@@ -27,7 +27,7 @@ export class Client {
   async get(p, headers = {}) {
     const res = await fetch(BASE + p, { headers: { cookie: this.cookieHeader(), ...this.h, ...headers }, redirect: "manual" });
     this.absorb(res);
-    return { status: res.status, location: res.headers.get("location"), text: await res.text(), headers: res.headers };
+    return { status: res.status, location: res.headers.get("location"), text: (await res.text()).replace(/\u00a0/g, " "), headers: res.headers };
   }
   /** args: massiv; FormData React encodeReply kabi kodlanadi. */
   async action(name, args, page = "/dashboard", headers = {}) {

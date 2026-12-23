@@ -23,7 +23,7 @@ export class Client {
   async get(p) {
     const res = await fetch(BASE + p, { headers: { cookie: this.cookieHeader() }, redirect: "manual" });
     this.absorb(res);
-    return { status: res.status, location: res.headers.get("location"), text: await res.text() };
+    return { status: res.status, location: res.headers.get("location"), text: (await res.text()).replace(/\u00a0/g, " ") };
   }
   /** name: "orders/actions#createOrder" (`(app)/` prefiksisiz ham bo'ladi). FormData — React encodeReply kabi kodlanadi. */
   async action(name, args, page = "/dashboard") {

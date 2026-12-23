@@ -1,3 +1,4 @@
+import { glueNums } from "@/lib/num-text";
 import Link from "next/link";
 import { DRILL_LINK } from "@/components/drill-panel";
 import { Package, Award, Percent, FlaskConical, Snowflake, TrendingUp } from "lucide-react";
@@ -57,7 +58,7 @@ export async function ProductsTab({ range }: { range: Range }) {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {d.clusters.map((cl) => (
             <div key={cl.key} className="rounded-lg border border-slate-200 p-4" style={{ borderTopColor: cl.color, borderTopWidth: 3 }}>
-              <div className="flex items-baseline justify-between"><div className="font-semibold">{cl.title}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{cl.sub}</div></div>
+              <div className="flex items-baseline justify-between"><div className="font-semibold">{cl.title}</div><div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{glueNums(cl.sub)}</div></div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-xs"><div><div className="text-slate-400">Mahsulot</div><div className="font-semibold tabular">{cl.count}</div></div><div><div className="text-slate-400">Daromad</div><div className="font-semibold tabular">{moneyShort(cl.revenue)} <span className="font-normal text-slate-400">{fmtNum(cl.share, 0)}%</span></div></div><div><div className="text-slate-400">Marja</div><div className="font-semibold tabular">{fmtNum(cl.margin, 1)}%</div></div></div>
               <div className="mt-2 text-xs text-slate-500">{cl.products.join(", ")}</div>
               <div className="mt-2.5"><Action>{cl.advice}</Action></div>

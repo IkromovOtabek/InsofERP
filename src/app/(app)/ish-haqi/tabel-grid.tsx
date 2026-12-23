@@ -208,16 +208,16 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
         <table ref={tableRef} lang="ru" className="border-separate border-spacing-0 font-(family-name:--font-inter) text-[12px] tabular text-slate-800">
           <thead className="sticky top-0 z-20">
             <tr>
-              <th className="sticky left-0 z-30 w-8 border-r border-b border-slate-300 bg-slate-100 px-1 py-1.5 text-center font-semibold">№</th>
+              <th className="sticky left-0 z-30 w-8 min-w-8 border-r border-b border-slate-300 bg-slate-100 px-1 py-1.5 text-center font-semibold">№</th>
               <th className="sticky left-8 z-30 min-w-56 border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-left font-semibold">F.I.O.</th>
               {data.days.map((d) => (
                 <th key={d.day} title={d.holiday ? `${d.holiday} — bayram: dam olish, ishlasa 2 kunlik` : undefined} className={cn("w-9 min-w-9 border-r border-b border-slate-300 px-0 py-1.5 text-center font-semibold", d.holiday ? "bg-rose-100 text-rose-700" : d.weekend ? "bg-sky-100 text-sky-800" : "bg-slate-100", d.future && "text-slate-400")}>{d.day}</th>
               ))}
-              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right font-semibold" title="Jami soat">Soat</th>
-              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}`}>Kun</th>
-              <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right font-semibold" title="Oy normasi (ish kunlari)">Norma</th>
-              <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right font-semibold">Stavka</th>
-              <th className="border-b border-slate-300 bg-amber-50 px-2 py-1.5 text-right font-semibold" title="Oklad × kun ÷ norma, kunbay × kun, soatbay × soat + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i). Oylik varaqlaridagi «Hisob» bilan bir xil">Hisob</th>
+              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Jami soat">Soat</th>
+              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}`}>Kun</th>
+              <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Oy normasi (ish kunlari)">Norma</th>
+              <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right whitespace-nowrap font-semibold">Stavka</th>
+              <th className="border-b border-slate-300 bg-amber-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Oklad × kun ÷ norma, kunbay × kun, soatbay × soat + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i). Oylik varaqlaridagi «Hisob» bilan bir xil">Hisob</th>
             </tr>
           </thead>
           <tbody>
@@ -265,14 +265,14 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                       </td>
                     );
                   })}
-                  <td className="border-r border-b border-slate-200 bg-emerald-50/50 px-2 text-right font-semibold">{t.hours ? fmtNum(t.hours, 2) : ""}</td>
-                  <td className="border-r border-b border-slate-200 bg-emerald-50/50 px-2 text-right" title={Object.entries(t.codes).map(([c, n]) => `${c}: ${n}`).join(", ") || undefined}>
+                  <td className="border-r border-b border-slate-200 bg-emerald-50/50 px-2 text-right whitespace-nowrap font-semibold">{t.hours ? fmtNum(t.hours, 2) : ""}</td>
+                  <td className="border-r border-b border-slate-200 bg-emerald-50/50 px-2 text-right whitespace-nowrap" title={Object.entries(t.codes).map(([c, n]) => `${c}: ${n}`).join(", ") || undefined}>
                     {t.days ? fmtNum(t.days, 2) : ""}
                     {Object.keys(t.codes).length > 0 && <div className="text-[10px] text-slate-500">{Object.entries(t.codes).map(([c, n]) => `${c}${n}`).join(" ")}</div>}
                   </td>
-                  <td className="border-r border-b border-slate-200 px-2 text-right text-slate-500">{r.payType === "SALARY" ? r.normDays : ""}</td>
-                  <td className="border-r border-b border-slate-200 px-2 text-right text-slate-600">{r.rate ? fmtNum(r.rate) : ""}</td>
-                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={r.alsoOf ? `Hisob asosiy guruhda — ${r.alsoOf}` : t.tip || undefined}>{r.alsoOf ? <span className="text-[11px] font-normal text-slate-400">{r.alsoOf}da</span> : t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
+                  <td className="border-r border-b border-slate-200 px-2 text-right whitespace-nowrap text-slate-500">{r.payType === "SALARY" ? r.normDays : ""}</td>
+                  <td className="border-r border-b border-slate-200 px-2 text-right whitespace-nowrap text-slate-600">{r.rate ? fmtNum(r.rate) : ""}</td>
+                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right whitespace-nowrap font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={r.alsoOf ? `Hisob asosiy guruhda — ${r.alsoOf}` : t.tip || undefined}>{r.alsoOf ? <span className="text-[11px] font-normal text-slate-400">{r.alsoOf}da</span> : t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
                 </tr>
               );
             })}
@@ -284,11 +284,11 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                 <td className="sticky left-0 z-30 border-t-2 border-r border-slate-300 bg-slate-100" />
                 <td className="sticky left-8 z-30 border-t-2 border-r border-slate-300 bg-slate-100 px-2 py-1">Jami ({data.rows.length})</td>
                 {dayTotals.map((h, i) => <td key={i} className="border-t-2 border-r border-slate-300 bg-slate-100 text-center text-[11px]">{h ? fmtNum(h) : ""}</td>)}
-                <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right">{fmtNum(grand.hours, 2)}</td>
-                <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right">{fmtNum(grand.days, 2)}</td>
+                <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right whitespace-nowrap">{fmtNum(grand.hours, 2)}</td>
+                <td className="border-t-2 border-r border-slate-300 bg-emerald-100 px-2 text-right whitespace-nowrap">{fmtNum(grand.days, 2)}</td>
                 <td className="border-t-2 border-r border-slate-300 bg-slate-100" />
                 <td className="border-t-2 border-r border-slate-300 bg-slate-100" />
-                <td className="border-t-2 border-slate-300 bg-amber-100 px-2 text-right">{fmtNum(Math.round(grand.sum))}</td>
+                <td className="border-t-2 border-slate-300 bg-amber-100 px-2 text-right whitespace-nowrap">{fmtNum(Math.round(grand.sum))}</td>
               </tr>
             </tfoot>
           )}
