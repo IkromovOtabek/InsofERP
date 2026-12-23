@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRightLeft, Boxes, HardHat, Warehouse } from "lucide-react";
 import { stockSnapshot, type SnapshotProduct } from "@/lib/stock";
 import { COMMON_KEY, ownerTurnover, type TurnCell } from "@/lib/brigade-products";
-import { dateRu, dateTime, qty } from "@/lib/format";
+import { dateRu, dateTime, isoDate, qty } from "@/lib/format";
 import { unitShort } from "@/lib/unit";
 import { Card, InfoButton, LinkButton, Section, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr } from "@/components/ui";
 import { StockPeriodBar, type StockPeriod } from "@/components/stock-period";
@@ -75,7 +75,9 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
   const cols = dbKey !== null ? t.columns.filter((c) => c.key === dbKey) : t.columns;
   // Qatorlar: davrda harakati yoki qoldig'i bor + zayavkaga band qilingani bor (hovlida yo'q bo'lsa ham — yetishmaydi)
   const seen = new Set(t.rows.map((r) => r.productId));
-  const bandOnly: Row[] = s.pieces.filter((p) => !seen.has(p.id) && Math.abs(p.owned) > EPS)
+  // Band / Erkin — faqat hozirgi holat: o'tgan kun tanlansa u kunga tegishli emas, ko'rsatilmaydi
+  const now = period.toStr >= isoDate(new Date());
+  const bandOnly: Row[] = !now ? [] : s.pieces.filter((p) => !seen.has(p.id) && Math.abs(p.owned) > EPS)
     .map((p) => ({ productId: p.id, name: p.name, unit: p.unit, byOwner: {}, total: ZERO }));
   const all: Row[] = [...t.rows, ...bandOnly].sort((a, b) => a.name.localeCompare(b.name, "uz", { numeric: true }));
   const rows = dbKey !== null ? all.filter((r) => live(cellOf(r, dbKey))) : all;
@@ -92,23 +94,24 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
       <span className="truncate">{label}</span><span className={cn("tabular", on ? "text-brand-700" : "text-slate-400")}>{qty(v)}</span>
     </Link>
   );
-  // Tepadagi ko'rsatkichlar — doim butun hovli, hozirgi holat (davr va ombor filtri faqat jadvalga)
-  const inYard = s.pieces.filter((p) => Math.abs(p.total) > EPS || Math.abs(p.owned) > EPS);
-  const freeTotal = inYard.reduce((a, p) => a + Math.max(0, p.free), 0);
-  const bandTotal = inYard.reduce((a, p) => a + Math.max(0, p.owned), 0);
+  // Tepadagi ko'rsatkichlar — jadvalning «Jami» qatori bilan bir xil: tanlangan davr va ombor bo'yicha
+  const pickCell = (r: Row) => (dbKey !== null ? cellOf(r, dbKey) : r.total);
+  const kpi = { in: sum((r) => pickCell(r).in), out: sum((r) => pickCell(r).out), close: sum((r) => pickCell(r).close) };
+  const names = (f: (c: TurnCell) => number) => rows.filter((r) => Math.abs(f(pickCell(r))) > EPS).length;
+  const where = pick ? ` · ${colName.get(pick)}` : "";
+  const dayLabel = period.fromStr === period.toStr ? dateRu(period.from) : period.label;
   const concrete = [...s.concrete].sort((a, b) => (b.make?.canMake ?? -1) - (a.make?.canMake ?? -1));
-  const betonMax = concrete.reduce((a, p) => Math.max(a, p.make?.canMake ?? 0), 0);
   const groups = [...cols.map((c) => c.key), "__jami"];
 
   return (
     <Section id="hovli" title="Hovli va tayyor mahsulot" action={<span className="text-xs text-slate-500">ma&apos;lumot · {dateTime(s.asOf)}</span>}>
       <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={cn("grid grid-cols-2 gap-3", now ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
           {[
-            { k: "Hovlida erkin", v: `${qty(freeTotal)} dona`, c: "text-emerald-600", h: "zayavkalarga band qilinmagan" },
-            { k: "Zayavkalarga band", v: `${qty(bandTotal)} dona`, c: "text-blue-600", h: `${inYard.filter((p) => p.owned > 0).length} xil mahsulot` },
-            { k: "Hovlidagi nomlar", v: `${inYard.length} xil`, c: "text-slate-900", h: `yana ${s.pieces.length - inYard.length} tasining qoldig'i yo'q` },
-            { k: "Beton — xomashyodan", v: `${qty(betonMax)} m³ gacha`, c: betonMax > 0 ? "text-slate-900" : "text-red-600", h: `${concrete.length} marka · eng ko'p chiqadigani` },
+            { k: "Kirim", v: `${qty(kpi.in)} dona`, c: "text-emerald-600", h: `${dayLabel} · ${names((c) => c.in)} xil${where}` },
+            { k: "Chiqim", v: `${qty(kpi.out)} dona`, c: "text-red-600", h: `${dayLabel} · ${names((c) => c.out)} xil${where}` },
+            { k: "Qoldiq", v: `${qty(kpi.close)} dona`, c: "text-slate-900", h: `${dateRu(new Date(`${period.toStr}T00:00:00`))} oxiriga · ${names((c) => c.close)} xil${where}` },
+            ...(now ? [{ k: "Zayavkalarga band (hozir)", v: `${qty(sum(bandOf))} dona`, c: "text-blue-600", h: `erkin: ${qty(sum((r) => Math.max(0, freeOf(r))))} dona · butun sklad` }] : []),
           ].map((x) => (
             <Card key={x.k} className="p-4">
               <div className="text-xs text-slate-500">{x.k}</div>
@@ -123,7 +126,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900"><Boxes size={15} className="text-slate-400" /> Dona mahsulotlar — brigadalar bo&apos;yicha kirim, chiqim, qoldiq
               <InfoButton title="Dona mahsulotlar — brigadalar bo'yicha">
                 <p>Hisob «Tayyor mahsulot qo&apos;shish» → «Excel ko&apos;rinish» bilan bir xil. Kirim — brigada ishlab chiqargani. Chiqim — reys, brak, ko&apos;chirish va tuzatishlar; qaytgani va bekor qilingani ayirilgan. Boshqa ombordan ko&apos;chib kelgani ko&apos;p bo&apos;lsa chiqim manfiy chiqadi.</p>
-                <p>Band / Erkin — hozirgi holat.</p>
+                <p>Tepadagi Kirim, Chiqim va Qoldiq — tanlangan kun (davr) va ombor bo&apos;yicha. Band / Erkin — hozirgi holat, shuning uchun o&apos;tgan kun tanlansa ko&apos;rinmaydi.</p>
                 <p>Kirim, chiqim yoki qoldiq sonini bosing — kim, qaysi kuni va soat nechada kiritgani ochiladi. Taqsimlash yoki ko&apos;chirish — mahsulot nomini bosing.</p>
               </InfoButton>
             </span>
@@ -153,7 +156,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                   </SheetTh>
                 ))}
                 <SheetTh colSpan={3} tone="gray" title="Butun sklad: brigadalar va umumiy hovli. Ko'chirish jamiga ta'sir qilmaydi">Jami</SheetTh>
-                <SheetTh colSpan={2} tone="gray" title="Zayavkalarga band qilingani va erkin qismi — hozirgi holat">Hozir</SheetTh>
+                {now && <SheetTh colSpan={2} tone="gray" title="Zayavkalarga band qilingani va erkin qismi — hozirgi holat">Hozir</SheetTh>}
               </tr>
               <tr>
                 {groups.flatMap((k) => [
@@ -161,13 +164,13 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                   <SheetTh key={`${k}-o`} tone="red">Chiqim</SheetTh>,
                   <SheetTh key={`${k}-q`} tone="gray">Qoldiq</SheetTh>,
                 ])}
-                <SheetTh tone="blue">Band</SheetTh>
-                <SheetTh tone="green">Erkin</SheetTh>
+                {now && <SheetTh tone="blue">Band</SheetTh>}
+                {now && <SheetTh tone="green">Erkin</SheetTh>}
               </tr>
             </SheetHead>
             <tbody>
               {rows.length === 0 && (
-                <tr><SheetTd colSpan={groups.length * 3 + 3} center muted className="py-10">{pick ? `${colName.get(pick)} omborida bu davrda harakat ham, qoldiq ham yo'q` : "Hovlida dona mahsulot yo'q"}</SheetTd></tr>
+                <tr><SheetTd colSpan={groups.length * 3 + (now ? 3 : 1)} center muted className="py-10">{pick ? `${colName.get(pick)} omborida bu davrda harakat ham, qoldiq ham yo'q` : "Hovlida dona mahsulot yo'q"}</SheetTd></tr>
               )}
               {rows.map((r, i) => {
                 const band = bandOf(r), free = freeOf(r);
@@ -189,10 +192,10 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                     <SheetTd right tone="green" strong><Cell productId={r.productId} owner="*" dir="in" v={r.total.in} title="Butun sklad: kirim — kim, qachon (bosing)" /></SheetTd>
                     <SheetTd right tone="red" strong><Cell productId={r.productId} owner="*" dir="out" v={r.total.out} title="Butun sklad: chiqim — kim, qachon (bosing)" /></SheetTd>
                     <SheetTd right className={cn("font-bold", r.total.close > EPS ? "bg-emerald-100 text-emerald-900" : r.total.close < -EPS ? "bg-red-100 text-red-700" : "text-slate-400")}>{Math.abs(r.total.close) > EPS ? <Cell productId={r.productId} owner="*" dir="all" v={r.total.close} title="Butun sklad: barcha harakatlar (bosing)" /> : qty(r.total.close)}</SheetTd>
-                    <SheetTd right className="font-semibold text-blue-700">{n(band)}</SheetTd>
-                    <SheetTd right className={cn("font-semibold", free < -EPS ? "text-red-600" : "text-emerald-700")}>
+                    {now && <SheetTd right className="font-semibold text-blue-700">{n(band)}</SheetTd>}
+                    {now && <SheetTd right className={cn("font-semibold", free < -EPS ? "text-red-600" : "text-emerald-700")}>
                       {free < -EPS ? <span title="Band qilingani hovlidagidan ko'p — yetishmaydi">{qty(free)}</span> : n(free)}
-                    </SheetTd>
+                    </SheetTd>}
                   </SheetTr>
                 );
               })}
@@ -209,8 +212,8 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                   <SheetTd right className="text-emerald-800">{n(sum((r) => r.total.in))}</SheetTd>
                   <SheetTd right className="text-red-700">{n(sum((r) => r.total.out))}</SheetTd>
                   <SheetTd right>{qty(sum((r) => r.total.close))}</SheetTd>
-                  <SheetTd right className="text-blue-700">{n(sum(bandOf))}</SheetTd>
-                  <SheetTd right className="text-emerald-800">{n(sum(freeOf))}</SheetTd>
+                  {now && <SheetTd right className="text-blue-700">{n(sum(bandOf))}</SheetTd>}
+                  {now && <SheetTd right className="text-emerald-800">{n(sum(freeOf))}</SheetTd>}
                 </tr>
               </SheetFoot>
             )}
