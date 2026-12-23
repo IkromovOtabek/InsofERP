@@ -1,6 +1,6 @@
 "use server";
 
-import { FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
+import { canFixFaceOnly, FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
@@ -88,8 +88,8 @@ export async function saveAttendance(iso: string, _prev: ActionState, fd: FormDa
   if (notYet.length) return { error: `Ishga kirgan sanasidan oldingi kunga davomat qo'yilmaydi: ${notYet.map((e) => e.fullName).join(", ")}` };
   // Kechikish — shu kungi smena grafigi bo'yicha (katak bo'lmasa kartadagi ish grafigi)
   const plans = await plansFor(r.rows.map((x) => x.employeeId), day);
-  // AUP («faqat Face ID» komandasi): shu sanadan davomati qo'lda o'zgarmaydi — faqat izoh yoziladi
-  const faceOnly = await faceOnlySince(r.rows.map((x) => x.employeeId));
+  // AUP («faqat Face ID» komandasi): shu sanadan davomatini qo'lda faqat direktor tuzatadi, boshqalar — faqat izoh
+  const faceOnly = canFixFaceOnly(s) ? new Map<string, string>() : await faceOnlySince(r.rows.map((x) => x.employeeId));
   const res = await db.$transaction(async (tx) => {
     const cur = await tx.attendance.findMany({ where: { date, employeeId: { in: r.rows.map((x) => x.employeeId) } } });
     const byEmp = new Map(cur.map((a) => [a.employeeId, a]));

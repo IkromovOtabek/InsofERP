@@ -1,4 +1,4 @@
-import type { Prisma } from "@/generated/prisma";
+import type { Prisma, Role } from "@/generated/prisma";
 import { db } from "@/lib/db";
 
 /**
@@ -8,9 +8,13 @@ import { db } from "@/lib/db";
  * Qo'lda yo'llar yopiq: otdel kadr kunlik belgilash, Ish haqi → Tabel katagi va Excel importi, sex / brigadir belgilashi
  * (yuz kadrisiz), «Hammasi keldi». Ta'til / kasallik / dam olish — tasdiqlangan ariza orqali (`requests.ts`) qoladi.
  * Sanadan oldingi kunlar odatdagidek tuzatiladi.
+ * Istisno — direktor (Otabek 2026-12-23): kunlik davomat va tabel katagini qo'lda tuzatadi (`canFixFaceOnly`); Excel importi unga ham yopiq.
  */
 
-export const FACE_ONLY_NOTE = "davomati faqat Face ID orqali — qo'lda belgilab / tuzatib bo'lmaydi";
+export const FACE_ONLY_NOTE = "davomati faqat Face ID orqali — qo'lda faqat direktor tuzatadi";
+
+/** «Faqat Face ID» xodimining davomatini qo'lda tuzatish — faqat direktor. */
+export const canFixFaceOnly = (who: { role: Role }) => who.role === "DIRECTOR";
 
 type Tx = Prisma.TransactionClient | typeof db;
 const iso = (d: Date) => d.toISOString().slice(0, 10);

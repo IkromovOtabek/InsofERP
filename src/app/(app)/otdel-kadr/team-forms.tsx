@@ -46,7 +46,7 @@ export function TeamForm({ team, employees, onDone, canFaceOnly = false }: { tea
         <Field label="Izoh"><Input name="note" maxLength={300} defaultValue={team?.note ?? ""} placeholder="ixtiyoriy" /></Field>
         {/* Faqat direktor: kadr o'zi o'chira olmasin (aylanib o'tish bo'lmasin) */}
         {canFaceOnly && (
-          <Field label="Davomat faqat Face ID — shu sanadan" hint="Bo'sh — cheklov yo'q. A'zolar davomati qo'lda belgilanmaydi, tabelda tuzatilmaydi">
+          <Field label="Davomat faqat Face ID — shu sanadan" hint="Bo'sh — cheklov yo'q. A'zolar davomati qo'lda belgilanmaydi — faqat direktor tuzatadi">
             <Input name="faceOnlySince" type="date" defaultValue={team?.faceOnlySince ?? ""} />
           </Field>
         )}

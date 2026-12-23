@@ -4,6 +4,7 @@ import { assertExcelImport } from "@/lib/page-guard";
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
 import { applyTabelImport, assignToGroup, previewTabelImport, removeFromGroup, saveTabel, type ImportPreview, type TabelItem } from "@/lib/hr/tabel";
+import { canFixFaceOnly } from "@/lib/hr/face-only";
 import { SHEETS_MAX_BYTES, SheetImportError } from "@/lib/payroll-sheets";
 import { saveBrigadeHours, saveBrigadeMonth, saveBrigadeOutput } from "@/lib/hr/brigade-sheet";
 
@@ -16,7 +17,7 @@ export async function saveTabelAction(month: string, items: TabelItem[]): Promis
   const s = await requireAction("payroll", "tabel");
   if (!MONTH_RE.test(month) || !Array.isArray(items)) return { error: "So'rov noto'g'ri" };
   const clean = items.filter((x) => x && typeof x.employeeId === "string" && Number.isInteger(x.day) && typeof x.value === "string");
-  const r = await saveTabel(s, month, clean);
+  const r = await saveTabel(s, month, clean, { fixFaceOnly: canFixFaceOnly(s) });
   if (r.error) return { error: r.error };
   if (r.saved) revalidatePath("/ish-haqi");
   return { saved: r.saved, skipped: r.skipped };

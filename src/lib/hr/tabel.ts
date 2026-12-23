@@ -185,7 +185,7 @@ type Who = { userId: string };
  * bo'shagandan keyingi kunga yozilmaydi; yopiq oyga umuman. Yuz bilan tasdiqlangan yozuv o'chirilmaydi — faqat soati
  * tozalanadi. Audit: bitta yozuvda har o'zgargan katak (oldin/keyin).
  */
-export async function saveTabel(who: Who, month: string, items: TabelItem[], opts: { source?: string } = {}): Promise<{ error?: string; saved: number; skipped: string[] }> {
+export async function saveTabel(who: Who, month: string, items: TabelItem[], opts: { source?: string; fixFaceOnly?: boolean } = {}): Promise<{ error?: string; saved: number; skipped: string[] }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oy noto'g'ri", saved: 0, skipped: [] };
   if (!items.length) return { saved: 0, skipped: [] };
   if (items.length > 20000) return { error: "Bir martada juda ko'p katak", saved: 0, skipped: [] };
@@ -204,8 +204,8 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
   if (emps.length !== ids.length) return { error: "Ro'yxatdagi xodim topilmadi — sahifani yangilang", saved: 0, skipped: [] };
   const st = await payrollSettings();
   const perDay = Number(st.hoursPerDay) || 8;
-  // AUP («faqat Face ID» komandasi): shu sanadan tabel katagi / Excel importi davomatni o'zgartirmaydi
-  const faceOnly = await faceOnlySince(ids);
+  // AUP («faqat Face ID» komandasi): shu sanadan tabel katagi / Excel importi davomatni o'zgartirmaydi (`fixFaceOnly` — direktor katakda tuzatadi)
+  const faceOnly = opts.fixFaceOnly ? new Map<string, string>() : await faceOnlySince(ids);
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"tabel:" + month}))`;
