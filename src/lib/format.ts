@@ -106,7 +106,7 @@ export function noSerial(s?: string | null): string {
     .replace(new RegExp(`: zayavka ${SERIAL}(?: · reys ${SERIAL})?`, "g"), "")
     .replace(new RegExp(` ${SERIAL} (?=(?:da|dan|ga|ni)\\b)`, "g"), "") // «qatori QY-… da» → «qatorida»
     .replace(new RegExp(`(?:№ ?)?${SERIAL}`, "g"), "")
-    .replace(/\( *\)/g, "").replace(/ +\)/g, ")").replace(/ +:/g, ":").replace(/: *·/g, " ·").replace(/[·,] *(?=[·,])/g, "")
+    .replace(/\( *\)/g, "").replace(/ +\)/g, ")").replace(/(?: +—)? +:/g, ":").replace(/: *·/g, " ·").replace(/[·,] *(?=[·,])/g, "")
     .replace(/ {2,}/g, " ").replace(/^[\s·—:,]+|[\s·—:,]+$/g, "");
 }
 

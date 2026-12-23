@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { pathAllowed } from "@/lib/nav";
 import type { Session } from "@/lib/auth";
-import type { NotifyLink } from "@/lib/notify";
+import { shownNotice, type NotifyLink } from "@/lib/notify";
 
 /**
  * Vebdagi bildirishnomalar oqimi (o'ng tepadagi kartochkalar). Manba — mobil ilova bilan bitta `Notification`
@@ -74,6 +74,6 @@ export async function webNotifications(s: Session): Promise<{ unread: number; ro
   ]);
   return {
     unread,
-    rows: rows.map((r) => ({ id: r.id, type: r.type, title: r.title, body: r.body, href: notificationHref(r.link as NotifyLink | null, s), at: r.createdAt.toISOString() })),
+    rows: rows.map(shownNotice).map((r) => ({ id: r.id, type: r.type, title: r.title, body: r.body, href: notificationHref(r.link as NotifyLink | null, s), at: r.createdAt.toISOString() })),
   };
 }

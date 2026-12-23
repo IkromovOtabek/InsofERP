@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import type { Prisma, Role } from "@/generated/prisma";
 import { db } from "@/lib/db";
+import { noSerial } from "@/lib/format";
 import { sendPush, type PushChannel } from "@/lib/push";
 
 /**
@@ -117,6 +118,11 @@ export async function notifyEmployees(employeeIds: (string | null | undefined)[]
 
 export type NotificationRow = { id: string; type: string; title: string; body: string; link: NotifyLink | null; readAt: Date | null; createdAt: Date };
 
+/** Logistika xabarlari (reys, haydovchi haqi, mexanik so'rovi): avval yozilganlaridagi hujjat raqami ko'rsatilmaydi — yonida vaqti turadi. */
+const LOGI_TYPE = /^(REMIND_)?(TRIP_|KIRIM_|MECHANIC)/;
+export const shownNotice = <T extends { type: string; title: string; body: string }>(r: T): T =>
+  LOGI_TYPE.test(r.type) ? { ...r, title: noSerial(r.title), body: noSerial(r.body) } : r;
+
 export async function listNotifications(userId: string, take = 50): Promise<NotificationRow[]> {
   const rows = await db.notification.findMany({
     where: { userId },
@@ -125,7 +131,7 @@ export async function listNotifications(userId: string, take = 50): Promise<Noti
     // Aynan kerakli ustunlar: `userId` ilovaga qaytmaydi (u allaqachon kimligini biladi)
     select: { id: true, type: true, title: true, body: true, link: true, readAt: true, createdAt: true },
   });
-  return rows.map((r) => ({ ...r, link: (r.link as NotifyLink | null) ?? null }));
+  return rows.map((r) => ({ ...shownNotice(r), link: (r.link as NotifyLink | null) ?? null }));
 }
 
 export const unreadCount = (userId: string) => db.notification.count({ where: { userId, readAt: null } });

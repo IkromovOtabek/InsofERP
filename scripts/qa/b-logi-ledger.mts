@@ -136,6 +136,7 @@ for (const [from, want] of [
   ["Reys N-2026-00044 · haydovchi Ali", "Reys · haydovchi Ali"], ["Avto chiqim: kirim K-2026-00310 → 996 — Mikser", "Avto chiqim: kirim → 996 — Mikser"],
   ["Yuklash bekor qilindi (N-2026-00044): sabab", "Yuklash bekor qilindi: sabab"], ["OT-2026-00001", ""], ["TTN №744", "TTN №744"], ["Soat 14:30 da keldi", "Soat 14:30 da keldi"],
   ["Zayavka Z-2026-00019 CANCELLED holatida — unga yangi reys qo'shib bo'lmaydi", "Zayavka CANCELLED holatida — unga yangi reys qo'shib bo'lmaydi"],
+  ["Muammo — N-2026-00030: Boshqa", "Muammo: Boshqa"], ["Qo'lda haydovchi haqi: QY-2026-00002", "Qo'lda haydovchi haqi"], ["Yangi reys — N-2026-00002", "Yangi reys"],
 ] as const) if (noSerial(from) !== want) check(false, `izohdan raqam olinadi: ${from}`, noSerial(from));
 const optOf = (text: string) => text.replace(/\\"/g, '"').match(new RegExp(`"id":"${VEH}"[^{}]*?"bal":(null|-?[\\d.]+)`))?.[1];
 check(optOf(g.text) === "3", "forma ma'lumotida mashinaning hozirgi yoqilg'i qoldig'i — 3 m³", optOf(g.text));
