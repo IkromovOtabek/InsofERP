@@ -54,18 +54,18 @@ const excelRow = (r: LedgerRow, money: boolean) => ({
   "Probeg, km": r.km, "shundan gazda, km": r.kmGas, "Baraban, soat": r.workHours, "shundan gazda, soat": r.hoursGas,
   "Baraban sarfi": r.drumUse, Birlik: r.unit, "Qoldiq (oldin)": r.balBefore, Zapravka: r.refuel, Sarf: r.use, "Sarf, dizel l": r.useExtra, "Qoldiq (keyin)": r.balAfter,
   "Yoqilg'i normasi, so'm": r.fuelSum, "Haydovchi haqi": r.pay, "Haq turi": r.amount == null ? (r.pay ? "Taklif" : null) : r.payType === "CASH" ? "Naqd" : "Oylik",
-  "Ta'mir": r.repair, Zapchast: r.parts, Vulkanizator: r.vulc, "Boshqa xarajat": r.other, "Yoqilg'i puli": r.fuelCost, "Kassa / jurnal": r.extCost, "Jami xarajat": r.total,
-  // Dostavka / usluga alohida va foyda — faqat logistika moliyasini ko'radiganlarga (`canSeeLogiMoney`);
+  "Ta'mir": r.repair, Zapchast: r.parts, Vulkanizator: r.vulc, "Yo'l, jarima": r.other, "Yoqilg'i puli": r.fuelCost, "Kassa / jurnal": r.extCost, "Jami xarajat": r.total,
+  // Foyda — faqat logistika moliyasini ko'radiganlarga (`canSeeLogiMoney`);
   // qolganlarga (dispetcher) — Excel'idagi «Выполнения в суммах»: П/Р, Н/Л, Обект
   ...(money ? {
     "Dostavka perech.": r.revBank, "Dostavka naqd": r.revCash, "Dostavka qarzga": r.revDebt,
-    "Usluga perech.": r.svcBank, "Usluga naqd": r.svcCash, "Obyekt (zavod uchun)": r.revOther, Foyda: r.profit,
+    "Obyekt (zavod uchun)": r.revOther, Foyda: r.profit,
   } : {
-    "Bajarilgan — perech.": r.revBank + r.svcBank, "Bajarilgan — naqd": r.revCash + r.svcCash, "Bajarilgan — qarzga": r.revDebt, "Obyekt (zavod uchun)": r.revOther,
+    "Bajarilgan — perech.": r.revBank, "Bajarilgan — naqd": r.revCash, "Bajarilgan — qarzga": r.revDebt, "Obyekt (zavod uchun)": r.revOther,
   }), Izoh: r.remarks.join("; "),
 });
 
-type Rev = Pick<LedgerTotals, "revBank" | "revCash" | "revDebt" | "svcBank" | "svcCash" | "revOther">;
+type Rev = Pick<LedgerTotals, "revBank" | "revCash" | "revDebt" | "revOther">;
 /** Bajarilgan ish ustuni: qiymat (qator yoki jami), qator katagida kirim qalami bormi. */
 type RevCol = { key: string; title: string; v: (x: Rev) => number; edit: boolean };
 
@@ -107,8 +107,8 @@ const rowCmp = (c: Col) => (a: LedgerRow, b: LedgerRow) =>
  * Excel yuklamasi ko'rinib turgan (filtrdan o'tgan) qatorlar bo'yicha.
  * Excel: bitta mashina — bitta varaq; «Hammasi» da har mashina alohida varaq + jamlanma.
  * Jami xarajat va bajarilgan ish (summada) — hammaga. `money` (direktor, ish boshqaruvchi, mexanik — `lib/logistics-finance.ts`
- * → `canSeeLogiMoney`): bajarilgan ish dostavka / usluga bo'yicha alohida (perech. / naqd) va Foyda. Qolganlarga (dispetcher) —
- * dispetcher Excel'idagidek «Общая расход» va «Выполнения в суммах»: perech., naqd (dostavka + usluga), obyekt; Foyda yo'q
+ * → `canSeeLogiMoney`): dostavka (perech. / naqd), obyekt va Foyda. Qolganlarga (dispetcher) —
+ * dispetcher Excel'idagidek «Общая расход» va «Выполнения в суммах»: perech., naqd, obyekt; Foyda yo'q
  * (ekranda ham, Excel'da ham).
  */
 export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit, money, openTrip, vehicleId = null }: {
@@ -125,9 +125,8 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
     const debtCol: RevCol[] = debt ? [{ key: "debt", title: "Qarzga", v: (x) => x.revDebt, edit: false }] : [];
     const revCols: RevCol[] = money
       ? [{ key: "bank", title: "Dostavka perech.", v: (x) => x.revBank, edit: true }, { key: "cash", title: "Dostavka naqd", v: (x) => x.revCash, edit: true }, ...debtCol,
-        { key: "svcBank", title: "Usluga perech.", v: (x) => x.svcBank, edit: true }, { key: "svcCash", title: "Usluga naqd", v: (x) => x.svcCash, edit: true },
         { key: "obj", title: "Obyekt", v: (x) => x.revOther, edit: true }]
-      : [{ key: "bank", title: "Perech.", v: (x) => x.revBank + x.svcBank, edit: true }, { key: "cash", title: "Naqd", v: (x) => x.revCash + x.svcCash, edit: true }, ...debtCol,
+      : [{ key: "bank", title: "Perech.", v: (x) => x.revBank, edit: true }, { key: "cash", title: "Naqd", v: (x) => x.revCash, edit: true }, ...debtCol,
         { key: "obj", title: "Obyekt", v: (x) => x.revOther, edit: true }];
 
     const cols: Col[] = [
@@ -149,7 +148,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
       { key: "repair", title: "Ta'mir", kind: "num", val: (r) => numVal(r.repair) },
       { key: "parts", title: "Zapchast", kind: "num", val: (r) => numVal(r.parts) },
       { key: "vulc", title: "Vulkanizator", kind: "num", val: (r) => numVal(r.vulc) },
-      { key: "other", title: "Boshqa", kind: "num", val: (r) => numVal(r.other) },
+      { key: "other", title: "Yo'l, jarima", kind: "num", val: (r) => numVal(r.other) },
       { key: "fuelCost", title: "Yoqilg'i puli", kind: "num", val: (r) => numVal(r.fuelCost) },
       { key: "extCost", title: "Kassa / jurnal", kind: "num", val: (r) => numVal(r.extCost) },
       { key: "total", title: "Jami xarajat", kind: "num", val: (r) => numVal(r.total) },
@@ -265,12 +264,11 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
             <SheetTh colSpan={6} tone="red">Xarajat</SheetTh>
             {fth("total", "Jami xarajat", { rowSpan: 2, right: true, tone: "red", title: "Umumiy rasxod: haydovchi haqi + ta'mir + zapchast + vulkanizator + boshqa + yoqilg'i puli + kassa / jurnal (yoqilg'i normasi kirmaydi)" })}
             {money ? <>
-              <SheetTh colSpan={debt ? 3 : 2} tone="green" title="Zayavka dastavka haqi (reyslarga hajm ulushida) va qo'lda qator">Dostavka summasi</SheetTh>
-              <SheetTh colSpan={2} tone="green" title="Tashqi xizmat (usluga) kirimi — qo'lda qator">Usluga prixod</SheetTh>
+              <SheetTh colSpan={debt ? 3 : 2} tone="green" title="Zayavka dastavka haqi (reyslarga hajm ulushida), qo'lda qator va jurnaldagi transport xizmati kirimi">Dostavka summasi</SheetTh>
               {fth("rev-obj", <>Obyekt<span className="block text-[11px] font-medium">zavod uchun</span></>, { rowSpan: 2, right: true, tone: "green", title: "Zavodning o'zi uchun ish — zavodga olib kelingan narsa (logistika daromadi, foydaga kiradi)" })}
               {fth("profit", "Foyda", { rowSpan: 2, right: true, tone: "yellow" })}
             </> : (
-              <SheetTh colSpan={revCols.length} tone="green" title="Dostavka (zayavka dastavka haqi, qo'lda qator) va usluga kirimi to'lov turi bo'yicha; obyekt — zavodning o'zi uchun ish">Bajarilgan ish (summada)</SheetTh>
+              <SheetTh colSpan={revCols.length} tone="green" title="Dostavka (zayavka dastavka haqi, qo'lda qator) to'lov turi bo'yicha; obyekt — zavodning o'zi uchun ish">Bajarilgan ish (summada)</SheetTh>
             )}
             {fth("note", "Izoh", { rowSpan: 2 })}
             {canEdit && <SheetTh rowSpan={2}><span className="sr-only">Amal</span></SheetTh>}
@@ -283,18 +281,16 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
             {fth("repair", "Ta'mir", { right: true, tone: "red" })}
             {fth("parts", "Zapchast", { right: true, tone: "red" })}
             {fth("vulc", "Vulkanizator", { right: true, tone: "red" })}
-            {fth("other", "Boshqa", { right: true, tone: "red" })}
+            {fth("other", "Yo'l, jarima", { right: true, tone: "red" })}
             {fth("fuelCost", "Yoqilg'i puli", { right: true, tone: "red", title: "Qatordagi zapravkalar puli: litr × narx (dispetcher omboridan berilgani ham)" })}
             {fth("extCost", "Kassa / jurnal", { right: true, tone: "red", title: "Kassadagi «Transport» chiqimi va Logistika moliyadagi chiqim — izohda batafsil. Yoqilg'i to'lovining faqat zapravka qilib yozilmagan qismi kiradi" })}
             {money ? <>
               {fth("rev-bank", "Perech.", { right: true, tone: "green", title: "Perechisleniye" })}
               {fth("rev-cash", "Naqd", { right: true, tone: "green" })}
               {debt && fth("rev-debt", "Qarzga", { right: true, tone: "green", title: "Zayavkada to'lov turi ko'rsatilmagan — mijoz keyin to'laydi" })}
-              {fth("rev-svcBank", "Perech.", { right: true, tone: "green", title: "Perechisleniye" })}
-              {fth("rev-svcCash", "Naqd", { right: true, tone: "green" })}
             </> : <>
-              {fth("rev-bank", "Perech.", { right: true, tone: "green", title: "Perechisleniye (П/Р): dostavka + usluga" })}
-              {fth("rev-cash", "Naqd", { right: true, tone: "green", title: "Naqd (Н/Л): dostavka + usluga" })}
+              {fth("rev-bank", "Perech.", { right: true, tone: "green", title: "Perechisleniye (П/Р)" })}
+              {fth("rev-cash", "Naqd", { right: true, tone: "green", title: "Naqd (Н/Л)" })}
               {debt && fth("rev-debt", "Qarzga", { right: true, tone: "green", title: "Zayavkada to'lov turi ko'rsatilmagan — mijoz keyin to'laydi" })}
               {fth("rev-obj", "Obyekt", { right: true, tone: "green", title: "Zavodning o'zi uchun ish — zavodga olib kelingan narsa" })}
             </>}
@@ -338,7 +334,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
                 <SheetTd right tone="red">{ed("repair", "Ta'mir", <N v={r.repair} />, true)}</SheetTd>
                 <SheetTd right tone="red">{ed("parts", "Zapchast", <N v={r.parts} />, true)}</SheetTd>
                 <SheetTd right tone="red">{ed("vulc", "Vulkanizator", <N v={r.vulc} />, true)}</SheetTd>
-                <SheetTd right tone="red">{ed("other", "Boshqa xarajat", <N v={r.other} />, true)}</SheetTd>
+                <SheetTd right tone="red">{ed("other", "Yo'l, jarima", <N v={r.other} />, true)}</SheetTd>
                 <SheetTd right tone="red">{ed("fuel", "Yoqilg'i: zapravka va narxi", <N v={r.fuelCost} />, true)}</SheetTd>
                 <SheetTd right tone="red"><N v={r.extCost} /></SheetTd>
                 <SheetTd right tone="red" strong><N v={r.total} /></SheetTd>

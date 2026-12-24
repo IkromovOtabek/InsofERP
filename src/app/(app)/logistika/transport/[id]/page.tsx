@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
-import { ACTIVE_TRIP, mainDriverOf, vehicleFormDrivers, EXPENSE_KIND, FUEL_TYPE, SERVICE_KINDS, serviceDueLevel, tripPhase, VEHICLE_TYPE, vehicleLive, vehicleServiceDue } from "@/lib/logistics";
+import { ACTIVE_TRIP, mainDriverOf, vehicleFormDrivers, expenseLabel, FUEL_TYPE, SERVICE_KINDS, serviceDueLevel, tripPhase, VEHICLE_TYPE, vehicleLive, vehicleServiceDue } from "@/lib/logistics";
 import { fuelConsumption } from "@/lib/logistics-costs";
 import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
@@ -138,13 +138,13 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
             </Table>
           </Card>
           <Card padded={false}>
-            <div className="px-5 pt-5"><CardHeader title="Boshqa xarajatlar" icon={Coins} action={!expenseOpen ? undefined : <Link href={`/logistika/xarajatlar?vehicleId=${v.id}`} className="text-sm text-slate-500 hover:text-slate-900">Qo'shish →</Link>} /></div>
+            <div className="px-5 pt-5"><CardHeader title="Transport xarajatlari" icon={Coins} action={!expenseOpen ? undefined : <Link href={`/logistika/xarajatlar?vehicleId=${v.id}`} className="text-sm text-slate-500 hover:text-slate-900">Qo'shish →</Link>} /></div>
             {isMechanic && <VehicleExpenseForm vehicleId={v.id} />}
             <Table>
               <thead><tr><Th>Sana</Th><Th>Turi</Th><Th right>Summa</Th>{canCancelCost && <Th />}</tr></thead>
               <tbody>
                 {v.expenses.length === 0 && <Empty text="Xarajat yozilmagan" />}
-                {v.expenses.slice(0, 10).map((e) => <Tr key={e.id} className={e.cancelledAt ? "text-slate-400" : undefined}><Td className="whitespace-nowrap text-sm">{opAt(e.date, e.createdAt)}</Td><Td className="text-sm">{EXPENSE_KIND[e.kind]}{noSerial(e.note) ? <div className="text-xs text-slate-500">{noSerial(e.note)}</div> : null}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(e, names))}</div></div>}</Td><Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>{canCancelCost && <Td>{!e.cancelledAt && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${EXPENSE_KIND[e.kind]} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>)}
+                {v.expenses.slice(0, 10).map((e) => <Tr key={e.id} className={e.cancelledAt ? "text-slate-400" : undefined}><Td className="whitespace-nowrap text-sm">{opAt(e.date, e.createdAt)}</Td><Td className="text-sm">{expenseLabel(e)}{noSerial(e.note) ? <div className="text-xs text-slate-500">{noSerial(e.note)}</div> : null}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(e, names))}</div></div>}</Td><Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>{canCancelCost && <Td>{!e.cancelledAt && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${expenseLabel(e)} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>}</Tr>)}
               </tbody>
             </Table>
           </Card>

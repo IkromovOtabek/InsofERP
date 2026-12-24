@@ -102,7 +102,6 @@ if (brig) {
 // ── 6. Haydovchiga chiqim → dispetcher: bildirishnoma va tabel «Ombor» ──
 if (drv) {
   const drvName = q1(`select "fullName" from "Employee" where id=${lit(drv)}`) as string;
-  const matName = q1(`select name from "Material" where id=${lit(mat!)}`) as string;
   const tok2 = `qa-haydovchi-${Date.now()}`;
   const r6 = await sklad.action(`${RX}#createRasxod`, [undefined, fd({ warehouseId: wh, to: `e:${drv}`, date: today, note: "QA haydovchiga", clientToken: tok2, "materialId[]": [mat!], "qty[]": ["1"] })], "/stock/rasxod/new");
   check(!r6.error && /saved=1/.test(r6.redirect ?? ""), "6.1 sklad haydovchiga chiqim yozdi", r6.error ?? r6.redirect ?? String(r6.status));
@@ -115,16 +114,13 @@ if (drv) {
     if (!notes) await new Promise((r) => setTimeout(r, 250));
   }
   check(notes >= 1, "6.3 dispetcherga «Skladdan haydovchiga» bildirishnomasi", String(notes));
-  const om = await disp.get(`/logistika/tabel?bolim=ombor&driver=${drv}`);
-  check(om.status === 200 && om.text.includes(drvName) && has(om.text, matName) && om.text.includes("Kimda nima bor"), "6.4 dispetcher tabel → «Ombor» da haydovchi va narsa ko'rinadi", String(om.status));
-  // Jurnaldagi «Summa» ustuni faqat `canSeeLogiMoney` (direktor, ish boshqaruvchi, mexanik)
-  check(!om.text.includes(">Summa<"), "6.5 dispetcherga «Summa» ustuni ko'rinmaydi");
-  const omD = await dir.get(`/logistika/tabel?bolim=ombor`);
-  check(omD.status === 200 && omD.text.includes(drvName) && omD.text.includes(">Summa<"), "6.6 direktor «Ombor» ni summa bilan ko'radi", String(omD.status));
+  // «Ombor» tabi olib tashlangan — bildirishnoma haydovchi kartasini ochadi
+  const om = await disp.get(`/logistika/haydovchilar/${drv}`);
+  check(om.status === 200 && om.text.includes(drvName), "6.4 bildirishnoma havolasi — haydovchi kartasi dispetcherga ochiq", String(om.status));
+  const omOld = await disp.get(`/logistika/tabel?bolim=ombor`);
+  check(omOld.status === 200 && !omOld.text.includes("Kimda nima bor"), "6.5 eski «Ombor» havolasi xatosiz ochiladi, tab yo'q", String(omOld.status));
   const st6 = await dir.action(`${RX}#cancelRasxod`, [ref6, "QA storno haydovchi"], "/stock/rasxod");
   check(!st6.error, "6.7 haydovchiga chiqim storno qilindi", st6.error ?? "");
-  const om2 = await disp.get(`/logistika/tabel?bolim=ombor&driver=${drv}`);
-  check(om2.status === 200 && om2.text.includes("Bekor qilingan"), "6.8 bekor qilingan chiqim «Ombor» jurnalida belgilangan", String(om2.status));
 }
 
 // ── 7. Bir oynada bir nechta oluvchiga chiqim (`to[]` + `grp[]` → issueStockMany, bitta tranzaksiya) ──

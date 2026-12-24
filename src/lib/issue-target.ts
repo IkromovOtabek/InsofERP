@@ -4,7 +4,7 @@
  * (`lib/stock-issue.ts#parseIssueTarget`). Ro'yxat tartibi hamma joyda bir xil: bizning brigadalar → barcha xodimlar →
  * tizimda yo'q nomlar; transportlar — faqat chiqim formasida «Avto zapchast» kategoriyasi tanlanganda, eng tepada.
  * Haydovchilar — chiqim formasida brigadalardan keyin alohida guruh («01A123BC · F.I.O.»), kaliti xodimniki ("e:<id>"):
- * berilgani dispetcherga Haydovchilar tabeli → «Ombor» da ko'rinadi (`lib/driver-stock.ts`).
+ * berilgani dispetcherga bildirishnoma bo'lib boradi (`lib/driver-stock.ts`).
  */
 
 export type TargetGroups = {

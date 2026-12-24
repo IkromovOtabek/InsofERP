@@ -25,7 +25,7 @@ const submitWith = (action: (fd: FormData) => void) => (e: React.FormEvent<HTMLF
   startTransition(() => action(fd));
 };
 
-/** Kirim turi: dostavka / usluga (perech. yoki naqd) va «Obyekt» — zavodning o'zi uchun ish. */
+/** Kirim turi: dostavka (perech. yoki naqd) va «Obyekt» — zavodning o'zi uchun ish. */
 const REVENUE_TYPE_OPTIONS = LEDGER_REVENUE_TYPES.map((t) => <option key={t} value={t}>{LEDGER_REVENUE_LABEL[t]}</option>);
 const REVENUE_OPTIONS = <><option value="">—</option>{REVENUE_TYPE_OPTIONS}</>;
 
@@ -186,7 +186,7 @@ function RowFields({ options, v, vid, setVid, date, setDate, token, action, pend
         <Field label="Ta'mir (usta)"><Input name="repair" type="number" min="0" step="1000" placeholder="Usta puli" className="text-right tabular" /></Field>
         <Field label="Zapchast"><Input name="parts" type="number" min="0" step="1000" placeholder="Qism puli" className="text-right tabular" /></Field>
         <Field label="Vulkanizator"><Input name="vulc" type="number" min="0" step="1000" placeholder="Balon puli" className="text-right tabular" /></Field>
-        <Field label="Boshqa xarajat"><Input name="other" type="number" min="0" step="1000" placeholder="Yo'l, jarima" className="text-right tabular" /></Field>
+        <Field label="Yo'l, jarima"><Input name="other" type="number" min="0" step="1000" placeholder="Yo'l to'lovi, jarima, yuvish" className="text-right tabular" /></Field>
 
         <Field label="Haydovchi haqi"><Input name="payAmount" type="number" min="0" step="1000" value={pay} onChange={(e) => setPay(e.target.value)} placeholder="Haydovchiga" className="text-right tabular" /></Field>
         <Field label={`To'lov turi${toNum(pay) > 0 ? " *" : ""}`}>
@@ -438,7 +438,7 @@ function CellFields({ x, field, o, payEditable, canPay }: { x: LedgerEditData; f
     case "repair": return <Field label="Ta'mir (usta)">{num("repair", val(x.repair))}</Field>;
     case "parts": return <Field label="Zapchast">{num("parts", val(x.parts))}</Field>;
     case "vulc": return <Field label="Vulkanizator">{num("vulc", val(x.vulc))}</Field>;
-    case "other": return <Field label="Boshqa xarajat">{num("other", val(x.other))}</Field>;
+    case "other": return <Field label="Yo'l, jarima">{num("other", val(x.other))}</Field>;
     case "revenue":
       return (
         <div className="grid grid-cols-2 gap-2">
@@ -546,7 +546,7 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
   const fromTrip = "reys / zayavkadan";
   const revText = [
     x.revBank ? `Dostavka perech. ${fmtNum(x.revBank, 0)}` : null, x.revCash ? `Dostavka naqd ${fmtNum(x.revCash, 0)}` : null, x.revDebt ? `Dostavka qarzga ${fmtNum(x.revDebt, 0)}` : null,
-    x.svcBank ? `Usluga perech. ${fmtNum(x.svcBank, 0)}` : null, x.svcCash ? `Usluga naqd ${fmtNum(x.svcCash, 0)}` : null, x.revOther ? `Obyekt ${fmtNum(x.revOther, 0)}` : null,
+    x.revOther ? `Obyekt ${fmtNum(x.revOther, 0)}` : null,
   ].filter(Boolean).join(" · ") || "—";
 
   return (
@@ -593,7 +593,7 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
         <Field label="Ta'mir (usta)">{costOf("repair")}</Field>
         <Field label="Zapchast">{costOf("parts")}</Field>
         <Field label="Vulkanizator">{costOf("vulc")}</Field>
-        <Field label="Boshqa xarajat">{costOf("other")}</Field>
+        <Field label="Yo'l, jarima">{costOf("other")}</Field>
 
         {!cost && <>
           <Field label="Haydovchi haqi" hint={trip && !x.priced && x.suggested ? `taklif — ${fmtNum(x.suggested, 0)}` : undefined}>

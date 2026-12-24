@@ -8,7 +8,8 @@ import type { Perms } from "./auth";
 import { accountBalances, cashOutflowError } from "./payments";
 import { money, noSerial, opAt } from "./format";
 import { monthRange } from "./brigade-pay";
-import { LEDGER_REVENUE_LABEL } from "./ledger-revenue";
+import { NO_COST_CAT } from "./logistics";
+import { LEDGER_REVENUE_LABEL, revenueTypeOf } from "./ledger-revenue";
 
 /* ───────────────────────── Logistika moliya — alohida hisob ─────────────────────────
  *
@@ -20,7 +21,7 @@ import { LEDGER_REVENUE_LABEL } from "./ledger-revenue";
  *    to'g'ri bo'lishi uchun kassada hujjatga bog'langan qator bo'lib turadi (`refType` = "LogisticsTx", tahrirlanmaydi);
  *  · qayerdan berilmasin — hammasi shu yerda, Logistika moliya jurnalida ko'rinadi.
  *
- * Ikki xil hisob: «Foyda» — tannarx (yoqilg'i, haydovchi haqi, ta'mir, boshqa — `avtoReport`, dastavka haqi avtomatik
+ * Ikki xil hisob: «Foyda» — tannarx (yoqilg'i, haydovchi haqi, ta'mir, yo'l — `avtoReport`, dastavka haqi avtomatik
  * daromad), «Kirim-chiqim» — pul harakati (shu fayldagi jurnal). Yoqilg'i va reys haqi Foydaga zapravka va reys narxidan
  * tushadi — ularning to'lovi jurnalda, xarajatga ikki marta qo'shilmaydi.
  */
@@ -42,13 +43,15 @@ export const LOGI_ACC = "L:";
 export const isLogiAcc = (v: string) => v.startsWith(LOGI_ACC);
 const logiAccId = (v: string) => v.slice(LOGI_ACC.length);
 
-export const LOGI_EXPENSE = ["Yoqilg'i", "Haydovchi haqi", "Ta'mir", "Ehtiyot qism", "Vulkanizator", "Yo'l kira, shtraf", "Yollanma texnika", "Boshqa chiqim"] as const;
+export const LOGI_EXPENSE = ["Yoqilg'i", "Haydovchi haqi", "Ta'mir", "Ehtiyot qism", "Vulkanizator", "Yo'l kira, shtraf", "Yollanma texnika"] as const;
+/** «Boshqa chiqim» toifasi olib tashlangan (2026-12-24) — eski yozuvlar «Toifasi yozilmagan» bo'lib ko'rinadi. */
+export const logiCategoryLabel = (c: string) => (c === "Boshqa chiqim" ? NO_COST_CAT : c);
 export const LOGI_TRANSFER_IN = "Zavod hisobidan o'tkazma";
 export const LOGI_INCOME = ["Transport xizmati", "Obyektda olindi (dastavka)", LOGI_TRANSFER_IN, "Boshqa kirim"] as const;
 
 /** Mashinaga yozilsa Foydaga ham tushadigan toifalar (yoqilg'i — zapravkadan, haydovchi haqi — reys narxidan, takrorlanmasin). */
 const EXPENSE_KIND: Record<string, TransportExpenseKind> = {
-  "Ta'mir": "REPAIR", "Ehtiyot qism": "PARTS", "Vulkanizator": "REPAIR", "Yo'l kira, shtraf": "ROAD", "Yollanma texnika": "OTHER", "Boshqa chiqim": "OTHER",
+  "Ta'mir": "REPAIR", "Ehtiyot qism": "PARTS", "Vulkanizator": "REPAIR", "Yo'l kira, shtraf": "ROAD", "Yollanma texnika": "OTHER",
 };
 /** Zavod kassasidagi qator: «Transport» manbasi va shu toifaga mos sub manba (daraxtda bo'lsa). */
 const CASH_SUB: Record<string, string> = {
@@ -379,7 +382,7 @@ export async function logiJournal(from: Date, to: Date) {
       key: `L${t.id}`, at: t.date, when: opAt(t.date, t.createdAt), kind,
       // Hisobsiz yozuv — oylik reys haqi «Kassasiz — pul oldin berilgan» (`writeNoCashMonth`)
       account: kind === "TRANSFER" ? `${ca} → ${la}` : (la ?? ca ?? (t.refType === DRIVER_MONTH_REF ? "Kassasiz (pul oldin berilgan)" : "—")),
-      type: t.type, category: t.category, vehicle: t.vehicleId ? plate.get(t.vehicleId) ?? null : null,
+      type: t.type, category: logiCategoryLabel(t.category), vehicle: t.vehicleId ? plate.get(t.vehicleId) ?? null : null,
       who: t.driverId ? drv.get(t.driverId) ?? t.counterparty : t.counterparty, amount: Number(t.amount), note: noSerial(t.note) || null,
       href: t.refType === "MechanicRequest" && t.refId ? `/mexanik-sorovlar/${t.refId}` : null,
       logiTxId: t.id, cancellable: t.refType !== "MechanicRequest" && t.refType !== DELIVERY_REF && t.refType !== ENTRY_REVENUE_REF, linked: t.refType === CASH_LINK_REF,
@@ -390,7 +393,7 @@ export async function logiJournal(from: Date, to: Date) {
     if (c.refType === "MechanicRequest" && (!req || !isLogiRequest(req))) continue; // zavod ta'miri — logistika emas
     rows.push({
       key: `C${c.id}`, at: c.date, when: opAt(c.date, c.createdAt), kind: "FACTORY", account: c.cashAccount.name, type: c.type,
-      category: req ? (req.problem === TRIP_PAY || req.tripId ? "Haydovchi haqi" : req.problem) : (c.subCategory ?? c.category),
+      category: req ? (req.problem === TRIP_PAY || req.tripId ? "Haydovchi haqi" : req.problem === "Boshqa" ? "Ta'mir" : req.problem) : logiCategoryLabel(c.subCategory ?? c.category),
       vehicle: req?.vehicle?.plate ?? null, who: req?.payee ?? c.counterparty, amount: Number(c.amount), note: noSerial(c.note) || null,
       href: req ? `/mexanik-sorovlar/${req.id}` : null, logiTxId: null, cancellable: false, linked: false,
     });
@@ -415,7 +418,7 @@ export async function logiJournal(from: Date, to: Date) {
 const SUB_TO_LOGI: Record<string, string> = {
   "Yoqilg'i": "Yoqilg'i", "Transport ta'miri va zapchast": "Ta'mir", "Yo'l kira, shtraf, sug'urta": "Yo'l kira, shtraf", "Yollanma texnika": "Yollanma texnika",
 };
-/** Izoh / kimga / manba matnidan toifa (lotin va kirill). Birinchi mos kelgani olinadi. */
+/** Izoh / kimga / manba matnidan toifa (lotin va kirill). Birinchi mos kelgani olinadi, topilmasa — bo'sh (qo'lda tanlanadi). */
 const LOGI_KEYWORDS: [RegExp, string][] = [
   [/vulkan|balon|ballon|shina|pokrishk|вулкан|балон|баллон|шина|покрышк/, "Vulkanizator"],
   [/zapchast|ehtiyot|запчаст|эхтиёт/, "Ehtiyot qism"],
@@ -429,7 +432,7 @@ export function guessLogiCategory(c: { type: CashTxType; category: string; subCa
   const byName = SUB_TO_LOGI[c.subCategory ?? ""] ?? SUB_TO_LOGI[c.category];
   if (byName) return byName;
   const text = `${c.subCategory ?? ""} ${c.note ?? ""} ${c.counterparty ?? ""}`.toLowerCase().replace(/[ʻʼ‘’`]/g, "'");
-  return LOGI_KEYWORDS.find(([re]) => re.test(text))?.[1] ?? "Boshqa chiqim";
+  return LOGI_KEYWORDS.find(([re]) => re.test(text))?.[1] ?? "";
 }
 const plateKey = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-ZА-ЯЁ]/g, "");
 
@@ -637,7 +640,7 @@ async function writeNoCashMonth(tx: Tx, x: { amount: number; driverId: string; m
   return { id: lt.id, docNo };
 }
 
-/** Ish boshqaruvchi berishi kerak bo'lgan (tasdiqlangan) logistika so'rovlari — Logistika moliya → «To'lovlar». */
+/** Ish boshqaruvchi berishi kerak bo'lgan (tasdiqlangan) logistika so'rovlari — pul «Mexanik so'rovlari» da beriladi. */
 export async function logiRequestsToPay() {
   return db.mechanicRequest.findMany({
     where: { status: "APPROVED", ...LOGI_REQUEST_WHERE }, orderBy: [{ urgent: "desc" }, { decidedAt: "asc" }], take: 200,
@@ -770,7 +773,7 @@ export async function syncEntryRevenueTx(tx: Tx, entryId: string, userId: string
     await audit(tx, userId, "STATUS_CHANGE", "LogisticsTx", h.id, { cancelledAt: null }, { cancelledAt: now, docNo: h.docNo, reason: "Qator kirimi yo'q" });
   }
   if (!e || !(amount > 0)) return;
-  const label = e.revenueType ? LEDGER_REVENUE_LABEL[e.revenueType] : "Obyekt (zavod uchun)";
+  const label = e.revenueType ? LEDGER_REVENUE_LABEL[revenueTypeOf(e.revenueType)!] : "Obyekt (zavod uchun)";
   if (keep) {
     if (Math.abs(Number(keep.amount) - amount) < 0.005 && keep.date.getTime() === e.date.getTime()) return;
     await tx.logisticsTx.update({ where: { id: keep.id }, data: { amount, date: e.date, vehicleId: e.vehicleId, driverId: e.driverId } });

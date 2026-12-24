@@ -13,7 +13,7 @@ import {
   addExpenseRecord, addFuelRecord, addVehicleServiceRecord, cancelExpenseRecord, cancelFuelRecord, cancelVehicleServiceRecord,
   driverCardSchema, expenseSchema, fuelSchema, saveDriverCardRecord, saveSiteRecord, saveVehicleRecord, serviceSchema, siteSchema, vehicleSchema,
 } from "@/lib/logistics-admin";
-import { approveTripPays, fixTripKmHours, PAY_TYPES, priceTrip, priceTripsBySuggestion, rejectTripPay } from "@/lib/driver-trip-pay";
+import { approveTripPays, fixTripKmHours, PAY_TYPES, priceTrip, rejectTripPay } from "@/lib/driver-trip-pay";
 import { createMechanicRequest, MASTER_PROBLEMS } from "@/lib/mechanic-requests";
 import { approveLogisticsEntries, cancelLogisticsEntry, createLogisticsEntry, entrySchema, rejectLogisticsEntry, updateLogisticsEntry } from "@/lib/logistics-entry";
 import { isLedgerKind, ledgerEditData, ledgerEditSchema, updateLedgerRow, type LedgerEditData } from "@/lib/ledger-edit";
@@ -186,16 +186,6 @@ export async function priceTripAction(tripId: string, _prev: ActionState, fd: Fo
   if ("error" in res) return { error: res.error };
   refresh();
   return { ok: true };
-}
-
-/** Tanlangan narxsiz reyslarga tarif bo'yicha taklifni birdan qo'yish. */
-export async function priceSuggestedAction(tripIds: string[], payType: string): Promise<ActionState> {
-  const s = await requireAction("logistika", "pay");
-  if (!tripIds.length) return { error: "Reys tanlanmagan" };
-  if (payType !== "CASH" && payType !== "PAYROLL") return { error: "To'lov turini tanlang" };
-  const r = await priceTripsBySuggestion(tripIds.slice(0, 500), s.userId, payType);
-  refresh();
-  return r.failed ? { error: `${r.done} ta narxlandi, ${r.failed} tasi o'tmadi (vedomost tasdiqlangan yoki reys o'zgargan)` } : { ok: true };
 }
 
 /** Ish boshqaruvchi: reys haqini tasdiqlash (naqd — kassaga, oylik — vedomostga). */
@@ -371,21 +361,6 @@ export async function rejectEntryAction(id: string, _prev: ActionState, fd: Form
   const s = await requireAction("logistika", "pay_approve");
   const res = await rejectLogisticsEntry(id, String(fd.get("reason") ?? ""), s.userId);
   if ("error" in res) return { error: res.error };
-  refresh();
-  return { ok: true };
-}
-
-const money0 = z.coerce.number({ message: "Raqam kiriting" }).min(0, "Manfiy bo'lmaydi").max(100_000_000, "Juda katta");
-const tariffSchema = z.object({ drvTripRate: money0, drvKmRate: money0, drvWaitHourRate: money0 });
-
-/** Haydovchi reys haqi tarifi (taklif shu bo'yicha hisoblanadi). Eski reyslardagi taklif o'zgarmaydi. */
-export async function saveDriverTariff(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("logistika", "pay");
-  const r = parseForm(tariffSchema, fd);
-  if ("error" in r) return { error: r.error };
-  const before = await db.companySettings.findUnique({ where: { id: "main" }, select: { drvTripRate: true, drvKmRate: true, drvWaitHourRate: true } });
-  await db.companySettings.upsert({ where: { id: "main" }, create: { id: "main", ...r.data }, update: r.data });
-  await audit(db, s.userId, "UPDATE", "CompanySettings", "main", before ?? undefined, r.data);
   refresh();
   return { ok: true };
 }

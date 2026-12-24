@@ -25,8 +25,6 @@ const REVENUE: Metric[] = [
   { key: "revBank", label: "Dostavka — perech.", of: (r) => r.revBank },
   { key: "revCash", label: "Dostavka — naqd", of: (r) => r.revCash },
   { key: "revDebt", label: "Dostavka — qarzga (to'lov turi yo'q)", of: (r) => r.revDebt },
-  { key: "svcBank", label: "Usluga — perech.", of: (r) => r.svcBank },
-  { key: "svcCash", label: "Usluga — naqd", of: (r) => r.svcCash },
   { key: "revOther", label: "Obyekt (zavod uchun)", of: (r) => r.revOther },
 ];
 // Xarajat — varaq ustunlari: yoqilg'i puli — qatordagi zapravkalar (litr × narx). Yoqilg'i normasi xarajat emas — 2026-11-26
@@ -35,7 +33,7 @@ const COST: Metric[] = [
   { key: "repair", label: "Ta'mir", of: (r) => r.repair },
   { key: "parts", label: "Zapchast", of: (r) => r.parts },
   { key: "vulc", label: "Vulkanizator", of: (r) => r.vulc },
-  { key: "other", label: "Boshqa", of: (r) => r.other },
+  { key: "other", label: "Yo'l, jarima", of: (r) => r.other },
   { key: "extCost", label: "Kassa / jurnal", of: (r) => r.extCost },
 ];
 const costOf = (r: LedgerRow) => r.fuelCost + r.repair + r.parts + r.vulc + r.other + r.extCost;
@@ -195,7 +193,7 @@ export function LedgerRowDetail({ r, closeHref, showMoney, editHref }: { r: Ledg
         <Block title="Xarajat">
           <Row label={`Yoqilg'i puli${fuelCalc}`}>{sm(r.fuelCost)}</Row>
           <Row label="Ta'mir">{sm(r.repair)}</Row><Row label="Zapchast">{sm(r.parts)}</Row>
-          <Row label="Vulkanizator">{sm(r.vulc)}</Row><Row label="Boshqa">{sm(r.other)}</Row><Row label="Haydovchi haqi">{sm(r.pay)}</Row>
+          <Row label="Vulkanizator">{sm(r.vulc)}</Row><Row label="Yo'l, jarima">{sm(r.other)}</Row><Row label="Haydovchi haqi">{sm(r.pay)}</Row>
           <Row label={`Kassa / jurnal${r.fuelOpen >= 1 ? ` (shundan zapravka qilib yozilmagan yoqilg'i ${money(r.fuelOpen)})` : ""}`}>{sm(r.extCost)}</Row>
           <Row label="Jami xarajat" strong>{sm(r.total)}</Row>
         </Block>

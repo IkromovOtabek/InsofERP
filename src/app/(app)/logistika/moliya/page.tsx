@@ -4,21 +4,19 @@ import { ArrowDownLeft, ArrowUpRight, Building2, Landmark } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { avtoReport } from "@/lib/fin-report/avto";
 import {
-  LOGI_EXPENSE, LOGI_INCOME, LOGI_TRANSFER_IN, canLogiPay, canLogiSpend, canLogiWrite, canSeeLogiMoney, cashLinkCandidates, driverMonthPays, logiAccounts, logiJournal, logiRequestsToPay, paySources,
+  LOGI_EXPENSE, LOGI_INCOME, LOGI_TRANSFER_IN, canLogiSpend, canLogiWrite, canSeeLogiMoney, cashLinkCandidates, logiAccounts, logiJournal, logiRequestsToPay, paySources,
 } from "@/lib/logistics-finance";
 import { driverEmployees } from "@/lib/logistics";
 import { pathAllowed } from "@/lib/nav";
 import { db } from "@/lib/db";
-import { date, dateTime, money, moneyShort, noSerial } from "@/lib/format";
-import { Badge, Callout, Card, CardHeader, Empty, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { date, money, moneyShort, noSerial } from "@/lib/format";
+import { Badge, Card, CardHeader, Empty, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { AvtoView } from "@/app/(app)/bi-tahlil/logistika/avto-view";
-import { DayRangeBar, MonthBar, monthTitle, parseDayRange, parseMonth } from "@/app/(app)/bi-tahlil/month-bar";
+import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { logiQoldiqNow } from "@/lib/logistics-balance";
-import { CancelTx, LinkCashForm, MonthPayForm, SpendForm, TxForm, type SourceOpt } from "./forms";
+import { CancelTx, LinkCashForm, SpendForm, TxForm, type SourceOpt } from "./forms";
 import { LogiOverview } from "./umumiy";
 import { SpendBreakdown } from "./xarajat";
-import { NO_CASH_OPT } from "@/app/(app)/ish-haqi/driver-given";
-import { canPayNoCash } from "@/lib/hr/payroll";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +29,9 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
  * Logistika moliya — logistikaning alohida hisobi (`lib/logistics-finance.ts`). Faqat direktor, ish boshqaruvchi va mexanik:
  *  · Umumiy — hamma muhim raqam bitta joyda: kirim, chiqim, foyda, kassa qoldig'i, pul harakati, to'lovlar, mashinalar (`umumiy.tsx`);
  *  · Xarajat nimaga ketdi — kassadan to'langan pul nimaga aylangani: yoqilg'i va zapchast kimga berildi, kim ishlatdi, kimda turibdi (`xarajat.tsx`);
- *  · Foyda — dastavka haqi (avtomatik daromad) − tannarx (yoqilg'i, haydovchi haqi, ta'mir, boshqa), mashina va kun bo'yicha;
+ *  · Foyda — dastavka haqi (avtomatik daromad) − tannarx (yoqilg'i, haydovchi haqi, ta'mir, yo'l), mashina va kun bo'yicha;
  *  · Kirim-chiqim — pul harakati: logistika hisobidan, zavod kassa/bankidan berilgani va o'tkazmalar (qayerdan bo'lmasin);
- *  · To'lovlar — tasdiqlangan logistika so'rovlari (naqd reys haqi, usta puli, ta'mir) va oylik reys haqi.
+ * Tasdiqlangan so'rovlarga pul — «Mexanik so'rovlari» da, oylik reys haqi — «Ish haqi» da beriladi (To'lovlar tabi olib tashlandi, 2026-12-24).
  */
 export default async function LogistikaMoliyaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requirePage(BASE);
@@ -43,8 +41,7 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
     if (!canLogiSpend(s)) redirect("/dashboard?denied=1");
     return <SpendView sp={sp} />;
   }
-  const tab = sp.tab === "xarajat" || sp.tab === "jurnal" || sp.tab === "tolov" || sp.tab === "foyda" ? sp.tab : "umumiy";
-  const [accounts, toPay] = await Promise.all([logiAccounts(), logiRequestsToPay()]);
+  const tab = sp.tab === "xarajat" || sp.tab === "jurnal" || sp.tab === "foyda" ? sp.tab : "umumiy";
 
   const tabs = (
     <Tabs current={tab} items={[
@@ -52,7 +49,6 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
       { key: "xarajat", label: "Xarajat nimaga ketdi", href: `${BASE}?tab=xarajat` },
       { key: "foyda", label: "Foyda", href: `${BASE}?tab=foyda` },
       { key: "jurnal", label: "Kirim-chiqim", href: `${BASE}?tab=jurnal` },
-      { key: "tolov", label: <>To&apos;lovlar{toPay.length ? <Badge color="amber">{toPay.length}</Badge> : null}</>, href: `${BASE}?tab=tolov` },
     ]} />
   );
   const header = (
@@ -62,14 +58,14 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
 
   // Umumiy — logistikaning hamma muhim raqami bitta joyda (kirim, chiqim, qoldiq, foyda, to'lovlar, mashinalar)
   if (tab === "umumiy") {
-    const period = parseDayRange(sp);
+    const period = parseDayRange(sp), toPay = await logiRequestsToPay();
     return (
       <div>
         {header}
         {tabs}
         <div className="mt-4">
           <DayRangeBar base={BASE} range={period} />
-          <LogiOverview period={period} accounts={accounts} toPay={toPay} />
+          <LogiOverview period={period} toPay={toPay} />
         </div>
       </div>
     );
@@ -103,145 +99,79 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
     );
   }
 
-  if (tab === "jurnal") {
-    const period = parseDayRange(sp);
-    const write = canLogiWrite(s);
-    const [j, links, sources, vehicles, drivers, now] = await Promise.all([
-      logiJournal(period.from, period.to),
-      write ? cashLinkCandidates() : Promise.resolve({ total: 0, rows: [] }),
-      write ? paySources(true) : Promise.resolve([]),
-      write ? db.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true }, orderBy: { plate: "asc" } }) : Promise.resolve([]),
-      write ? driverEmployees({ activeOnly: true }) : Promise.resolve([]),
-      logiQoldiqNow(),
-    ]);
-    const srcOpts: SourceOpt[] = sources.map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"}) · qoldiq ${money(a.balance)}` }));
-    return (
-      <div>
-        {header}
-        {tabs}
-        <div className="mt-4">
-          <DayRangeBar base={BASE} range={period} keep={{ tab: "jurnal" }} />
-          <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <StatCard label="Logistika qoldig'i" tag="1-noyabrdan" value={moneyShort(now.qoldiq)} hint="tushum − xarajat − oylik" icon={Landmark} tone={now.qoldiq < 0 ? "danger" : "brand"} href={BASE} />
-            <StatCard label="Kirim" tag="kassaga kirgan" value={moneyShort(j.totals.income)} hint={j.totals.transferIn ? `shundan zavoddan o'tkazma ${moneyShort(j.totals.transferIn)}` : period.label} icon={ArrowDownLeft} tone="success" />
-            <StatCard label="Chiqim — zavod hisobidan" tag="zavod kassasidan" value={moneyShort(j.totals.expenseFactory)} hint="kassa/bankdan berilgan logistika puli" icon={Building2} />
-            <StatCard label="Chiqim — logistika hisobidan" tag="logistika kassasidan" value={moneyShort(j.totals.expenseLogi)} hint={`jami chiqim ${moneyShort(j.totals.expense)}`} icon={ArrowUpRight} tone="warning" />
-          </div>
-
-          {write && (
-            <Card className="mb-5">
-              <CardHeader title="Kirim / chiqim yozish" info="Chiqim ko'pincha zavod kassasidan — qayerdan bo'lmasin, shu jurnalda ko'rinadi. Logistika hisobidagi pul zavod kassasiga tushmaydi." />
-              <TxForm sources={srcOpts} vehicles={vehicles.map((v) => ({ id: v.id, label: v.plate }))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
-                expense={LOGI_EXPENSE} income={LOGI_INCOME} transfer={LOGI_TRANSFER_IN} today={isoDay(new Date())} />
-            </Card>
-          )}
-
-          {write && links.total > 0 && (
-            <Card className="mb-5">
-              <CardHeader title={`Kassadagi transport yozuvlari — logistikaga olinmagan: ${links.total} ta`}
-                info="Zavod kassasida to'g'ridan yozilgan «Transport» chiqimlari va transport xizmati kirimi. Logistikaga olinsa — tafsiloti (toifa, mashina, haydovchi) shu yerda; kassa qoldig'i va PNL o'zgarmaydi, kassada qator qulflanadi. Mashinaga yozilgan ta'mir, zapchast, yo'l xarajati Foydaga ham tushadi (yoqilg'i — zapravkadan). Toifa va mashina izohdan taklif qilingan — tekshiring." />
-              <LinkCashForm
-                rows={links.rows.map((r) => ({
-                  id: r.id, date: date(r.date), type: r.type as "INCOME" | "EXPENSE", amount: money(r.amount), account: r.account, source: r.source,
-                  counterparty: r.counterparty, note: noSerial(r.note) || null, category: r.category, vehicleId: r.vehicleId,
-                }))}
-                vehicles={vehicles.map((v) => ({ id: v.id, label: v.plate }))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
-                expense={LOGI_EXPENSE} income={LOGI_INCOME.filter((c) => c !== LOGI_TRANSFER_IN)} />
-              {links.total > links.rows.length && <p className="mt-2 text-xs text-slate-500">Ko&apos;rsatilgan: oxirgi {links.rows.length} ta — saqlangach keyingilari chiqadi.</p>}
-            </Card>
-          )}
-
-          <Section title={`Jurnal — ${period.label}`} info={<>
-            <p>Jurnal — pul harakati. Foyda tabidagi xarajat esa tannarx: yoqilg&apos;i zapravkadan, haydovchi haqi reys narxidan olinadi, shuning uchun
-              ularning to&apos;lovi xarajatga ikki marta qo&apos;shilmaydi.</p>
-            <p>Zavod vedomosti orqali to&apos;langan oylik reys haqi bu jurnalga kirmaydi.</p>
-          </>}>
-            {j.rows.length === 0 ? <Empty text="Bu davrda logistika kirim-chiqimi yo'q" /> : (
-              <Table>
-                <thead><Tr><Th>Sana</Th><Th>Hisob</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th>Izoh</Th>{write && <Th />}</Tr></thead>
-                <tbody>
-                  {j.rows.map((r) => (
-                    <Tr key={r.key}>
-                      <Td className="whitespace-nowrap tabular">{r.href ? <Link href={r.href} className="font-medium hover:underline">{r.when}</Link> : r.when}</Td>
-                      <Td><Badge color={KIND_COLOR[r.kind]}>{KIND_LABEL[r.kind]}</Badge><div className="text-xs text-slate-500">{r.account}</div></Td>
-                      <Td>{r.category}</Td>
-                      <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
-                      <Td right className="tabular text-emerald-700">{r.type === "INCOME" ? money(r.amount) : ""}</Td>
-                      <Td right className="tabular">{r.type === "EXPENSE" ? money(r.amount) : ""}</Td>
-                      <Td className="max-w-72 text-xs text-slate-500">{r.note ?? ""}</Td>
-                      {write && <Td>{r.logiTxId && r.cancellable ? <CancelTx id={r.logiTxId} name={r.when} unlink={r.linked} /> : null}</Td>}
-                    </Tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-          </Section>
-        </div>
-      </div>
-    );
-  }
-
-  // ── To'lovlar ──
-  const month = parseMonth(sp.oy);
-  const pay = canLogiPay(s);
-  const [mp, sources] = await Promise.all([driverMonthPays(month), pay ? paySources(true) : Promise.resolve([])]);
-  // Haydovchi oylik reys haqi — faqat logistika hisobidan
-  // + «Kassasiz — pul oldin berilgan» (direktor yoki payroll.pay_nocash): hisobsiz yozuv, faqat reyslar «berildi»
-  const noCashOk = canPayNoCash(s);
-  const srcOpts: SourceOpt[] = [
-    ...sources.filter((a) => a.group === "Logistika hisobi").map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"}) · qoldiq ${money(a.balance)}` })),
-    ...(noCashOk ? [NO_CASH_OPT] : []),
-  ];
+  // Kirim-chiqim
+  const period = parseDayRange(sp);
+  const write = canLogiWrite(s);
+  const [j, links, sources, vehicles, drivers, now] = await Promise.all([
+    logiJournal(period.from, period.to),
+    write ? cashLinkCandidates() : Promise.resolve({ total: 0, rows: [] }),
+    write ? paySources(true) : Promise.resolve([]),
+    write ? db.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true }, orderBy: { plate: "asc" } }) : Promise.resolve([]),
+    write ? driverEmployees({ activeOnly: true }) : Promise.resolve([]),
+    logiQoldiqNow(),
+  ]);
+  const srcOpts: SourceOpt[] = sources.map((a) => ({ id: a.id, group: a.group, type: a.type, label: `${a.name} (${a.type === "CASH" ? "naqd" : "bank"}) · qoldiq ${money(a.balance)}` }));
   return (
     <div>
       {header}
       {tabs}
-      <div className="mt-4 space-y-5">
-        <Section title="Pul berish kerak — tasdiqlangan so'rovlar">
-          {toPay.length === 0 ? <Empty text="Berilmagan logistika so'rovi yo'q" /> : (
-            <Table>
-              <thead><Tr><Th>Tasdiqlangan</Th><Th>Nima uchun</Th><Th>Kimga</Th><Th right>Summa</Th><Th /></Tr></thead>
-              <tbody>
-                {toPay.map((r) => (
-                  <Tr key={r.id}>
-                    <Td className="whitespace-nowrap tabular">{r.decidedAt ? dateTime(r.decidedAt) : "—"}{r.urgent && <> <Badge color="red">Shoshilinch</Badge></>}</Td>
-                    <Td>{r.vehicle?.plate ?? r.object ?? "—"} · {r.problem}</Td>
-                    <Td>{r.payee ?? r.createdBy.fullName}</Td>
-                    <Td right className="tabular font-medium">{money(r.amount)}</Td>
-                    <Td><Link href={`/mexanik-sorovlar/${r.id}`} className="text-sm font-medium text-blue-700 hover:underline">{pay ? "Pul berish" : "Ochish"}</Link></Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Section>
+      <div className="mt-4">
+        <DayRangeBar base={BASE} range={period} keep={{ tab: "jurnal" }} />
+        <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <StatCard label="Logistika qoldig'i" tag="1-noyabrdan" value={moneyShort(now.qoldiq)} hint="tushum − xarajat − oylik" icon={Landmark} tone={now.qoldiq < 0 ? "danger" : "brand"} href={BASE} />
+          <StatCard label="Kirim" tag="kassaga kirgan" value={moneyShort(j.totals.income)} hint={j.totals.transferIn ? `shundan zavoddan o'tkazma ${moneyShort(j.totals.transferIn)}` : period.label} icon={ArrowDownLeft} tone="success" />
+          <StatCard label="Chiqim — zavod hisobidan" tag="zavod kassasidan" value={moneyShort(j.totals.expenseFactory)} hint="kassa/bankdan berilgan logistika puli" icon={Building2} />
+          <StatCard label="Chiqim — logistika hisobidan" tag="logistika kassasidan" value={moneyShort(j.totals.expenseLogi)} hint={`jami chiqim ${moneyShort(j.totals.expense)}`} icon={ArrowUpRight} tone="warning" />
+        </div>
 
-        <Section title={`Oylik reys haqi — ${monthTitle(month)}`} info={mp.lock ? undefined : <>
-          <p>Tasdiqlangan oylik reys haqini shu yerdan zavod yoki logistika hisobidan to&apos;lashingiz mumkin — to&apos;langani zavod vedomostiga tushmaydi.</p>
-          <p>To&apos;lanmay qolgani oy yakuni vedomostiga tushadi.</p>
+        {write && (
+          <Card className="mb-5">
+            <CardHeader title="Kirim / chiqim yozish" info="Chiqim ko'pincha zavod kassasidan — qayerdan bo'lmasin, shu jurnalda ko'rinadi. Logistika hisobidagi pul zavod kassasiga tushmaydi." />
+            <TxForm sources={srcOpts} vehicles={vehicles.map((v) => ({ id: v.id, label: v.plate }))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
+              expense={LOGI_EXPENSE} income={LOGI_INCOME} transfer={LOGI_TRANSFER_IN} today={isoDay(new Date())} />
+          </Card>
+        )}
+
+        {write && links.total > 0 && (
+          <Card className="mb-5">
+            <CardHeader title={`Kassadagi transport yozuvlari — logistikaga olinmagan: ${links.total} ta`}
+              info="Zavod kassasida to'g'ridan yozilgan «Transport» chiqimlari va transport xizmati kirimi. Logistikaga olinsa — tafsiloti (toifa, mashina, haydovchi) shu yerda; kassa qoldig'i va PNL o'zgarmaydi, kassada qator qulflanadi. Mashinaga yozilgan ta'mir, zapchast, yo'l xarajati Foydaga ham tushadi (yoqilg'i — zapravkadan). Toifa va mashina izohdan taklif qilingan — tekshiring." />
+            <LinkCashForm
+              rows={links.rows.map((r) => ({
+                id: r.id, date: date(r.date), type: r.type as "INCOME" | "EXPENSE", amount: money(r.amount), account: r.account, source: r.source,
+                counterparty: r.counterparty, note: noSerial(r.note) || null, category: r.category, vehicleId: r.vehicleId,
+              }))}
+              vehicles={vehicles.map((v) => ({ id: v.id, label: v.plate }))} drivers={drivers.map((d) => ({ id: d.id, label: d.fullName }))}
+              expense={LOGI_EXPENSE} income={LOGI_INCOME.filter((c) => c !== LOGI_TRANSFER_IN)} />
+            {links.total > links.rows.length && <p className="mt-2 text-xs text-slate-500">Ko&apos;rsatilgan: oxirgi {links.rows.length} ta — saqlangach keyingilari chiqadi.</p>}
+          </Card>
+        )}
+
+        <Section title={`Jurnal — ${period.label}`} info={<>
+          <p>Jurnal — pul harakati. Foyda tabidagi xarajat esa tannarx: yoqilg&apos;i zapravkadan, haydovchi haqi reys narxidan olinadi, shuning uchun
+            ularning to&apos;lovi xarajatga ikki marta qo&apos;shilmaydi.</p>
+          <p>Zavod vedomosti orqali to&apos;langan oylik reys haqi bu jurnalga kirmaydi.</p>
         </>}>
-          <MonthBar base={BASE} month={month} keep={{ tab: "tolov" }} />
-          {mp.lock && <Callout tone="info" title="Vedomost orqali">{mp.lock} — bu oyning oylik reys haqi zavod vedomosti orqali to&apos;lanadi.</Callout>}
-          {mp.draft && !mp.lock && <Callout tone="warning" title="Vedomost qoralamasi bor">Shu oy uchun yakuniy vedomost qoralamasi hisoblangan. Bu yerdan to&apos;lasangiz, otdel kadr vedomostni qayta hisoblashi kerak.</Callout>}
-          {mp.rows.length === 0 ? <Empty text="Bu oyda tasdiqlangan oylik reys haqi yo'q" /> : (
+          {j.rows.length === 0 ? <Empty text="Bu davrda logistika kirim-chiqimi yo'q" /> : (
             <Table>
-              <thead><Tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Qo&apos;lda yozuv</Th><Th right>To&apos;lanmagan</Th><Th right>Logistikadan to&apos;langan</Th><Th>{(pay || noCashOk) && !mp.lock ? "To'lash" : ""}</Th></Tr></thead>
+              <thead><Tr><Th>Sana</Th><Th>Hisob</Th><Th>Toifa</Th><Th>Mashina / kim</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th>Izoh</Th>{write && <Th />}</Tr></thead>
               <tbody>
-                {mp.rows.map((r) => (
-                  <Tr key={r.driverId}>
-                    <Td className="font-medium">{r.driver}</Td>
-                    <Td right className="tabular">{r.trips || ""}</Td>
-                    <Td right className="tabular">{r.entries || ""}</Td>
-                    <Td right className="tabular font-medium">{r.due ? money(r.due) : "—"}</Td>
-                    <Td right className="tabular text-emerald-700">{r.paid ? <>{money(r.paid)}<div className="text-xs text-slate-500">{r.paidTxs.map((t) => t.noCash ? `${t.when} (kassasiz)` : t.when).join(", ")}</div></> : "—"}</Td>
-                    <Td>{(pay || noCashOk) && !mp.lock && r.due > 0 ? <MonthPayForm month={month} driverId={r.driverId} amount={moneyShort(r.due)} sources={srcOpts} /> : null}</Td>
+                {j.rows.map((r) => (
+                  <Tr key={r.key}>
+                    <Td className="whitespace-nowrap tabular">{r.href ? <Link href={r.href} className="font-medium hover:underline">{r.when}</Link> : r.when}</Td>
+                    <Td><Badge color={KIND_COLOR[r.kind]}>{KIND_LABEL[r.kind]}</Badge><div className="text-xs text-slate-500">{r.account}</div></Td>
+                    <Td>{r.category}</Td>
+                    <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
+                    <Td right className="tabular text-emerald-700">{r.type === "INCOME" ? money(r.amount) : ""}</Td>
+                    <Td right className="tabular">{r.type === "EXPENSE" ? money(r.amount) : ""}</Td>
+                    <Td className="max-w-72 text-xs text-slate-500">{r.note ?? ""}</Td>
+                    {write && <Td>{r.logiTxId && r.cancellable ? <CancelTx id={r.logiTxId} name={r.when} unlink={r.linked} /> : null}</Td>}
                   </Tr>
                 ))}
               </tbody>
             </Table>
           )}
         </Section>
-        <p className="text-xs text-slate-500">Hisob qoldig&apos;i: {accounts.map((a) => `${a.name} — ${money(a.balance)}`).join(" · ") || "logistika hisobi yo'q"} · {date(new Date())}</p>
       </div>
     </div>
   );

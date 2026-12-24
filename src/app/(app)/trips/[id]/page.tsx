@@ -14,7 +14,7 @@ import { Badge, Callout, Card, CardHeader, DL, LinkButton, PageHeader, StatCard,
 import { cancelTrip, revertLoad } from "../actions";
 import { cancelExpense, cancelFuel } from "../../logistika/actions";
 import { ConfirmButton } from "../../payments/confirm-button";
-import { ISSUE_KIND, EXPENSE_KIND, FUEL_TYPE, VEHICLE_TYPE, DRUM_MAX_MIN, isConcreteTrip, PHASE_STEPS, TRIP_PHASE, tripPhase, tripPlannedAt, tripDelayMin, delayLevel, logisticsSettings, minutesLabel } from "@/lib/logistics";
+import { ISSUE_KIND, expenseLabel, FUEL_TYPE, VEHICLE_TYPE, DRUM_MAX_MIN, isConcreteTrip, PHASE_STEPS, TRIP_PHASE, tripPhase, tripPlannedAt, tripDelayMin, delayLevel, logisticsSettings, minutesLabel } from "@/lib/logistics";
 import { lastFuelPrice } from "@/lib/logistics-costs";
 import { cancelNote, cancellerNames } from "@/lib/cancelled";
 import { money } from "@/lib/format";
@@ -97,7 +97,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   // Bekor qilingan xarajat ro'yxatda belgisi bilan qoladi, jamiga kirmaydi
   const cNames = await cancellerNames([...t.fuelLogs, ...t.expenses]);
   const costs = [...t.fuelLogs.map((f) => ({ id: f.id, fuel: true, date: f.date, createdAt: f.createdAt, label: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${Number(f.liters)} l`, note: noSerial(f.note), amount: Number(f.amount), cancel: noSerial(cancelNote(f, cNames)) })),
-    ...t.expenses.map((e) => ({ id: e.id, fuel: false, date: e.date, createdAt: e.createdAt, label: EXPENSE_KIND[e.kind], note: noSerial(e.note), amount: Number(e.amount), cancel: noSerial(cancelNote(e, cNames)) }))].sort((a, b) => b.date.getTime() - a.date.getTime());
+    ...t.expenses.map((e) => ({ id: e.id, fuel: false, date: e.date, createdAt: e.createdAt, label: expenseLabel(e), note: noSerial(e.note), amount: Number(e.amount), cancel: noSerial(cancelNote(e, cNames)) }))].sort((a, b) => b.date.getTime() - a.date.getTime());
   const costSum = costs.filter((c) => !c.cancel).reduce((a, c) => a + c.amount, 0);
   // Xarajatni bekor qilish — Yoqilg'i / Transport xarajatlari sahifalari bilan bir xil (`cancelFuel` / `cancelExpense` → `logistika` → `fuel`)
   const canCancelCost = canDo(s, "logistika", "fuel");

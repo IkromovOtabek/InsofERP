@@ -3,7 +3,7 @@ import { isModuleOff } from "@/lib/platform-modules";
 import { FLOW_ONLY, balanceFromGroups } from "@/lib/cash-tx";
 import { receivablesReport, OWNER_EDGES } from "@/lib/receivables";
 import { loadSales, type SaleRow } from "@/lib/bi/core";
-import { EXPENSE_KIND, FUEL_TYPE, ISSUE_KIND, logisticsSettings } from "@/lib/logistics";
+import { expenseLabel, FUEL_TYPE, ISSUE_KIND, logisticsSettings } from "@/lib/logistics";
 import { getCompany } from "@/lib/company";
 import { SUPPLY_LABEL } from "@/lib/supply";
 import { procurementHome } from "@/lib/procurement-home";
@@ -509,12 +509,12 @@ async function transportCosts({ r }: Ctx): Promise<Part> {
   const total = sumBy(rows, (x) => sum(x.amount));
   return {
     title: "Transport xarajati", subtitle: period(r),
-    fields: [f("Jami", money(total)), f("Yozuvlar", cnt(rows.length, "ta")), f("Eng katta tur", rows.length ? groupBy(rows, (x) => EXPENSE_KIND[x.kind]).map(([k, l]) => ({ k, v: sumBy(l, (x) => sum(x.amount)) })).sort((a, b) => b.v - a.v)[0]!.k : "—")],
+    fields: [f("Jami", money(total)), f("Yozuvlar", cnt(rows.length, "ta")), f("Eng katta tur", rows.length ? groupBy(rows, (x) => expenseLabel(x)).map(([k, l]) => ({ k, v: sumBy(l, (x) => sum(x.amount)) })).sort((a, b) => b.v - a.v)[0]!.k : "—")],
     sections: pick(
-      breakdown("Tur bo'yicha", rows, (x) => EXPENSE_KIND[x.kind], (x) => sum(x.amount), short, { icon: "wallet", unitWord: "yozuv" }),
+      breakdown("Tur bo'yicha", rows, (x) => expenseLabel(x), (x) => sum(x.amount), short, { icon: "wallet", unitWord: "yozuv" }),
       breakdown("Transport bo'yicha", rows, (x) => x.vehicle?.plate ?? "Umumiy", (x) => sum(x.amount), short, { icon: "truck", unitWord: "yozuv" }),
       byDays(r, rows, (x) => x.date, (l) => short(sumBy(l, (x) => sum(x.amount)))),
-      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${EXPENSE_KIND[x.kind]}${x.vehicle ? ` · ${x.vehicle.plate}` : ""}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.trip ? `reys ${dt(tripAt(x.trip))}` : null, noSerial(x.note)].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "wallet", empty: "Bu davrda xarajat yo'q" }),
+      sec("Yozuvlar", rows.slice(0, 50).map((x) => ({ id: x.id, title: `${expenseLabel(x)}${x.vehicle ? ` · ${x.vehicle.plate}` : ""}`, subtitle: [opAt(x.date, x.createdAt, day), x.driver?.fullName, x.trip ? `reys ${dt(tripAt(x.trip))}` : null, noSerial(x.note)].filter(Boolean).join(" · "), right: short(sum(x.amount)) })), { icon: "wallet", empty: "Bu davrda xarajat yo'q" }),
     ),
   };
 }

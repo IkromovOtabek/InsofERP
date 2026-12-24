@@ -73,7 +73,7 @@ export async function DispatcherHome() {
   return (
     <div className="space-y-6">
       {unpriced > 0 && (
-        <Link href="/logistika/tabel" className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
+        <Link href="/logistika/tabel?bolim=reyslar" className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
           <span className="flex items-center gap-2 font-medium"><BellRing size={16} /> Narx belgilanmagan reyslar: {unpriced} ta</span>
           <span className="inline-flex items-center gap-1">Tabelga o&apos;tish <ArrowRight size={14} /></span>
         </Link>
@@ -112,7 +112,7 @@ export async function DispatcherHome() {
           <StatCard label="Reysda / yuklanmoqda" value={count(["ON_TRIP", "LOADING", "ASSIGNED", "RETURNING"])} icon={Truck} tone="brand" href="/logistika/transport?state=ON_TRIP" />
           <StatCard label="Ta'mirda" value={count(["REPAIR"])} icon={Wrench} tone={count(["REPAIR"]) ? "danger" : "default"} href="/logistika/transport?state=REPAIR" />
           <StatCard label="Faol emas / bekor" value={count(["INACTIVE", "IDLE"])} icon={CircleOff} href="/logistika/transport?state=IDLE" />
-          <StatCard label="Yoqilg'i qoldig'i" icon={Fuel} href="/logistika/tabel?bolim=oy" tone={negative.length ? "warning" : "default"}
+          <StatCard label="Yoqilg'i qoldig'i" icon={Fuel} href="/logistika/tabel?bolim=hisob" tone={negative.length ? "warning" : "default"}
             value={fuel.length ? [fuel.some((b) => b.unit === "m³") ? `${fmtNum(gas, 0)} m³` : null, fuel.some((b) => b.unit !== "m³") ? `${fmtNum(dt, 0)} l` : null].filter(Boolean).join(" · ") : "—"}
             hint={fuel.length ? (negative.length ? `${negative.length} mashinada manfiy: ${negative.map((b) => b.plate).join(", ")}` : `${fuel.length} mashina · zapravka − norma sarfi`) : "bu oyda reys yo'q"} />
         </div>

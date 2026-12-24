@@ -26,7 +26,7 @@ export function AvtoView({ r, period, base, keep }: { r: AvtoReport; period: Day
   const sheet = (x: AvtoRow) => ({
     Mashina: x.plate, Turi: [x.type, x.model].filter(Boolean).join(" · "), Reys: x.trips, "Probeg (km)": x.km, "Baraban (soat)": x.hours,
     "DT norma (l)": x.dtNorm, "DT berilgan (l)": x.dtGiven, "DT farq (l)": dtDiff(x), "Gaz norma (m3)": x.gasNorm, "Gaz zapravka (m3)": x.gasGiven, "Gaz farq (m3)": gasDiff(x),
-    "Yoqilg'i summasi": x.fuelSum, "Yoqilg'i summasi, norma": x.fuelNormSum, "Ish haqi": x.pay, "Remont + zapchast": x.repair, "Boshqa xarajat": x.other, "Jami xarajat": x.total,
+    "Yoqilg'i summasi": x.fuelSum, "Yoqilg'i summasi, norma": x.fuelNormSum, "Ish haqi": x.pay, "Remont + zapchast": x.repair, "Vulkanizator, yo'l, kassa": x.other, "Jami xarajat": x.total,
     Daromad: x.revenue, Foyda: x.profit, "Xarajat 1 km ga": x.perKm, "Kassadan chiqqan": x.cash, "Mexanik (to'langan so'rovlar)": x.mechanic, "Farq: kassa − mexanik": x.cashDiff, "Sklad kirimi reysi": x.supplyTrips,
   });
   const active = r.rows.filter((x) => x.trips || x.fuelSum || x.total || x.cash || x.mechanic);
@@ -68,7 +68,7 @@ export function AvtoView({ r, period, base, keep }: { r: AvtoReport; period: Day
               <Th right>Reys</Th><Th right>Probeg, km</Th><Th right>Baraban, soat</Th>
               {hasDt && <><Th right className="text-amber-700">DT norma, l</Th><Th right className="text-amber-700">DT berilgan, l</Th><Th right className="text-amber-700">DT farq, l</Th></>}
               {hasGas && <><Th right className="text-sky-700">Gaz norma, m³</Th><Th right className="text-sky-700">Gaz zapravka, m³</Th><Th right className="text-sky-700">Gaz farq, m³</Th></>}
-              <Th right>Yoqilg&apos;i summasi</Th><Th right>Yoqilg&apos;i, norma</Th><Th right>Ish haqi</Th><Th right>Remont + zapchast</Th><Th right>Boshqa</Th>
+              <Th right>Yoqilg&apos;i summasi</Th><Th right>Yoqilg&apos;i, norma</Th><Th right>Ish haqi</Th><Th right>Remont + zapchast</Th><Th right>Vulkanizator, yo&apos;l, kassa</Th>
               <Th right className="text-slate-700">Jami xarajat</Th><Th right>Daromad</Th><Th right>Foyda</Th><Th right>1 km ga</Th>
               <Th right className="text-violet-700">Kassadan chiqqan</Th><Th right className="text-violet-700">Mexanik</Th><Th right className="text-violet-700">Farq: kassa − mexanik</Th>
               <Th right>Sklad kirimi reysi</Th>

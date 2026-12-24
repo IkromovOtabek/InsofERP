@@ -249,7 +249,7 @@ r = await logist.action(`${TA}#addTripCost`, [t1, undefined, fd({ what: "FUEL", 
 check(/litr/.test(r.error ?? ""), "5000 litr rad etildi", r.error);
 r = await logist.action(`${TA}#addTripCost`, [t1, undefined, fd({ what: "ROAD", amount: "45 000", note: "QA yo'l" })], `/trips/${t1}`);
 check(r.ok, "reysga yo'l xarajati", r.error);
-r = await logist.action("(app)/logistika/actions#addExpense", [undefined, fd({ kind: "OTHER", amount: "1000", driverId: "yoq-xodim" })], "/logistika/xarajatlar");
+r = await logist.action("(app)/logistika/actions#addExpense", [undefined, fd({ kind: "ROAD", amount: "1000", driverId: "yoq-xodim" })], "/logistika/xarajatlar");
 check(!!r.error && !r.forbidden, "mavjud bo'lmagan haydovchiga xarajat — aniq xato (500 emas)", r.error);
 r = await logist.action("(app)/logistika/actions#addFuel", [undefined, fd({ vehicleId: mixer, driverId: "yoq-xodim", liters: "10", pricePerL: "11000" })], "/logistika/yoqilgi");
 check(!!r.error && !r.forbidden, "mavjud bo'lmagan haydovchiga yoqilg'i — aniq xato", r.error);

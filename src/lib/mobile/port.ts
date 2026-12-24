@@ -311,7 +311,7 @@ const textF = (name: string, label: string, v: string | null | undefined): FormF
 /** Tahrir formasi: qator turiga qarab vebdagi qalam oynasi maydonlari (qiymatlari bilan). */
 function ledgerForm(d: LedgerEditData, canPay: boolean): FormField[] {
   const payType: FormField = { name: "payType", label: "Haq turi", type: "select", value: d.payType ?? "", options: [{ value: "", label: "—" }, ...PAY_TYPES.map((t) => ({ value: t, label: DRIVER_PAY_LABEL[t] }))] };
-  const costs = [{ ...numF("refuel", `Zapravka, ${d.unit}`, d.refuel), ...(d.vehicleId ? { hint: `Qatordan oldin qoldiq ${fmtNum(d.balBefore, 1)} ${d.unit}` } : {}) }, numF("fuelPrice", "Yoqilg'i narxi", d.fuelPrice ?? d.lastPrice), numF("repair", "Ta'mir", d.repair), numF("parts", "Zapchast", d.parts), numF("vulc", "Vulkanizatsiya", d.vulc), numF("other", "Boshqa xarajat", d.other)];
+  const costs = [{ ...numF("refuel", `Zapravka, ${d.unit}`, d.refuel), ...(d.vehicleId ? { hint: `Qatordan oldin qoldiq ${fmtNum(d.balBefore, 1)} ${d.unit}` } : {}) }, numF("fuelPrice", "Yoqilg'i narxi", d.fuelPrice ?? d.lastPrice), numF("repair", "Ta'mir", d.repair), numF("parts", "Zapchast", d.parts), numF("vulc", "Vulkanizatsiya", d.vulc), numF("other", "Yo'l, jarima", d.other)];
   if (d.kind === "cost") return [...costs, textF("note", "Izoh", d.note)];
   // Taklif summa maydonga yozilmaydi (aks holda to'lov turi so'raladi) — yorliqda ko'rinadi, kerak bo'lsa qo'lda kiritiladi
   const payLabel = d.pay == null && d.suggested ? `Haydovchi haqi (taklif ${money(d.suggested)})` : "Haydovchi haqi";

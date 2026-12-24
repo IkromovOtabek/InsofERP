@@ -269,6 +269,11 @@ export const CAPACITY_UNIT: Record<"M3" | "TON" | "PIECE", string> = { M3: "m³"
 export const capText = (v: { capacityM3: unknown; capacityUnit?: string | null }) =>
   v.capacityM3 != null && Number(v.capacityM3) > 0 ? `${Number(v.capacityM3)} ${CAPACITY_UNIT[(v.capacityUnit ?? "M3") as "M3"] ?? "m³"}` : "";
 
+/** Nimaga ketgani yozilmagan eski xarajat (yangisi toifasiz yozilmaydi). */
+export const NO_COST_CAT = "Toifasi yozilmagan";
+/** Hisob varag'i ustuni: yo'l to'lovi, jarima, turargoh, yuvish (avval «Boshqa» edi). */
+export const ROAD_COST = "Yo'l, jarima";
+
 export const EXPENSE_KIND: Record<TransportExpenseKind, string> = {
   DRIVER_PAY: "Haydovchi haqi",
   ROAD: "Yo'l to'lovi",
@@ -277,8 +282,22 @@ export const EXPENSE_KIND: Record<TransportExpenseKind, string> = {
   PARKING: "Turargoh",
   FINE: "Jarima",
   WASH: "Yuvish",
-  OTHER: "Boshqa",
+  OTHER: NO_COST_CAT,
 };
+
+/** Izohida vulkanizatsiya yozilgan xarajat (bazada alohida turi yo'q). */
+export const isVulc = (note: string | null | undefined) => !!note && /vulkaniz/i.test(note);
+
+/**
+ * Xarajat turi yorlig'i. «Boshqa» toifasi yo'q (foydalanuvchi qarori, 2026-12-24): bazadagi eski OTHER izohidan aniqlanadi —
+ * vulkanizator, yollanma texnika, Hisob varag'ining «Yo'l, jarima» ustuni; hech biri bo'lmasa — «Toifasi yozilmagan».
+ */
+export function expenseLabel(e: { kind: TransportExpenseKind; note?: string | null }): string {
+  if (e.kind !== "OTHER") return EXPENSE_KIND[e.kind];
+  if (isVulc(e.note)) return "Vulkanizator";
+  if (/yollanma/i.test(e.note ?? "")) return "Yollanma texnika";
+  return /boshqa xarajat/i.test(e.note ?? "") ? ROAD_COST : NO_COST_CAT;
+}
 
 // ───────────────────────── Hujjat muddatlari ─────────────────────────
 

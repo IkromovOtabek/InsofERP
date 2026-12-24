@@ -284,7 +284,7 @@ export async function approveMechanicRequest(id: string, userId: string): Promis
   const logi = isLogiRequest(r);
   notifyAfter(async () => {
     // Logistika so'rovi puli — ish boshqaruvchida (direktor tasdiqlagan bo'lsa ham u beradi), zavodniki — kassada
-    await notifyRoles([logi ? "SUPERVISOR" : "CASHIER"], { type: "KIRIM_APPROVED", title: `Pul berish kerak — ${dateTime(r.createdAt)}`, body: `${subject} · ${r.problem} · ${money(Number(r.amount))} — tasdiqlandi${logi ? ", Logistika moliya → «To'lovlar»" : ""}`, link: { key: "kirim", id } }, { except: userId });
+    await notifyRoles([logi ? "SUPERVISOR" : "CASHIER"], { type: "KIRIM_APPROVED", title: `Pul berish kerak — ${dateTime(r.createdAt)}`, body: `${subject} · ${r.problem} · ${money(Number(r.amount))} — tasdiqlandi${logi ? ", pulni shu yerdan bering" : ""}`, link: { key: "kirim", id } }, { except: userId });
     await notifyUsers([r.createdById === userId ? null : r.createdById], { type: "KIRIM_APPROVED", title: `So'rov tasdiqlandi — ${dateTime(r.createdAt)}`, body: `${subject} · ${money(Number(r.amount))} — ${logi ? "pulni ish boshqaruvchi beradi" : "kassadan olishingiz mumkin"}`, link: { key: "kirim", id } });
   });
   return { id, docNo: r.docNo, note: logi ? "Tasdiqlandi — endi pulni bering (zavod yoki logistika hisobidan)" : "Tasdiqlandi — kassa pul beradi" };
@@ -356,7 +356,7 @@ export async function payMechanicRequest(id: string, input: { cashAccountId: str
     // Naqd reys haqi transport xarajati emas: u reys haqi (`Trip.payAmount`) sifatida hisobotlarda bor — ikki marta sanalmasin
     if (r.target === "TRANSPORT" && r.vehicleId && !r.tripId && r.problem !== TRIP_PAY) {
       const te = await tx.transportExpense.create({
-        data: { date: now, kind: EXPENSE_KIND_OF[r.problem] ?? "OTHER", vehicleId: r.vehicleId, amount, note: `${r.docNo} · ${r.problem}${r.payee ? ` · ${r.payee}` : ""}${r.note ? ` · ${r.note}` : ""}`.slice(0, 500), createdById: userId },
+        data: { date: now, kind: EXPENSE_KIND_OF[r.problem] ?? "REPAIR", vehicleId: r.vehicleId, amount, note: `${r.docNo} · ${r.problem}${r.payee ? ` · ${r.payee}` : ""}${r.note ? ` · ${r.note}` : ""}`.slice(0, 500), createdById: userId },
       });
       await audit(tx, userId, "CREATE", "TransportExpense", te.id, undefined, te);
       teId = te.id;
@@ -392,13 +392,13 @@ async function payFromLogistics(r: NonNullable<Awaited<ReturnType<typeof db.mech
     let teId: string | null = null;
     if (r.target === "TRANSPORT" && r.vehicleId && !tripPay) {
       const te = await tx.transportExpense.create({
-        data: { date: now, kind: EXPENSE_KIND_OF[r.problem] ?? "OTHER", vehicleId: r.vehicleId, amount, note: `${r.docNo} · ${r.problem}${r.payee ? ` · ${r.payee}` : ""}${r.note ? ` · ${r.note}` : ""}`.slice(0, 500), createdById: userId },
+        data: { date: now, kind: EXPENSE_KIND_OF[r.problem] ?? "REPAIR", vehicleId: r.vehicleId, amount, note: `${r.docNo} · ${r.problem}${r.payee ? ` · ${r.payee}` : ""}${r.note ? ` · ${r.note}` : ""}`.slice(0, 500), createdById: userId },
       });
       await audit(tx, userId, "CREATE", "TransportExpense", te.id, undefined, te);
       teId = te.id;
     }
     const w = await writeLogiTx(tx, {
-      type: "EXPENSE", date: now, amount, category: tripPay ? "Haydovchi haqi" : r.problem === "Vulkanizatsiya" ? "Vulkanizator" : r.problem === "Ehtiyot qism" || r.problem === "Shina" || r.problem === "Akkumulyator" || r.problem === "Moy almashtirish" ? "Ehtiyot qism" : r.target === "TRANSPORT" ? "Ta'mir" : "Boshqa chiqim",
+      type: "EXPENSE", date: now, amount, category: tripPay ? "Haydovchi haqi" : r.problem === "Vulkanizatsiya" ? "Vulkanizator" : r.problem === "Ehtiyot qism" || r.problem === "Shina" || r.problem === "Akkumulyator" || r.problem === "Moy almashtirish" ? "Ehtiyot qism" : "Ta'mir",
       source, vehicleId: r.vehicleId, driverId, counterparty: r.payee ?? r.createdBy.fullName,
       note: [`Mexanik so'rovi ${r.docNo}`, `${subject} · ${r.problem}`, extra].filter(Boolean).join(" · "),
       refType: MECH_REF, refId: r.id, skipExpense: true,

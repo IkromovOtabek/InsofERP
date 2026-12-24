@@ -141,7 +141,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "order_edit", label: "Buyurtmalar: yetkazish ma'lumotlarini tahrirlash (sana, soat, manzil, nasos, izoh)", roles: ["LOGISTICS"], hint: "Mahsulot, miqdor va narx o'zgarmaydi — ular sotuvning to'liq tahririda (Zayavkalar → edit)" },
     { key: "drivers",  label: "Haydovchi kartochkasi",           roles: ["LOGISTICS", "DISPATCHER"] },
     { key: "driver_login", label: "Haydovchiga kirish berish (vaqtinchalik parol)", roles: ["LOGISTICS", "DISPATCHER"], hint: "Faqat haydovchi roli; parol 72 soat amal qiladi, haydovchi kirishda o'z parolini qo'yadi" },
-    { key: "pay",      label: "Reys narxi, to'lov turi, haydovchi tarifi va usta puli (tabel)", roles: ["DISPATCHER"], hint: "Narx va usta puli ish boshqaruvchi tasdig'iga boradi" },
+    { key: "pay",      label: "Reys narxi, to'lov turi va usta puli (tabel)", roles: ["DISPATCHER"], hint: "Narx va usta puli ish boshqaruvchi tasdig'iga boradi" },
     { key: "pay_approve", label: "Reys haqini tasdiqlash (naqd → kassa, oylik → vedomost)", roles: ["SUPERVISOR"] },
     { key: "ledger",   label: "Hisob varag'i: qo'lda qator va qatorlarni tahrirlash (hamma ustun)", roles: ["LOGISTICS", "DISPATCHER"], hint: "ECO'ga tushmagan reys qatori, km, zapravka, xarajat; reys haqi — «Reys narxi» ruxsati bilan, haq ish boshqaruvchi tasdig'iga boradi" },
     { key: "real_auto", label: "Realizatsiya: reysdan tushgan qatorni to'ldirish (ortilgan joy, manzil, izoh)", roles: ["LOGISTICS", "DISPATCHER"], hint: "Sotuv → Realizatsiya. Qatorlar reyslardan (TTN) o'zi tushadi; miqdor, narx va mijoz zayavkadan" },

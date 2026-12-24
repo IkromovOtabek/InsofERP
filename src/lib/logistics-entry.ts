@@ -8,7 +8,8 @@ import { monthLocked, PAY_APPROVER_ROLES, PAY_TYPE_LABEL, PAY_TYPES, TRIP_PAY_PR
 import { dayField, numIn } from "@/lib/logistics-admin";
 import { lastFuelPrice } from "@/lib/logistics-costs";
 import { fmtNum, money, opAt } from "@/lib/format";
-import { LEDGER_REVENUE_REQUIRED, LEDGER_REVENUE_TYPES } from "@/lib/ledger-revenue";
+import { LEDGER_REVENUE_REQUIRED, LEDGER_REVENUE_TYPES, revenueTypeOf } from "@/lib/ledger-revenue";
+import { ROAD_COST } from "@/lib/logistics";
 import { syncEntryRevenueTx } from "@/lib/logistics-finance";
 
 /**
@@ -84,7 +85,7 @@ export async function createLogisticsEntry(d: EntryInput, userId: string, opts: 
   }
   const pay = Math.round(d.payAmount ?? 0), revenue = Math.round(d.revenue ?? 0);
   const refuel = Math.round((d.refuel ?? 0) * 100) / 100;
-  const costs: [TransportExpenseKind, number, string][] = ([["REPAIR", d.repair, "Ta'mir"], ["PARTS", d.parts, "Zapchast"], ["OTHER", d.vulc, "Vulkanizatsiya"], ["OTHER", d.other, "Boshqa xarajat"]] as const)
+  const costs: [TransportExpenseKind, number, string][] = ([["REPAIR", d.repair, "Ta'mir"], ["PARTS", d.parts, "Zapchast"], ["REPAIR", d.vulc, "Vulkanizatsiya"], ["ROAD", d.other, ROAD_COST]] as const)
     .map(([k, a, t]): [TransportExpenseKind, number, string] => [k, Math.round(a ?? 0), t]).filter(([, a]) => a > 0);
   const work = (d.km ?? 0) > 0 || (d.drumHours ?? 0) > 0 || (d.trips ?? 0) > 0;
   if (pay <= 0 && revenue <= 0 && refuel <= 0 && !costs.length && !work) return { error: "Haydovchi haqi yoki kirim summasini kiriting (yoki km, zapravka, xarajat)" };
@@ -149,7 +150,7 @@ export async function createLogisticsEntry(d: EntryInput, userId: string, opts: 
     });
     if (pay > 0 && !opts.silent) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
       type: "TRIP_PAY_APPROVE", title: `Qo'lda haydovchi haqi: ${opAt(row.date, row.createdAt)}`,
-      body: `${driver!.fullName}${vehicle ? ` · ${vehicle.plate}` : ""} · ${money(pay)} · ${PAY_TYPE_LABEL[d.payType as DriverPayType].toLowerCase()} — Haydovchilar tabelida tasdiqlang`,
+      body: `${driver!.fullName}${vehicle ? ` · ${vehicle.plate}` : ""} · ${money(pay)} · ${PAY_TYPE_LABEL[d.payType as DriverPayType].toLowerCase()} — Haydovchilar tabeli → «Oylik hisoblash» da tasdiqlang`,
     }, { except: userId }));
     return { ok: true, id: row.id, docNo: row.docNo };
   } catch (e) {
@@ -268,7 +269,7 @@ export async function updateLogisticsEntry(id: string, d: EntryInput, userId: st
   const reapprove = !!e.payApprovedAt && payChanged;
   const data = {
     date, driverId: driver?.id ?? null, vehicleId: vehicle?.id ?? null, trips: Math.round(d.trips ?? 0), km: d.km ?? null,
-    payAmount: pay > 0 ? pay : null, payType, revenue: revenue > 0 ? revenue : null, revenueType: revenue > 0 ? (sheet ? d.revenueType ?? null : e.revenueType) : null, note,
+    payAmount: pay > 0 ? pay : null, payType, revenue: revenue > 0 ? revenue : null, revenueType: revenue > 0 ? (sheet ? d.revenueType ?? null : revenueTypeOf(e.revenueType)) : null, note,
     ...(sheet ? { pickup: d.pickup, dropoff: d.dropoff, cargo: d.cargo, drumHours: d.drumHours ?? null, kmGas: d.kmGas ?? null, drumHoursGas: d.drumHoursGas ?? null } : {}),
     ...(reapprove ? { payApprovedAt: null, payApprovedById: null } : {}),
   };
@@ -339,7 +340,7 @@ export async function approveLogisticsEntries(ids: string[], userId: string): Pr
     if (e.payType === "CASH") { cashN++; cashSum += amount; } else { payrollN++; payrollSum += amount; }
   }
   notifyAfter(async () => {
-    if (cashN) await notifyRoles(["SUPERVISOR"], { type: "KIRIM_APPROVED", title: `Haydovchiga naqd haq (qo'lda yozuv): ${cashN} ta`, body: `Jami ${money(cashSum)} — ish boshqaruvchi tasdiqlandi, pulni bering: Logistika moliya → «To'lovlar» (zavod yoki logistika hisobidan)` }, { except: userId });
+    if (cashN) await notifyRoles(["SUPERVISOR"], { type: "KIRIM_APPROVED", title: `Haydovchiga naqd haq (qo'lda yozuv): ${cashN} ta`, body: `Jami ${money(cashSum)} — ish boshqaruvchi tasdiqlandi, pulni bering: «Mexanik so'rovlari» → Tasdiqlangan (zavod yoki logistika hisobidan)` }, { except: userId });
     if (payrollN) await notifyRoles(["ACCOUNTING"], { type: "TRIP_PAY_PAYROLL", title: `Oylikka haydovchi haqi (qo'lda yozuv): ${payrollN} ta`, body: `Jami ${money(payrollSum)} — tasdiqlandi, oy yakuni vedomostiga tushadi`, channel: "oddiy" }, { except: userId });
   });
   return { done, failed: ids.length - done };

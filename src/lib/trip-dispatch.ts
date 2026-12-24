@@ -69,7 +69,7 @@ export async function dispatchStep(id: string, userId: string, step: DriverStep,
 }
 
 export const TRIP_FUEL_TYPES = ["DIESEL", "PETROL", "METHANE", "PROPANE"] as const;
-export const TRIP_EXPENSE_KINDS = ["DRIVER_PAY", "ROAD", "REPAIR", "PARTS", "PARKING", "FINE", "WASH", "OTHER"] as const;
+export const TRIP_EXPENSE_KINDS = ["DRIVER_PAY", "ROAD", "REPAIR", "PARTS", "PARKING", "FINE", "WASH"] as const;
 
 export type TripCostInput = {
   /** "FUEL" — zapravka, boshqasi — xarajat turi (`TransportExpenseKind`). */

@@ -241,7 +241,7 @@ export async function pnlDrillDetail(rawKey: string, r: DashRange): Promise<Part
     return {
       title: "Logistika daromadi", subtitle: `Davr: ${r.label} · alohida hisob`,
       fields: [],
-      sections: [sec("Izoh", [{ id: "n0", title: "Dostavka va usluga daromadi Logistika → Moliya bo'limida yuritiladi va zavod daromadiga qo'shilmaydi." }], { icon: "info" })],
+      sections: [sec("Izoh", [{ id: "n0", title: "Dostavka daromadi Logistika → Moliya bo'limida yuritiladi va zavod daromadiga qo'shilmaydi." }], { icon: "info" })],
     };
   }
   const d = key ? (r.key === "month" ? await pnlDrill([monthKeyOf(r.from)], "accrual", key, null) : await pnlDrillRange(r.from, r.to, key, r.label)) : null;
@@ -266,7 +266,7 @@ export async function pnlDrillDetail(rawKey: string, r: DashRange): Promise<Part
 /** Direktor kartochkalari — «i» tugmasi bosilganda: bu kartochkada nima ko'rinadi va raqam qayerdan olinadi. */
 export const DIRECTOR_INFO: Record<string, string[]> = {
   revenue: ["Tushum — tanlangan davrda sotilgan mahsulot summasi (Sotuv → Realizatsiya reestri, QQS va dastavka bilan).", "Ichida: mahsulot, mijoz, sotuvchi va kunlar kesimi, zayavkalar ro'yxati."],
-  profit: ["Jami daromad — vebdagi Foyda va zarar (PNL) → «Jami daromad»: zavod sotuvi + boshqa tushumlar, QQSsiz.", "Ichida: daromad qismlari (zayavka reyslari, Realizatsiya reestri, kassadagi boshqa kirimlar), xarajat guruhlari va zavod sof foydasi, har birining ulushi.", "Har qatorni bosing — summa qaysi yozuvlardan, qachon tushgani (fakt) ochiladi.", "Logistika daromadi (dostavka, usluga) alohida hisob — jamiga kirmaydi."],
+  profit: ["Jami daromad — vebdagi Foyda va zarar (PNL) → «Jami daromad»: zavod sotuvi + boshqa tushumlar, QQSsiz.", "Ichida: daromad qismlari (zayavka reyslari, Realizatsiya reestri, kassadagi boshqa kirimlar), xarajat guruhlari va zavod sof foydasi, har birining ulushi.", "Har qatorni bosing — summa qaysi yozuvlardan, qachon tushgani (fakt) ochiladi.", "Logistika daromadi (dostavka) alohida hisob — jamiga kirmaydi."],
   "factory-out": ["Umumiy zavod chiqimi — PNL bo'yicha mahsulot tannarxi + barcha zavod xarajatlari (ishlab chiqarish va transport, ma'muriy, tijoriy, soliq, kredit foizi).", "Ichida: guruhlar va har guruhning kassa kategoriyalari, ulushi bilan; har qator bosilsa — fakt yozuvlar.", "Kredit tanasi, asosiy vosita xaridi va logistika xarajatlari bu yerga kirmaydi."],
   expenses: ["Xarajatlar — kassadan chiqqan xarajatlar (kirim-chiqim), byudjet bilan taqqoslash.", "Ichida: kategoriyalar, byudjetdan oshganlar, rejalashtirilmaganlar."],
   cash: ["Pul — hozir qo'ldagi pul: kassa + bank qoldig'i.", "Ichida: har kassa va bank hisobi qoldig'i."],

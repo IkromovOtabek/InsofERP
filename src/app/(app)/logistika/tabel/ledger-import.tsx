@@ -45,9 +45,9 @@ const COLS: Col[] = [
   { f: "repair", label: "Remont usta (so'm)", w: 100, num: "money" },
   { f: "parts", label: "Zapchast (so'm)", w: 100, num: "money" },
   { f: "vulc", label: "Vulkanizatsiya (so'm)", w: 106, num: "money" },
-  { f: "svcBank", label: "Usluga — perechisleniya (so'm)", w: 112, num: "money" },
-  { f: "svcCash", label: "Usluga — naqd (so'm)", w: 106, num: "money" },
-  { f: "svcFree", label: "Usluga — tekin / o'zimizga (so'm)", w: 112, num: "money" },
+  { f: "svcBank", label: "Dostavka — perechisleniya (so'm)", w: 112, num: "money" },
+  { f: "svcCash", label: "Dostavka — naqd (so'm)", w: 106, num: "money" },
+  { f: "svcFree", label: "Dostavka — tekin / o'zimizga (so'm)", w: 112, num: "money" },
   { f: "note", label: "Izoh", w: 180 },
   { calc: "dtNorm", label: "DT norma (l)", w: 72 },
   { calc: "gasNorm", label: "Gaz norma (m³)", w: 72 },
@@ -81,7 +81,7 @@ const SYN: [Field, string[]][] = [
   ["vulc", ["vulkan", "вулкан"]],
   ["svcBank", ["perechis", "перечис"]],
   ["svcFree", ["tekin", "o'zimizga", "бесплат"]],
-  ["svcCash", ["usluga — naqd", "usluga - naqd", "usluga naqd", "наличн"]],
+  ["svcCash", ["dostavka — naqd", "dostavka - naqd", "dostavka naqd", "usluga — naqd", "usluga - naqd", "usluga naqd", "наличн"]],
   ["note", ["izoh", "примеч", "коммент"]],
   ["ttn", ["ttn", "ттн"]],
 ];
@@ -213,7 +213,7 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
         if (pt === null) errs.push("To'lov turi: Naqd yoki Oylik");
         for (const f of FIELDS) if (badNum(r, f)) errs.push(`${COLS.find((c) => c.f === f)!.label}: son emas`);
         for (const [f, max] of Object.entries(TEXT_MAX) as [Field, number][]) if (r[f].trim().length > max) errs.push(`${COLS.find((c) => c.f === f)!.label}: ${max} belgigacha`);
-        if (!linked && [n0(r, "svcBank"), n0(r, "svcCash"), n0(r, "svcFree")].filter((x) => x > 0).length > 1) errs.push("Usluga summasi bitta ustunda bo'lsin");
+        if (!linked && [n0(r, "svcBank"), n0(r, "svcCash"), n0(r, "svcFree")].filter((x) => x > 0).length > 1) errs.push("Dostavka summasi bitta ustunda bo'lsin");
         // Bog'lanish ma'lum bo'lgach: reysga bog'lanmagan qator — qo'lda qator, unga joy yoki izoh kerak
         if (!r.dropoff.trim() && !r.note.trim() && l && !linked) errs.push("Qayerga yoki izohni yozing");
       }
@@ -367,7 +367,7 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
     const svcIgnored = prepared.filter((p) => links[p.key]?.status === "linked" && ((p.svcBank ?? 0) + (p.svcCash ?? 0) + (p.svcFree ?? 0)) > 0).length;
     if (missing) w.push(`${missing} ta qatorda shu kuni sotuv reysi bor, lekin TTN yozilmagan — yangi qo'lda qator bo'lib tushadi (reys bilan ikki marta hisoblanishi mumkin)`);
     if (dup) w.push(`${dup} ta qator avval kiritilgan qatorga o'xshaydi (takror bo'lishi mumkin)`);
-    if (svcIgnored) w.push(`${svcIgnored} ta reysga bog'langan qatorda usluga summasi bor — daromad zayavka dastavka haqidan olinadi, usluga yozilmaydi`);
+    if (svcIgnored) w.push(`${svcIgnored} ta reysga bog'langan qatorda dostavka summasi bor — daromad zayavka dastavka haqidan olinadi, bu summa yozilmaydi`);
     return w;
   }, [prepared, links]);
 

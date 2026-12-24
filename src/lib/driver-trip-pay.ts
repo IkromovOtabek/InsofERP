@@ -43,8 +43,6 @@ export async function driverTariff(): Promise<DriverTariff> {
   return { trip: Number(s?.drvTripRate ?? 0), km: Number(s?.drvKmRate ?? 0), waitHour: Number(s?.drvWaitHourRate ?? 0) };
 }
 
-export const tariffSet = (t: DriverTariff) => t.trip > 0 || t.km > 0 || t.waitHour > 0;
-
 /** Tarif bo'yicha taklif (1000 so'mga yaxlitlanadi). Kutish faqat mikserga. */
 export function suggestPay(t: DriverTariff, km: number, waitMin: number | null, isMixer: boolean): number {
   const wait = isMixer && waitMin ? (waitMin / 60) * t.waitHour : 0;
@@ -255,19 +253,6 @@ export async function priceTrip(tripId: string, amount: number, note: string | n
   return { ok: true };
 }
 
-/** Bir nechta reysga taklif narxini birdan qo'yish (bitta to'lov turi bilan) — ish boshqaruvchiga bitta xabar. */
-export async function priceTripsBySuggestion(tripIds: string[], userId: string, payType: DriverPayType = "PAYROLL"): Promise<{ done: number; failed: number }> {
-  const rows = await payTrips({ id: { in: tripIds }, ...unpricedWhere() });
-  let done = 0, sum = 0;
-  for (const r of rows) if ("ok" in (await priceTrip(r.id, r.suggested, null, userId, payType, { silent: true }))) { done++; sum += r.suggested; }
-  if (done) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
-    type: "TRIP_PAY_APPROVE", title: `Reys haqi tasdig'i: ${done} ta reys`,
-    body: `Jami ${money(sum)} · ${PAY_TYPE_LABEL[payType].toLowerCase()} — Haydovchilar tabelida tasdiqlang`,
-    link: { key: "trip-pay", id: rows[0]!.id },
-  }, { except: userId }));
-  return { done, failed: tripIds.length - done };
-}
-
 /**
  * Ish boshqaruvchi reys haqini tasdiqlaydi. Oylik — oy yakuni vedomostiga tushadi (buxgalterga xabar);
  * naqd — shu tranzaksiyada kassaga tasdiqlangan mexanik so'rovi (`TRIP_PAY_PROBLEM`) ochiladi, kassa pulni beradi.
@@ -302,7 +287,7 @@ export async function approveTripPays(tripIds: string[], userId: string): Promis
     if (t.payType === "CASH") { cashN++; cashSum += amount; } else { payrollN++; payrollSum += amount; }
   }
   notifyAfter(async () => {
-    if (cashN) await notifyRoles(["SUPERVISOR"], { type: "KIRIM_APPROVED", title: `Haydovchiga naqd reys haqi: ${cashN} ta`, body: `Jami ${money(cashSum)} — ish boshqaruvchi tasdiqlandi, pulni bering: Logistika moliya → «To'lovlar» (zavod yoki logistika hisobidan)`, link: { key: "trip-pay", id: trips[0]!.id } }, { except: userId });
+    if (cashN) await notifyRoles(["SUPERVISOR"], { type: "KIRIM_APPROVED", title: `Haydovchiga naqd reys haqi: ${cashN} ta`, body: `Jami ${money(cashSum)} — ish boshqaruvchi tasdiqlandi, pulni bering: «Mexanik so'rovlari» → Tasdiqlangan (zavod yoki logistika hisobidan)`, link: { key: "trip-pay", id: trips[0]!.id } }, { except: userId });
     if (payrollN) await notifyRoles(["ACCOUNTING"], { type: "TRIP_PAY_PAYROLL", title: `Oylikka reys haqi: ${payrollN} ta`, body: `Jami ${money(payrollSum)} — tasdiqlandi, oy yakuni vedomostiga tushadi`, link: { key: "trip-pay", id: trips[0]!.id }, channel: "oddiy" }, { except: userId });
   });
   return { done, failed: tripIds.length - done };

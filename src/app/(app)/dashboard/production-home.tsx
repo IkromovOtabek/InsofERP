@@ -50,7 +50,7 @@ export async function ApprovalBanners({ s }: { s: Session }) {
   return (
     <div className="space-y-2">
       {payWait._count ? (
-        <Link href="/logistika/tabel?bolim=tasdiq" className="flex items-center justify-between gap-3 rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 hover:bg-blue-100">
+        <Link href="/logistika/tabel?bolim=oylik" className="flex items-center justify-between gap-3 rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 hover:bg-blue-100">
           <span className="flex items-center gap-2 font-medium"><ShieldCheck size={16} /> Reys haqi tasdig&apos;i kutmoqda: {payWait._count} ta · {fmtNum(payWait._sum.payAmount)} so&apos;m</span>
           <span className="inline-flex items-center gap-1">Tasdiqlash <ArrowRight size={14} /></span>
         </Link>

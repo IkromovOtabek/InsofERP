@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { dateTime, money, noSerial } from "@/lib/format";
 import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
-import { EXPENSE_KIND, ISSUE_KIND, VEHICLE_ISSUE_KINDS } from "@/lib/logistics";
+import { expenseLabel, ISSUE_KIND, VEHICLE_ISSUE_KINDS } from "@/lib/logistics";
 
 /**
  * Tahlil → Mexanik raqamining manbasi (drill-down) — `lib/mechanic-report.ts` bilan bir xil qoida:
@@ -27,7 +27,7 @@ export async function mechDrill(from: Date, to: Date, period: string, o: { kind:
       where: { kind: { in: [...kinds] }, cancelledAt: null, date: range, ...veh } as Prisma.TransportExpenseWhereInput,
       select: { date: true, kind: true, amount: true, note: true, vehicle: { select: { plate: true } }, driver: { select: { fullName: true } } },
     });
-    items = rows.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" }));
+    items = rows.map((e) => ({ date: e.date, title: `${expenseLabel(e)}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" }));
   } else if (o.kind === "factory") {
     const rows = await db.mechanicRequest.findMany({
       where: { status: "PAID", paidAt: range, target: { in: ["FACTORY", "OTHER"] } },

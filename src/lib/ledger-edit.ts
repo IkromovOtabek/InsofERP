@@ -1,9 +1,11 @@
+import { ROAD_COST } from "@/lib/logistics";
 import { z } from "zod";
-import type { DriverPayType, FuelType, LedgerRevenueType, Prisma, TransportExpenseKind } from "@/generated/prisma";
+import type { DriverPayType, FuelType, Prisma, TransportExpenseKind } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { driverLedger, fuelNormOf, NO_VEHICLE, type LedgerKind, type LedgerRefs, type LedgerRow } from "@/lib/driver-ledger";
 import type { FuelNorm } from "@/lib/ledger-totals";
+import type { RevenueType } from "@/lib/ledger-revenue";
 import { driverTariff, monthLocked, priceTrip, suggestPay } from "@/lib/driver-trip-pay";
 import { entrySchema, updateLogisticsEntry } from "@/lib/logistics-entry";
 import { lastFuelPrice } from "@/lib/logistics-costs";
@@ -49,7 +51,7 @@ export type LedgerEditData = {
   repair: number; parts: number; vulc: number; other: number;
   /** Varaqdagi «Jami xarajat» */
   total: number;
-  revenue: number; revenueType: LedgerRevenueType | null; revBank: number; revCash: number; revDebt: number; svcBank: number; svcCash: number; revOther: number;
+  revenue: number; revenueType: RevenueType | null; revBank: number; revCash: number; revDebt: number; revOther: number;
   note: string; ownCosts: boolean;
 };
 
@@ -57,9 +59,9 @@ type Cat = Exclude<keyof LedgerRefs, "fuel">;
 const CATS: { key: Cat; kind: TransportExpenseKind; title: string }[] = [
   { key: "repair", kind: "REPAIR", title: "Ta'mir" },
   { key: "parts", kind: "PARTS", title: "Zapchast" },
-  // Vulkanizatsiya alohida tur emas — OTHER, izohidagi so'z bilan ajraladi (`driver-ledger`)
-  { key: "vulc", kind: "OTHER", title: "Vulkanizatsiya" },
-  { key: "other", kind: "OTHER", title: "Boshqa xarajat" },
+  // Vulkanizatsiya alohida tur emas — ta'mir, izohidagi so'z bilan ajraladi (`driver-ledger`)
+  { key: "vulc", kind: "REPAIR", title: "Vulkanizatsiya" },
+  { key: "other", kind: "ROAD", title: ROAD_COST },
 ];
 
 const STALE = "Qatordagi zapravka yoki xarajat boshqa joyda o'zgartirildi — sahifani yangilab, qayta tahrirlang";
@@ -119,7 +121,7 @@ export async function ledgerEditData(kind: LedgerKind, id: string): Promise<Ledg
     pay: r.kind === "trip" ? (r.src.priced ? r.amount : null) : r.amount, suggested: r.src.suggested, payType: r.payType, priced: r.src.priced, approved: !!r.approvedAt, payLock,
     repair: r.repair, parts: r.parts, vulc: r.vulc, other: r.other, total: r.total,
     revenue: r.revenue, revenueType: r.src.revenueType, revBank: r2(r.revBank), revCash: r2(r.revCash), revDebt: r2(r.revDebt),
-    svcBank: r2(r.svcBank), svcCash: r2(r.svcCash), revOther: r2(r.revOther),
+    revOther: r2(r.revOther),
     note: r.kind === "entry" && r.src.note === autoNote ? "" : r.src.note ?? "", ownCosts: r.ownCosts,
   };
 }

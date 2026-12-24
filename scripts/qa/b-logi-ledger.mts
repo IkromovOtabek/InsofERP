@@ -60,7 +60,7 @@ check(e?.[0] === "Zavod" && e[1] === `QA Obyekt ${tag}` && e[2] === "M-250 10 m�
 const fuel = q(`select liters::float, "pricePerL"::int, amount::int, "fuelType", "driverId" from "FuelLog" where "entryId"=${lit(E)} and "cancelledAt" is null`);
 check(fuel.length === 1 && fuel[0]![0] === "50" && fuel[0]![1] === "5200" && fuel[0]![2] === "260000" && fuel[0]![3] === "METHANE" && fuel[0]![4] === DRV, "zapravka FuelLog'ga qatorga bog'lanib yozildi (metan)", fuel);
 const costs = q(`select kind, amount::int, note from "TransportExpense" where "entryId"=${lit(E)} and "cancelledAt" is null order by kind::text`);
-check(costs.length === 2 && costs[0]![0] === "OTHER" && costs[0]![1] === "30000" && /Vulkanizatsiya/.test(costs[0]![2]!) && costs[1]![0] === "REPAIR" && costs[1]![1] === "100000", "ta'mir va vulkanizator TransportExpense'ga bog'lanib yozildi", costs);
+check(costs.length === 2 && costs.every((c) => c[0] === "REPAIR") && costs.some((c) => c[1] === "30000" && /Vulkanizatsiya/.test(c[2]!)) && costs.some((c) => c[1] === "100000"), "ta'mir va vulkanizator TransportExpense'ga bog'lanib yozildi", costs);
 check(n1(`select count(*) from "AuditLog" where entity in ('LogisticsEntry','FuelLog','TransportExpense') and ("entityId"=${lit(E)} or "entityId" in (select id from "FuelLog" where "entryId"=${lit(E)}) or "entityId" in (select id from "TransportExpense" where "entryId"=${lit(E)})) and action='CREATE'`) === 4, "qator, zapravka va 2 xarajat AuditLog'da");
 // Kirim logistika kassasiga (2026-11-26): qator kirimi = LogisticsTx «LedgerEntry»
 const lkIn = () => q(`select amount::int, type from "LogisticsTx" where "refType"='LedgerEntry' and "refId"=${lit(E)} and "cancelledAt" is null`);
@@ -160,9 +160,9 @@ check(e2?.[0] === "40" && e2[1] === "Sklad-2" && e2[2] === "M-300 8 m³", "qator
 const f2 = q(`select id, liters::float, amount::int from "FuelLog" where "entryId"=${lit(E)} and "cancelledAt" is null`);
 check(f2.length === 1 && f2[0]![0] === fuelId && f2[0]![1] === "60" && f2[0]![2] === "312000", "zapravka o'sha yozuvda 60 ga o'zgardi (summa 312 000)", f2);
 const c2 = q(`select kind, amount::int, note from "TransportExpense" where "entryId"=${lit(E)} and "cancelledAt" is null order by kind::text, amount`);
-check(c2.length === 3 && c2[0]![1] === "15000" && /Boshqa/.test(c2[0]![2]!) && c2[1]![1] === "30000" && /Vulkaniz/.test(c2[1]![2]!) && c2[2]![0] === "PARTS" && c2[2]![1] === "70000",
-  "xarajat: ta'mir bekor, zapchast va boshqa xarajat yangi, vulkanizator o'zgarmadi", c2);
-check(/Hisob varag'ida tahrirlandi/.test(q1(`select "cancelReason" from "TransportExpense" where "entryId"=${lit(E)} and kind='REPAIR'`) ?? ""), "bekor qilingan ta'mir sababi — varaqdagi tahrir");
+check(c2.length === 3 && c2.some((c) => c[0] === "ROAD" && c[1] === "15000" && /Yo'l, jarima/.test(c[2]!)) && c2.some((c) => c[1] === "30000" && /Vulkaniz/.test(c[2]!)) && c2.some((c) => c[0] === "PARTS" && c[1] === "70000"),
+  "xarajat: ta'mir bekor, zapchast va yo'l xarajati yangi, vulkanizator o'zgarmadi", c2);
+check(/Hisob varag'ida tahrirlandi/.test(q1(`select "cancelReason" from "TransportExpense" where "entryId"=${lit(E)} and kind='REPAIR' and "cancelledAt" is not null`) ?? ""), "bekor qilingan ta'mir sababi — varaqdagi tahrir");
 check(n1(`select count(*) from "AuditLog" where entity='FuelLog' and "entityId"=${lit(fuelId)} and action='UPDATE'`) === 1, "zapravka o'zgarishi AuditLog'da");
 rows = await sheet();
 const me2 = rows.find((x) => x.kind === "entry" && x.id === E);

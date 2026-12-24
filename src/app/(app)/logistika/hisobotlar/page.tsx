@@ -24,7 +24,7 @@ const WORK: Col[] = [num("Reys", (r) => r.trips), num("Beton, m³", (r) => r.m3,
 const FUEL: Col = { title: "Zapravka", text: fuelText, raw: fuelText, sum: true };
 const MONEY: Col[] = [
   num("Tushum", (r) => r.revenue, moneyShort), num("Yoqilg'i puli", (r) => r.fuel, moneyShort), num("Haydovchi haqi", (r) => r.pay, moneyShort),
-  num("Ta'mir, zapchast", (r) => r.repair, moneyShort), num("Boshqa", (r) => r.other, moneyShort), num("Jami xarajat", (r) => r.cost, moneyShort),
+  num("Ta'mir, zapchast", (r) => r.repair, moneyShort), num("Vulkanizator, yo'l, kassa", (r) => r.other, moneyShort), num("Jami xarajat", (r) => r.cost, moneyShort),
   { ...num("Foyda", (r) => r.profit, moneyShort), cls: (r) => (r.profit < 0 ? "font-medium text-red-700" : "") },
 ];
 const LATE: Col = { ...num("Kechikdi", (r) => r.late, String), cls: (r) => (r.late ? "font-medium text-amber-700" : "") };

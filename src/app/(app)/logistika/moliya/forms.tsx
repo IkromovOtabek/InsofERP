@@ -197,7 +197,8 @@ export function LinkCashForm({ rows, vehicles, drivers, expense, income }: {
                 </td>
                 <td className={`${cell} whitespace-nowrap text-right tabular ${r.type === "INCOME" ? "text-emerald-700" : ""}`}>{r.type === "INCOME" ? "+" : "−"}{r.amount}</td>
                 <td className={cell}>
-                  <Select name={`c_${r.id}`} defaultValue={r.category} className="h-8 min-w-44">
+                  <Select name={`c_${r.id}`} defaultValue={r.category} required={picked.has(r.id)} className="h-8 min-w-44">
+                    {!r.category && <option value="">Toifani tanlang</option>}
                     {(r.type === "EXPENSE" ? expense : income).map((c) => <option key={c} value={c}>{c}</option>)}
                   </Select>
                 </td>

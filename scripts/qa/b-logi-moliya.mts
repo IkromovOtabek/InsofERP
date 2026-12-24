@@ -62,13 +62,13 @@ q(`insert into "LogisticsEntry" (id, "docNo", date, "vehicleId", trips, revenue,
   const g = await logist.get("/logistika/moliya");
   check(g.status === 200 && g.text.includes("Qoldiq") && !g.text.includes("Chiqim — logistika hisobidan"), "logistika boshlig'i: kassa qoldig'i ko'rinadi, to'liq moliya yopiq", g.status);
   const l1 = logiBal(), c1 = cashBal();
-  let rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Boshqa chiqim", source: L, counterparty: "QA logist", amount: 50000 })], "/logistika/moliya");
+  let rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Yo'l kira, shtraf", source: L, counterparty: "QA logist", amount: 50000 })], "/logistika/moliya");
   check(rs.ok && l1 - logiBal() === 50000 && cashBal() === c1, "logistika boshlig'i: logistika hisobidan chiqim yozildi, kassa o'zgarmadi", rs.error ?? rs.text.slice(0, 200));
-  rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Boshqa chiqim", source: cashAcc, amount: 1000 })], "/logistika/moliya");
+  rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Yo'l kira, shtraf", source: cashAcc, amount: 1000 })], "/logistika/moliya");
   check(!rs.ok, "logistika boshlig'i: zavod kassasidan chiqim qila olmaydi");
-  rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Boshqa chiqim", source: L, amount: 5000000000 })], "/logistika/moliya");
+  rs = await logist.action(`${LM}#spendTx`, [undefined, tx({ category: "Yo'l kira, shtraf", source: L, amount: 5000000000 })], "/logistika/moliya");
   check(!rs.ok, "logistika boshlig'i: qoldiqdan ortiq chiqim yo'q");
-  rs = await disp.action(`${LM}#spendTx`, [undefined, tx({ category: "Boshqa chiqim", source: L, amount: 1000 })], "/logistika/moliya");
+  rs = await disp.action(`${LM}#spendTx`, [undefined, tx({ category: "Yo'l kira, shtraf", source: L, amount: 1000 })], "/logistika/moliya");
   check(!rs.ok, "dispetcher: chiqim qila olmaydi");
 }
 
@@ -84,8 +84,23 @@ check(!!te1 && n1(`select count(*) from "TransportExpense" where id=${lit(te1 ??
 check(/^LM-\d{4}-\d{5}$/.test(q1(`select "docNo" from "LogisticsTx" where id=${lit(ex1)}`) ?? ""), "hujjat raqami LM-YYYY-00001");
 check(n1(`select count(*) from "AuditLog" where entity='LogisticsTx' and "entityId"=${lit(ex1)}`) >= 1, "yozuv AuditLog'da");
 
-r = await prorab.action(`${LM}#addTx`, [undefined, tx({ type: "EXPENSE", category: "Boshqa chiqim", source: L, amount: 999999999 })], P);
+r = await prorab.action(`${LM}#addTx`, [undefined, tx({ type: "EXPENSE", category: "Yo'l kira, shtraf", source: L, amount: 999999999 })], P);
 check(/yetarli pul yo'q/.test(r.error ?? ""), "chiqim: logistika qoldig'idan oshsa rad etildi", r.error);
+
+// ── «Boshqa» toifasi va To'lovlar tabi yo'q (2026-12-24) ──
+{
+  const before = lastLm();
+  r = await prorab.action(`${LM}#addTx`, [undefined, tx({ type: "EXPENSE", category: "Boshqa chiqim", source: L, amount: 1000 })], P);
+  check(!r.ok && /Toifani tanlang/.test(r.error ?? "") && lastLm() === before, "«Boshqa chiqim» toifasi bilan yozib bo'lmaydi", r.error);
+  const j = await prorab.get(P), o = await prorab.get("/logistika/moliya?tab=tolov");
+  check(j.status === 200 && !j.text.includes("Boshqa chiqim") && !j.text.includes("tab=tolov"), "Kirim-chiqim: «Boshqa chiqim» toifasi va To'lovlar tugmasi yo'q", j.status);
+  check(o.status === 200 && o.text.includes("Tushum tarkibi") && !o.text.includes("Oylik reys haqi —"), "eski To'lovlar havolasi — Umumiy ochiladi", o.status);
+  const { spendPurposes, purposeOf } = await import("../../src/lib/logi-spend"), { expenseLabel } = await import("../../src/lib/logistics");
+  const c = (key: string, cat: string, note: string | null, cost: number) => ({ key, cat, note, who: null, cost, amount: cost, fuel: false, date: new Date(), when: "", vehicleId: null });
+  const old = [c("X1", expenseLabel({ kind: "OTHER", note: "Boshqa xarajat · 01A" }), "Boshqa xarajat · 01A", 10), c("X2", expenseLabel({ kind: "OTHER", note: "Vulkanizatsiya · 01A" }), "Vulkanizatsiya · 01A", 20), c("L3", "Toifasi yozilmagan", null, 30)];
+  const ps = spendPurposes(old);
+  check(old.map(purposeOf).join() === "yol,balon,yozilmagan" && ps.every((p) => p.label !== "Boshqa") && ps.reduce((a, p) => a + p.sum, 0) === 60, "eski «Boshqa» yozuvlar o'z yo'nalishida, jami yo'qolmaydi", ps.map((p) => `${p.label} ${p.sum}`));
+}
 
 // ── Zavod kassasidan chiqim: kassada qisqa qator, logistika hisobi o'zgarmaydi ──
 c0 = cashBal(); l0 = logiBal();
@@ -149,7 +164,8 @@ const inPayroll = async () => (await tripPayByDriver(from, to, [DRV])).get(DRV)?
 check((await inPayroll()) === 250000, "oylik haq vedomostga tushadi (to'lanmagan)");
 const locked = n1(`select count(*) from "PayrollRun" where month=${lit(month)} and kind='FINAL' and status in ('SUBMITTED','APPROVED','PAID')`) > 0;
 if (!locked) {
-  r = await prorab.action(`${LM}#payMonth`, [month, DRV, undefined, fd({ source: L })], "/logistika/moliya?tab=tolov");
+  const dirPay = await as("direktor");
+  r = await dirPay.action(`${LM}#payMonth`, [month, DRV, undefined, fd({ source: L })], "/ish-haqi");
   check(r.ok, "oylik reys haqi logistika hisobidan to'landi", r.error ?? r.text.slice(0, 200));
   const mp = q1(`select "payLogiTxId" from "LogisticsEntry" where id='qa_lm_e_${tag}'`);
   check(!!mp && (await inPayroll()) === 0, "to'langan haq zavod vedomostiga tushmaydi");

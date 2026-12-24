@@ -61,13 +61,13 @@ export async function incomeBreakdown(rep: PnlReport, from: Date, to: Date, o: {
     { label: "Boshqa tushumlar", value: other, sign: "+", hint: "sotuvdan tashqari kirim", drill: "other-income" },
     ...rep.otherIncomeBy.map((x): BreakdownLine => ({ label: x.name, value: x.total, kind: "sub", hint: "Manba: Kassa → Kirim-Chiqim", drill: "other-income" })),
     { label: "Jami daromad", value: income, sign: "=", kind: "total", drill: "total-income" },
-    ...(avto && avto.total.revenue ? [{ label: "Logistika daromadi", value: avto.total.revenue, kind: "excluded" as const, hint: "Manba: Logistika → Moliya (dostavka, usluga) — alohida hisob, zavodga qo'shilmaydi", href: "/logistika/moliya" }] : []),
+    ...(avto && avto.total.revenue ? [{ label: "Logistika daromadi", value: avto.total.revenue, kind: "excluded" as const, hint: "Manba: Logistika → Moliya (dostavka) — alohida hisob, zavodga qo'shilmaydi", href: "/logistika/moliya" }] : []),
     { label: "Xarajatlar", value: 0, kind: "head" },
     ...groups.map((g): BreakdownLine => ({ label: g.label, value: -g.value, sign: "−", ...("hint" in g ? { hint: g.hint } : {}), drill: g.key })),
     { label: "Zavod sof foydasi", value: net, sign: "=", kind: "grand", drill: "net" },
   ];
   const notes = [
-    "Kirmaydi: logistika daromadi (dostavka, usluga — alohida hisob, Logistika → Moliya), mijoz to'lovlari (pul oqimi, daromad emas), kredit va hisoblar orasidagi o'tkazmalar.",
+    "Kirmaydi: logistika daromadi (dostavka — alohida hisob, Logistika → Moliya), mijoz to'lovlari (pul oqimi, daromad emas), kredit va hisoblar orasidagi o'tkazmalar.",
     ...(t("uncosted") > 0 ? [`Tannarxi noma'lum sotuv ${moneyShort(t("uncosted"))} — foyda biroz oshib ko'rinishi mumkin.`] : []),
   ];
   return { income, net, sales, other, expenses, groups, lines, notes };

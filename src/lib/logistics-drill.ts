@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma";
 import { db } from "@/lib/db";
 import { dateTime, fmtNum, noSerial, tripAt } from "@/lib/format";
 import { DRILL_LIMIT, sortDrill, type Drill, type DrillItem } from "@/lib/drill";
-import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
+import { expenseLabel, FUEL_TYPE } from "@/lib/logistics";
 
 /**
  * Tahlil → Logistika raqamining manbasi (drill-down) — `lib/logistics-report.ts` bilan bir xil qoida:
@@ -24,12 +24,12 @@ export async function logiDrill(from: Date, to: Date, period: string, o: { kind:
     ]);
     const items: DrillItem[] = [
       ...fuel.map((f) => ({ date: f.date, title: `Yoqilg'i — ${f.vehicle.plate}`, sub: [`${FUEL_TYPE[f.fuelType]} ${fmtNum(Number(f.liters), 2)} l`, f.station, noSerial(f.note)].filter(Boolean).join(" · "), amount: Number(f.amount), href: "/logistika/yoqilgi" })),
-      ...other.map((e) => ({ date: e.date, title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" })),
+      ...other.map((e) => ({ date: e.date, title: `${expenseLabel(e)}${e.vehicle ? ` — ${e.vehicle.plate}` : ""}`, sub: [e.driver?.fullName, noSerial(e.note)].filter(Boolean).join(" · "), amount: Number(e.amount), href: "/logistika/xarajatlar" })),
     ];
     const shown = sortDrill(items);
     return {
       title: `Transport xarajati${driverName ? ` — ${driverName}` : ""}`, period, value: Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100, parts: [], items: shown.slice(0, DRILL_LIMIT),
-      note: `Yoqilg'i ${fuel.length} ta, boshqa xarajat ${other.length} ta${shown.length > DRILL_LIMIT ? ` — eng so'nggi ${DRILL_LIMIT} tasi ko'rsatildi` : ""}.`,
+      note: `Yoqilg'i ${fuel.length} ta, ta'mir, yo'l va h.k. ${other.length} ta${shown.length > DRILL_LIMIT ? ` — eng so'nggi ${DRILL_LIMIT} tasi ko'rsatildi` : ""}.`,
     };
   }
 

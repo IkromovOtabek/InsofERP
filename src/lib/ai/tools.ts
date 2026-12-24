@@ -521,7 +521,7 @@ const logisticsStatus: Tool = {
       `HOZIR: yo'lda ${d.kpi.onRoad} mashina, bo'sh ${d.kpi.freeVehicles}/${d.kpi.totalVehicles}, transport kutayotgan zayavka ${d.kpi.waitingOrders}, kechikayotgan ${late.length}.`,
       ...late.map((x) => `  kechikmoqda: reys ${fmtDateTime(x.at)} ${x.plate} ${x.driver} → ${x.customer}, +${x.delayMin} daq`),
       `DAVR ${p.label}: ${t.trips} reys, yetkazildi ${t.delivered} (${m3(t.m3)}${t.pieces ? ` + ${fmtNum(t.pieces)} dona` : ""}), bekor ${t.cancelled}, o'z vaqtida ${pct(onTimePct(t), 0)}, o'rtacha yetkazish ${avgMin(t) ?? "—"} daq.`,
-      `Xarajat: yoqilg'i ${M(t.fuel)}, boshqa ${M(t.other)}, jami ${M(cost(t))}${t.m3 ? `, 1 m³ ga ${M(cost(t) / t.m3)}` : ""}.`,
+      `Xarajat: yoqilg'i ${M(t.fuel)}, ta'mir, yo'l va h.k. ${M(t.other)}, jami ${M(cost(t))}${t.m3 ? `, 1 m³ ga ${M(cost(t) / t.m3)}` : ""}.`,
       `Eng ko'p ishlagan transport: ${r.byVehicle.filter((v) => v.trips).slice(0, 3).map((v) => `${v.plate} (${v.trips} reys, ${m3(v.m3)}, band ${v.utilization}%)`).join("; ") || "—"}.`,
       `Haydovchilar: ${r.byDriver.slice(0, 3).map((x) => `${x.name} ${x.delivered} reys ${m3(x.m3)}`).join("; ") || "—"}.`,
     ];

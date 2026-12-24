@@ -330,7 +330,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
   // «Haydovchilar» komandasi — Logistikada yozilgan reys haqi va qo'lda haq (oylikka / naqd) tabel ostida
   const driverTeam = data.groups.find((g) => g.key === data.group)?.label.toLowerCase() === DRIVERS_TEAM.toLowerCase();
   const driverPay = driverTeam ? await driverPayMonth(month) : null;
-  // Oylik reys haqi «Berildi / Berilmadi» — logistika hisobidan (Logistika moliya → To'lovlar bilan bir mexanizm)
+  // Oylik reys haqi «Berildi / Berilmadi» — logistika hisobidan
   const logiGiven = driverTeam ? await driverGivenData(month, logiPay, logiNoCash) : null;
   // «Hisob» ga: brigada varag'i ulushi va haydovchi haqi (Hisob varag'i) — Oylik varaqlari bilan bir manba
   const extras = await tabelExtras(month);

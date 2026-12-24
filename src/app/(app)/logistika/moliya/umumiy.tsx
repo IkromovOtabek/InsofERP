@@ -24,18 +24,17 @@ const Line = ({ label, v, strong }: { label: string; v: number; strong?: boolean
 );
 
 /**
- * Logistika moliya → «Umumiy»: logistikaning hamma muhim raqami bitta joyda — bajarilgan ish (kirim: dostavka, usluga, obyekt),
+ * Logistika moliya → «Umumiy»: logistikaning hamma muhim raqami bitta joyda — bajarilgan ish (kirim: dostavka, obyekt),
  * tannarx (chiqim), foyda, logistika kassasi qoldig'i va davrdagi pul harakati, to'lanishi kerak so'rovlar, reys/km/yoqilg'i,
  * mashinalar va haydovchilar kesimi, dispetcher omboridagi mol. Kirim/chiqim/foyda — Hisob varag'i bilan bitta manba (`driverLedger`).
  */
-export async function LogiOverview({ period, accounts, toPay }: {
-  period: DayRange; accounts: { id: string; name: string; balance: number }[]; toPay: { amount: unknown }[];
+export async function LogiOverview({ period, toPay }: {
+  period: DayRange; toPay: { amount: unknown }[];
 }) {
   const [led, disp, now] = await Promise.all([driverLedger(period.from, period.to), dispatcherStock(), logiQoldiqNow()]);
   // To'rt raqam — Hisob varag'i kartalari bilan bitta hisob (`lib/logistics-balance.ts`): Tushum, Xarajat, Oylik, Qoldiq
   const bal = await logiBalance(period.from, period.to, led);
   const t = led.total;
-  void accounts;
   const due = toPay.reduce((a, r) => a + Number(r.amount), 0);
   const unpriced = led.rows.filter((r) => r.kind === "trip" && r.amount == null && r.pay > 0);
   const vehicles = byVehicle(led.rows);
@@ -53,12 +52,12 @@ export async function LogiOverview({ period, accounts, toPay }: {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
-        <StatCard label="Tushum" tag="bajarilgan ish" value={money(bal.tushum)} hint={`dostavka ${n(tp.dostavka)} · usluga ${n(tp.usluga)} · zavod uchun ${n(tp.obyekt)}`} icon={TrendingUp} tone="success" href={hisob("&karta=tushum")} />
+        <StatCard label="Tushum" tag="bajarilgan ish" value={money(bal.tushum)} hint={`dostavka ${n(tp.dostavka)} · zavod uchun ${n(tp.obyekt)}`} icon={TrendingUp} tone="success" href={hisob("&karta=tushum")} />
         <StatCard label="Xarajat" tag="transportga ketgan" value={money(bal.xarajat)} hint={purposes.slice(0, 3).map((p) => `${p.label.toLowerCase()} ${n(p.sum)}`).join(" · ") || period.label} icon={TrendingDown} tone="warning" href={spendHref} />
         <StatCard label="Haydovchilar oyligi" tag="hisoblangan" value={money(bal.oylik)} hint={`reys haqi · ${fmtNum(t.trips, 0)} reys`} icon={HandCoins} href={hisob("&karta=oylik")} />
         <StatCard label="Qoldiq" tag="= Foyda ustuni jami" value={money(bal.qoldiq)} hint={period.label} icon={Calculator} tone={bal.qoldiq < 0 ? "danger" : "info"} href={hisob("&karta=jami")} />
         <StatCard label="Qoldiq — 1-noyabrdan beri" tag="hozirgi" value={money(now.qoldiq)} hint="logistika boshlig'i chiqimi shundan" icon={Landmark} tone={now.qoldiq < 0 ? "danger" : "brand"} />
-        <StatCard label="To'lanishi kerak" tag="to'lanmagan" value={money(due)} hint={`${toPay.length} ta tasdiqlangan so'rov`} icon={HandCoins} tone={toPay.length ? "warning" : "default"} href="/logistika/moliya?tab=tolov" />
+        <StatCard label="To'lanishi kerak" tag="to'lanmagan" value={money(due)} hint={`${toPay.length} ta tasdiqlangan so'rov`} icon={HandCoins} tone={toPay.length ? "warning" : "default"} href="/mexanik-sorovlar?tab=APPROVED" />
         <StatCard label="Reys va probeg" tag="reys · km" value={`${fmtNum(t.trips, 0)} reys`} hint={`${fmtNum(t.km, 0)} km${unpriced.length ? ` · narxsiz ${unpriced.length}` : ""}`} icon={Route} tone={unpriced.length ? "warning" : "info"} href={hisob("&karta=reys")} />
       </div>
 
@@ -69,7 +68,6 @@ export async function LogiOverview({ period, accounts, toPay }: {
             <tbody>
               <Line label="Dostavka — perech." v={t.revBank} /><Line label="Dostavka — naqd" v={t.revCash} />
               {t.revDebt >= 1 && <Line label="Dostavka — qarzga (to'lov turi yo'q)" v={t.revDebt} />}
-              <Line label="Usluga — perech." v={t.svcBank} /><Line label="Usluga — naqd" v={t.svcCash} />
               <Line label="Zavod uchun ish (obyekt)" v={t.revOther} />
               <Line label="Tushum" v={bal.tushum} strong />
               <Line label="− Xarajat" v={-bal.xarajat} /><Line label="− Haydovchilar oyligi" v={-bal.oylik} /><Line label="Qoldiq" v={bal.qoldiq} strong />

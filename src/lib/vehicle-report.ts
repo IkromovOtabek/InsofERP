@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { avtoReport, deliveredTripWhere, type AvtoRow } from "./fin-report/avto";
-import { EXPENSE_KIND, FUEL_TYPE } from "./logistics";
+import { expenseLabel, FUEL_TYPE } from "./logistics";
 import { tripPayKm } from "./trip-summary";
 import { itemTons } from "./trip-plan";
 import { fmtUnitTotals, type UnitRow } from "./unit";
@@ -180,8 +180,8 @@ export async function vehicleReport(vehicleId: string, from: Date, to: Date): Pr
     ledger.push({ id: f.id, date: f.date, createdAt: f.createdAt, kind: "fuel", label, note: [`${fmtNum(Number(f.liters), 1)} ${f.fuelType === "METHANE" ? "m³" : "l"}`, f.station, f.driver?.fullName].filter(Boolean).join(" · "), amount: Number(f.amount), counted: true });
   }
   for (const e of expenses) {
-    cost(EXPENSE_KIND[e.kind], Number(e.amount));
-    ledger.push({ id: e.id, date: e.date, createdAt: e.createdAt, kind: "expense", label: EXPENSE_KIND[e.kind], note: noSerial(e.note) || null, amount: Number(e.amount), counted: true });
+    cost(expenseLabel(e), Number(e.amount));
+    ledger.push({ id: e.id, date: e.date, createdAt: e.createdAt, kind: "expense", label: expenseLabel(e), note: noSerial(e.note) || null, amount: Number(e.amount), counted: true });
   }
   // Reys haqi (Trip.payAmount) avtoReport'da ish haqiga qo'shiladi — alohida qator bo'lib ko'rinsin
   const tripPay = row.pay - expenses.filter((e) => e.kind === "DRIVER_PAY").reduce((s, e) => s + Number(e.amount), 0);

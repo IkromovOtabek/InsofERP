@@ -154,7 +154,7 @@ const RULES: Rule[] = [
         db.trip.findFirst({ where, orderBy: { pricedAt: "asc" }, select: { id: true, pricedAt: true } }),
       ]);
       if (!n || !oldest) return [];
-      return [{ id: oldest.id, link: { key: "trip-pay", id: oldest.id }, roles: PAY_APPROVER_ROLES, title: `Reys haqi tasdig'i kutilmoqda: ${n} ta`, body: `Eng eskisi ${hrs(oldest.pricedAt!, now)} soatdan beri — Haydovchilar tabelida tasdiqlang (naqd — kassaga, oylik — vedomostga o'tadi)` }];
+      return [{ id: oldest.id, link: { key: "trip-pay", id: oldest.id }, roles: PAY_APPROVER_ROLES, title: `Reys haqi tasdig'i kutilmoqda: ${n} ta`, body: `Eng eskisi ${hrs(oldest.pricedAt!, now)} soatdan beri — Haydovchilar tabeli → «Oylik hisoblash» da tasdiqlang (naqd — kassaga, oylik — vedomostga o'tadi)` }];
     },
   },
   {

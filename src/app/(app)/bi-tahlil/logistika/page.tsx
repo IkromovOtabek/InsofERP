@@ -61,7 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <StatCard label="O'z vaqtida" value={pctLabel(onTime)} hint={`kechikkan ${fmtNum(t.late)} ta`} icon={Clock}
             tone={onTime == null ? "default" : onTime >= 90 ? "success" : onTime >= 70 ? "warning" : "danger"} />
           <StatCard label="O'rtacha yetkazish" value={minutesLabel(avgMin(t))} hint="yuklashdan topshirishgacha" icon={Timer} />
-          <StatCard label="Transport xarajati" value={moneyShort(tCost)} hint={`yoqilg'i ${moneyShort(t.fuel)} · boshqa ${moneyShort(t.other)}`} icon={Wallet} href={dh("cost")} />
+          <StatCard label="Transport xarajati" value={moneyShort(tCost)} hint={`yoqilg'i ${moneyShort(t.fuel)} · ta'mir, yo'l ${moneyShort(t.other)}`} icon={Wallet} href={dh("cost")} />
           <StatCard label="1 m³ ga xarajat" value={t.m3 > 0 ? money(tCost / t.m3) : "—"} icon={Coins} />
           <StatCard label="Transport bandligi" value={pctLabel(avgUtil)} hint={`ish kunlari: ${rep.workDays}`} icon={Gauge} />
           <StatCard label="Muammolar" value={`${fmtNum(issueTotal)} ta`} hint="davrda ochilgan" icon={AlertTriangle} tone={issueTotal > 0 ? "danger" : "default"} />

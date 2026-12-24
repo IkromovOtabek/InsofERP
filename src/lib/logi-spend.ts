@@ -5,7 +5,7 @@ import { cashDayHref, sortDrill, type Drill, type DrillItem } from "@/lib/drill"
 import { driverLedger, fuelBalanceAt, fuelNormOf, type LedgerCost } from "@/lib/driver-ledger";
 import { fuelUnit, PAY_SINCE } from "@/lib/driver-trip-pay";
 import { fmtNum, noSerial } from "@/lib/format";
-import { EXPENSE_KIND, FUEL_TYPE } from "@/lib/logistics";
+import { EXPENSE_KIND, FUEL_TYPE, NO_COST_CAT, ROAD_COST } from "@/lib/logistics";
 import { guessLogiCategory } from "@/lib/logistics-finance";
 import { lineTotal } from "@/lib/receipt-vat";
 import { issuePrices } from "@/lib/stock-price";
@@ -32,17 +32,18 @@ import { unitShort } from "@/lib/unit";
 
 // ───────────────────────── Nimaga ─────────────────────────
 
-export type PurposeKey = "yoqilgi" | "moy" | "qism" | "balon" | "yol" | "yollanma" | "boshqa";
+export type PurposeKey = "yoqilgi" | "moy" | "qism" | "balon" | "yol" | "yollanma" | "yozilmagan";
 export const PURPOSE_LABEL: Record<PurposeKey, string> = {
-  yoqilgi: "Yoqilg'i", moy: "Moy", qism: "Ehtiyot qism va ta'mir", balon: "Balon, vulkanizator", yol: "Yo'l kira, shtraf, sug'urta", yollanma: "Yollanma texnika", boshqa: "Boshqa",
+  yoqilgi: "Yoqilg'i", moy: "Moy", qism: "Ehtiyot qism va ta'mir", balon: "Balon, vulkanizator", yol: "Yo'l kira, shtraf, sug'urta", yollanma: "Yollanma texnika", yozilmagan: NO_COST_CAT,
 };
 const BY_KIND: Record<string, PurposeKey> = {
   [EXPENSE_KIND.PARTS]: "qism", [EXPENSE_KIND.REPAIR]: "qism", [EXPENSE_KIND.ROAD]: "yol", [EXPENSE_KIND.PARKING]: "yol", [EXPENSE_KIND.FINE]: "yol",
+  [EXPENSE_KIND.WASH]: "yol", [ROAD_COST]: "yol",
 };
 const BY_LOGI: Record<string, PurposeKey> = { "Ta'mir": "qism", "Ehtiyot qism": "qism", Vulkanizator: "balon", "Yo'l kira, shtraf": "yol", "Yollanma texnika": "yollanma" };
 const OIL = /(^|[^a-z])(moy|moyi|moylar|antifriz|tosol|litol|solidol)(?![a-z])|масло|антифриз|(^|[^а-яё])мой(?![а-яё])/i;
 /** Umumiy toifa — nimaga ketgani faqat izohdan bilinadi. */
-const VAGUE = /^(transport|logistika xarajatlari|boshqa.*)$/i;
+const VAGUE = /^(transport|logistika xarajatlari|boshqa.*|toifasi yozilmagan)$/i;
 
 /** Xarajat yozuvi nimaga ketgan. Aniq toifa — kassada qanday tanlangan bo'lsa shunday; umumiysida izoh va «kimga» dan. */
 export function purposeOf(c: Pick<LedgerCost, "fuel" | "cat" | "note" | "who">): PurposeKey {
@@ -50,16 +51,16 @@ export function purposeOf(c: Pick<LedgerCost, "fuel" | "cat" | "note" | "who">):
   if (BY_KIND[c.cat]) return BY_KIND[c.cat]!;
   const text = VAGUE.test(c.cat.trim()) ? [c.cat, c.note, c.who].filter(Boolean).join(" ") : c.cat;
   if (OIL.test(text)) return "moy";
-  return BY_LOGI[guessLogiCategory({ type: "EXPENSE", category: c.cat, subCategory: text, note: null, counterparty: null })] ?? "boshqa";
+  return BY_LOGI[guessLogiCategory({ type: "EXPENSE", category: c.cat, subCategory: text, note: null, counterparty: null })] ?? "yozilmagan";
 }
 
 /** Toifasi nimaligini aytmaydigan yo'nalishlar: izohi ham bo'lmasa pul nimaga ketgani noma'lum. */
-const NEEDS_NOTE: PurposeKey[] = ["qism", "yol", "boshqa"];
+const NEEDS_NOTE: PurposeKey[] = ["qism", "yol", "yozilmagan"];
 const noNote = (c: LedgerCost) => !c.note?.trim() && !c.who?.trim();
 
 export type Purpose = { key: PurposeKey; label: string; sum: number; costs: LedgerCost[]; /** nimaga ketgani yozilmagan */ blank: { n: number; sum: number } };
 
-/** Xarajat yo'nalishlari — kattasi tepada, «Boshqa» oxirida; yig'indisi = Xarajat (`logiBalance().xarajat`). */
+/** Xarajat yo'nalishlari — kattasi tepada, toifasi yozilmagani oxirida; yig'indisi = Xarajat (`logiBalance().xarajat`). */
 export function spendPurposes(costs: LedgerCost[]): Purpose[] {
   const by = new Map<PurposeKey, LedgerCost[]>();
   for (const c of costs) { const k = purposeOf(c); by.set(k, [...(by.get(k) ?? []), c]); }
@@ -67,7 +68,7 @@ export function spendPurposes(costs: LedgerCost[]): Purpose[] {
     const blank = NEEDS_NOTE.includes(key) ? list.filter((c) => c.cost > 0 && noNote(c)) : [];
     return { key, label: PURPOSE_LABEL[key], sum: r2(list.reduce((a, c) => a + c.cost, 0)), costs: list, blank: { n: blank.length, sum: r2(blank.reduce((a, c) => a + c.cost, 0)) } };
   }).filter((p) => Math.abs(p.sum) >= 0.01 || p.costs.length > 0)
-    .sort((a, b) => Number(a.key === "boshqa") - Number(b.key === "boshqa") || b.sum - a.sum);
+    .sort((a, b) => Number(a.key === "yozilmagan") - Number(b.key === "yozilmagan") || b.sum - a.sum);
 }
 
 /** Yoqilg'i to'lovlari (kassa va jurnal, to'liq summada) — zapravka yozuvlarining o'zi emas. */

@@ -48,7 +48,7 @@ export function FuelForm({ vehicles, drivers, trips, lastPrice, vehicleId }: {
   );
 }
 
-const KINDS: [string, string][] = [["DRIVER_PAY", "Haydovchi haqi"], ["ROAD", "Yo'l to'lovi"], ["REPAIR", "Ta'mirlash"], ["PARTS", "Ehtiyot qism / moy"], ["PARKING", "Turargoh"], ["FINE", "Jarima"], ["WASH", "Yuvish"], ["OTHER", "Boshqa"]];
+const KINDS: [string, string][] = [["DRIVER_PAY", "Haydovchi haqi"], ["ROAD", "Yo'l to'lovi"], ["REPAIR", "Ta'mirlash"], ["PARTS", "Ehtiyot qism / moy"], ["PARKING", "Turargoh"], ["FINE", "Jarima"], ["WASH", "Yuvish"]];
 
 /** Transport xarajati: transport, haydovchi yoki reysga bog'lanadi (reys tanlansa qolgani undan). */
 export function ExpenseForm({ vehicles, drivers, trips, vehicleId }: { vehicles: Opt[]; drivers: Opt[]; trips: (Opt & { vehicleId: string })[]; vehicleId?: string }) {

@@ -74,24 +74,29 @@ const eRej = q1(`select id from "LogisticsEntry" where "clientToken"=${lit(tj)}`
 // Tasdiqdan oldin: vedomostga tushmaydi, «kutmoqda» ogohlantirishi bor; naqd hisoblanmaydi
 let tp = (await tripPayByDriver(from, to, [DRV])).get(DRV);
 check(!tp?.sum && tp?.unpriced === 2, "tasdiqsiz oylik haq vedomostga tushmadi (2 ta kutmoqda)", tp);
+// «Reys haqi tasdig'i» tabi olib tashlangan — tasdiqlash «Oylik hisoblash» da; eski havola ham shu yerni ochadi
 g = await prorab.get("/logistika/tabel?bolim=tasdiq");
-check(g.status === 200 && g.text.includes("Qo&#x27;lda yozilgan haq") && g.text.includes(NAME), "ish boshqaruvchi tasdiq ro'yxatida qo'lda haq", g.status);
+check(g.status === 200 && /Qo(&#x27;|')lda haqni tasdiqlash/.test(g.text) && g.text.includes(NAME), "ish boshqaruvchiga «Oylik hisoblash» da qo'lda haqni tasdiqlash tugmasi", g.status);
+g = await prorab.get(`/logistika/tabel?bolim=oylik&driver=${DRV}`);
+check(g.status === 200 && /Qo(&#x27;|')lda yozilgan haq/.test(g.text) && g.text.includes("Rad"), "haydovchi oyida har yozuvda tasdiqlash / rad", g.status);
+g = await disp.get("/logistika/tabel?bolim=oylik");
+check(g.status === 200 && !/haqni tasdiqlash/.test(g.text), "dispetcherga tasdiqlash tugmasi ko'rinmaydi", g.status);
 
 // ── Tasdiq / rad: faqat ish boshqaruvchi ──
 r = await disp.action(`${LA}#approveEntriesAction`, [[ePay]], P);
 check(!r.ok && !q1(`select "payApprovedAt" from "LogisticsEntry" where id=${lit(ePay)}`), "dispetcher o'zi tasdiqlay olmaydi", r.error);
-r = await prorab.action(`${LA}#rejectEntryAction`, [eRej, undefined, fd({ reason: "x" })], "/logistika/tabel?bolim=tasdiq");
+r = await prorab.action(`${LA}#rejectEntryAction`, [eRej, undefined, fd({ reason: "x" })], "/logistika/tabel?bolim=oylik");
 check(/sababini/.test(r.error ?? ""), "rad etish sababsiz bo'lmaydi", r.error);
-r = await prorab.action(`${LA}#rejectEntryAction`, [eRej, undefined, fd({ reason: "QA ikki marta yozilgan" })], "/logistika/tabel?bolim=tasdiq");
+r = await prorab.action(`${LA}#rejectEntryAction`, [eRej, undefined, fd({ reason: "QA ikki marta yozilgan" })], "/logistika/tabel?bolim=oylik");
 check(r.ok && /^Rad etildi: QA ikki marta/.test(q1(`select "cancelReason" from "LogisticsEntry" where id=${lit(eRej)} and "cancelledAt" is not null`) ?? ""), "ish boshqaruvchi rad etdi — yozuv sababi bilan bekor", r.error);
-r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay, eCash]], "/logistika/tabel?bolim=tasdiq");
+r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay, eCash]], "/logistika/tabel?bolim=oylik");
 check(r.ok, "ish boshqaruvchi oylik va naqd haqni tasdiqladi", r.error);
 const mech = q(`select m.status, m.problem, m.amount::int, m."vehicleId", m.payee from "MechanicRequest" m join "LogisticsEntry" e on e."mechanicRequestId"=m.id where e.id=${lit(eCash)}`)[0];
 check(mech?.[0] === "APPROVED" && mech[1] === "Reys haqi" && mech[2] === "150000" && mech[3] === veh && mech[4] === NAME, "naqd haq kassaga o'tdi (mexanik so'rovi, tasdiqlangan)", mech);
 check(!q1(`select "mechanicRequestId" from "LogisticsEntry" where id=${lit(ePay)}`), "oylik haq kassaga o'tmaydi");
 tp = (await tripPayByDriver(from, to, [DRV])).get(DRV);
 check(tp?.sum === 300000 && tp.trips === 2 && tp.km === 80 && tp.unpriced === 0, "vedomost: oylik haq 300 000 (2 reys, 80 km), naqdi kirmaydi", tp);
-r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay]], "/logistika/tabel?bolim=tasdiq");
+r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay]], "/logistika/tabel?bolim=oylik");
 check(!r.ok, "ikkinchi marta tasdiqlanmaydi", r.error);
 
 // ── Avtotransport tahlili: haq ish haqiga, kirim daromadga (rad etilgani kirmaydi) ──
@@ -167,7 +172,7 @@ check(r.ok && n1(`select "payAmount"::int from "LogisticsEntry" where id=${lit(e
   "tasdiqlangan oylik haq summasi o'zgardi — qayta ish boshqaruvchi tasdig'iga qaytdi", r.error);
 tp = (await tripPayByDriver(from, to, [DRV])).get(DRV);
 check(!tp?.sum && tp?.unpriced === 1, "qayta tasdiqgacha vedomostga tushmaydi (1 ta kutmoqda)", tp);
-r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay]], "/logistika/tabel?bolim=tasdiq");
+r = await prorab.action(`${LA}#approveEntriesAction`, [[ePay]], "/logistika/tabel?bolim=oylik");
 tp = (await tripPayByDriver(from, to, [DRV])).get(DRV);
 check(r.ok && tp?.sum === 320000, "qayta tasdiqdan keyin vedomost: 320 000", [r.error, tp]);
 

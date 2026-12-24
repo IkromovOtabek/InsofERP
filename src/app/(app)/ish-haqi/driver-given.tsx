@@ -22,8 +22,7 @@ export async function driverGivenData(month: string, canPay: boolean, canNoCash 
 }
 
 /**
- * «Oylik — berildimi»: tasdiqlangan oylik reys haqi logistika hisobidan berilganmi (Logistika moliya → To'lovlar bilan bir
- * mexanizm). Berilmagani — «Berildi» (`payDriverMonth`), berilgani — «Berilmadi» (`cancelLogiTx`, sabab bilan).
+ * «Oylik — berildimi»: tasdiqlangan oylik reys haqi logistika hisobidan berilganmi (`payDriverMonth`). Berilmagani — «Berildi» (`payDriverMonth`), berilgani — «Berilmadi» (`cancelLogiTx`, sabab bilan).
  */
 export function DriverGivenCell({ driverId, month, given, payOpts, canUndo, compact = false }: {
   driverId: string; month: string; given: DriverGiven | null; payOpts: SourceOpt[] | null; canUndo: boolean; compact?: boolean;

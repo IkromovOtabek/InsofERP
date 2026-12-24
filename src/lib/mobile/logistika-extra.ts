@@ -2,7 +2,7 @@ import { z } from "zod";
 import { after } from "next/server";
 import { db } from "@/lib/db";
 import {
-  ACTIVE_TRIP, capText, DRUM_MAX_MIN, EXPENSE_KIND, FUEL_TYPE, mainDriverOf, METHANE_NORM, REFUEL_TYPES, refuelDefault, VEHICLE_FUELS, ORDER_LOGI, SERVICE_KINDS, TRIP_PHASE, VEHICLE_LIVE, VEHICLE_TYPE,
+  ACTIVE_TRIP, capText, DRUM_MAX_MIN, EXPENSE_KIND, expenseLabel, FUEL_TYPE, mainDriverOf, METHANE_NORM, REFUEL_TYPES, refuelDefault, VEHICLE_FUELS, ORDER_LOGI, SERVICE_KINDS, TRIP_PHASE, VEHICLE_LIVE, VEHICLE_TYPE,
   dayRange, delayLevel, driverEmployees, expiryLevel, isConcreteTrip, logisticsSettings, minutesLabel, orderLogistics, orderPlannedAt,
   serviceDueLevel, tripDelayMin, tripPhase, tripPlannedAt, vehicleLive, vehicleServiceDue,
   type OrderLogiStatus, type VehicleLive,
@@ -338,7 +338,7 @@ async function expensesList(title: string, q?: string, filter?: string): Promise
     title: journalTitle(title, ok.length, "ta", total),
     rows: rows.slice(0, TAKE).map((e) => ({
       id: e.id,
-      title: `${EXPENSE_KIND[e.kind]}${e.vehicle ? ` · ${e.vehicle.plate}` : ""}`,
+      title: `${expenseLabel(e)}${e.vehicle ? ` · ${e.vehicle.plate}` : ""}`,
       subtitle: [opAt(e.date, e.createdAt, dateRu), e.driver?.fullName, e.trip ? `reys ${dtRu(tripAt(e.trip))}` : null, noSerial(e.note)].filter(Boolean).join(" · "),
       right: money(n(e.amount)),
       ...(e.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : { tone: "warning" as Tone }),
@@ -639,7 +639,7 @@ export async function tripExtras(user: MobileUser, tripId: string): Promise<Trip
   const cNames = await cancellerNames([...t.fuelLogs, ...t.expenses]);
   const costs = [
     ...t.fuelLogs.map((f) => ({ id: `fuel:${f.id}`, at: f.date, createdAt: f.createdAt, title: `Yoqilg'i · ${FUEL_TYPE[f.fuelType]} ${fmtNum(n(f.liters), 1)} l`, note: noSerial(f.note), amount: n(f.amount), cancel: noSerial(cancelNote(f, cNames)) })),
-    ...t.expenses.map((e) => ({ id: `expenses:${e.id}`, at: e.date, createdAt: e.createdAt, title: EXPENSE_KIND[e.kind], note: noSerial(e.note), amount: n(e.amount), cancel: noSerial(cancelNote(e, cNames)) })),
+    ...t.expenses.map((e) => ({ id: `expenses:${e.id}`, at: e.date, createdAt: e.createdAt, title: expenseLabel(e), note: noSerial(e.note), amount: n(e.amount), cancel: noSerial(cancelNote(e, cNames)) })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const costSum = costs.filter((c) => !c.cancel).reduce((a, c) => a + c.amount, 0);
   if (costs.length) {
@@ -996,9 +996,9 @@ async function vehicleDetail(user: MobileUser, id: string): Promise<MobileDetail
         })),
       },
       {
-        title: "Boshqa xarajatlar", empty: "Xarajat yozilmagan", icon: "wallet", ...(expOpen ? { target: "expenses" } : {}),
+        title: "Transport xarajatlari", empty: "Xarajat yozilmagan", icon: "wallet", ...(expOpen ? { target: "expenses" } : {}),
         rows: v.expenses.slice(0, 10).map((e) => ({
-          id: e.id, title: EXPENSE_KIND[e.kind], subtitle: [opAt(e.date, e.createdAt, dateRu), noSerial(e.note), e.cancelledAt ? `bekor qilindi: ${noSerial(cancelNote(e, cNames))}` : null].filter(Boolean).join(" · "), right: money(n(e.amount)),
+          id: e.id, title: expenseLabel(e), subtitle: [opAt(e.date, e.createdAt, dateRu), noSerial(e.note), e.cancelledAt ? `bekor qilindi: ${noSerial(cancelNote(e, cNames))}` : null].filter(Boolean).join(" · "), right: money(n(e.amount)),
           ...(e.cancelledAt ? { status: CANCELLED_LABEL, tone: "danger" as Tone } : {}),
         })),
       },
@@ -1057,7 +1057,7 @@ async function expenseDetail(user: MobileUser, id: string): Promise<MobileDetail
   const cancel = noSerial(cancelNote(e, await cancellerNames([e])));
   const note = noSerial(e.note);
   return {
-    key: "expenses", id: e.id, title: EXPENSE_KIND[e.kind], subtitle: opAt(e.date, e.createdAt, dateRu),
+    key: "expenses", id: e.id, title: expenseLabel(e), subtitle: opAt(e.date, e.createdAt, dateRu),
     ...(cancel ? { status: CANCELLED_LABEL } : {}),
     fields: [
       ...(cancel ? [{ label: CANCELLED_LABEL, value: cancel, tone: "danger" as Tone }] : []),

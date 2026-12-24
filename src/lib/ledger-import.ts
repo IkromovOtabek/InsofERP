@@ -11,7 +11,7 @@ import { LEDGER_TEXT_MAX as TEXT_MAX } from "@/lib/ledger-revenue";
 /**
  * Hisob varag'i → «Excel orqali qo'shish»: dispetcherning Excel / Google varag'i ko'rinishidagi jadvaldan ko'p qator birdan.
  * Ustunlar varaqdagidek: sana, mashina, haydovchi, qayerdan/qayerga, reys, yuk, probeg va baraban soati (DT / gaz alohida),
- * ish haqi va to'lov turi, remont usta / zapchast / vulkanizatsiya, usluga (perech. / naqd / tekin — o'zimizga), izoh, TTN.
+ * ish haqi va to'lov turi, remont usta / zapchast / vulkanizatsiya, dostavka (perech. / naqd / tekin — o'zimizga), izoh, TTN.
  *
  * Har qator «Sotuv reysi» bilan bog'lanadi (`checkLedgerImport`) — shu mashinaning shu kungi yetkazilgan reyslari:
  *  - TTN yozilgan — reys TTN yoki nakladnoy raqami bo'yicha topiladi;
@@ -141,7 +141,7 @@ export async function checkLedgerImport(rows: CheckRow[]): Promise<Record<string
 /** zod xatosidagi maydon nomi — foydalanuvchiga ustun nomi bilan. */
 const FIELD: Record<string, string> = {
   date: "Sana", trips: "Reys", km: "Probeg", kmGas: "Probeg gazda", drumHours: "Baraban soati", drumHoursGas: "Baraban gazda",
-  payAmount: "Ish haqi", revenue: "Usluga", repair: "Remont usta", parts: "Zapchast", vulc: "Vulkanizatsiya", pickup: "Qayerdan", dropoff: "Qayerga", cargo: "Yuk", note: "Izoh",
+  payAmount: "Ish haqi", revenue: "Dostavka", repair: "Remont usta", parts: "Zapchast", vulc: "Vulkanizatsiya", pickup: "Qayerdan", dropoff: "Qayerga", cargo: "Yuk", note: "Izoh",
 };
 const s = (v: number | null) => (v == null ? "" : String(v));
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -160,7 +160,7 @@ export async function saveLedgerImport(rows: ImportRow[], token: string, userId:
   let paid = 0, paySum = 0;
   for (const r of rows) {
     const km = (r.kmDt ?? 0) + (r.kmGas ?? 0), h = (r.hDt ?? 0) + (r.hGas ?? 0);
-    const svc = ([["SERVICE_BANK", r.svcBank], ["SERVICE_CASH", r.svcCash], ["OBJECT", r.svcFree]] as const).filter(([, v]) => (v ?? 0) > 0);
+    const svc = ([["BANK", r.svcBank], ["CASH", r.svcCash], ["OBJECT", r.svcFree]] as const).filter(([, v]) => (v ?? 0) > 0);
     const l = links[r.key];
     try {
       if (l?.status === "ttn-notfound") { res[r.key] = { error: `TTN ${l.ttn.join(", ")} shu kuni shu mashinada topilmadi` }; continue; }
@@ -191,7 +191,7 @@ export async function saveLedgerImport(rows: ImportRow[], token: string, userId:
         continue;
       }
       // Qo'lda qator
-      if (svc.length > 1) { res[r.key] = { error: "Usluga summasi bitta ustunda bo'lsin: perechisleniya, naqd yoki tekin" }; continue; }
+      if (svc.length > 1) { res[r.key] = { error: "Dostavka summasi bitta ustunda bo'lsin: perechisleniya, naqd yoki tekin" }; continue; }
       const p = entrySchema.safeParse({
         // Reys bo'sh — 0 (remont, kunlik haq kabi reyssiz qator)
         date: r.date, driverId: r.driverId ?? "", vehicleId: r.vehicleId, trips: s(r.trips),
@@ -216,7 +216,7 @@ export async function saveLedgerImport(rows: ImportRow[], token: string, userId:
   }
   if (paid) notifyAfter(() => notifyRoles(PAY_APPROVER_ROLES, {
     type: "TRIP_PAY_APPROVE", title: `Hisob varag'i (Excel): ${paid} ta haq`,
-    body: `Jami ${money(paySum)} — Haydovchilar tabelida tasdiqlang`,
+    body: `Jami ${money(paySum)} — Haydovchilar tabeli → «Oylik hisoblash» da tasdiqlang`,
   }, { except: userId }));
   return res;
 }

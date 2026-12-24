@@ -251,7 +251,7 @@ export async function addFuelRecord(d: FuelFormInput, userId: string): Promise<A
   } catch (e) { return { error: (e as Error).message }; }
 }
 
-export const EXPENSE_KINDS = ["DRIVER_PAY", "ROAD", "REPAIR", "PARTS", "PARKING", "FINE", "WASH", "OTHER"] as const;
+export const EXPENSE_KINDS = ["DRIVER_PAY", "ROAD", "REPAIR", "PARTS", "PARKING", "FINE", "WASH"] as const;
 export const expenseSchema = z.object({
   kind: z.enum(EXPENSE_KINDS, { message: "Xarajat turini tanlang" }),
   amount: numIn(0, MAX_AMOUNT), date: dayField, vehicleId: zOpt, driverId: zOpt, tripId: zOpt, note: zOpt,

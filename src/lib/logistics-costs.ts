@@ -1,3 +1,4 @@
+import { expenseLabel } from "@/lib/logistics";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import type { FuelType, TransportExpenseKind } from "@/generated/prisma";
@@ -100,17 +101,17 @@ export async function lastFuelPrice(fuelType?: FuelType | null): Promise<number 
   return f ? Number(f.pricePerL) : null;
 }
 
-/** Davr bo'yicha xarajat: yoqilg'i + boshqa, reys/transport/haydovchi kesimida. */
+/** Davr bo'yicha xarajat: yoqilg'i + qolgani, reys/transport/haydovchi kesimida. */
 export async function transportCosts(from: Date, to: Date) {
   const [fuel, other] = await Promise.all([
     db.fuelLog.findMany({ where: { date: { gte: from, lt: to }, cancelledAt: null }, select: { amount: true, liters: true, vehicleId: true, driverId: true, tripId: true } }),
-    db.transportExpense.findMany({ where: { date: { gte: from, lt: to }, cancelledAt: null }, select: { amount: true, kind: true, vehicleId: true, driverId: true, tripId: true } }),
+    db.transportExpense.findMany({ where: { date: { gte: from, lt: to }, cancelledAt: null }, select: { amount: true, kind: true, note: true, vehicleId: true, driverId: true, tripId: true } }),
   ]);
   const fuelSum = fuel.reduce((s, f) => s + Number(f.amount), 0);
   const liters = fuel.reduce((s, f) => s + Number(f.liters), 0);
   const otherSum = other.reduce((s, e) => s + Number(e.amount), 0);
   const byKind = new Map<string, number>();
-  for (const e of other) byKind.set(e.kind, (byKind.get(e.kind) ?? 0) + Number(e.amount));
+  for (const e of other) { const k = expenseLabel(e); byKind.set(k, (byKind.get(k) ?? 0) + Number(e.amount)); }
   const byVehicle = new Map<string, { fuel: number; other: number; liters: number }>();
   const addV = (id: string | null, k: "fuel" | "other", a: number, l = 0) => {
     if (!id) return;
