@@ -202,7 +202,9 @@ async function main() {
   const res = await syncSheet(new Date());
   const upd = sheet.find((s) => s.path.endsWith("values:batchUpdate"))?.body as { valueInputOption: string; data: { values: unknown[][] }[] };
   const row = upd?.data[0].values.find((r) => r[0] === t1.no);
-  check("varaqlar ochildi va qator to'liq", res.ok && sheet.some((s) => s.path.endsWith(":batchUpdate")) && upd.valueInputOption === "RAW" && row?.[5] === "Bajarildi" && String(row?.[6]).includes("https://erp.test/remont/surat/rm-") && row?.[8] === "QA Bosh mexanik" && !!row?.[9], { res, row });
+  // Tasdiqni 4-bo'limda mexanik ham, direktor ham olishi mumkin edi (poyga) — bazadagi haqiqiy tasdiqlovchi bilan solishtiriladi
+  const who = (await db.repairTask.findUniqueOrThrow({ where: { id: t1.id }, select: { decidedBy: { select: { fullName: true } } } })).decidedBy?.fullName;
+  check("varaqlar ochildi va qator to'liq", res.ok && sheet.some((s) => s.path.endsWith(":batchUpdate")) && upd.valueInputOption === "RAW" && row?.[5] === "Bajarildi" && String(row?.[6]).includes("https://erp.test/remont/surat/rm-") && !!who && row?.[8] === who && !!row?.[9], { res, row });
   sheet.length = 0; await syncSheet(new Date());
   check("o'zgarish bo'lmasa so'rov ketmaydi", sheet.length === 0);
   await db.repairTask.update({ where: { id: old.id }, data: { line: "Yangi" } }); await syncSheet(new Date());
