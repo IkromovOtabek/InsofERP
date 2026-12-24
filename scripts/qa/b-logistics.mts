@@ -9,6 +9,18 @@ const main = q1(`select id from "Warehouse" where "isDefault" limit 1`)!;
 let wh2 = q1(`select id from "Warehouse" where name like 'QA sklad%' and "isActive" limit 1`);
 const pbal = (p: string, w: string) => n1(`select coalesce(sum(qty),0) from "StockMove" where "productId"='${p}' and "warehouseId"='${w}'`);
 const sklad = await as("sklad"), ishlab = await as("ishlab"), logist = await as("logistika"), dir = await as("direktor"), hay = await as("haydovchi"), mex = await as("mexanik");
+// Yo'l bosqichlari vebdan olingan (2026-12-24) — yuklash / yo'l / qisman qabul qoidalari mobil API orqali sinaladi
+async function mob(login: string) {
+  const l = await fetch(`${BASE}/api/mobile/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login, password: "Test2026" }) });
+  const { accessToken = "" } = await l.json() as { accessToken?: string };
+  return async (action: string, id: string, payload: Record<string, unknown> = {}) => {
+    const x = await fetch(`${BASE}/api/mobile/action`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ action, id, payload }) });
+    const j = await x.json() as { message?: string };
+    return { ok: x.status === 200, error: x.status === 200 ? null : j.message ?? String(x.status) };
+  };
+}
+const mLogist = await mob("test.logistika"), mIshlab = await mob("test.ishlab");
+let m: { ok: boolean; error: string | null };
 const today = new Date().toISOString().slice(0, 10);
 const sup = q1(`select id from "Supplier" where "isActive" limit 1`)!;
 if (!wh2) {
@@ -164,38 +176,35 @@ const note1 = q1(`select "deliveryNoteNo" from "Trip" where id='${t1}'`)!;
 check(page.status === 200 && page.text.includes(t1) && !page.text.includes(note1), "haydovchi /mening-reyslarim da reysni ko'radi (raqamsiz — mijoz va vaqt bilan)", page.status);
 
 // Yuklash: logistika emas, ishlab chiqarish
-r = await logist.action(`${TA}#markLoaded`, [t1], `/trips/${t1}`);
-check(!r.ok, "logistika yuklash belgilay olmaydi");
-r = await logist.action(`${TA}#markOnRoad`, [t1], `/trips/${t1}`);
-check(/yuklangan/.test(r.error ?? ""), "yuklanmagan reys yo'lga chiqmaydi", r.error);
-r = await ishlab.action(`${TA}#markLoaded`, [t1], `/trips/${t1}`);
-check(r.ok, "ishlab yukladi", r.error);
+m = await mLogist("trip.loaded", t1);
+check(!m.ok, "logistika yuklash belgilay olmaydi");
+m = await mLogist("trip.dispatch.onroad", t1);
+check(/yuklangan/.test(m.error ?? ""), "yuklanmagan reys yo'lga chiqmaydi", m.error);
+m = await mIshlab("trip.loaded", t1);
+check(m.ok, "ishlab yukladi", m.error);
 const ship = q(`select "warehouseId", qty from "StockMove" where "refId"='${t1}' and type='SHIPMENT'`);
 check(ship.length === 1 && ship[0][0] === wh2 && Number(ship[0][1]) === -6, "SHIPMENT −6 m³ — qoldig'i bor (ikkinchi) skladdan", ship);
 check(Math.abs(pbal(M300, main) - mainM300) < 0.001, "asosiy sklad qoldig'iga tegilmadi");
-r = await ishlab.action(`${TA}#markLoaded`, [t1], `/trips/${t1}`);
+await mIshlab("trip.loaded", t1);
 check(q(`select count(*) from "StockMove" where "refId"='${t1}' and type='SHIPMENT'`)[0][0] === "1", "ikkinchi 'Yuklandi' qayta chiqim yozmadi");
 r = await logist.action(`${TA}#cancelTrip`, [t1], `/trips/${t1}`);
 check(q1(`select status from "Trip" where id='${t1}'`) === "LOADED", "yuklangan reysni bekor qilib bo'lmaydi");
-r = await logist.action(`${TA}#markOnRoad`, [t1], `/trips/${t1}`);
-check(r.ok && q1(`select status from "Trip" where id='${t1}'`) === "ON_ROAD", "yo'lga chiqdi", r.error);
-// Haydovchi o'rniga (ilovasiz): yetib keldi → tushirish boshlandi; zavodga qaytish faqat yetkazilgandan keyin
-r = await logist.action(`${TA}#driverStep`, [t1, "returned"], `/trips/${t1}`);
-check(/Yetkazdim/.test(r.error ?? ""), "yetkazilmagan reysda «Zavodga qaytdim» rad etildi", r.error);
-r = await logist.action(`${TA}#driverStep`, [t1, "arrived"], `/trips/${t1}`);
-check(r.ok && !!q1(`select "arrivedAt" from "Trip" where id='${t1}'`), "haydovchi o'rniga: yetib keldi", r.error);
-r = await logist.action(`${TA}#driverStep`, [t1, "unloading"], `/trips/${t1}`);
-check(r.ok && !!q1(`select "unloadingAt" from "Trip" where id='${t1}'`), "haydovchi o'rniga: tushirish boshlandi", r.error);
-r = await mex.action(`${TA}#driverStep`, [t1, "arrived"], `/trips/${t1}`);
-check(!r.ok, "mexanik haydovchi o'rniga bosa olmaydi");
+m = await mLogist("trip.dispatch.onroad", t1);
+check(m.ok && q1(`select status from "Trip" where id='${t1}'`) === "ON_ROAD", "yo'lga chiqdi", m.error);
+r = await mex.action(`${TA}#finishTrip`, [t1], `/trips/${t1}`);
+check(!r.ok && q1(`select status from "Trip" where id='${t1}'`) === "ON_ROAD", "mexanik reysni yakunlay olmaydi");
+page = await logist.get(`/trips/${t1}`);
+check(page.status === 200 && page.text.includes("Reysni yakunlash") && !/Obyektga keldi|Tushirilmoqda|Haydovchi o['’&#x27;]+rniga|Yo['’]lda/.test(page.text), "reys kartasida yo'l bosqichlari yo'q, bitta «Reysni yakunlash»", page.status);
+page = await logist.get("/trips?status=ON_ROAD");
+check(page.status === 200 && page.text.includes(t1) && page.text.includes("Ochiq") && page.text.includes("Yakunlangan"), "eski ?status=ON_ROAD havolasi «Ochiq» ni ochadi");
 // Haydovchi telefoni shu reysda ilova bilan aloqada bo'lgan — dispetcher bosgani muammo bo'lib tushadi (pastda)
 q(`update "Trip" set "lastSeenAt"=now() where id='${t1}'`);
-r = await logist.action(`${TA}#markDelivered`, [t1, undefined, fd({ receiverName: "" })], `/trips/${t1}`);
-check(/qabul/.test(r.error ?? ""), "qabul qiluvchisiz yetkazish rad etildi", r.error);
-r = await logist.action(`${TA}#markDelivered`, [t1, undefined, fd({ receiverName: "Prorab Aliyev", acceptedQty: "7", returnedQty: "0" })], `/trips/${t1}`);
-check(/oralig/.test(r.error ?? ""), "yuklangandan ko'p qabul rad etildi", r.error);
-r = await logist.action(`${TA}#markDelivered`, [t1, undefined, fd({ receiverName: "Prorab Aliyev", acceptedQty: "5,5", returnedQty: "0,5" })], `/trips/${t1}`);
-check(r.ok && q1(`select status from "Trip" where id='${t1}'`) === "DELIVERED", "yetkazildi (5,5 qabul, 0,5 qaytdi)", r.error);
+m = await mLogist("trip.dispatch.delivered", t1, { receiverName: "" });
+check(/qabul/i.test(m.error ?? ""), "qabul qiluvchisiz yetkazish rad etildi", m.error);
+m = await mLogist("trip.dispatch.delivered", t1, { receiverName: "Prorab Aliyev", acceptedQty: "7", returnedQty: "0" });
+check(/oralig/.test(m.error ?? ""), "yuklangandan ko'p qabul rad etildi", m.error);
+m = await mLogist("trip.dispatch.delivered", t1, { receiverName: "Prorab Aliyev", acceptedQty: "5.5", returnedQty: "0.5" });
+check(m.ok && q1(`select status from "Trip" where id='${t1}'`) === "DELIVERED", "yetkazildi (5,5 qabul, 0,5 qaytdi)", m.error);
 check(n1(`select count(*) from "StockMove" where "refId"='${t1}' and type='ADJUSTMENT'`) === 0, "beton qaytgani skladga kirim qilinmadi (chiqindi)");
 // Yopish: dispetcher belgilagani uchun ochiq muammo bor
 r = await logist.action(`${TA}#closeTrip`, [t1, undefined, fd({})], `/trips/${t1}`);
@@ -203,8 +212,6 @@ check(/muammo/.test(r.error ?? ""), "ochiq muammo — yopish rad etildi", r.erro
 const issue = q1(`select id from "TripIssue" where "tripId"='${t1}' and "resolvedAt" is null`)!;
 r = await logist.action(`${TA}#resolveIssue`, [issue, undefined, fd({ resolution: "Haydovchi telefonda tasdiqladi" })], `/trips/${t1}`);
 check(r.ok, "muammo hal qilindi", r.error);
-r = await logist.action(`${TA}#driverStep`, [t1, "returned"], `/trips/${t1}`);
-check(r.ok && !!q1(`select "returnedAt" from "Trip" where id='${t1}'`), "haydovchi o'rniga: zavodga qaytdi", r.error);
 r = await logist.action(`${TA}#closeTrip`, [t1, undefined, fd({ acceptedQty: "5,5", returnedQty: "0,5" })], `/trips/${t1}`);
 check(r.ok && !!q1(`select "closedAt" from "Trip" where id='${t1}'`), "reys yopildi", r.error);
 
@@ -217,12 +224,12 @@ const t4 = idFrom(r.redirect);
 if (t4 && recIds && need4 > 0 && pbal(M300, wh2) < qty4) {
   const note4 = q1(`select "deliveryNoteNo" from "Trip" where id='${t4}'`)!;
   const autoBatch = () => q(`select id, "qtyM3", "orderId" from "ProductionBatch" where note like '%${note4}%'`);
-  r = await ishlab.action(`${TA}#markLoaded`, [t4], `/trips/${t4}`);
+  r = await logist.action(`${TA}#finishTrip`, [t4], `/trips/${t4}`);
   recipes(true);
   check(/retsept/.test(r.error ?? "") && q1(`select status from "Trip" where id='${t4}'`) === "PLANNED" && autoBatch().length === 0, "retseptsiz beton yuklanmadi (aniq xabar, zames yozilmadi)", r.error);
-  r = await ishlab.action(`${TA}#markLoaded`, [t4], `/trips/${t4}`);
+  r = await logist.action(`${TA}#finishTrip`, [t4], `/trips/${t4}`);
   const ab = autoBatch();
-  check(r.ok && q1(`select status from "Trip" where id='${t4}'`) === "LOADED", "beton skladda yo'q — baribir yuklandi", r.error);
+  check(r.ok && q1(`select status from "Trip" where id='${t4}' and "closedAt" is not null`) === "DELIVERED", "«Reysni yakunlash»: beton skladda yo'q — baribir yuklandi, yetkazildi va yopildi", r.error);
   check(ab.length === 1 && Math.abs(Number(ab[0][1]) - need4) < 0.001 && ab[0][2] === oid, `avto zames ${need4} m³ zayavka hisobiga yozildi`, ab);
   const bid = ab[0]?.[0] ?? "";
   const items4 = n1(`select count(*) from "RecipeItem" where "recipeId" in (${recIds})`);
@@ -231,15 +238,11 @@ if (t4 && recIds && need4 > 0 && pbal(M300, wh2) < qty4) {
   const ship4 = q(`select "warehouseId", qty from "StockMove" where "refId"='${t4}' and type='SHIPMENT'`);
   check(ship4.length === 1 && ship4[0][0] === main && Number(ship4[0][1]) === -qty4, "SHIPMENT −3 m³ asosiy skladdan", ship4);
   check(Math.abs(pbal(M300, main) - (main4 + need4 - qty4)) < 0.001, "asosiy skladda beton qoldig'i minusga tushmadi", pbal(M300, main));
-  r = await ishlab.action(`${TA}#markLoaded`, [t4], `/trips/${t4}`);
-  check(autoBatch().length === 1, "qayta 'Yuklandi' ikkinchi zames yozmadi");
+  await logist.action(`${TA}#finishTrip`, [t4], `/trips/${t4}`);
+  check(autoBatch().length === 1 && n1(`select count(*) from "StockMove" where "refId"='${t4}' and type='SHIPMENT'`) === 1, "qayta yakunlash ikkinchi zames yozmadi");
   r = await dir.action("(app)/production/actions#stornoBatch", [bid, "QA: jo'natilgan betonni storno"], "/production");
   check(!!r.error && n1(`select count(*) from "ProductionBatch" where id='${bid}' and "cancelledAt" is null`) === 1, "jo'natilgan beton zamesi storno qilinmaydi", r.error);
-  await logist.action(`${TA}#markOnRoad`, [t4], `/trips/${t4}`);
-  r = await logist.action(`${TA}#markDelivered`, [t4, undefined, fd({ receiverName: "QA avto zames", drumTurns: "3" })], `/trips/${t4}`);
-  check(r.ok, "avto zamesli reys yetkazildi", r.error);
-  check(n1(`select count(*) from "TripIssue" where "tripId"='${t4}'`) === 0 && n1(`select coalesce("drumTurns",0) from "Trip" where id='${t4}'`) === 3,
-    "ilovasiz haydovchi o'rniga yetkazildi: muammo yozilmadi, aylantirish soni saqlandi");
+  check(n1(`select count(*) from "TripIssue" where "tripId"='${t4}'`) === 0, "yakunlangan reysga muammo yozilmadi");
 } else { recipes(true); check(false, "avto zames sinovi uchun sharoit yo'q (reys ochilmadi, M300 retsepti yo'q yoki skladda M300 yetarli)", r.error ?? [main4, pbal(M300, wh2)]); }
 
 // Yoqilg'i va xarajat
@@ -394,12 +397,12 @@ if (piece) {
   const t3 = idFrom(r.redirect);
   check(!!t3, `dona reys ochildi (${shippedQty})`, r.error);
   if (t3) {
-    r = await ishlab.action(`${TA}#markLoaded`, [t3], `/trips/${t3}`);
-    check(r.ok, "dona reys yuklandi", r.error);
+    m = await mIshlab("trip.loaded", t3);
+    check(m.ok, "dona reys yuklandi", m.error);
     const whS = q1(`select "warehouseId" from "StockMove" where "refId"='${t3}' and type='SHIPMENT'`)!;
     const b0 = pbal(ppid, whS);
-    r = await logist.action(`${TA}#markDelivered`, [t3, undefined, fd({ receiverName: "QA", returnedQty: "1" })], `/trips/${t3}`);
-    check(r.ok && Math.abs(pbal(ppid, whS) - b0 - 1) < 0.001, "qaytgan 1 dona yuklangan skladga kirim qilindi", r.error);
+    m = await mLogist("trip.dispatch.delivered", t3, { receiverName: "QA", returnedQty: "1" });
+    check(m.ok && Math.abs(pbal(ppid, whS) - b0 - 1) < 0.001, "qaytgan 1 dona yuklangan skladga kirim qilindi", m.error);
     const iss = q1(`select id from "TripIssue" where "tripId"='${t3}' and "resolvedAt" is null`);
     if (iss) await logist.action(`${TA}#resolveIssue`, [iss, undefined, fd({ resolution: "ok" })], `/trips/${t3}`);
     r = await logist.action(`${TA}#closeTrip`, [t3, undefined, fd({ returnedQty: "0" })], `/trips/${t3}`);

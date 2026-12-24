@@ -7,7 +7,7 @@ import { canDo } from "@/lib/permissions";
 import { pathAllowed } from "@/lib/nav";
 import { ACTIVE_TRIP, mainDriverOf, vehicleFormDrivers, expenseLabel, FUEL_TYPE, SERVICE_KINDS, serviceDueLevel, tripPhase, VEHICLE_TYPE, vehicleLive, vehicleServiceDue } from "@/lib/logistics";
 import { fuelConsumption } from "@/lib/logistics-costs";
-import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
+import { date, fmtNum, isoDate, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { vehicleReport } from "@/lib/vehicle-report";
 import { parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
@@ -181,7 +181,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
       <Card padded={false} className="mt-5">
         <div id="oxirgi-reyslar" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Oxirgi reyslar" icon={Route} /></div>
         <Table>
-          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Haydovchi</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Yuklandi</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Haydovchi</Th><Th right>Hajm</Th><Th>Holat</Th></tr></thead>
           <tbody>
             {v.trips.length === 0 && <Empty text="Reys yo'q" />}
             {v.trips.map((t) => (
@@ -191,7 +191,6 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
                 <Td className="text-sm">{t.driver.fullName}</Td>
                 <Td right className="tabular">{qty(t.qtyM3)}</Td>
                 <Td><PhaseBadge phase={tripPhase(t)} /></Td>
-                <Td className="text-sm tabular">{t.loadedAt ? dateTime(t.loadedAt) : "—"}</Td>
               </Tr>
             ))}
           </tbody>

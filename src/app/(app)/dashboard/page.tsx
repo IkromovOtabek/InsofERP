@@ -13,8 +13,6 @@ import { MODULE_OFF_MESSAGE } from "@/lib/platform-modules";
 import { unitLabel, fmtUnitTotals, soleUnit, donePercent } from "@/lib/unit";
 import { Badge, Callout, Card, Empty, LinkButton, Progress, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { TripStatusBadge } from "../trips/status";
-import { LiveDrivers } from "../trips/live-drivers";
-import { ecoEnabled } from "@/lib/eco/client";
 import { OrderStatusBadge } from "../orders/status";
 import { PRODUCTION_HOME_ROLES } from "@/lib/production-day";
 import { ApprovalBanners, MechanicPayBanner, ProductionHome } from "./production-home";
@@ -110,7 +108,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // Direktor (egasi) uchun bosh sahifa — Owner Dashboard (TZ v2.0); eski operatsion ko'rinish alohida tabda
   // Otdel kadr — o'z bosh sahifasi (xodimlar, bugungi davomat, tug'ilgan kunlar, muddati yaqin hujjatlar); direktor tabda ko'radi
   const hrView = !!s && (s.role === "HR" || (isDirector && view === "hr"));
-  // Dispetcher — haydovchilar va transport holati, muddati o'tayotgan hujjat va texnik xizmat
+  // Dispetcher — transport holati, muddati o'tayotgan hujjat va texnik xizmat
   const dispatcherView = !!s && (s.role === "DISPATCHER" || (isDirector && view === "dispatcher"));
   // Sklad xodimi — xomashyo holati va brigadaga berilmagan mahsulot; operatsion ko'rinish (debitorka, reyslar) unga kerak emas
   const warehouseView = !!s && (s.role === "WAREHOUSE" || (isDirector && view === "warehouse"));
@@ -142,7 +140,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3 animate-fade-up">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">{panelView ? "Ish boshqaruvchi · boshqaruv paneli" : productionView ? "Ishlab chiqarish · bosh sahifa" : procurementView ? "Snabjeniye · ta'minot kabineti" : logisticsView ? "Logistika · dispetcher paneli" : mechanicView ? "Mexanik · sklad va logistika nazorati" : hrView ? "Otdel kadr · bosh sahifa" : dispatcherView ? "Dispetcher · haydovchilar va transport" : warehouseView ? "Sklad · bosh sahifa" : ownerView ? "Owner dashboard · boshqaruv ekrani" : todayView ? "Bugun · direktor kabineti" : nazoratView ? "Nazorat · kunlik tekshiruv" : "Bosh sahifa"}</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">{panelView ? "Ish boshqaruvchi · boshqaruv paneli" : productionView ? "Ishlab chiqarish · bosh sahifa" : procurementView ? "Snabjeniye · ta'minot kabineti" : logisticsView ? "Logistika · dispetcher paneli" : mechanicView ? "Mexanik · sklad va logistika nazorati" : hrView ? "Otdel kadr · bosh sahifa" : dispatcherView ? "Dispetcher · transport" : warehouseView ? "Sklad · bosh sahifa" : ownerView ? "Owner dashboard · boshqaruv ekrani" : todayView ? "Bugun · direktor kabineti" : nazoratView ? "Nazorat · kunlik tekshiruv" : "Bosh sahifa"}</div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{greeting()}, {s?.fullName.split(" ")[0]}</h1>
         </div>
         {davomat}
@@ -207,17 +205,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div data-tour="stats" className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Bugungi zayavkalar" value={`${ordersToday.length}`} hint={`${todayPlan} rejada`} icon={ClipboardList} tone="info" href="/orders" />
         <StatCard label="Ishlab chiqarildi" value={`${qty(producedToday._sum.qtyM3 ?? 0)} m³`} hint="bugun" icon={Factory} tone="brand" href="/production" />
-        <StatCard label="Yetkazildi" value={`${qty(deliveredToday)} m³`} hint={`${busyMixers} / ${mixers.length} mikser yo'lda`} icon={Truck} tone="success" href={showLogistics ? "/trips" : undefined} />
+        <StatCard label="Yetkazildi" value={`${qty(deliveredToday)} m³`} hint={`${busyMixers} / ${mixers.length} mikser reysda`} icon={Truck} tone="success" href={showLogistics ? "/trips" : undefined} />
         <StatCard label="Debitorka" value={money(receivable)} hint={debts.length ? `${debts.length} ta qarzdor` : "qarz yo'q"} icon={Wallet} tone={receivable > 0 ? "warning" : "default"} href="/invoices" />
         <StatCard label="Bloklangan" value={String(blocked)} hint="kredit limit" icon={ShieldAlert} tone={blocked > 0 ? "danger" : "default"} href="/orders?status=BLOCKED" />
       </div>
 
       {/* Buxgalteriya kabineti: qabul qilingan zayavkalar holat bo'yicha — summa, to'langan, qoldiq */}
       {(s?.role === "ACCOUNTING" || s?.role === "FINANCE") && <SalesStatusSection />}
-
-      {/* Yo'ldagi mashinalar — bir qarashda. Ruxsatni server hal qiladi: sotuvchiga faqat
-          o'zi ochgan zayavkalarning reyslari ko'rinadi, yo'lda hech kim bo'lmasa blok chiqmaydi. */}
-      {showLogistics && ecoEnabled() && <LiveDrivers title="Hozir yo'lda" compact />}
 
       {showLogistics && (
       <Section title="Mikserlar" action={<Link href="/drivers" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">Haydovchilar <ArrowRight size={14} /></Link>}>

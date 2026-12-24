@@ -101,8 +101,8 @@ if (ord) {
   const tid = idFrom(r.redirect);
   check(!!tid, "reys ochildi", r.error ?? r.text.slice(0, 200));
   if (tid) {
-    r = await ishlab.action("(app)/trips/actions#markLoaded", [tid], `/trips/${tid}`);
-    check(r.ok, "reys yuklandi (SHIPMENT)", r.error);
+    r = await logist.action("(app)/trips/actions#finishTrip", [tid], `/trips/${tid}`);
+    check(n1(`select count(*) from "StockMove" where "refId"='${tid}' and type='SHIPMENT'`) === 1, "reys yuklandi (SHIPMENT)", r.error);
     r = await dir.action(`${PA}#stornoBatch`, [b2, "QA: jo'natilgan"], `/production/${b2}`);
     check(/minusga/.test(r.error ?? ""), "jo'natilgan mahsulot zamesi storno rad etildi", r.error);
   }

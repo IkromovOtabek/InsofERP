@@ -339,14 +339,14 @@ export default function QollanmaPage() {
             <Field label="Miqdor, m³ *" hint="Mikser sig'imidan katta bo'lmaydi"><Input readOnly defaultValue="7" /></Field>
             <Mark n={3}><Button className="pointer-events-none">Reys yaratish</Button></Mark>
             <div className="pt-2">
-              <StatusSteps steps={[{ key: "PLANNED", label: "Rejalashtirilgan" }, { key: "LOADED", label: "Yuklandi" }, { key: "ON_ROAD", label: "Yo'lda" }, { key: "DELIVERED", label: "Yetkazildi" }]} current="LOADED" />
+              <StatusSteps steps={[{ key: "PLANNED", label: "Ochiq" }, { key: "DELIVERED", label: "Yakunlandi" }]} current="DELIVERED" />
             </div>
           </Shot>
         }
         steps={[
           { n: 1, text: "Yetkaziladigan zayavkani tanlang." },
           { n: 2, text: "Mikser va haydovchini belgilang — miqdor mikser sig'imi bo'yicha avtomatik taklif qilinadi." },
-          { n: 3, text: "\"Yuklandi\" bosilganda tayyor beton skladdan avtomatik chiqim bo'ladi (skladda yetmasa — yetmagan hajmga retsept bo'yicha zames o'zi yoziladi); \"Yetkazildi\"da qabul qilgan shaxs F.I.O. si kiritiladi." },
+          { n: 3, text: "Reys yaratilganda u o'zi yakunlanadi: tayyor beton skladdan avtomatik chiqim bo'ladi (skladda yetmasa — yetmagan hajmga retsept bo'yicha zames o'zi yoziladi). Qoldiq yetmasa reys ochiq qoladi — sababini bartaraf qilib «Reysni yakunlash» ni bosing." },
         ]}
       />
 
@@ -488,8 +488,8 @@ export default function QollanmaPage() {
             />
             <TestStep n={5} role="Logistika" title="Reys va yetkazish"
               page="Reyslar → Yangi reys"
-              action={"Zayavka, mikser 01D321GH (8 m³), haydovchi, hajm 8 m³ — reys yarating, so'ng ketma-ket \"Yuklandi\" → \"Yo'lda\" → \"Yetkazildi\" (qabul qilgan shaxs F.I.O. majburiy)."}
-              result={<>Hujjat <b>N-0001</b>; &quot;Yuklandi&quot;da tayyor betondan chiqim yoziladi</>}
+              action={"Zayavka, mikser 01D321GH (8 m³), haydovchi, hajm 8 m³ — reys yarating, u o'zi yakunlanadi."}
+              result={<>Hujjat <b>N-0001</b>; tayyor betondan chiqim yoziladi</>}
               warn="Zayavkada 2 m³ qoladi — uni yetkazish uchun ikkinchi reys oching va yetkazing. Faqat shundan keyin zayavka to'liq Yetkazildi holatiga o'tadi."
             />
             <TestStep n={6} role="Buxgalteriya" title="Schyot yozish"

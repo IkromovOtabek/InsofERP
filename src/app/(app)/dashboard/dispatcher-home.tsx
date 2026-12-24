@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, CircleOff, Fuel, Gauge, IdCard, ShieldAlert, Truck, UserCheck, UserX, Users, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, CircleOff, Fuel, Gauge, IdCard, ShieldAlert, Truck, Wrench } from "lucide-react";
 import { db } from "@/lib/db";
-import { ACTIVE_TRIP, dayRange, driverEmployees, expiryLevel, ISSUE_KIND, VEHICLE_ISSUE_KINDS, vehicleLive, vehicleServiceDue, type VehicleLive } from "@/lib/logistics";
+import { ACTIVE_TRIP, driverEmployees, expiryLevel, ISSUE_KIND, VEHICLE_ISSUE_KINDS, vehicleLive, vehicleServiceDue, type VehicleLive } from "@/lib/logistics";
 import { unpricedWhere } from "@/lib/driver-trip-pay";
 import { driverLedger, fuelBalances } from "@/lib/driver-ledger";
 import { date, dateTime, fmtNum, tripAt } from "@/lib/format";
@@ -14,19 +14,14 @@ const more = (href: string, text: string) => (
 type Due = { key: string; href: string; who: string; what: string; until: Date; crit: boolean };
 
 /**
- * Dispetcher bosh sahifasi — kabineti faqat haydovchilar va transport: kim bo'sh / reysda / kelmagan,
- * qaysi texnika saflda / ta'mirda, muddati o'tayotgan guvohnoma, texosmotr, sug'urta va texnik xizmat.
- * Hisob-kitob `lib/logistics.ts` dan (Haydovchilar va Transport sahifalari bilan bir xil qoida); yoqilg'i qoldig'i —
+ * Dispetcher bosh sahifasi — kabineti: qaysi texnika saflda / ta'mirda, muddati o'tayotgan guvohnoma, texosmotr, sug'urta va texnik xizmat.
+ * Hisob-kitob `lib/logistics.ts` dan (Transport sahifasi bilan bir xil qoida); yoqilg'i qoldig'i —
  * `lib/driver-ledger.ts` (Haydovchilar tabeli bilan bir xil).
  */
 export async function DispatcherHome() {
-  const { from: today } = dayRange();
   const drivers = await driverEmployees({ activeOnly: true });
-  const ids = drivers.map((d) => d.id);
   const now = new Date();
-  const [busy, att, vehicles, service, unpriced, issues, ledger] = await Promise.all([
-    db.trip.findMany({ where: { driverId: { in: ids }, status: { in: ACTIVE_TRIP } }, select: { driverId: true } }),
-    db.attendance.findMany({ where: { employeeId: { in: ids }, date: today, status: { not: "PRESENT" } }, select: { employeeId: true } }),
+  const [vehicles, service, unpriced, issues, ledger] = await Promise.all([
     db.vehicle.findMany({
       where: { external: false },
       orderBy: { plate: "asc" },
@@ -50,9 +45,6 @@ export async function DispatcherHome() {
   const dt = fuel.filter((b) => b.unit !== "m³").reduce((a, b) => a + b.closing, 0);
   const negative = fuel.filter((b) => b.closing < 0);
 
-  const onTrip = new Set(busy.map((t) => t.driverId));
-  const absent = new Set(att.map((a) => a.employeeId).filter((id) => !onTrip.has(id)));
-  const free = drivers.length - onTrip.size - absent.size;
   const live = vehicles.map((v) => vehicleLive(v, v.trips));
   const count = (l: VehicleLive[]) => live.filter((x) => l.includes(x)).length;
 
@@ -97,16 +89,7 @@ export async function DispatcherHome() {
           </Table>
         </Card>
       )}
-      <Section title="Haydovchilar" className="mt-0" action={more("/logistika/haydovchilar", "Haydovchilar")}>
-        <div data-tour="stats" className="grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
-          <StatCard label="Faol haydovchi" value={drivers.length} icon={Users} tone="info" href="/logistika/haydovchilar" />
-          <StatCard label="Bo'sh" value={Math.max(0, free)} hint="reysga tayyor" icon={UserCheck} tone="success" href="/logistika/haydovchilar" />
-          <StatCard label="Reysda" value={onTrip.size} icon={Truck} tone="brand" href="/logistika/haydovchilar" />
-          <StatCard label="Kelmagan / ta'tilda" value={absent.size} hint="bugungi davomat" icon={UserX} tone={absent.size ? "warning" : "default"} href="/logistika/haydovchilar" />
-        </div>
-      </Section>
-
-      <Section title="Transport" action={more("/logistika/transport", "Transport")}>
+      <Section title="Transport" className="mt-0" action={more("/logistika/transport", "Transport")}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">
           <StatCard label="Bo'sh" value={count(["FREE"])} hint="reysga tayyor" icon={Gauge} tone="success" href="/logistika/transport?state=FREE" />
           <StatCard label="Reysda / yuklanmoqda" value={count(["ON_TRIP", "LOADING", "ASSIGNED", "RETURNING"])} icon={Truck} tone="brand" href="/logistika/transport?state=ON_TRIP" />

@@ -10,6 +10,7 @@ import { DRUM_MAX_MIN } from "@/lib/logistics";
 /** Menyudan olingan bo'limlar (`lib/nav.ts` da `hidden`) — ma'lumoti joyida, shu yerdan ochiladi. */
 const ARCHIVE = [
   { href: "/trips", label: "Reyslar" },
+  { href: "/logistika/haydovchilar", label: "Haydovchilar" },
   { href: "/logistika/kalendar", label: "Dispetcher kalendari" },
   { href: "/mexanik-sorovlar", label: "Mexanik so'rovlari" },
   { href: "/logistika/monitoring", label: "GPS / Monitoring" },

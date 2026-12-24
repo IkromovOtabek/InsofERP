@@ -82,7 +82,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
       <Card padded={false} className="mt-5">
         <div id="reyslar" className="scroll-mt-20 px-5 pt-5"><CardHeader title="Reyslar" icon={Route} /></div>
         <Table>
-          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Transport</Th><Th right>Hajm</Th><Th>Bosqich</Th><Th>Reja</Th><Th>Kechikish</Th></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz / manzil</Th><Th>Transport</Th><Th right>Hajm</Th><Th>Holat</Th><Th>Reja</Th><Th>Kechikish</Th></tr></thead>
           <tbody>
             {d.trips.length === 0 && <Empty text="Reys yo'q" />}
             {d.trips.map((t) => {

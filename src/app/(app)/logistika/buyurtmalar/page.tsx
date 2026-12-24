@@ -70,7 +70,7 @@ export default async function LogisticsOrdersPage({ searchParams }: { searchPara
       <PageHeader title="Buyurtmalar" info="Dastavkali zayavkalar: yetkazish holati, biriktirilgan va yetkazilgan hajm"
         action={<div className="flex flex-wrap gap-2">{canCreate && <LinkButton href="/orders/new" variant="secondary"><Plus size={16} /> Yangi zayavka</LinkButton>}<LinkButton href="/trips/new"><Plus size={16} /> Reys</LinkButton></div>} />
       <form className="mb-3"><input type="hidden" name="filter" value={filter} /><input name="q" aria-label="Qidirish" defaultValue={sp.q} placeholder="Mijoz yoki manzil…" className="h-9 w-72 rounded-lg border border-slate-200 px-3 text-sm" /></form>
-      <Tabs current={filter} items={[tab("open", "Ochiq"), tab("waiting", "Transport kutmoqda"), tab("onroad", "Yo'lda"), tab("late", "Kechikmoqda"), tab("problem", "Muammo"), tab("done", "Yetkazilgan"), tab("all", "Hammasi")]} />
+      <Tabs current={filter} items={[tab("open", "Ochiq"), tab("waiting", "Transport kutmoqda"), tab("late", "Kechikmoqda"), tab("problem", "Muammo"), tab("done", "Yetkazilgan"), tab("all", "Hammasi")]} />
       <Card padded={false}>
         <Table>
           <thead><tr><Th>Mijoz / obyekt</Th><Th>Marka</Th><Th right>Hajm</Th><Th right>Biriktirildi</Th><Th right>Yetkazildi</Th><Th>Yetkazish</Th><Th>

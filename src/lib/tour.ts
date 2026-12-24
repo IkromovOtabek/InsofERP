@@ -158,7 +158,6 @@ const SUPERVISOR_STEPS: TourStep[] = [
 const LOGISTICS_STEPS: TourStep[] = [
   openGroup("Logistika"),
   openPage("/logistika/ttn", "TTN (yuk xati)", "Transport yuk xati shu yerda yoziladi va realizatsiyaga o'tkaziladi. Nakladnoylar va Yetkazib berish — shu sahifadagi tablarda."),
-  openPage("/logistika/haydovchilar", "Haydovchilar", "Haydovchilar, guvohnoma va grafik. «Haydovchi ilovasi (ECO)» tabida — mobil ilova hisoblari; haydovchi ilovaga telefon raqami bilan kiradi."),
   openGroup("Sotuv"),
   openPage("/orders", "Zayavkalar", "Qaysi zayavkaga qancha hajm, qaysi manzilga va qachon kerakligini shu yerdan ko'rasiz."),
 ];
@@ -285,7 +284,6 @@ const MECHANIC_STEPS: TourStep[] = [
 
 const DISPATCHER_STEPS: TourStep[] = [
   openGroup("Logistika"),
-  openPage("/logistika/haydovchilar", "Haydovchilar", "Haydovchilar ro'yxati: mavjudlik (bo'sh / reysda / kelmadi), guvohnoma muddati, biriktirilgan transport. Ism ustiga bossangiz — haydovchi kartasi (guvohnoma, grafik, transport)."),
   openPage("/logistika/transport", "Transport", "Hamma texnika va joriy holati: bo'sh, reysda, ta'mirda. Transport qo'shish, kartani tahrirlash, texnik xizmat va hujjat muddatlari shu yerda."),
   openPage("/logistika/tabel", "Haydovchilar tabeli", "Yetkazilgan har reys shu yerga o'zi tushadi: km, kutish, mikser aylantirish, ishlagan soat. «Reyslar va narx» da haydovchini tanlab narx qo'ying — ish boshqaruvchi tasdiqlagach reys haydovchi oyligiga qo'shiladi. Narxsiz reyslar haqida eslatma keladi."),
   openPage("/sales/realizatsiya", "Realizatsiya", "Jo'natmalar reestri (TTN bo'yicha): reys ochilgan zahoti qator o'zi tushadi — mijoz, mahsulot, narx zayavkadan. Ortilgan joy, manzil va izohni to'ldiring; tizimga tushmagan jo'natmani «Qo'lda qator» bilan qo'shing."),

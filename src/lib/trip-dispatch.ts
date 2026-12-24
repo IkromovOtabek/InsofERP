@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { reportTripIssue, tripArrived, tripDelivered, tripLoaded, tripOnRoad, tripReturned, tripUnloading, type DeliveryQty } from "@/lib/trips";
+import { reportTripIssue, tripDelivered, tripOnRoad, type DeliveryQty } from "@/lib/trips";
 import { addFuelLog, addTransportExpense } from "@/lib/logistics-costs";
 import type { FuelType, TransportExpenseKind } from "@/generated/prisma";
 
@@ -43,29 +43,6 @@ export async function dispatchDelivered(id: string, userId: string, receiverName
   const issue = !cur.vehicle.external && !!cur.lastSeenAt;
   if (issue) await reportTripIssue(id, userId, { kind: "OTHER", source: "LOGISTICS", note: `Haydovchi ilovasi ulangan, lekin yetkazildi dispetcher tomonidan belgilandi (GPS tasdig'isiz) — qabul qildi: ${name}` }).catch(() => undefined);
   return { ok: true, orderId: r.orderId, changed: true, issue };
-}
-
-/** Haydovchi ilovasidagi qolgan tugmalar — dispetcher haydovchi o'rniga bosadi (veb reys kartasi). */
-export const DRIVER_STEPS = ["loaded", "arrived", "unloading", "returned"] as const;
-export type DriverStep = (typeof DRIVER_STEPS)[number];
-
-/**
- * «Yukladim» (PLANNED → LOADED, skladdan chiqim), «Yetib keldim», «Tushirishni boshladim» (ON_ROAD ichida),
- * «Zavodga qaytdim» (yetkazilgandan keyin). Holat qoidalari — `lib/trips.ts`, bu yerda faqat qaysi holatda ruxsat.
- */
-export async function dispatchStep(id: string, userId: string, step: DriverStep, note = DISPATCH_NOTE): Promise<DispatchResult> {
-  const cur = await db.trip.findUnique({ where: { id }, select: { status: true } });
-  if (!cur) return { error: "Reys topilmadi" };
-  const need = step === "loaded" ? "PLANNED" : step === "returned" ? "DELIVERED" : "ON_ROAD";
-  if (cur.status !== need) {
-    return { error: step === "loaded" ? "Reys allaqachon yuklangan" : step === "returned" ? "Avval «Yetkazdim» ni belgilang" : "Avval «Yo'lga chiqdim» ni belgilang" };
-  }
-  const r = step === "loaded" ? await tripLoaded(id, userId, note)
-    : step === "arrived" ? await tripArrived(id, userId, note)
-    : step === "unloading" ? await tripUnloading(id, userId, note)
-    : await tripReturned(id, userId, note);
-  if (r.error) return { error: r.error };
-  return { ok: true, orderId: r.orderId, changed: r.changed };
 }
 
 export const TRIP_FUEL_TYPES = ["DIESEL", "PETROL", "METHANE", "PROPANE"] as const;

@@ -2,13 +2,17 @@ import Link from "next/link";
 import { DateRangeBar } from "@/components/date-range-bar";
 import { Badge } from "@/components/ui";
 import { dateTime, isoDate } from "@/lib/format";
-import { minutesLabel, ORDER_LOGI, TRIP_PHASE, VEHICLE_LIVE, type Level, type OrderLogiStatus, type TripPhase, type VehicleLive } from "@/lib/logistics";
+import { minutesLabel, ORDER_LOGI, VEHICLE_LIVE, type Level, type OrderLogiStatus, type TripPhase, type VehicleLive } from "@/lib/logistics";
 
 /** Logistika sahifalari uchun umumiy belgilar — rang va nom `lib/logistics.ts` dan. */
 
+/**
+ * Reys holati: Ochiq / Yakunlandi / Bekor. Yo'l bosqichlari (yuklandi, yo'lda, obyektga keldi…) vebda ko'rsatilmaydi —
+ * haydovchilar ularni yuritmaydi, ish TTN orqali (2026-12-24). Bazadagi holatlar va mobil ilova o'zgarmagan.
+ */
 export function PhaseBadge({ phase }: { phase: TripPhase }) {
-  const p = TRIP_PHASE[phase];
-  return <Badge color={p.color}>{p.label}</Badge>;
+  if (phase === "CANCELLED") return <Badge color="red">Bekor qilindi</Badge>;
+  return phase === "DELIVERED" || phase === "CLOSED" ? <Badge color="green">Yakunlandi</Badge> : <Badge>Ochiq</Badge>;
 }
 
 export function OrderLogiBadge({ status, late, problem }: { status: OrderLogiStatus; late?: boolean; problem?: boolean }) {

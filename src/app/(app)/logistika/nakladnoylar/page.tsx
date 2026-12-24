@@ -10,11 +10,9 @@ import { SectionTabs } from "@/components/section-tabs";
 
 export const dynamic = "force-dynamic";
 
-const hm = (d: Date | null) => (d ? dateTime(d) : "—");
-
 /**
  * Nakladnoy moduli (TZ 10): raqam, mijoz, obyekt, transport, haydovchi, marka va miqdor,
- * yuklash/jo'nash/yetib borish vaqtlari, qabul qiluvchi, tasdiq, QR orqali tekshirish.
+ * qabul qiluvchi, tasdiq, QR orqali tekshirish.
  * Nakladnoy = reys (Trip.deliveryNoteNo) — chop etish va QR tekshiruv mavjud sahifalarda.
  */
 export default async function WaybillsPage({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string; q?: string }> }) {
@@ -41,7 +39,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
       <form className="mb-3"><input type="hidden" name="period" value={r.period} /><input name="q" aria-label="Qidirish" defaultValue={sp.q} placeholder="TTN, mijoz yoki davlat raqami…" className="h-9 w-72 rounded-lg border border-slate-200 px-3 text-sm" /></form>
       <Card padded={false}>
         <Table>
-          <thead><tr><Th>Sana</Th><Th>Mijoz / obyekt</Th><Th>Transport / haydovchi</Th><Th>Marka</Th><Th right>Miqdor</Th><Th>Yuklandi</Th><Th>Jo'nadi</Th><Th>Yetib keldi</Th><Th>Qabul qiluvchi</Th><Th>Tasdiq</Th><Th /></tr></thead>
+          <thead><tr><Th>Sana</Th><Th>Mijoz / obyekt</Th><Th>Transport / haydovchi</Th><Th>Marka</Th><Th right>Miqdor</Th><Th>Qabul qiluvchi</Th><Th>Tasdiq</Th><Th /></tr></thead>
           <tbody>
             {trips.length === 0 && <Empty text="Nakladnoy yo'q" icon={FileText} />}
             {trips.map((t) => {
@@ -54,9 +52,6 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                   <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td className="text-sm">{p?.name ?? "—"}</Td>
                   <Td right className="tabular">{qty(t.qtyM3)} {unitShort(p?.unit ?? "m3")}</Td>
-                  <Td className="text-xs tabular">{hm(t.loadedAt)}</Td>
-                  <Td className="text-xs tabular">{hm(t.departedAt)}</Td>
-                  <Td className="text-xs tabular">{hm(t.arrivedAt)}</Td>
                   <Td className="text-sm">{t.receiverName ?? "—"}</Td>
                   <Td>{t.status === "DELIVERED" ? (t.ecoStatus === "COMPLETED" ? <Badge color="green">imzo (ilova)</Badge> : <Badge color="green">qabul qilindi</Badge>) : <PhaseBadge phase={phase} />}</Td>
                   <Td>

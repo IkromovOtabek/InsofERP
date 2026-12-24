@@ -1,33 +1,18 @@
 import Link from "next/link";
 import {
-  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Coins, FileText, Gauge, Layers, Timer, Truck, Wrench,
+  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock, Coins, FileText, Gauge, Layers, Truck, Wrench,
 } from "lucide-react";
-import { logisticsDashboard, type DashOrder, type DashTrip } from "@/lib/logistics-dashboard";
-import { minutesLabel, TRIP_PHASE, VEHICLE_TYPE } from "@/lib/logistics";
+import { logisticsDashboard, type DashOrder } from "@/lib/logistics-dashboard";
+import { VEHICLE_TYPE } from "@/lib/logistics";
 import { date, dateTime, fmtNum, isoDate, money, moneyShort, qty } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, LinkButton, Progress, StatCard, Table, Td, Th, Tr } from "@/components/ui";
-import { FleetMap, type FleetTrip } from "./fleet-map";
 import { LevelDot, OrderLogiBadge, TripLink, unitShort, VehicleLiveBadge } from "../logistika/ui";
 
 /**
  * Logistika bosh sahifasi (Biton Logistika TZ, 3-bo'lim) — dispetcher va logistika rahbarining
- * bitta ekrani: bugungi reja, yo'ldagi mashinalar, kechikish, bo'sh transport, xarajat.
+ * bitta ekrani: bugungi reja, bo'sh transport, xarajat. Ish TTN orqali: yo'l bosqichlari va xarita olingan (2026-12-24).
  * Raqamlar — `logisticsDashboard()` dan; bu fayl faqat chizadi.
  */
-
-/** Faol reys → xarita komponentiga (client) beriladigan tayyor satr: sanalar ISO, bosqich va kechikish matn. */
-function toFleetTrip(t: DashTrip): FleetTrip {
-  const ph = TRIP_PHASE[t.phase];
-  return {
-    id: t.id, noteNo: t.noteNo, when: dateTime(t.at), plate: t.plate, driver: t.driver, driverPhone: t.driverPhone,
-    customer: t.customer, address: t.address,
-    phase: { label: ph.label, color: ph.color }, onRoad: t.status === "ON_ROAD" && !t.arrivedAt,
-    plannedAt: t.plannedAt ? t.plannedAt.toISOString() : null,
-    delay: t.delayMin == null ? { text: "—", level: null } : t.delayMin <= 0 ? { text: "o'z vaqtida", level: null } : { text: `+${minutesLabel(t.delayMin)}`, level: t.level },
-    openIssues: t.openIssues,
-    fix: t.fix ? { lat: t.fix.lat, lng: t.fix.lng, at: t.fix.at.toISOString(), etaMin: t.fix.etaMin, remainingKm: t.fix.remainingKm } : null,
-  };
-}
 
 /** Kun jadvali (TZ 13): soat o'qi 06:00–22:00, har zayavka — qator, reyslar — bo'laklar. */
 function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; isToday: boolean }) {
@@ -35,9 +20,6 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
   const pos = (d: Date) => Math.max(0, Math.min(100, (((d.getHours() - H0) * 60 + d.getMinutes()) / span) * 100));
   const hours = Array.from({ length: (H1 - H0) / 2 + 1 }, (_, i) => H0 + i * 2);
   const nowPct = pos(now);
-  const COLOR: Record<string, string> = {
-    ASSIGNED: "bg-slate-300", LOADED: "bg-blue-500", ON_ROAD: "bg-amber-500", ARRIVED: "bg-violet-500", UNLOADING: "bg-violet-500", DELIVERED: "bg-emerald-500", CLOSED: "bg-emerald-600",
-  };
   if (orders.length === 0) return <Empty text="Bu kunga dastavkali zayavka yo'q" />;
   return (
     <div className="overflow-x-auto">
@@ -73,7 +55,7 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
                   const l = pos(a), w = Math.max(1.2, pos(b) - l);
                   return (
                     <Link key={t.id} href={`/trips/${t.id}`} prefetch={false} title={`${dateTime(t.at)} · ${t.plate} · ${t.driver}`}
-                      className={`absolute top-1 h-4 rounded ${COLOR[t.phase] ?? "bg-slate-300"} ${t.level === "crit" ? "ring-2 ring-red-500" : t.level === "warn" ? "ring-2 ring-amber-400" : ""}`}
+                      className={`absolute top-1 h-4 rounded ${t.status === "DELIVERED" ? "bg-emerald-500" : "bg-blue-500"}`}
                       style={{ left: `${l}%`, width: `${w}%` }} />
                   );
                 })}
@@ -81,14 +63,14 @@ function Timeline({ orders, now, isToday }: { orders: DashOrder[]; now: Date; is
               </div>
               <div className="w-44 shrink-0 text-right">
                 {o.remaining > 0.001 && !["CANCELLED", "NEW"].includes(o.status)
-                  ? <Link href={`/trips/new?orderId=${o.id}`} className="text-xs font-medium text-blue-700 hover:underline">+ Reys</Link>
+                  ? <Link href="/logistika/ttn/new" className="text-xs font-medium text-blue-700 hover:underline">+ TTN</Link>
                   : <OrderLogiBadge status={o.status} />}
               </div>
             </div>
           ))}
         </div>
         <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500">
-          {[["bg-slate-300", "Yuklash kutilmoqda"], ["bg-blue-500", "Yuklandi"], ["bg-amber-500", "Yo'lda"], ["bg-violet-500", "Obyektda"], ["bg-emerald-500", "Yetkazildi"]].map(([c, l]) => (
+          {[["bg-blue-500", "Ochiq reys"], ["bg-emerald-500", "Yakunlangan reys"]].map(([c, l]) => (
             <span key={l} className="inline-flex items-center gap-1"><span className={`size-2.5 rounded-sm ${c}`} />{l}</span>
           ))}
           <span className="inline-flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm border border-dashed border-red-400" />Reyssiz reja</span>
@@ -106,10 +88,8 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
   const prev = new Date(d.day); prev.setDate(prev.getDate() - 1);
   const next = new Date(d.day); next.setDate(next.getDate() + 1);
   const link = (x: Date) => `/dashboard?view=logistics&date=${isoDate(x)}`;
-  const onTripOrLoading = d.vehicles.filter((v) => ["ON_TRIP", "LOADING", "ASSIGNED", "RETURNING"].includes(v.live)).length;
   const maxWeek = Math.max(1, ...d.week.map((w) => w.m3));
   const pumpFleet = d.vehicles.filter((v) => v.type === "PUMP" && v.live !== "INACTIVE");
-  const activeTrips = d.trips.filter((t) => ["PLANNED", "LOADED", "ON_ROAD"].includes(t.status)).map(toFleetTrip);
 
   return (
     <div className="space-y-5">
@@ -127,21 +107,15 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
         </div>
       </div>
 
-      {/* ── KPI (TZ 3-bo'lim: 9 ko'rsatkich) ── */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      {/* ── KPI (TZ 3-bo'lim: ) ── */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Bugungi reyslar" value={k.trips} hint={`reja ${qty(k.planM3)} m³`} icon={ClipboardList} tone="info" href="/trips" />
-        <StatCard label="Yo'ldagi transport" value={k.onRoad} hint={`${onTripOrLoading} band · ${k.totalVehicles} jami`} icon={Truck} tone="brand" href="/logistika/monitoring" />
         <StatCard label="Yakunlangan reyslar" value={k.done} hint={`${k.closed} tasi yopilgan`} icon={CheckCircle2} tone="success" href="/logistika/yetkazish" />
         <StatCard label="Kutayotgan buyurtmalar" value={k.waitingOrders} hint={k.waitingQty > 0 ? `${qty(k.waitingQty)} reysga berilmagan` : "hammasi biriktirilgan"} icon={Layers} tone={k.waitingOrders ? "warning" : "default"} href="/logistika/buyurtmalar?filter=waiting" />
-        <StatCard label="Kechikayotgan reyslar" value={k.late} hint={k.onTimePct != null ? `o'z vaqtida: ${k.onTimePct}%` : `chegara ${d.settings.lateWarnMin} daq`} icon={AlertTriangle} tone={k.late ? "danger" : "default"} href="/trips?status=ON_ROAD" />
         <StatCard label="Bo'sh transport" value={`${k.freeVehicles} / ${k.totalVehicles}`} hint="reysga biriktirilmagan" icon={Gauge} tone={k.freeVehicles ? "success" : "warning"} href="/logistika/transport" />
         <StatCard label="Bugungi beton" value={`${qty(k.concreteM3)} m³`} hint={k.pieceQty ? `+ ${fmtNum(k.pieceQty)} dona mahsulot` : `rejadan ${k.planM3 ? Math.round((k.concreteM3 / k.planM3) * 100) : 0}%`} icon={Truck} tone="brand" href="/logistika/yetkazish" />
         {showMoney && <StatCard label="Transport xarajati" value={moneyShort(k.cost)} hint={k.cost ? `yoqilg'i ${moneyShort(k.fuelCost)}` : "bugun kiritilmagan"} icon={Coins} href="/logistika/xarajatlar?period=day" />}
-        <StatCard label="O'rtacha yetkazish" value={minutesLabel(k.avgDeliveryMin)} hint="yuklashdan topshirishgacha" icon={Timer} href="/logistika/analitika" />
       </div>
-
-      {/* ── Faol reyslar: xarita + o'ng tomonda reysdagi mashinalar (bosilsa xaritada ko'rsatadi) ── */}
-      <FleetMap trips={activeTrips} isToday={d.isToday} gpsError={d.gpsError} />
 
       {/* ── Ogohlantirishlar ── */}
       <Card>
@@ -168,8 +142,8 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
         <Timeline orders={d.orders} now={now} isToday={d.isToday} />
       </Card>
 
-      {/* ── Transport + haydovchilar ── */}
-      <div className="grid gap-5 xl:grid-cols-2 [&>*]:min-w-0">
+      {/* ── Transport ── */}
+      <div>
         <Card padded={false}>
           <div className="px-5 pt-5"><CardHeader title="Transport holati" info="Bandlik — smena ichida yuklashdan qaytishgacha o'tgan vaqt" icon={Wrench}
             action={<Link href="/logistika/transport" className="text-sm text-slate-500 hover:text-slate-900">Transport →</Link>} /></div>
@@ -192,25 +166,6 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
           </Table>
         </Card>
 
-        <Card padded={false}>
-          <div className="px-5 pt-5"><CardHeader title="Haydovchilar (bugun)" icon={Truck} action={<Link href="/logistika/haydovchilar" className="text-sm text-slate-500 hover:text-slate-900">Haydovchilar →</Link>} /></div>
-          <Table>
-            <thead><tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Hajm</Th><Th right>O'rt. vaqt</Th><Th right>Kechikish</Th><Th right>Muammo</Th></tr></thead>
-            <tbody>
-              {d.drivers.length === 0 && <Empty text="Bugun reys yo'q" />}
-              {d.drivers.map((x) => (
-                <Tr key={x.id}>
-                  <Td><Link href={`/logistika/haydovchilar/${x.id}`} className="font-medium hover:underline">{x.name}</Link>{x.active && <span className="ml-1.5 text-xs text-amber-700">· yo'lda</span>}</Td>
-                  <Td right className="tabular">{x.trips}</Td>
-                  <Td right className="tabular">{qty(x.qty)}</Td>
-                  <Td right className="tabular">{minutesLabel(x.avgMin)}</Td>
-                  <Td right className={x.late ? "font-medium text-amber-700" : "text-slate-400"}>{x.late}</Td>
-                  <Td right className={x.issues ? "font-medium text-red-700" : "text-slate-400"}>{x.issues}</Td>
-                </Tr>
-              ))}
-            </tbody>
-          </Table>
-        </Card>
       </div>
 
       {/* ── Tendensiya + nasoslar ── */}

@@ -6,15 +6,10 @@ import { CustomerName } from "@/components/customer-name";
 import { dateTime, qty } from "@/lib/format";
 import { unitLabel, soleUnit } from "@/lib/unit";
 import { BackLink, Badge, Empty, LinkButton, PageHeader, Table, Td, Th, Tr, Tabs } from "@/components/ui";
-import { TRIP_STATUS } from "./status";
-import { tripPhase, VEHICLE_TYPE } from "@/lib/logistics";
+import { ACTIVE_TRIP, tripPhase, VEHICLE_TYPE } from "@/lib/logistics";
 import { tripLine } from "@/lib/trips";
 import { PhaseBadge } from "../logistika/ui";
-import { ecoEnabled } from "@/lib/eco/client";
-import { ecoLabel } from "@/lib/eco/labels";
-import { LiveDrivers } from "./live-drivers";
 import { DriverList, DriverTrips } from "./driver-history";
-import type { TripStatus } from "@/generated/prisma";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { cancelTrip } from "./actions";
@@ -28,13 +23,15 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
   // Rejalashtirilgan (yuklanmagan) reysni ro'yxatdan o'chirish — ruxsatlar daraxti bo'yicha (trips → cancel)
   const canCancel = canDo(s, "trips", "cancel");
   const newBtn = canCreate ? <LinkButton href="/trips/new"><Plus size={16} /> Reys</LinkButton> : undefined;
-  const eco = ecoEnabled();
+  // Yo'l bosqichlari yuritilmaydi: faqat ochiq / yakunlangan. Eski havolalar (?status=ON_ROAD…) ham shu ikkisiga tushadi
+  const group = !status ? "" : ["ochiq", "PLANNED", "LOADED", "ON_ROAD"].includes(status) ? "ochiq" : ["yakun", "DELIVERED"].includes(status) ? "yakun" : "";
   // "Tarix" — holat emas, alohida ko'rinish: haydovchilar ro'yxati va ularning butun tarixi
   const history = status === "tarix";
   const tabItems = [
     { key: "", label: "Hammasi", href: "/trips" },
     // Bekor qilingan reys bazadan o'chiriladi (`lib/purge-cancelled.ts`) — uning tabi yo'q
-    ...Object.entries(TRIP_STATUS).filter(([k]) => k !== "CANCELLED").map(([k, v]) => ({ key: k, label: v.label, href: `/trips?status=${k}` })),
+    { key: "ochiq", label: "Ochiq", href: "/trips?status=ochiq" },
+    { key: "yakun", label: "Yakunlangan", href: "/trips?status=yakun" },
     { key: "tarix", label: "Tarix", href: "/trips?status=tarix", icon: History },
   ];
 
@@ -59,7 +56,7 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
 
   const trips = await db.trip.findMany({
     where: {
-      ...(status && status in TRIP_STATUS ? { status: status as TripStatus } : {}),
+      ...(group === "ochiq" ? { status: { in: ACTIVE_TRIP } } : group === "yakun" ? { status: "DELIVERED" } : {}),
       ...(q ? { OR: [{ deliveryNoteNo: { contains: q, mode: "insensitive" } }, { ttn: { contains: q, mode: "insensitive" } }] } : {}),
     },
     orderBy: { createdAt: "desc" }, take: 200,
@@ -70,19 +67,16 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
   return (
     <div>
       <PageHeader title="Reyslar" action={newBtn} />
-      {eco && <LiveDrivers />}
-      <Tabs current={status ?? ""} items={tabItems} />
+      <Tabs current={group} items={tabItems} />
       <Table>
-        <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Texnika</Th><Th>Haydovchi</Th><Th right>Miqdor</Th><Th>Bosqich</Th>{eco && <Th>ECO</Th>}{canCancel && <Th />}</tr></thead>
+        <thead><tr><Th>Sana</Th><Th>Mijoz</Th><Th>Texnika</Th><Th>Haydovchi</Th><Th right>Miqdor</Th><Th>Holat</Th>{canCancel && <Th />}</tr></thead>
         <tbody>
           {trips.length === 0 && <Empty text="Reyslar yo'q" />}
           {trips.map((t) => (
             <Tr key={t.id}>
               <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(t.createdAt)}</Link>{t.ttn && <div className="text-xs text-slate-500 tabular">TTN {t.ttn}</div>}</Td>
               <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td><Td className="whitespace-nowrap">{t.vehicle.plate}<div className="text-xs text-slate-500">{VEHICLE_TYPE[t.vehicle.type] ?? t.vehicle.type}</div></Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{(() => { const l = tripLine(t.order.items, t.vehicle.type, t.productId); const u = "error" in l ? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 }))) : l.unit; return u ? `${qty(t.qtyM3)} ${unitLabel(u)}` : qty(t.qtyM3); })()}</Td>
-              {/* TZ bosqichi (obyektga keldi / tushirilmoqda / yopildi — vaqt belgilaridan) */}
               <Td><PhaseBadge phase={tripPhase(t)} />{t.issues.length > 0 && <div><Badge color="red">muammo</Badge></div>}</Td>
-              {eco && <Td>{(() => { const st = ecoLabel(t.ecoStatus); return st ? <Badge color={st.color}>{st.label}</Badge> : t.ecoError ? <Badge color="red">xato</Badge> : <span className="text-xs text-slate-400">—</span>; })()}</Td>}
               {canCancel && <Td>{t.status === "PLANNED" && (
                 <ConfirmButton action={cancelTrip.bind(null, t.id)} label="" title="O'chirish" icon={<Trash2 size={14} />} reason="optional" okText="O'chirildi"
                   question={`${dateTime(t.createdAt)} · ${t.vehicle.plate} reysi o'chirilsinmi? Haydovchiga xabar boradi`} className="h-7 px-1.5" />

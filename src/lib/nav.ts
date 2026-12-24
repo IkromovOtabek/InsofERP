@@ -96,13 +96,14 @@ export const NAV: NavItem[] = [
   // ma'lumot va ECO ilovasi o'zgarmagan: havola, bildirishnoma yoki Logistika sozlamalari → «Arxivlangan bo'limlar» dan ochiladi
   { href: "/trips",                 label: "Reyslar",            roles: ["LOGISTICS", "PRODUCTION", "SUPERVISOR", "MECHANIC", "DISPATCHER"], group: "Logistika", hidden: true },
   { href: "/logistika/kalendar",    label: "Dispetcher kalendari", roles: LOGI, group: "Logistika", hidden: true },
-  // Dispetcher kabineti — faqat haydovchilar va transport (kartochka, holat, texnik xizmat, ECO ilovasi)
+  // Dispetcher kabineti — transport (kartochka, holat, texnik xizmat, ECO ilovasi)
   { href: "/logistika/transport",   label: "Transport",          roles: [...LOGI, "MECHANIC", "DISPATCHER"], group: "Logistika" },
   // Texnika holati varag'i (Excel «avtomobillar texnik holati»): soz / nosoz, sabab, chop etish (`lib/tech-sheet.ts`)
   { href: "/logistika/tex-sozlik",  label: "Tex sozlik",         roles: [...LOGI, "MECHANIC", "DISPATCHER"], group: "Logistika" },
   // Mexanik so'rovlari ("Kirim"): mexanik pul so'raydi → ish boshqaruvchi tasdiqlaydi → kassa beradi (`lib/mechanic-requests.ts`)
   { href: "/mexanik-sorovlar",      label: "Mexanik so'rovlari", roles: ["MECHANIC", "SUPERVISOR", "CASHIER"], group: "Logistika", hidden: true },
-  { href: "/logistika/haydovchilar", label: "Haydovchilar",      roles: [...LOGI, "DISPATCHER"], group: "Logistika" },
+  // Arxiv (2026-12-24): menyudan olindi. Guvohnoma va login — haydovchi kartasida (Transport ro'yxatidagi ismdan ham ochiladi)
+  { href: "/logistika/haydovchilar", label: "Haydovchilar",      roles: [...LOGI, "DISPATCHER"], group: "Logistika", hidden: true },
   // Haydovchilar tabeli: yetkazilgan reyslar o'zi tushadi, dispetcher narx qo'yadi → Ish haqi (`lib/driver-trip-pay.ts`)
   // Ish boshqaruvchi reys haqini tasdiqlaydi, buxgalter oylikka tushadiganini ko'radi
   { href: "/logistika/tabel",       label: "Haydovchilar tabeli", roles: [...LOGI, "DISPATCHER", "SUPERVISOR", "ACCOUNTING"], group: "Logistika" },

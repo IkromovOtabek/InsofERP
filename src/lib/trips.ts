@@ -418,8 +418,8 @@ export async function tripDelivered(id: string, userId: string, receiverName: st
 export const TRIP_AUTO_COMPLETE = true;
 
 /** Reysni bir yo'la yetkazib yopadi; yuklanmasa (qoldiq yetmasa, bosh to'lov yo'q…) — sababi, reys rejada qoladi. */
-export async function autoCompleteTrip(id: string, userId: string): Promise<string | null> {
-  const d = await tripDelivered(id, userId, "—", "Avtomatik: reys ochilganda yetkazildi");
+export async function autoCompleteTrip(id: string, userId: string, note = "Avtomatik: reys ochilganda yetkazildi"): Promise<string | null> {
+  const d = await tripDelivered(id, userId, "—", note);
   if (d.error) return d.error;
   const c = await tripClosed(id, userId);
   return c.error ?? null;

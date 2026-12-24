@@ -8,8 +8,8 @@ import { db } from "@/lib/db";
 import { requireAction, requireSession } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { parseForm, zStr, zOpt, type ActionState } from "@/lib/action";
-import { autoCompleteTrip, createTrip as createTripDomain, ECO_EDITABLE, TRIP_AUTO_COMPLETE, hideExternalCar, reportTripIssue, resolveTripIssue, revertTripLoad, setTripTtn, tripCancelled, tripClosed, tripLoaded, tripPickup, updatePlannedTrip, type DeliveryQty, type TripEditInput } from "@/lib/trips";
-import { addTripCostRecord, dispatchDelivered, dispatchOnRoad, dispatchStep, DRIVER_STEPS, type DriverStep } from "@/lib/trip-dispatch";
+import { autoCompleteTrip, createTrip as createTripDomain, ECO_EDITABLE, TRIP_AUTO_COMPLETE, hideExternalCar, reportTripIssue, resolveTripIssue, revertTripLoad, setTripTtn, tripCancelled, tripClosed, tripPickup, updatePlannedTrip, type DeliveryQty, type TripEditInput } from "@/lib/trips";
+import { addTripCostRecord } from "@/lib/trip-dispatch";
 import type { TripIssueKind } from "@/generated/prisma";
 import { pushTripStatus, pushTripToEco, pullTripFromEco } from "@/lib/eco/sync";
 import { ecoEnabled } from "@/lib/eco/client";
@@ -195,65 +195,27 @@ export async function hideExternalVehicle(id: string): Promise<ActionState> {
   return { ok: true };
 }
 
-// Yo'l bosqichlarini odatda haydovchi o'z ilovasidan belgilaydi (`lib/mobile/actions.ts`), ECO webhook'i ham
-// shu yo'ldan keladi. Haydovchida ilova bo'lmasa (hozircha — hammasida) dispetcher reys kartasidagi «Haydovchi o'rniga»
-// blokidan uning hamma tugmasini bosadi: yukladim → yo'lga chiqdim → yetib keldim → tushirishni boshladim → yetkazdim →
-// zavodga qaytdim. Auditda "dispetcher belgiladi" bo'lib qoladi; qoidalar — `lib/trip-dispatch.ts` (mobil ham).
+// Yo'l bosqichlari vebda yuritilmaydi (2026-12-24): ish TTN orqali, ochiq reys bitta «Reysni yakunlash» bilan yopiladi.
+// Mobil ilova va ECO webhook'idagi bosqichlar o'z holicha (`lib/mobile/actions.ts`, `lib/trip-dispatch.ts`).
 
 /** Haydovchi o'rniga bosish: `trips → driver` (logistika, dispetcher) yoki eski `move` ruxsati. */
 async function requireDriverStand() {
   try { return await requireAction("trips", "driver"); } catch { return requireAction("trips", "move"); }
 }
 
-const STEP_ECO = { loaded: "LOADING", arrived: "ARRIVED", unloading: "UNLOADING" } as const;
-
-/** «Yukladim», «Yetib keldim», «Tushirishni boshladim», «Zavodga qaytdim» — haydovchi o'rniga. */
-export async function driverStep(id: string, step: DriverStep): Promise<ActionState> {
-  const s = await requireDriverStand();
-  if (!(DRIVER_STEPS as readonly string[]).includes(step)) return { error: "Bosqich noto'g'ri" };
-  const r = await dispatchStep(id, s.userId, step);
-  if ("error" in r) return { error: r.error };
-  const eco = step === "returned" ? null : STEP_ECO[step];
-  if (r.changed && eco && ecoEnabled()) after(() => pushTripStatus(id, eco));
-  refresh(id, r.orderId);
-  if (step === "loaded") revalidatePath("/stock");
-  return { ok: true };
-}
-
-/** PLANNED → LOADED: mikser zavodda yuklandi, tayyor beton skladdan chiqadi (SHIPMENT). Ishlab chiqarish tasdiqlaydi. */
-export async function markLoaded(id: string): Promise<ActionState> {
-  const s = await requireAction("trips", "load");
-  const r = await tripLoaded(id, s.userId);
-  if (r.changed && ecoEnabled()) after(() => pushTripStatus(id, "LOADING"));
-  refresh(id, r.orderId); revalidatePath("/stock");
-  if (r.error) return { error: r.error };
-  return { ok: true };
-}
-
-/** LOADED → ON_ROAD — «Yo'lga chiqdim» haydovchi o'rniga. Qoida — `lib/trip-dispatch.ts` (mobil ham). */
-export async function markOnRoad(id: string): Promise<ActionState> {
-  const s = await requireDriverStand();
-  const r = await dispatchOnRoad(id, s.userId);
-  if ("error" in r) return { error: r.error };
-  if (r.changed && ecoEnabled()) after(() => pushTripStatus(id, "EN_ROUTE"));
-  refresh(id, r.orderId);
-  return { ok: true };
-}
-
 /**
- * LOADED / ON_ROAD → DELIVERED — «Yetkazdim» haydovchi o'rniga: qabul qilgan kishi, miqdorlar, mikser aylantirish soni.
- * Keyin klient shu mashinaning Hisob varag'ini reys qatori tahriri bilan ochadi (km, baraban soati, zapravka, haq).
+ * Ochiq reysni yakunlash — «Yangi reys» dagi avtomatik yetkazish o'tmaganda (qoldiq yetmagan va h.k.) yoki eski ochiq reysda.
+ * Yo'l bosqichlari so'ralmaydi (2026-12-24): sklad chiqimi, zayavka holati va tabel oddiy yetkazishdagi kabi yoziladi.
  */
-export async function markDelivered(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireDriverStand();
-  const receiverName = String(fd.get("receiverName") ?? "").trim();
-  const q = { ...qtyFrom(fd), drumTurns: numOrNull(fd.get("drumTurns")), workHours: numOrNull(fd.get("workHours")) };
-  // Haydovchi ilovasi shu reysda ulangan bo'lsa — reysga muammo yoziladi (`dispatchDelivered`), hal qilinmaguncha yopilmaydi
-  const r = await dispatchDelivered(id, s.userId, receiverName, q);
-  if ("error" in r) return { error: r.error };
-  if (ecoEnabled()) after(() => pushTripStatus(id, "COMPLETED", { note: `Qabul qildi: ${receiverName}`, acceptedM3: q.acceptedQty ?? undefined }));
-  refresh(id, r.orderId); revalidatePath("/stock");
-  return { ok: true };
+export async function finishTrip(id: string): Promise<ActionState> {
+  let s;
+  try { s = await requireDriverStand(); } catch { s = await requireAction("trips", "create"); }
+  const fail = await autoCompleteTrip(id, s.userId, "Reys yakunlandi (veb)");
+  const t = await db.trip.findUnique({ where: { id }, select: { orderId: true } });
+  if (t) refresh(id, t.orderId);
+  revalidatePath("/stock");
+  if (!fail && ecoEnabled()) after(() => pushTripStatus(id, "COMPLETED"));
+  return fail ? { error: fail } : { ok: true };
 }
 
 const pickupSchema = z.object({
