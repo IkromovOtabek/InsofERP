@@ -199,9 +199,10 @@ export function AdvanceEditor({ id, lines, recipients, month, months }: {
             {withGroups(rows).map(({ r, head }, i) => (
               <Fragment key={r.id}>
                 {head && <tr><td colSpan={cols} className="border-b border-slate-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{r.groupLabel}</td></tr>}
-                <tr className="group">
-                  <td className="border-r border-b border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
-                  <td className="border-r border-b border-slate-200 px-2 py-0.5"><div className="truncate font-medium text-slate-900">{r.fullName}</div><div className="truncate text-[11px] text-slate-500">{r.position}</div></td>
+                {/* Summa yozilayotgan qator ajralib turadi — qo'shni xodimga yozib yuborilmasin */}
+                <tr className="group focus-within:bg-brand-100">
+                  <td className="border-r border-b border-slate-200 px-1 text-center text-slate-500 group-focus-within:font-bold group-focus-within:text-slate-900">{i + 1}</td>
+                  <td className="border-r border-b border-slate-200 px-2 py-0.5"><div className="truncate font-medium text-slate-900 group-focus-within:font-bold">{r.fullName}</div><div className="truncate text-[11px] text-slate-500">{r.position}</div></td>
                   {calc && <td className="border-r border-b border-slate-200 px-2 text-right">{r.earned ? fmtNum(r.earned) : "—"}</td>}
                   {calc && (
                     <td className="border-r border-b border-slate-200 px-2 text-right">
@@ -234,7 +235,8 @@ export function AdvanceEditor({ id, lines, recipients, month, months }: {
         </table>
       </div>
       {sendOpen && (
-        <SendDialog recipients={recipients} count={count} total={total} onClose={() => setSendOpen(false)}
+        <SendDialog recipients={recipients} total={total} onClose={() => setSendOpen(false)}
+          people={lines.map((l) => ({ id: l.id, fullName: l.fullName, groupLabel: l.groupLabel, sum: toNum(vals[l.id] ?? "") })).filter((l) => l.sum > 0)}
           onSend={async (recipientId, note) => {
             const r = await sendAdvanceSheetAction(id, recipientId, items(), note);
             if (r?.error) return r.error;
@@ -246,12 +248,15 @@ export function AdvanceEditor({ id, lines, recipients, month, months }: {
   );
 }
 
-function SendDialog({ recipients, count, total, onClose, onSend }: {
-  recipients: { id: string; fullName: string; role: string }[]; count: number; total: number; onClose: () => void;
+function SendDialog({ recipients, people, total, onClose, onSend }: {
+  recipients: { id: string; fullName: string; role: string }[]; total: number; onClose: () => void;
+  /** Avans yozilgan xodimlar — jo'natishdan oldin ism va summa ko'zdan kechiriladi */
+  people: { id: string; fullName: string; groupLabel: string; sum: number }[];
   onSend: (recipientId: string, note: string) => Promise<string | null>;
 }) {
   const [to, setTo] = useState("");
   const [note, setNote] = useState("");
+  const [checked, setChecked] = useState(false);
   const [err, setErr] = useState("");
   const [pending, run] = useTransition();
   useEffect(() => {
@@ -262,14 +267,36 @@ function SendDialog({ recipients, count, total, onClose, onSend }: {
   return createPortal((
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
       <form role="dialog" aria-label="Avansni jo'natish" onMouseDown={(e) => e.stopPropagation()}
-        onSubmit={(e) => { e.preventDefault(); if (!to) { setErr("Kimga jo'natilishini tanlang"); return; } run(async () => { const r = await onSend(to, note); if (r) setErr(r); }); }}
-        className="w-full max-w-md space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
+        onSubmit={(e) => { e.preventDefault(); if (!to) { setErr("Kimga jo'natilishini tanlang"); return; } if (!checked) { setErr("Ro'yxatni tekshirib, belgilang"); return; } run(async () => { const r = await onSend(to, note); if (r) setErr(r); }); }}
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold tracking-tight">Avansni jo&apos;natish</h2>
-            <p className="text-sm text-slate-600">{count} xodim · <b className="text-slate-900">{money(total)}</b> — saqlanadi va jo&apos;natiladi</p>
+            <p className="text-sm text-slate-600">{people.length} xodim · <b className="text-slate-900">{money(total)}</b> — saqlanadi va jo&apos;natiladi</p>
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={18} /></button>
+        </div>
+        <div className="space-y-2">
+          <div className="max-h-64 overflow-auto rounded-md border border-slate-300">
+            <table className="w-full border-separate border-spacing-0 text-[13px] tabular text-slate-800">
+              <tbody>
+                {withGroups(people).map(({ r, head }, i) => (
+                  <Fragment key={r.id}>
+                    {head && <tr><td colSpan={3} className="border-b border-slate-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">{r.groupLabel}</td></tr>}
+                    <tr>
+                      <td className="w-9 border-b border-slate-200 px-1 text-center text-slate-500">{i + 1}</td>
+                      <td className="border-b border-slate-200 px-2 py-1 font-medium text-slate-900">{r.fullName}</td>
+                      <td className="border-b border-slate-200 px-2 py-1 text-right font-semibold whitespace-nowrap">{fmtNum(r.sum)}</td>
+                    </tr>
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-800">
+            <input type="checkbox" checked={checked} onChange={(e) => { setChecked(e.target.checked); setErr(""); }} className="h-4 w-4 rounded border-slate-300" />
+            Ism va summalarni tekshirdim
+          </label>
         </div>
         <Field label="Kimga (avansni beradigan xodim)" hint="Ro'yxatda — kassadan pul bera oladigan xodimlar. Unga bildirishnoma boradi, u har xodimga «Berildi» belgilaydi">
           <Select value={to} onChange={(e) => setTo(e.target.value)} required autoFocus>
@@ -282,7 +309,7 @@ function SendDialog({ recipients, count, total, onClose, onSend }: {
         <FormError error={err} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>Bekor qilish</Button>
-          <Button disabled={pending || !recipients.length}><Send size={16} /> {pending ? "Jo'natilmoqda…" : "Jo'natish"}</Button>
+          <Button disabled={pending || !recipients.length || !checked}><Send size={16} /> {pending ? "Jo'natilmoqda…" : "Jo'natish"}</Button>
         </div>
       </form>
     </div>
@@ -312,6 +339,11 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
     const t = q.trim().toLowerCase();
     return act.filter((l) => !t || l.fullName.toLowerCase().includes(t) || l.groupLabel.toLowerCase().includes(t));
   }, [act, q]);
+  // Varaqada bor, lekin avansi yozilmagan — jadvalda ko'rinmaydi, qidirilganda aytiladi
+  const noSum = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t.length < 2 ? [] : lines.filter((l) => !(l.amount > 0) && l.fullName.toLowerCase().includes(t));
+  }, [lines, q]);
   const cashless = acc === NO_CASH;
   const give = async (ids: string[] | null, key: string) => {
     if (!acc) { setState({ error: "Qaysi kassadan berilishini tanlang" }); return; }
@@ -353,6 +385,11 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-slate-400" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Xodim yoki guruh" className="h-9 w-64 pl-8" />
         </label>
+        {noSum.length > 0 && (
+          <span className="text-sm text-amber-800">
+            Varaqada bor, avans yozilmagan: <b>{noSum.slice(0, 5).map((l) => l.fullName).join(", ")}</b>{noSum.length > 5 ? ` va yana ${noSum.length - 5} xodim` : ""}
+          </span>
+        )}
       </div>
       <FormError error={state?.error} />
       <FormSuccess text={state?.ok ? state.note : undefined} />
@@ -418,7 +455,7 @@ export function AdvanceLines({ id, lines, accounts, canGive }: {
                 </tr>
               </Fragment>
             ))}
-            {rows.length === 0 && <tr><td colSpan={span} className="px-3 py-8 text-center text-slate-500">Avans yozilgan xodim yo&apos;q</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={span} className="px-3 py-8 text-center text-slate-500">{q.trim() && act.length ? "Avans yozilganlar orasida topilmadi" : "Avans yozilgan xodim yo'q"}</td></tr>}
           </tbody>
           <tfoot className="sticky bottom-0 z-20 font-semibold text-slate-900">
             <tr>
