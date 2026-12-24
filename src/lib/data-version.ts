@@ -16,6 +16,7 @@ import { db } from "./db";
  */
 const NOISE = [
   "VisitLog", "InputMemory", "Notification", "TripPosition", "MobileDevice", "TelegramLinkCode",
+  "CameraAgent", // kamera dasturining «aloqada» belgisi — Kameralar sahifasi holatni o'zi so'raydi
   "FmsAccount", "FmsDevice", // GPS qurilmalar joyi har 30 soniyada — xaritaning o'z so'rovi bor
   "PasswordResetCode", "SmsLog", "SmmVideoJob", "CompanySettings", "_prisma_migrations",
   "OneCConfig", // har 5 daqiqalik solishtirish belgisi (`syncedAt`)

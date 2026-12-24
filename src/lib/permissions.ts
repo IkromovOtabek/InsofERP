@@ -251,6 +251,9 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "advance_delete", label: "Avans varaqasini o'chirish", roles: [], hint: "Kassadan pul chiqmagan varaqa (qoralama, jo'natilgan, bekor qilingan, kassasiz qo'lda avans) butunlay o'chadi — Amallar tarixida qoladi. Odatda direktor" },
     { key: "advance", label: "Avans varaqasi — tuzish, saqlash va jo'natish", roles: ["SECRETARY", "HR", "ACCOUNTING"], hint: "Ish haqi → Avans: oy boshidan bugungacha ishlagani, avansni qo'lda yozish; jo'natilgan xodim (kassa huquqi bilan) «Berildi» belgilaydi — kassadan chiqim" },
   ],
+  kamera: [
+    { key: "settings", label: "Kameralarni ulash va sozlash", roles: [], explicit: true, hint: "Zavod kompyuteriga dastur o'rnatish fayli, kamera nomi, tartibi va yashirish. Odatda faqat direktor" },
+  ],
   "bi-tahlil": [
     // Debitorka / kreditorka varag'idagi qo'lda amallar (`lib/opening-balances.ts → canEnterDebts`). «Boshlang'ich qoldiqlar»ni
     // yozish huquqi ham beradi (bir mexanizm), shu sabab buxgalteriyada ikkalasi yopilsagina yopiladi

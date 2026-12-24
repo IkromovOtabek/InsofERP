@@ -239,6 +239,8 @@ export const NAV: NavItem[] = [
   // Har band o'z sahifasiga ruxsat ham beradi (eng uzun yo'l). Direktor menyusida yo'q — Ruxsatlar daraxti tartibiga ta'sir qilmaydi
   ...SUPERVISOR_FIN.map((c): NavItem => ({ href: c.href, label: c.label, roles: SUPERVISOR_FIN_ROLES, group: "Moliya", menuFor: ["SUPERVISOR"] })),
   // Insof ECO ilovasida ro'yxatdan o'tgan hamma (tadbirkor, quruvchi, haydovchi) — faqat direktor
+  // Zavod kameralari: sukut — faqat direktor, boshqalarga Ruxsatlar → «Kameralar» (`kamera`) orqali beriladi
+  { href: "/kameralar",   label: "Kameralar",          roles: ["DIRECTOR"], group: "Boshqaruv" },
   { href: "/ilova-foydalanuvchilari", label: "Ilova foydalanuvchilari", roles: ["DIRECTOR"], group: "Boshqaruv" },
   { href: "/settings",    label: "Sozlamalar",         roles: ["DIRECTOR"], group: "Boshqaruv" },
   // Telegram bot (ulash kodi, ulangan chatlar, savollar jurnali) — Sozlamalarda tab; direktor menyusida alohida band yo'q.
@@ -400,6 +402,7 @@ export const MODULES: { key: string; label: string; prefixes: string[] }[] = [
   { key: "moliya",    label: "Kreditlar va qarzlar",  prefixes: ["/moliya"] },
   { key: "employees", label: "Xodimlar / kadr",       prefixes: ["/employees", "/otdel-kadr", "/settings/davomat", "/settings/ish-tartibi"] },
   { key: "payroll",   label: "Ish haqi",              prefixes: ["/ish-haqi"] },
+  { key: "kamera",    label: "Kameralar",             prefixes: ["/kameralar"] },
   { key: "vazifalar", label: "Vazifalar",             prefixes: ["/vazifalar"] },
   { key: "bi-tahlil", label: "BI tahlil",             prefixes: ["/bi-tahlil", "/settings/telegram-bot"] },
   // Sozlamalar ostidagi yagona modul: boshlang'ich qoldiqlar pulga ta'sir qiladi — direktor yopa/ocha olsin

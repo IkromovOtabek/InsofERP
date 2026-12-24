@@ -6104,3 +6104,38 @@ model OneCDoc {
   @@unique([source, sourceId])
   @@index([status, date])
 }
+
+/// Kameralar: zavod tarmog'idagi «Insof Kamera» dasturi (`src/kamera/insof-kamera.mjs`). Videoregistratorga shu dastur ulanadi,
+/// ERP'ga o'zi chiqadi. Registrator login/paroli bu yerda SAQLANMAYDI — faqat zavod kompyuterida.
+model CameraAgent {
+  id         String    @id @default(cuid())
+  name       String
+  /// Dastur kaliti sha256 — ochiq kalit faqat o'rnatish faylida
+  keyHash    String    @unique
+  active     Boolean   @default(true)
+  version    String?
+  platform   String?
+  /// Oxirgi topilgan videoregistratorlar: [{ id, brand, model, host, error, channels }]
+  recorders  Json?
+  lastSeenAt DateTime?
+  createdAt  DateTime  @default(now())
+  disabledAt DateTime?
+  cameras    Camera[]
+}
+
+/// Kamera (registrator kanali). Ro'yxatni dastur yuboradi; nom, tartib va yashirish — ERP'da.
+model Camera {
+  id         String      @id @default(cuid())
+  agentId    String
+  agent      CameraAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  /// Dasturdagi doimiy belgi: `<registrator>:<kanal>`
+  ref        String
+  /// Registratordagi nom; `name` — ERP'da berilgan nom (ustun)
+  sourceName String
+  name       String?
+  sort       Int         @default(0)
+  hidden     Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+
+  @@unique([agentId, ref])
+}

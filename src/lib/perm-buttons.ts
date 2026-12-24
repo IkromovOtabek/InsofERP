@@ -112,6 +112,10 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "yetkazuvchilar", label: "Yetkazuvchilar", paths: ["/suppliers"], actions: ["suppliers"] },
     { key: "dispetcher", label: "Dispetcher ombori", paths: ["/stock/dispetcher"], actions: ["dispatch"] },
   ],
+  kamera: [
+    { key: "jonli", label: "Jonli ko'rish", paths: ["/kameralar"], actions: [] },
+    { key: "sozlash", label: "Kameralarni ulash", paths: ["/kameralar/ulash"], actions: ["settings"] },
+  ],
   taminot: [
     { key: "zayavkalar", label: "Ta'minot zayavkalari", paths: ["/taminot"], actions: ["write"] },
   ],

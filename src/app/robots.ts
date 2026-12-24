@@ -35,6 +35,7 @@ export default function robots(): MetadataRoute.Robots {
         "/bi-tahlil",
         "/qollanma",
         "/settings",
+        "/kameralar",
         "/mening-reyslarim",
         "/mening-topshiriqlarim",
         "/hisobim",
