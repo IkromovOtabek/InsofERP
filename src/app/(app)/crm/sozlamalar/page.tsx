@@ -174,7 +174,7 @@ async function CallAiCard({ enabled, telegram, live, liveOpts, report, reportHou
   enabled: boolean; telegram: boolean; live: boolean; liveOpts: { subtitles: boolean; prices: boolean; tips: boolean }; report: boolean; reportHour: number; minTalk: number; from: Date | null;
 }) {
   const { callAiReady } = await import("@/lib/crm/call-ai");
-  const { sttProvider } = await import("@/lib/telegram/stt");
+  const { sttProvider, sttNoBalance, STT_BALANCE_TEXT } = await import("@/lib/telegram/stt");
   const ready = callAiReady();
   const stt = sttProvider();
   const counts = enabled ? await db.crmCall.groupBy({ by: ["aiStatus"], where: { aiStatus: { not: null } }, _count: { _all: true } }) : [];
@@ -188,6 +188,7 @@ async function CallAiCard({ enabled, telegram, live, liveOpts, report, reportHou
           Ovozni matnga o&apos;girish: <b>{stt === "mohir" ? "UzbekVoiceAI" : stt === "groq" ? "Groq Whisper" : stt === "openai" ? "OpenAI" : "sozlanmagan"}</b>
           {" · "}Tahlil: <b>{process.env.ANTHROPIC_API_KEY ? "Claude" : "sozlanmagan"}</b>
         </p>
+        {sttNoBalance() && <p className="font-medium text-red-700">{STT_BALANCE_TEXT}. To&apos;ldirilgach oxirgi 2 kundagi qo&apos;ng&apos;iroqlar o&apos;zi tahlil qilinadi.</p>}
         {!ready && <p className="text-amber-700">Yoqish uchun korxona sozlamasida <code>ANTHROPIC_API_KEY</code> va STT kaliti (<code>MOHIR_API_KEY</code> — o&apos;zbek tili uchun eng aniq, yoki <code>GROQ_API_KEY</code> / <code>OPENAI_API_KEY</code>) bo&apos;lishi kerak.</p>}
         {enabled && <p className="text-slate-600">Tayyor: <b>{n("DONE")}</b> · navbatda/ishlanmoqda: <b>{n("PROCESSING")}</b> · xato: <b>{n("FAILED")}</b> · o&apos;tkazildi: <b>{n("SKIPPED")}</b></p>}
         <CallAiForm enabled={enabled} telegram={telegram} live={live} liveOpts={liveOpts} report={report} reportHour={reportHour} minTalk={minTalk} ready={ready} />

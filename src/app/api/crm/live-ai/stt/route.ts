@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { hit } from "@/lib/rate-limit";
 import { liveAiReady } from "@/lib/crm/live-ai";
-import { SttError, transcribe } from "@/lib/telegram/stt";
+import { SttBalanceError, SttError, transcribe } from "@/lib/telegram/stt";
 
 /**
  * Jonli yordamchi: brauzer telefonidan ~8 soniyalik ovoz bo'lagi (operator yoki mijoz tomoni) → matn.
@@ -28,6 +28,8 @@ export async function POST(req: Request) {
   } catch (e) {
     // Jim bo'lak — xato emas
     if (e instanceof SttError && /matn ajratilmadi/.test(e.message)) return NextResponse.json({ text: "" });
+    // Balans tugagan — jurnalga `stt.ts` bir marta yozadi
+    if (e instanceof SttBalanceError) return NextResponse.json({ error: e.message }, { status: 402 });
     console.error("[live-stt]", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Ovoz matnga o'girilmadi" }, { status: 502 });
   }

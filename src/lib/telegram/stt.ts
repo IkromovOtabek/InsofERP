@@ -27,6 +27,21 @@ export const sttEnabled = () => sttProvider() !== null;
 
 export class SttError extends Error {}
 
+/** Xizmat balansi tugagan (402). Hisob to'ldirilguncha har bo'lakda so'rov yuborilmaydi — `STT_PAUSE_MS` da bir marta tekshiriladi. */
+export class SttBalanceError extends SttError {
+  constructor() { super(STT_BALANCE_TEXT); }
+}
+export const STT_BALANCE_TEXT = "UzbekVoiceAI balansi tugagan — uzbekvoice.ai hisobini to'ldiring";
+const STT_PAUSE_MS = 10 * 60_000;
+// globalThis: sahifa, API va fon navbati alohida modul nusxasida bo'lishi mumkin
+const gs = globalThis as { __sttNoBalanceUntil?: number; __sttNoBalance?: boolean };
+/** Balans tugagani ma'lum va keyingi tekshiruv vaqti kelmagan */
+export const sttPaused = () => sttProvider() === "mohir" && (gs.__sttNoBalanceUntil ?? 0) > Date.now();
+/** Oxirgi javob «balans yo'q» bo'lgan (muvaffaqiyatli javobgacha) — sozlamada ko'rsatiladi */
+export const sttNoBalance = () => sttProvider() === "mohir" && !!gs.__sttNoBalance;
+/** Qo'lda «Qayta tahlil»: kutmasdan darhol tekshirish */
+export const sttResume = () => { gs.__sttNoBalanceUntil = 0; };
+
 /**
  * Fayl nomi — provayderlar formatni aynan kengaytmaga qarab aniqlaydi va ro'yxatda
  * yo'q kengaytmani rad etadi. Telegram ovozli xabarni `.oga` bilan beradi (ichida OGG/Opus),
@@ -113,6 +128,7 @@ export function splitMp3(bytes: Uint8Array, durationSec: number, chunkSec: numbe
 }
 
 async function viaMohir(blob: Blob, name: string, mixed = false): Promise<string> {
+  if (sttPaused()) throw new SttBalanceError();
   const fd = new FormData();
   fd.append("file", blob, name);
   fd.append("return_offsets", "false");
@@ -128,6 +144,13 @@ async function viaMohir(blob: Blob, name: string, mixed = false): Promise<string
     signal: AbortSignal.timeout(60_000),
   });
   const raw = await res.text();
+  if (res.status === 402) {
+    if (!sttPaused()) console.error("[stt]", STT_BALANCE_TEXT);
+    gs.__sttNoBalance = true;
+    gs.__sttNoBalanceUntil = Date.now() + STT_PAUSE_MS;
+    throw new SttBalanceError();
+  }
+  if (res.ok) { gs.__sttNoBalance = false; gs.__sttNoBalanceUntil = 0; }
   if (!res.ok) throw new SttError(`UzbekVoiceAI xatosi (${res.status}): ${raw.slice(0, 200)}`);
 
   let json: unknown;

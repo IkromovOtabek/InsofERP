@@ -11,7 +11,7 @@ import { addDaysIso, todayIso, tzDateTime } from "@/lib/crm/dates";
 import { AUTO_TASK_TIME, freeTaskSlot } from "@/lib/crm/task-slot";
 import { recordUrl } from "@/lib/pbx/onlinepbx";
 import { systemUserId } from "@/lib/pbx/sync";
-import { SttError, sttEnabled, transcribeLong } from "@/lib/telegram/stt";
+import { STT_BALANCE_TEXT, SttBalanceError, SttError, sttEnabled, sttNoBalance, sttPaused, sttResume, transcribeLong } from "@/lib/telegram/stt";
 
 /**
  * AI qo'ng'iroq tahlili: tugagan suhbat (onlinePBX yozuvi) → matn (STT, `lib/telegram/stt.ts`) → Claude tahlili →
@@ -46,6 +46,8 @@ export const SENTIMENT_LABEL: Record<CallAi["sentiment"], string> = { POSITIVE: 
 export const NEXT_LABEL: Record<NonNullable<CallAi["next"]>["kind"], string> = { CALL: "Qo'ng'iroq", MEETING: "Uchrashuv", REMIND: "Eslatma", OTHER: "Boshqa" };
 
 const MAX_TRIES = 6;
+/** Balans to'ldirilishini kutgan qo'ng'iroq shuncha kundan keyin o'zi tahlil qilinmaydi (eski suhbatdan vazifa va xabar yog'ilmasin) */
+const BALANCE_WAIT_DAYS = 2;
 const MAX_BYTES = 40 * 1024 * 1024;
 const MAX_TALK_SEC = 30 * 60;
 const MODEL = "claude-sonnet-5-5";
@@ -155,6 +157,7 @@ export async function processCall(id: string, opts: { force?: boolean; byUserId?
     data: { aiStatus: "PROCESSING", aiTries: { increment: 1 }, aiAt: new Date(), aiError: null },
   });
   if (claim.count === 0) return { ok: false, error: "Qo'ng'iroq tahlilga mos emas yoki allaqachon ishlanmoqda" };
+  if (opts.force) sttResume();
 
   const call = await db.crmCall.findUniqueOrThrow({
     where: { id },
@@ -227,6 +230,11 @@ export async function processCall(id: string, opts: { force?: boolean; byUserId?
     if (st?.crmAiTelegram !== false && !opts.force) await sendTelegram(call, ai, taskId).catch((e) => console.error("[call-ai] telegram", e));
     return { ok: true };
   } catch (e) {
+    // Balans tugagan — qo'ng'iroqning aybi emas: urinish sanalmaydi, hisob to'ldirilgach navbatdan o'zi o'tadi
+    if (e instanceof SttBalanceError) {
+      await db.crmCall.updateMany({ where: { id, aiStatus: "PROCESSING" }, data: { aiStatus: null, aiTries: { decrement: 1 }, aiError: e.message } });
+      return { ok: false, error: e.message };
+    }
     const msg = e instanceof SttError ? e.message : e instanceof Error ? e.message : String(e);
     console.error("[call-ai]", id, msg);
     return fail(msg, true);
@@ -297,6 +305,11 @@ export async function runCallAi(limit = 3): Promise<number> {
       where: { aiStatus: null, state: "ENDED", talkSec: { gt: MAX_TALK_SEC }, ...(st.crmAiFrom ? { startedAt: { gte: st.crmAiFrom } } : {}) },
       data: { aiStatus: "SKIPPED", aiError: "Suhbat 30 daqiqadan uzun" },
     });
+    await db.crmCall.updateMany({
+      where: { aiStatus: null, state: "ENDED", talkSec: { gt: 0 }, ...(sttNoBalance() ? {} : { aiError: STT_BALANCE_TEXT }), startedAt: { ...(st.crmAiFrom ? { gte: st.crmAiFrom } : {}), lt: new Date(Date.now() - BALANCE_WAIT_DAYS * 86_400_000) } },
+      data: { aiStatus: "SKIPPED", aiError: `${STT_BALANCE_TEXT} (${BALANCE_WAIT_DAYS} kun kutildi)` },
+    });
+    if (sttPaused()) return 0;
     const rows = await db.crmCall.findMany({
       where: {
         aiStatus: null, state: "ENDED", direction: { in: ["IN", "OUT"] }, talkSec: { gte: Math.max(1, st.crmAiMinTalkSec) },
@@ -307,7 +320,10 @@ export async function runCallAi(limit = 3): Promise<number> {
       orderBy: { startedAt: "asc" }, take: limit, select: { id: true },
     });
     let n = 0;
-    for (const r of rows) if ((await processCall(r.id)).ok) n++;
+    for (const r of rows) {
+      if ((await processCall(r.id)).ok) n++;
+      if (sttPaused()) break;
+    }
     return n;
   } finally {
     g.__callAiRunning = false;
