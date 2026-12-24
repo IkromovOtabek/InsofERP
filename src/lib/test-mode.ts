@@ -15,6 +15,7 @@
 /** Test rejimida bo'sh bo'lishi shart: real tashqi servislarga kirish kalitlari. */
 const FORBIDDEN_KEYS = [
   "TELEGRAM_BOT_TOKEN",
+  "REMONT_BOT_TOKEN",
   "ECO_TELEGRAM_BOT_TOKEN",
   "TELEGRAM_GATEWAY_TOKEN",
   "ECO_API_URL",

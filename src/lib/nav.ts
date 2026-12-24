@@ -86,6 +86,8 @@ export const NAV: NavItem[] = [
   // Sotuv, Logistika va Otdel kadr kabinetida Ishlab chiqarish guruhi yo'q (ruxsat ECO ilovasi va havolalar uchun)
   { href: "/tasks",       label: "Topshiriqlar",       roles: ["SUPERVISOR", "PRODUCTION", "SALES", "LOGISTICS"], group: "Ishlab chiqarish", menuHide: ["SALES", "LOGISTICS"] },
   { href: "/brigades",    label: "Brigadalar",         roles: ["SUPERVISOR", "PRODUCTION", "HR", "SALES"], group: "Ishlab chiqarish", menuHide: ["HR", "SALES"] },
+  // Remont vazifalari: Telegram guruh, hisobot va bosh mexanik tasdig'i (`lib/remont`)
+  { href: "/remont",      label: "Remont nazorati",    roles: ["MECHANIC", "SUPERVISOR", "PRODUCTION"], group: "Ishlab chiqarish" },
   // ── Logistika kabineti (Biton Logistika TZ, 2-bo'lim). Bosh sahifa — /dashboard (LOGISTICS uchun logistika paneli) ──
   // Menyudan olindi (2026-12-14): ish TTN orqali. Sahifa havola bilan ochiladi (panel kartasi, qalamcha)
   { href: "/logistika/buyurtmalar", label: "Buyurtmalar",        roles: LOGI, group: "Logistika", hidden: true },
@@ -403,6 +405,7 @@ export const MODULES: { key: string; label: string; prefixes: string[] }[] = [
   { key: "employees", label: "Xodimlar / kadr",       prefixes: ["/employees", "/otdel-kadr", "/settings/davomat", "/settings/ish-tartibi"] },
   { key: "payroll",   label: "Ish haqi",              prefixes: ["/ish-haqi"] },
   { key: "kamera",    label: "Kameralar",             prefixes: ["/kameralar"] },
+  { key: "remont",    label: "Remont nazorati",       prefixes: ["/remont"] },
   { key: "vazifalar", label: "Vazifalar",             prefixes: ["/vazifalar"] },
   { key: "bi-tahlil", label: "BI tahlil",             prefixes: ["/bi-tahlil", "/settings/telegram-bot"] },
   // Sozlamalar ostidagi yagona modul: boshlang'ich qoldiqlar pulga ta'sir qiladi — direktor yopa/ocha olsin

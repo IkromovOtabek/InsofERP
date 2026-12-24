@@ -597,6 +597,7 @@ export async function purgeEmployeeCore(s: KadrActor, id: string): Promise<KadrR
         hujjat: (await tx.employeeDocument.deleteMany({ where: { employeeId: id } })).count,
         ariza: (await tx.hrRequest.deleteMany({ where: { employeeId: id } })).count,
         vazifa: (await tx.workTask.deleteMany({ where: { assigneeId: id } })).count,
+        remont: (await tx.repairTask.deleteMany({ where: { assigneeId: id } })).count,
         dispetcher: (await tx.logisticsEntry.deleteMany({ where: { driverId: id } })).count,
         logistikaKassa: (await tx.logisticsTx.deleteMany({ where: { driverId: id } })).count,
         kassa: (await tx.cashTransaction.deleteMany({ where: { employeeId: id } })).count,

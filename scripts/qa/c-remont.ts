@@ -1,0 +1,215 @@
+/**
+ * QA (C) — Remont nazorati (`lib/remont`): alohida bot oqimi (ulanish, guruh, hisobot, tasdiq, qaytarish, ruxsatlar),
+ * 08:00/16:00/18:00/oylik xabarlar bir marta ketishi, Google jadval, statistika.
+ * Server kerak emas. Telegram va Google — soxta `fetch`, tashqariga hech narsa ketmaydi.
+ *
+ *   DATABASE_URL=postgresql://otabek@localhost:5432/insof_test_remont npx tsx scripts/qa/c-remont.ts
+ */
+import { rm } from "node:fs/promises";
+import { generateKeyPairSync } from "node:crypto";
+import { check, section, done } from "./c-lib";
+import { db } from "@/lib/db";
+import { repairPhotoPath } from "@/lib/uploads";
+import { handleRepairUpdate } from "@/lib/remont/bot";
+import { decideReport, isoToDate, repairStats, reviewers, submitReport, tashkentHour, tashkentIso } from "@/lib/remont/core";
+import { remontTick } from "@/lib/remont/watch";
+import { parseServiceAccount, sealSheetKey, syncSheet } from "@/lib/remont/sheets";
+import type { TgUpdate } from "@/lib/telegram/api";
+
+process.env.INSOF_ENV = ""; // chaqiruvlar pastdagi soxta fetch'ga yetib borsin
+process.env.TELEGRAM_BOT_TOKEN = "";
+process.env.REMONT_BOT_TOKEN = "222:remont-soxta";
+process.env.APP_URL = "https://erp.test";
+
+type Sent = { method: string; body: Record<string, unknown>; token: string };
+const sent: Sent[] = [];
+const sheet: { path: string; body: Record<string, unknown> }[] = [];
+let fail: { method: string; code: number; times: number } | null = null;
+let msgId = 100;
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
+globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+  const url = String(input);
+  if (url.startsWith("https://api.telegram.org/file/")) return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(1)]));
+  const tg = url.match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);
+  if (tg) {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (fail?.method === tg[2] && fail.times-- > 0) return json({ ok: false, error_code: fail.code, description: "soxta xato" }, fail.code);
+    sent.push({ token: tg[1], method: tg[2], body });
+    const result = tg[2] === "getMe" ? { id: 222, username: "remont_test_bot" } : tg[2] === "getFile" ? { file_path: "photos/a.jpg" } : { message_id: ++msgId };
+    return json({ ok: true, result });
+  }
+  if (url === "https://oauth2.googleapis.com/token") return json({ access_token: "t", expires_in: 3600 });
+  if (url.startsWith("https://sheets.googleapis.com/")) {
+    sheet.push({ path: url.split("/spreadsheets/")[1], body: init?.body ? JSON.parse(String(init.body)) : {} });
+    return json(url.includes("?fields=") ? { sheets: [{ properties: { title: "Sheet1" } }] } : {});
+  }
+  throw new Error(`Kutilmagan so'rov: ${url}`);
+}) as typeof fetch;
+
+const take = () => sent.splice(0);
+const texts = (l: Sent[], chat?: number | string) => l.filter((s) => s.method === "sendMessage" && (chat === undefined || String(s.body.chat_id) === String(chat))).map((s) => String(s.body.text));
+
+async function main() {
+  const tag = Date.now() % 1_000_000;
+  const base = 7_000_000_000 + tag * 10;
+  const [chWorker, chOther, chChief, chDir] = [base + 1, base + 2, base + 3, base + 4];
+  const GROUP = -(base + 5);
+  await db.repairDraft.deleteMany(); await db.repairNotice.deleteMany(); await db.repairTask.deleteMany(); await db.repairSettings.deleteMany();
+  await db.telegramAccount.deleteMany({ where: { user: { login: { startsWith: "qa.rm." } } } }); // oldingi yuritishdan qolganlari
+
+  const user = (role: "DIRECTOR" | "MECHANIC", chat: number, name: string) => db.user.create({ data: { login: `qa.rm.${chat}`, passwordHash: "x", fullName: name, role, telegram: { create: { chatId: String(chat), allowedAt: new Date() } } } });
+  const dir = await user("DIRECTOR", chDir, "QA Direktor"), chief = await user("MECHANIC", chChief, "QA Bosh mexanik");
+  const sample = await db.employee.findFirstOrThrow();
+  const emp = (fullName: string, extra = {}) => db.employee.create({ data: { fullName, position: "Slesar", hiredAt: sample.hiredAt, isActive: true, ...extra } });
+  const worker = await emp(`QA Ishchi_${tag}`), other = await emp(`QA Boshqa ${tag}`), chiefEmp = await emp(`QA Mexanik ${tag}`, { userId: chief.id });
+
+  let uid = 1;
+  const say = (chat: number, text?: string, extra: Record<string, unknown> = {}) => handleRepairUpdate({ update_id: uid++, message: { message_id: uid, date: 0, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false }, text, ...extra } } as TgUpdate);
+  const press = (chat: number, data: string, inGroup = true) => handleRepairUpdate({ update_id: uid++, callback_query: { id: `c${uid}`, from: { id: chat, is_bot: false }, data, message: { message_id: 1, date: 0, chat: { id: inGroup ? GROUP : chat, type: inGroup ? "supergroup" : "private" } } } } as TgUpdate);
+  const groupSay = (from: number, text: string) => handleRepairUpdate({ update_id: uid++, message: { message_id: uid, date: 0, chat: { id: GROUP, type: "supergroup", title: "Kunlik remont" }, from: { id: from, is_bot: false }, text } } as TgUpdate);
+  const photo = (id: string, extra = {}) => ({ photo: [{ file_id: `${id}-kichik` }, { file_id: id }], ...extra });
+
+  section("1. Vaqt va ulanish");
+  check("Toshkent kuni: UTC 19:30 → ertangi", tashkentIso(new Date("2027-01-04T19:30:00Z")) === "2027-01-05" && tashkentHour(new Date("2027-01-04T03:00:00Z")) === 8);
+  await say(chWorker, "/start");
+  check("begona odamga faqat ulanish yo'li aytiladi", texts(take(), chWorker)[0]?.includes("ulanmagansiz"));
+  const key = `k${tag}`.padEnd(24, "x");
+  await db.repairContact.create({ data: { employeeId: worker.id, inviteKey: key } });
+  await say(chWorker, `/start remont_${key}`);
+  check("havola ishchini uladi", (await db.repairContact.findUnique({ where: { employeeId: worker.id } }))?.chatId === String(chWorker));
+  take();
+  await say(chOther, `/start remont_${key}`);
+  check("havola ikkinchi marta ishlamaydi", texts(take(), chOther)[0]?.includes("eskirgan"));
+  await db.repairContact.create({ data: { employeeId: other.id, chatId: String(chOther) } });
+
+  section("2. Guruhni ulash");
+  await groupSay(chWorker, "/remont_guruh");
+  check("ishchi guruh ulay olmaydi", !(await db.repairSettings.findUnique({ where: { id: "main" } }))?.groupChatId && texts(take(), GROUP).length === 1);
+  await groupSay(chDir, "/remont_guruh@remont_test_bot");
+  check("direktor ulaydi", (await db.repairSettings.findUnique({ where: { id: "main" } }))?.groupChatId === String(GROUP));
+  take();
+  await groupSay(chWorker, "salom hammaga");
+  check("guruhdagi boshqa yozishmaga javob yo'q", take().length === 0);
+
+  section("3. 08:00 — vazifalar bir marta");
+  const today = tashkentIso(), day = isoToDate(today), at = (h: number, iso = today) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + (h - 5) * 3_600_000 + 60_000);
+  const mk = (title: string, assigneeId: string, date = day, line = "FBS sexi") => db.repairTask.create({ data: { date, line, equipment: "Press_1", title, assigneeId, createdById: dir.id } });
+  const t1 = await mk("Moy *almashtirish*", worker.id), t2 = await mk("Remen", worker.id), t3 = await mk("Podshipnik", other.id), tChief = await mk("Tekshiruv", chiefEmp.id);
+  const tomorrow = await mk("Ertangi", worker.id, new Date(day.getTime() + 86_400_000));
+  await remontTick(at(7));
+  check("07:00 da hech narsa ketmaydi", take().length === 0);
+  await remontTick(at(8));
+  let out = take();
+  check("sarlavha + 4 vazifa, tugmalar bilan", texts(out, GROUP).length === 5 && out.filter((s) => s.body.reply_markup).length === 4, texts(out));
+  check("hammasi remont boti tokeni bilan ketdi", out.every((s) => s.token === "222:remont-soxta"));
+  check("ertangi vazifa yuborilmadi", (await db.repairTask.findUniqueOrThrow({ where: { id: tomorrow.id } })).postedAt === null);
+  await Promise.all([remontTick(at(9)), remontTick(at(9))]);
+  check("qayta tekshiruvda takror yo'q", take().length === 0);
+  const late = await mk("Kechikkan", other.id);
+  fail = { method: "sendMessage", code: 429, times: 1 };
+  await remontTick(at(9)); fail = null;
+  check("Telegram rad etsa vazifa navbatda qoladi", (await db.repairTask.findUniqueOrThrow({ where: { id: late.id } })).postedAt === null);
+  take(); await remontTick(at(9));
+  check("keyingi daqiqada yetib boradi", texts(take(), GROUP).length === 1);
+
+  section("4. Hisobot: foto, izoh, tasdiq");
+  await press(chOther, `rm:d:${t1.id}`);
+  out = take();
+  check("begona ishchi hisobot bera olmaydi", out.length === 1 && out[0].body.show_alert === true && (await db.repairDraft.count()) === 0, out);
+  await press(chWorker, `rm:p:${t1.id}`);
+  check("«Jarayonda» darhol yoziladi, guruh xabari yangilanadi", (await db.repairTask.findUniqueOrThrow({ where: { id: t1.id } })).status === "IN_PROGRESS" && take().some((s) => s.method === "editMessageText"));
+  await press(chWorker, `rm:d:${t1.id}`);
+  check("guruhdan shaxsiy chatga havola", take().find((x) => x.method === "answerCallbackQuery")?.body.url === `https://t.me/remont_test_bot?start=rm_d_${t1.id}`);
+  await say(chOther, `/start rm_d_${t1.id}`);
+  check("havolani boshqa ishchi ochsa ham ishlamaydi", (await db.repairDraft.count()) === 0);
+  await say(chWorker, `/start rm_d_${t1.id}`);
+  await say(chWorker, "izoh fotosiz");
+  check("fotosiz izoh qabul qilinmaydi", (await db.repairReport.count({ where: { taskId: t1.id } })) === 0);
+  take();
+  await Promise.all(["A", "B", "C"].map((x) => say(chWorker, undefined, photo(x, { media_group_id: "g1" }))));
+  const draft = await db.repairDraft.findUniqueOrThrow({ where: { chatId: String(chWorker) } });
+  check("albomdagi 3 ta foto ham saqlandi, so'rov bitta", draft.photos.length === 3 && texts(take(), chWorker).length === 1, draft.photos);
+  await say(chDir, "/start"); take();
+  await say(chWorker, "Moy almashtirildi");
+  out = take();
+  const r1 = await db.repairReport.findFirstOrThrow({ where: { taskId: t1.id } });
+  check("hisobot «Tasdiq kutilmoqda», 3 foto, izoh bor", r1.photos.length === 3 && r1.note === "Moy almashtirildi" && (await db.repairTask.findUniqueOrThrow({ where: { id: t1.id } })).status === "REVIEW");
+  check("bosh mexanik botni ochmagan — hisobot direktorga boradi", texts(out, chDir).length === 1 && texts(out, chChief).length === 0 && out.some((s) => s.method === "sendMediaGroup"));
+  await say(chChief, "/start"); take();
+  check("bosh mexanik ochgach — faqat unga", (await reviewers(worker.id)).map((u) => u.id).join() === chief.id);
+  await press(chWorker, `rm:a:${r1.id}`, false);
+  check("ishchi o'zini tasdiqlay olmaydi", (await db.repairReport.findUniqueOrThrow({ where: { id: r1.id } })).approved === null);
+  await press(chChief, `rm:r:${r1.id}`, false);
+  check("qaytarishda sabab so'raladi, holat hali o'zgarmaydi", (await db.repairTask.findUniqueOrThrow({ where: { id: t1.id } })).status === "REVIEW");
+  take(); await say(chChief, "Filtr ham almashsin"); out = take();
+  const back = await db.repairTask.findUniqueOrThrow({ where: { id: t1.id } });
+  check("qaytarildi: «Jarayonda», sababi ishchiga bordi", back.status === "IN_PROGRESS" && back.returnNote === "Filtr ham almashsin" && texts(out, chWorker)[0]?.includes("Filtr ham almashsin"));
+  await press(chWorker, `rm:d:${t1.id}`, false);
+  await say(chWorker, undefined, photo("D", { caption: "Filtr ham almashtirildi" }));
+  const r2 = await db.repairReport.findFirstOrThrow({ where: { taskId: t1.id, approved: null } });
+  take();
+  await Promise.all([press(chChief, `rm:a:${r2.id}`, false), press(chChief, `rm:a:${r2.id}`, false), press(chDir, `rm:a:${r2.id}`, false)]);
+  const ok1 = await db.repairTask.findUniqueOrThrow({ where: { id: t1.id } });
+  check("bir vaqtda 3 marta bosilsa ham bitta tasdiq", ok1.status === "DONE" && !!ok1.decidedAt && texts(take(), chWorker).length === 1);
+  check("yopilgan hisobot qayta ko'rib chiqilmaydi", "error" in (await decideReport(r2.id, dir.id, false, "yo'q")));
+
+  section("5. «Bajarilmadi» va o'z vazifasi");
+  await press(chWorker, `rm:f:${t2.id}`, false);
+  await say(chWorker, "yo");
+  check("juda qisqa sabab o'tmaydi", (await db.repairReport.count({ where: { taskId: t2.id } })) === 0);
+  await say(chWorker, "Ehtiyot qism yo'q");
+  const r3 = await db.repairReport.findFirstOrThrow({ where: { taskId: t2.id } });
+  await decideReport(r3.id, chief.id, true);
+  check("sabab bilan yuborildi, tasdiqdan keyin «Bajarilmadi»", r3.outcome === "FAILED" && (await db.repairTask.findUniqueOrThrow({ where: { id: t2.id } })).status === "FAILED");
+  check("sababsiz/fotosiz hisobot yadroda ham rad", "error" in (await submitReport(t3.id, other.id, { outcome: "FAILED", note: " ", photos: [] })) && "error" in (await submitReport(t3.id, other.id, { outcome: "DONE", note: "ok", photos: [] })));
+  take(); await press(chChief, `rm:f:${tChief.id}`, false); await say(chChief, "Vaqt yetmadi"); out = take();
+  const rc = await db.repairReport.findFirstOrThrow({ where: { taskId: tChief.id } });
+  await press(chChief, `rm:a:${rc.id}`, false);
+  check("bosh mexanikning o'z vazifasi direktorga boradi, o'zi tasdiqlay olmaydi", texts(out, chDir).length === 1 && (await db.repairReport.findUniqueOrThrow({ where: { id: rc.id } })).approved === null);
+
+  section("6. 16:00, 18:00 va oylik");
+  const old = await mk("Kechagi", other.id, new Date(day.getTime() - 86_400_000), "Beton uzeli");
+  // Ishchi botni hali ochmagan holat: chat ma'lum, lekin /start yo'q
+  await db.repairChat.delete({ where: { chatId: String(chOther) } });
+  take(); await remontTick(at(16)); out = take();
+  check("16:00 eslatma guruhga, faqat ochiq vazifalar", texts(out, GROUP).length === 1 && texts(out, GROUP)[0].includes("Podshipnik") && !texts(out, GROUP)[0].includes("Remen"), texts(out));
+  check("botni ochmagan ishchiga yozilmaydi", texts(out, chOther).length === 0);
+  await say(chOther, "/start"); take();
+  await remontTick(at(17)); out = take();
+  check("botni ochgach eslatma unga ham boradi, guruhga takror yo'q", texts(out, GROUP).length === 0 && texts(out, chOther).length === 1, texts(out));
+  await remontTick(at(18)); out = take();
+  check("18:00 hisobot: guruh, bosh mexanik, direktor", texts(out, GROUP).length === 1 && texts(out, chChief).length === 1 && texts(out, chDir).length === 1 && texts(out, GROUP)[0].includes("Kunlik remont hisoboti"), texts(out));
+  await remontTick(at(19));
+  check("19:00 da takror yo'q", take().length === 0);
+  const [y, m] = today.split("-").map(Number), next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  await remontTick(at(8, next));
+  check("keyingi oy 1-sanasida oylik statistika", texts(take(), GROUP).filter((t) => t.includes("Oylik remont statistikasi")).length === 1);
+
+  section("7. Statistika");
+  const st = await repairStats(day, day);
+  check("kunlik sonlar", st.all.total === 5 && st.all.done === 1 && st.all.failed === 1 && st.all.review === 1 && st.all.planned === 2 && st.all.pct === 20, st.all);
+  const st2 = await repairStats(new Date(day.getTime() - 86_400_000), day);
+  check("muddati o'tgan va yo'nalish kesimi", st2.all.overdue === 1 && st2.byLine.some((l) => l.name === "Beton uzeli" && l.overdue === 1), st2.byLine);
+
+  section("8. Google jadval");
+  const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const cred = parseServiceAccount(JSON.stringify({ type: "service_account", client_email: "x@y.iam.gserviceaccount.com", private_key: pem }));
+  check("xizmat hisobi fayli o'qiladi, begona fayl — yo'q", !!cred && parseServiceAccount("{}") === null);
+  const sealed = sealSheetKey(pem);
+  check("kalit bazada ochiq turmaydi", !sealed.includes("PRIVATE KEY"));
+  await db.repairSettings.update({ where: { id: "main" }, data: { sheetId: "a".repeat(30), sheetEmail: cred!.email, sheetKey: sealed } });
+  sheet.length = 0;
+  const res = await syncSheet(new Date());
+  const upd = sheet.find((s) => s.path.endsWith("values:batchUpdate"))?.body as { valueInputOption: string; data: { values: unknown[][] }[] };
+  const row = upd?.data[0].values.find((r) => r[0] === t1.no);
+  check("varaqlar ochildi va qator to'liq", res.ok && sheet.some((s) => s.path.endsWith(":batchUpdate")) && upd.valueInputOption === "RAW" && row?.[5] === "Bajarildi" && String(row?.[6]).includes("https://erp.test/remont/surat/rm-") && row?.[8] === "QA Bosh mexanik" && !!row?.[9], { res, row });
+  sheet.length = 0; await syncSheet(new Date());
+  check("o'zgarish bo'lmasa so'rov ketmaydi", sheet.length === 0);
+  await db.repairTask.update({ where: { id: old.id }, data: { line: "Yangi" } }); await syncSheet(new Date());
+  check("o'zgargach yana yoziladi", sheet.length > 0);
+
+  for (const r of await db.repairReport.findMany({ select: { photos: true } })) for (const p of r.photos) await rm(repairPhotoPath(p)!, { force: true });
+  await db.$disconnect();
+  done();
+}
+main().catch((e) => { console.error(e); process.exit(1); });

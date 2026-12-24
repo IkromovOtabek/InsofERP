@@ -127,6 +127,9 @@ model User {
   crmNotes               CrmNote[]
   crmDealsOwned          CrmDeal[]                @relation("CrmDealOwner")
   crmDealsCreated        CrmDeal[]                @relation("CrmDealCreatedBy")
+  repairsCreated         RepairTask[]             @relation("RepairCreatedBy")
+  repairsDecided         RepairTask[]             @relation("RepairDecidedBy")
+  repairReportsDecided   RepairReport[]           @relation("RepairReportDecidedBy")
   /// onlinePBX ichki raqami (CRM: «Qo'ng'iroq» tugmasi avval shu raqamni chaqiradi, qo'ng'iroqlar tarixi xodimga bog'lanadi).
   /// Bir nechta xodimda bir xil bo'lishi mumkin (umumiy telefon) — qo'ng'iroq egasi `CrmCallIntent` bo'yicha aniqlanadi
   pbxExt                 String?
@@ -877,6 +880,8 @@ model Employee {
   debts            EmployeeDebt[]
   /// Avans varaqalaridagi qatorlari (Ish haqi → Avans, `lib/hr/advance-sheet.ts`)
   advanceLines     AdvanceLine[]
+  repairTasks      RepairTask[]             @relation("RepairAssignee")
+  repairContact    RepairContact?
 }
 
 /// Xodim hujjatining nusxasi (passport, diplom, tibbiy ma'lumotnoma...).
@@ -6138,4 +6143,121 @@ model Camera {
   createdAt  DateTime    @default(now())
 
   @@unique([agentId, ref])
+}
+
+// ───────────────────────── Remont nazorati (Telegram guruh + ERP, `lib/remont`) ─────────────────────────
+
+enum RepairStatus {
+  PLANNED // rejada — hisobot yo'q
+  IN_PROGRESS // xodim «Jarayonda» bosgan yoki bosh mexanik qaytargan
+  REVIEW // hisobot yuborilgan, bosh mexanik tekshiradi
+  DONE // tasdiqlangan — yakuniy bajarilgan
+  FAILED // «Bajarilmadi» sababi tasdiqlangan
+  CANCELLED
+}
+
+enum RepairOutcome {
+  DONE
+  FAILED
+}
+
+/// Remont vazifasi: kuni, uskuna, ish va mas'ul xodim. O'chirilmaydi — bekor qilinadi.
+model RepairTask {
+  id           String         @id @default(cuid())
+  no           Int            @unique @default(autoincrement()) // vazifa ID raqami (guruhda va Google jadvalda)
+  date         DateTime       @db.Date
+  line         String? // ishlab chiqarish yo'nalishi
+  equipment    String
+  title        String
+  assigneeId   String
+  status       RepairStatus   @default(PLANNED)
+  /// Oxirgi hisobot natijasi (REVIEW/DONE/FAILED da to'ldirilgan)
+  outcome      RepairOutcome?
+  returnNote   String? // bosh mexanik qaytargan sabab
+  decidedById  String?
+  decidedAt    DateTime?
+  /// Guruhga yuborish band qilingan vaqt — takror yuborilmasligi uchun xabardan OLDIN yoziladi
+  postedAt     DateTime?
+  tgChatId     String?
+  tgMessageId  Int?
+  cancelReason String?
+  createdById  String
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  assignee  Employee       @relation("RepairAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  decidedBy User?          @relation("RepairDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdBy User           @relation("RepairCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reports   RepairReport[]
+
+  @@index([date, status])
+  @@index([assigneeId, status])
+}
+
+/// Xodim hisoboti va bosh mexanik qarori. Qaytarilgan hisobot tarixda qoladi, yangisi alohida yoziladi.
+model RepairReport {
+  id           String        @id @default(cuid())
+  taskId       String
+  outcome      RepairOutcome
+  note         String // izoh yoki bajarilmagan sababi
+  photos       String[] // uploads/remont ichidagi nomlar
+  createdAt    DateTime      @default(now())
+  /// null — tekshirilmagan
+  approved     Boolean?
+  decidedAt    DateTime?
+  decidedById  String?
+  decisionNote String?
+
+  task      RepairTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  decidedBy User?      @relation("RepairReportDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId])
+}
+
+/// Mas'ul xodimning Telegram chati — ERP logini bo'lmagan ishchi ham bir martalik havola bilan ulanadi.
+model RepairContact {
+  employeeId String    @id
+  chatId     String?   @unique
+  /// t.me/<bot>?start=remont_<kalit>; ulangach o'chadi
+  inviteKey  String?   @unique
+  linkedAt   DateTime?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// Remont botini ochgan (/start) shaxsiy chatlar: Telegram botga birinchi bo'lib yozmagan odamga xabar yetkazmaydi.
+model RepairChat {
+  chatId    String   @id
+  startedAt DateTime @default(now())
+}
+
+/// Botda yozilayotgan hisobot: server qayta ishga tushsa ham yo'qolmasin.
+model RepairDraft {
+  chatId    String   @id
+  /// done — foto + izoh, failed — sabab, return — bosh mexanik izohi
+  kind      String
+  taskId    String
+  reportId  String?
+  photos    String[]
+  /// Telegram file_id lari — bosh mexanikka qayta yuklamasdan yuborish uchun
+  photoIds  String[]
+  updatedAt DateTime @updatedAt
+}
+
+/// Yuborilgan avtomatik xabarlar («kechki:2027-01-04:<chat>») — takrorlanmasligi uchun.
+model RepairNotice {
+  key       String   @id
+  createdAt DateTime @default(now())
+}
+
+model RepairSettings {
+  id            String    @id @default("main")
+  groupChatId   String?
+  groupTitle    String?
+  sheetId       String?
+  /// Google xizmat hisobi: manzili ochiq, kaliti shifrlangan (`lib/smm/vault.ts`)
+  sheetEmail    String?
+  sheetKey      String?
+  sheetSyncedAt DateTime?
+  sheetError    String?
 }

@@ -21,6 +21,7 @@ export async function register() {
   startDataHealthWatch(isTestMode());
   startStaffRatingWatch(isTestMode());
   startOneCWatch(isTestMode());
+  startRemontWatch(isTestMode());
   if (!isTestMode()) return;
   try {
     assertSafeTestEnv();
@@ -136,5 +137,18 @@ function startOneCWatch(test: boolean) {
   if (flag === "off" || (test && flag !== "on")) return;
   if (process.env.NEXT_RUNTIME === "nodejs") {
     void import("./lib/onec/sync").then((m) => m.startOneCWatch()).catch((e) => console.error("[onec] ishga tushmadi", e));
+  }
+}
+
+/**
+ * Remont nazorati (`lib/remont/watch.ts`): har daqiqada — 08:00 vazifalar, 16:00 eslatma, 18:00 hisobot, oylik statistika, Google jadval.
+ * `REMONT_WATCH=off` — o'chirish. Test rejimida va lokal dev'da sukut bo'yicha o'chiq (`REMONT_WATCH=on` — yoqish).
+ */
+function startRemontWatch(test: boolean) {
+  if (process.env.INSOF_MODE === "control" || process.env.NEXT_PHASE === "phase-production-build") return;
+  const flag = (process.env.REMONT_WATCH ?? "").trim().toLowerCase();
+  if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./lib/remont/watch").then((m) => m.startRemontWatch()).catch((e) => console.error("[remont] ishga tushmadi", e));
   }
 }

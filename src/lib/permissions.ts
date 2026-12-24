@@ -251,6 +251,11 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "advance_delete", label: "Avans varaqasini o'chirish", roles: [], hint: "Kassadan pul chiqmagan varaqa (qoralama, jo'natilgan, bekor qilingan, kassasiz qo'lda avans) butunlay o'chadi — Amallar tarixida qoladi. Odatda direktor" },
     { key: "advance", label: "Avans varaqasi — tuzish, saqlash va jo'natish", roles: ["SECRETARY", "HR", "ACCOUNTING"], hint: "Ish haqi → Avans: oy boshidan bugungacha ishlagani, avansni qo'lda yozish; jo'natilgan xodim (kassa huquqi bilan) «Berildi» belgilaydi — kassadan chiqim" },
   ],
+  remont: [
+    { key: "manage", label: "Remont administratori: vazifalar va sozlama", roles: [], hint: "Vazifa qo'shish, tahrirlash, bekor qilish, xodimlarni botga ulash, guruh va Google jadval. Odatda direktor" },
+    { key: "approve", label: "Remont hisobotini tasdiqlash yoki qaytarish", roles: ["MECHANIC"], hint: "Bosh mexanik: hisobotlar Telegram'iga keladi. O'z vazifasini o'zi tasdiqlay olmaydi" },
+    { key: "digest", label: "Kunlik va oylik remont hisobotini Telegram'da olish", roles: ["MECHANIC"], hint: "Har kuni 18:00 da va oy yakunida. Boti ulangan bo'lishi kerak" },
+  ],
   kamera: [
     { key: "settings", label: "Kameralarni ulash va sozlash", roles: [], explicit: true, hint: "Zavod kompyuteriga dastur o'rnatish fayli, kamera nomi, tartibi va yashirish. Odatda faqat direktor" },
   ],

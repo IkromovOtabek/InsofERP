@@ -227,6 +227,9 @@ Tekshirish: `✓ Deploy tugadi`; «Go-live ro'yxati» 9-band (demo/test ma'lumot
      ENV_FILE=/var/www/insof-erp/tenants/sharq.env npm run bot:webhook        # holatni tekshirish
      ```
      `TELEGRAM_WEBHOOK_SECRET` almashtirilsa — webhook'ni qayta o'rnating.
+   - **Remont nazorati boti** — ERP botidan alohida bot. `REMONT_BOT_TOKEN` yozilib, xizmat qayta ishga tushgach:
+     `ENV_FILE=/var/www/insof-erp/tenants/sharq.env npm run remont:webhook -- https://sharq.insof-erp.uz`
+     (sir — o'sha `TELEGRAM_WEBHOOK_SECRET`). Guruh, xodimlar va Google jadval: ERP → Remont nazorati → Sozlama.
    - **ECO** — ECO'da `integration:create` bergan `ECO_API_KEY` va `ECO_WEBHOOK_SECRET` (yaratilgan tasodifiy qiymat o'rniga).
 
 ## Arenda alohida domenda (`arenda.insof-erp.uz`)

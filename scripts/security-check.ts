@@ -23,7 +23,7 @@ function checkEnv() {
   if (secret.length < 32 || ["dev-secret", "change-me-to-a-long-random-string"].includes(secret)) {
     problems.push("AUTH_SECRET yo'q yoki zaif (kamida 32 belgi). Yarating: openssl rand -base64 48");
   }
-  if (!process.env.TELEGRAM_WEBHOOK_SECRET && process.env.TELEGRAM_BOT_TOKEN) {
+  if (!process.env.TELEGRAM_WEBHOOK_SECRET && (process.env.TELEGRAM_BOT_TOKEN || process.env.REMONT_BOT_TOKEN)) {
     problems.push("TELEGRAM_WEBHOOK_SECRET yo'q — Telegram webhook ishlamaydi (503). Yarating: openssl rand -hex 24, so'ng `npm run bot:webhook -- https://...`");
   }
   if (process.env.ECO_API_URL && !process.env.ECO_WEBHOOK_SECRET) {

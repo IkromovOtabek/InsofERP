@@ -1,6 +1,6 @@
 /**
  * Telegram Bot API — yupqa klient (kutubxonasiz, faqat fetch).
- * Token: TELEGRAM_BOT_TOKEN (@BotFather dan olinadi).
+ * Token: TELEGRAM_BOT_TOKEN (@BotFather dan olinadi). Boshqa bot (`lib/remont/tg.ts`) o'z tokenini oxirgi `token` bilan beradi.
  */
 
 import { externalAllowed } from "@/lib/test-mode";
@@ -28,10 +28,9 @@ function testStub<T>(method: string, body: unknown): T {
   return {} as T;
 }
 
-async function call<T>(method: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, body?: unknown, token = botToken()): Promise<T> {
   if (!externalAllowed(API)) return testStub<T>(method, body);
-  const token = botToken();
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN yo'q");
+  if (!token) throw new Error("Telegram bot tokeni yo'q");
   const res = await fetch(`${API}/bot${token}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -47,7 +46,7 @@ async function call<T>(method: string, body?: unknown): Promise<T> {
 
 /* ───────────── Update turlari (faqat kerakli maydonlar) ───────────── */
 
-export type TgChat = { id: number; type: string };
+export type TgChat = { id: number; type: string; title?: string };
 export type TgUser = { id: number; is_bot: boolean; first_name?: string; username?: string };
 export type TgVoice = { file_id: string; duration: number; mime_type?: string; file_size?: number };
 /** Foydalanuvchi "Telefon raqamimni yuborish" tugmasini bosganda keladi. */
@@ -64,6 +63,11 @@ export type TgMessage = {
   audio?: TgAudio;
   video_note?: TgVoice;
   contact?: TgContact;
+  /** Bir suratning bir necha o'lchami — oxirgisi eng kattasi */
+  photo?: { file_id: string }[];
+  media_group_id?: string;
+  /** Guruh superguruhga aylanganda yangi chat id */
+  migrate_to_chat_id?: number;
 };
 /** Xabar ostidagi tugma bosilganda (`InlineButton.data`) */
 export type TgCallback = { id: string; from: TgUser; message?: TgMessage; data?: string };
@@ -99,7 +103,7 @@ const replyMarkup = (k: "contact" | "remove" | undefined) =>
       ? { remove_keyboard: true }
       : undefined;
 
-export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove"; inline?: InlineButton[][] }) {
+export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove"; inline?: InlineButton[][] }, token?: string) {
   let last: TgMessage | undefined;
   const parts = chunks(text);
   for (const [i, part] of parts.entries()) {
@@ -112,10 +116,10 @@ export async function sendMessage(chatId: number | string, text: string, opts?: 
       link_preview_options: { is_disabled: true },
       reply_to_message_id: opts?.replyTo,
       reply_markup: markup,
-    }).catch((e) => {
+    }, token).catch((e) => {
       // Markdown buzilgan bo'lsa — oddiy matn bilan qayta urinamiz
       if (e instanceof TelegramError && e.code === 400) {
-        return call<TgMessage>("sendMessage", { chat_id: chatId, text: part, link_preview_options: { is_disabled: true }, reply_markup: markup });
+        return call<TgMessage>("sendMessage", { chat_id: chatId, text: part, link_preview_options: { is_disabled: true }, reply_markup: markup }, token);
       }
       throw e;
     });
@@ -126,9 +130,9 @@ export async function sendMessage(chatId: number | string, text: string, opts?: 
 const inlineMarkup = (rows: InlineButton[][]) => ({ inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data }))) });
 
 /** Mavjud xabar matni va tugmalarini almashtirish (menyuda bo'limdan bo'limga o'tish) */
-export async function editMessage(chatId: number | string, messageId: number, text: string, inline?: InlineButton[][]) {
+export async function editMessage(chatId: number | string, messageId: number, text: string, inline?: InlineButton[][], token?: string) {
   const body = { chat_id: chatId, message_id: messageId, text, parse_mode: "Markdown", link_preview_options: { is_disabled: true }, reply_markup: inline ? inlineMarkup(inline) : undefined };
-  await call("editMessageText", body).catch((e) => {
+  await call("editMessageText", body, token).catch((e) => {
     // «message is not modified» — o'sha tugma qayta bosilgan, xato emas
     if (e instanceof TelegramError && /not modified/i.test(e.message)) return;
     throw e;
@@ -136,8 +140,14 @@ export async function editMessage(chatId: number | string, messageId: number, te
 }
 
 /** Tugma bosilganini tasdiqlash (aks holda Telegram'da soat belgisi aylanib turadi) */
-export async function answerCallback(id: string, text?: string) {
-  try { await call("answerCallbackQuery", { callback_query_id: id, text }); } catch { /* muhim emas */ }
+export async function answerCallback(id: string, text?: string, opts?: { alert?: boolean; url?: string }, token?: string) {
+  try { await call("answerCallbackQuery", { callback_query_id: id, text, show_alert: opts?.alert, url: opts?.url }, token); } catch { /* muhim emas */ }
+}
+
+/** Botga kelgan suratlarni `file_id` bo'yicha boshqa chatga yuborish (qayta yuklamasdan). 10 tagacha. */
+export async function sendPhotos(chatId: number | string, fileIds: string[], caption?: string, token?: string) {
+  if (fileIds.length === 1) return void (await call("sendPhoto", { chat_id: chatId, photo: fileIds[0], caption }, token));
+  if (fileIds.length) await call("sendMediaGroup", { chat_id: chatId, media: fileIds.slice(0, 10).map((media, i) => ({ type: "photo", media, caption: i ? undefined : caption })) }, token);
 }
 
 /** "yozmoqda…" holati — uzoq javoblarda foydalanuvchi kutayotganini bilishi uchun. */
@@ -146,16 +156,16 @@ export async function sendChatAction(chatId: number | string, action: "typing" |
 }
 
 /** Fayl mazmunini yuklab olish (ovozli xabar uchun). Telegram limiti — 20 MB. */
-export async function downloadFile(fileId: string): Promise<{ bytes: Uint8Array; path: string }> {
-  const f = await call<{ file_path?: string; file_size?: number }>("getFile", { file_id: fileId });
+export async function downloadFile(fileId: string, token = botToken()): Promise<{ bytes: Uint8Array; path: string }> {
+  const f = await call<{ file_path?: string; file_size?: number }>("getFile", { file_id: fileId }, token);
   if (!f.file_path) throw new Error("Fayl yo'li olinmadi");
-  const res = await fetch(`${API}/file/bot${botToken()}/${f.file_path}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(`${API}/file/bot${token}/${f.file_path}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`Fayl yuklanmadi: ${res.status}`);
   return { bytes: new Uint8Array(await res.arrayBuffer()), path: f.file_path };
 }
 
 export type BotInfo = { id: number; username?: string; first_name?: string };
-export const getMe = () => call<BotInfo>("getMe");
+export const getMe = (token?: string) => call<BotInfo>("getMe", undefined, token);
 
 /** Kanal/guruh ma'lumoti va botning undagi huquqi — kanalni ulashda tekshiruv uchun (`./channel.ts`). */
 export type TgChatInfo = { id: number; type: string; title?: string; username?: string };
@@ -176,23 +186,23 @@ export async function botUsername(): Promise<string | null> {
   return botName;
 }
 
-export const setWebhook = (url: string, secret?: string) =>
+export const setWebhook = (url: string, secret?: string, token?: string) =>
   call<boolean>("setWebhook", {
     url,
     secret_token: secret || undefined,
     allowed_updates: ["message", "callback_query"],
     drop_pending_updates: true,
-  });
+  }, token);
 
-export const deleteWebhook = () => call<boolean>("deleteWebhook", { drop_pending_updates: true });
+export const deleteWebhook = (token?: string) => call<boolean>("deleteWebhook", { drop_pending_updates: true }, token);
 
-export const getWebhookInfo = () =>
-  call<{ url: string; pending_update_count: number; last_error_message?: string; last_error_date?: number }>("getWebhookInfo");
+export const getWebhookInfo = (token?: string) =>
+  call<{ url: string; pending_update_count: number; last_error_message?: string; last_error_date?: number }>("getWebhookInfo", undefined, token);
 
 /** Long polling (lokal ishlab chiqish uchun — webhook o'rniga). */
-export const getUpdates = (offset: number, timeout = 30) =>
-  call<TgUpdate[]>("getUpdates", { offset, timeout, allowed_updates: ["message", "callback_query"] });
+export const getUpdates = (offset: number, timeout = 30, token?: string) =>
+  call<TgUpdate[]>("getUpdates", { offset, timeout, allowed_updates: ["message", "callback_query"] }, token);
 
 /** Bot buyruqlari menyusi (Telegram'dagi "/" tugmasi). */
-export const setMyCommands = (commands: { command: string; description: string }[]) =>
-  call<boolean>("setMyCommands", { commands });
+export const setMyCommands = (commands: { command: string; description: string }[], token?: string) =>
+  call<boolean>("setMyCommands", { commands }, token);

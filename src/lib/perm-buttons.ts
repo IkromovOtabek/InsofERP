@@ -112,6 +112,9 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "yetkazuvchilar", label: "Yetkazuvchilar", paths: ["/suppliers"], actions: ["suppliers"] },
     { key: "dispetcher", label: "Dispetcher ombori", paths: ["/stock/dispetcher"], actions: ["dispatch"] },
   ],
+  remont: [
+    { key: "remont", label: "Remont vazifalari va statistika", paths: ["/remont"], actions: ["manage", "approve", "digest"] },
+  ],
   kamera: [
     { key: "jonli", label: "Jonli ko'rish", paths: ["/kameralar"], actions: [] },
     { key: "sozlash", label: "Kameralarni ulash", paths: ["/kameralar/ulash"], actions: ["settings"] },
@@ -207,6 +210,7 @@ const EXCEL_IMPORT: Record<string, string[]> = {
   employees: ["kadr"],
   payroll: ["ishhaqi"],
   opening: ["qoldiqlar"],
+  remont: ["remont"],
 };
 for (const [m, bs] of Object.entries(PERM_BUTTONS)) {
   const defs = (MODULE_ACTIONS[m] ??= []);

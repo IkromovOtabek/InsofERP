@@ -19,6 +19,8 @@
     "bot": "tsx watch --clear-screen=false scripts/telegram-bot.ts",
     "ai": "tsx scripts/ai-ask.ts",
     "bot:webhook": "tsx scripts/telegram-webhook.ts",
+    "remont:bot": "tsx scripts/remont-bot.ts",
+    "remont:webhook": "tsx scripts/remont-bot.ts webhook",
     "eco:sync": "tsx scripts/eco-sync.ts",
     "marketing:seed": "tsx scripts/marketing-seed.ts",
     "gps:watch": "tsx scripts/gps-watch.ts",
