@@ -9,7 +9,7 @@
  */
 import { check, done, section } from "./c-lib";
 import { db } from "@/lib/db";
-import { ADAPT_MAX_AUTO, DUPLICATE_DISTANCE, type FaceActor, MATCH_MAX_DISTANCE, distance, faceTemplates, invalidateFaceTemplates, learnFaceSample, saveEnrollment } from "@/lib/face-id";
+import { ADAPT_MAX_AUTO, DUPLICATE_DISTANCE, type FaceActor, MATCH_MAX_DISTANCE, SOLO_MAX_DISTANCE, distance, faceTemplates, invalidateFaceTemplates, learnFaceSample, matchFace, saveEnrollment } from "@/lib/face-id";
 import { ENROLL_MAX_SAMPLES, FACE_DIM } from "@/lib/face-id-const";
 
 const stamp = Date.now().toString(36);
@@ -71,6 +71,18 @@ async function main() {
   await put(y.id, at(my, uy, 0.3), true, new Date(Date.now() - 10 * 3_600_000));
   const drift = at(my, uy, 0.55); // avtomatikdan 0,25, qo'ldagidan 0,55
   check(`zanjir bo'lib uzoqlashish (qo'ldagidan ${r3(distance(drift, my))} > ${MATCH_MAX_DISTANCE}) — rad`, !(await learnFaceSample(y.id, [[drift]], ctx)));
+
+  section("1:N tanish: bitta chetki namunaga tasodifiy o'xshashlik yetarli emas (2026-12-24 hodisasi)");
+  {
+    // Begona odam: chetki namunadan 0,455, qolganlaridan 0,5 dan uzoq — prod'dagi masofalar kabi
+    const p = face(), one = (k: number) => at(p, dir(), k);
+    const kind = async (descriptors: number[][], agg: "mean" | "min") => (await matchFace([[p]], { agg, extra: [{ employeeId: "qa-solo", descriptors }] })).kind;
+    for (const agg of ["mean", "min"] as const) {
+      check(`${agg}: 0,455 / 0,503 / 0,522 / 0,539 — tanilmaydi`, (await kind([one(0.455), one(0.503), one(0.522), one(0.539)], agg)) === "none");
+      check(`${agg}: 0,455 / 0,47 / 0,52 — ikki namuna mos, taniladi`, (await kind([one(0.455), one(0.47), one(0.52)], agg)) === "match");
+      check(`${agg}: 0,39 (≤ ${SOLO_MAX_DISTANCE}) bitta namuna — taniladi`, (await kind([one(0.39), one(0.55)], agg)) === "match");
+    }
+  }
 
   section("Begona odam va boshqa xodim namunasiga yaqinlik");
   const z = await emp("Z"), w = await emp("W");

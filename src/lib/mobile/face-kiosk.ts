@@ -6,7 +6,7 @@ import {
   type FaceActor, type Match, type Probe, canEnrollFaces, checkEnrollment, deleteFace, distance, faceRoster, facePhotoFor,
   faceLogScope, faceScope, learnFaceSample, matchFace, rank, recordScan, saveEnrollment, scanGate, similarity, todayFaceLog, enrollGate,
 } from "@/lib/face-id";
-import { ENROLL_MAX_SAMPLES, ENROLL_MIN_SAMPLES, type FaceMode, type FaceScanFail, type FaceScanResult } from "@/lib/face-id-const";
+import { ENROLL_MAX_SAMPLES, ENROLL_MIN_SAMPLES, PHOTO_MAX_TURN, TURNED_MSG, noseOffset, type FaceMode, type FaceScanFail, type FaceScanResult } from "@/lib/face-id-const";
 import { checkLiveness, frontalFrames, livenessRequired, LIVENESS_FRAMES, SEQ_MAX_DISTANCE, type LivenessTask } from "@/lib/face-liveness";
 import { claimPhotoHash, consumeFaceNonce, photoHash } from "@/lib/face-replay";
 import { faceInput, probeKindError, saveFacePhoto } from "@/lib/face-verify";
@@ -92,6 +92,8 @@ async function readFrames(u: MobileUser, body: { photo?: unknown; frames?: unkno
   if (!an[0]) return { ok: false, error: "Kadrda yuz topilmadi — yuzni kameraga to'g'ri qaratib, yorug' joyda qayta urining", code: "NO_FACE" };
   if (an.some((x) => !x)) return { ok: false, error: "Topshiriq bajarilmadi — qayta urinib ko'ring", code: "LIVENESS_FAILED" };
   const faces = an as FaceAnalysis[];
+  // Asosiy kadr to'g'ri qaragan bo'lsin — yon profil boshqa odam deb tanilishi mumkin
+  if (Math.abs(noseOffset(faces[0]!.landmarks) - 0.5) > PHOTO_MAX_TURN) return { ok: false, error: TURNED_MSG, code: "NO_FACE" };
   // Kadrlarning hammasi bitta odamniki (ketma-ketlikka boshqa odamning kadri aralashtirilmagan)
   if (faces.some((f) => distance(f.descriptor, faces[0]!.descriptor) > SEQ_MAX_DISTANCE)) {
     return { ok: false, error: "Kadrlarda boshqa odamning yuzi bor — kadrda faqat bitta odam tursin", code: "FACE_MISMATCH" };

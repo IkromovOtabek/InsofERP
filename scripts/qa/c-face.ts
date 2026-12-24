@@ -16,6 +16,7 @@ import { db } from "@/lib/db";
 import { today, dayUtc } from "@/lib/davomat";
 import { faceDescriptor } from "@/lib/face-descriptor";
 import { enrollFace, scanFace } from "@/lib/face-id";
+import { PHOTO_MAX_TURN, TURNED_MSG } from "@/lib/face-id-const";
 import { productionStaff } from "@/lib/production-staff";
 import { UPLOADS_DIR } from "@/lib/uploads";
 import type { Session } from "@/lib/auth";
@@ -264,6 +265,31 @@ async function main() {
   check(`skaner: yuzsiz kadr → PHOTO_MISMATCH (${sc2.ok ? sc2.text : sc2.error})`, !sc2.ok && sc2.code === "PHOTO_MISMATCH" && /yuz topilmadi/i.test(sc2.error), sc2);
   const sc3 = await scanFace(sess, { probes: [dC, dC, dC], photo: await jpegUrl("C"), mode: "in" });
   check(`skaner: o'z kadri → keldi (${sc3.ok ? `${sc3.kind} ${sc3.employee.fullName}` : sc3.error})`, sc3.ok && sc3.employee.id === web.id, sc3);
+
+  section("Yon turgan yuz (burun o'rni 0,5 dan uzoq) tanilmaydi");
+  // Yuzning bir yarmi siqiladi — bosh kuchli burilgandek (c-liveness.ts dagi usul); vektor kadrning o'ziniki
+  const side = await (async () => {
+    const base = await face("A"), { width: W = 0, height: H = 0 } = await sharp(base).metadata(), half = Math.round(W / 2);
+    for (const f of [0.6, 0.5, 0.4, 0.3]) for (const left of [true, false]) {
+      const lw = left ? Math.round(half * f) : half, rw = left ? W - half : Math.round((W - half) * f);
+      const L = await sharp(base).extract({ left: 0, top: 0, width: half, height: H }).resize({ width: lw, height: H, fit: "fill" }).toBuffer();
+      const R = await sharp(base).extract({ left: half, top: 0, width: W - half, height: H }).resize({ width: rw, height: H, fit: "fill" }).toBuffer();
+      const img = await sharp({ create: { width: lw + rw, height: H, channels: 3, background: { r: 0, g: 0, b: 0 } } }).composite([{ input: L, left: 0, top: 0 }, { input: R, left: lw, top: 0 }]).jpeg({ quality: 90 }).toBuffer();
+      const v = await faceDescriptor(img);
+      if (v && Math.abs(v.nose - 0.5) > PHOTO_MAX_TURN + 0.02) return { img, v };
+    }
+    return null;
+  })();
+  check(`yon kadr tayyorlandi (burun ${side?.v.nose.toFixed(2)})`, !!side);
+  if (side) {
+    const sv = side.v.descriptor;
+    const turnedEmp = await db.employee.create({ data: { fullName: `QA-F Yon ${stamp}`, position: "Operator" } });
+    await setTemplate(turnedEmp.id, sv);
+    const sc4 = await scanFace(sess, { probes: [sv, sv, sv], photo: dataUrl(side.img), mode: "in" });
+    check(`skaner: yon kadr, vektori namunaga aynan teng → rad (${sc4.ok ? sc4.text : sc4.error})`, !sc4.ok && sc4.error === TURNED_MSG, sc4);
+    check("davomat yozilmadi", (await db.attendance.count({ where: { employeeId: turnedEmp.id } })) === 0);
+    await setTemplate(turnedEmp.id, null);
+  }
 
   await db.$disconnect();
   done();

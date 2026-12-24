@@ -1,6 +1,6 @@
 import path from "node:path";
 import sharp from "sharp";
-import { FACE_DIM } from "@/lib/face-id-const";
+import { FACE_DIM, noseOffset } from "@/lib/face-id-const";
 import { FaceImageError, SHARP_OPTS, checkFaceImage } from "@/lib/ai/face";
 
 /**
@@ -141,7 +141,7 @@ export const faceVariants = (f: { descriptor: number[]; mirror?: number[] }): nu
  * Kadrdagi (JPEG/PNG/WEBP) eng aniq yuzning vektori; yuz topilmasa — null.
  * Format/o'lcham/buzuq fayl — `FaceImageError`, server band — `FaceBusyError` (ikkalasining matni foydalanuvchiga).
  */
-export async function faceDescriptor(image: Buffer, opts: { mirror?: boolean } = {}): Promise<(FaceVector & { mirror?: number[] }) | null> {
+export async function faceDescriptor(image: Buffer, opts: { mirror?: boolean } = {}): Promise<(FaceVector & { /** burun o'rni (`noseOffset`), 0,5 — to'g'ri */ nose: number; mirror?: number[] }) | null> {
   await checkFaceImage(image);
   // Ko'zgu-aks bilan — o'sha navbat o'rnida, hisob vaqti chegarasi bitta qo'shimcha kadrga kengayadi
   const r = await withSlot(async () => {
@@ -150,7 +150,7 @@ export async function faceDescriptor(image: Buffer, opts: { mirror?: boolean } =
     const m = await describe(image, true);
     return m ? { ...a, mirror: m.descriptor } : a;
   }, RUN_TIMEOUT_MS + (opts.mirror ? EXTRA_FRAME_MS : 0));
-  return r ? { descriptor: r.descriptor, score: r.score, ...(r.mirror ? { mirror: r.mirror } : {}) } : null;
+  return r ? { descriptor: r.descriptor, score: r.score, nose: noseOffset(r.landmarks), ...(r.mirror ? { mirror: r.mirror } : {}) } : null;
 }
 
 /** Har qo'shimcha hisob (kadr yoki uning ko'zgu-aksi) uchun hisob vaqti chegarasiga qo'shiladigan vaqt. */

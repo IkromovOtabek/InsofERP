@@ -7,6 +7,7 @@ import { deleteFaceAction, enrollFaceAction } from "./actions";
 import { describeFace, detectFaces, drawBox, loadFaceApi, snapshot, useCamera, type FaceApi } from "./face-engine";
 import { PhotoThumb } from "./photo-viewer";
 import type { RosterRow } from "@/lib/face-id";
+import { PHOTO_MAX_TURN, SCAN_MAX_TURN } from "@/lib/face-id-const";
 import { DeleteButton } from "@/components/delete-button";
 import { Badge, Button, Callout, Card, Checkbox, Empty, InfoButton, Input, Table, Td, Th, Tr } from "@/components/ui";
 import { dateTime } from "@/lib/format";
@@ -145,15 +146,17 @@ function EnrollDialog({ employee, onClose, onDone }: { employee: RosterRow; onCl
       const dy = f.yaw - 0.5;
       const relaxed = now - stepAt > RELAX_MS;
       // Burilish jag' chizig'idan taxminiy (soch yopsa noaniq) — vaqt o'tsa har qanday sifatli kadr olinadi
-      const ok = relaxed || (s.kind === "center" ? Math.abs(dy) < 0.07
+      // (lekin "to'g'ri" qadamda yon yuz, yon qadamda to'liq profil emas: bunday namunaga begona odam ham o'xshab chiqadi)
+      const usable = Math.abs(dy) <= (s.kind === "center" ? SCAN_MAX_TURN : PHOTO_MAX_TURN);
+      const ok = usable && (relaxed || (s.kind === "center" ? Math.abs(dy) < 0.07
         : s.kind === "side" ? Math.abs(dy) > 0.09
-        : Math.sign(dy) === -side && Math.abs(dy) > 0.09);
+        : Math.sign(dy) === -side && Math.abs(dy) > 0.09));
       say(s.text);
       if (!ok || now - lastAt < 350) return next(80);
       let d: Awaited<ReturnType<typeof describeFace>> = null;
       try { d = await describeFace(api, v); } catch { /* keyingi kadr */ }
       if (stopped) return;
-      if (!d || d.frame.score < 0.6) return next(80);
+      if (!d || d.frame.score < 0.6 || Math.abs(d.frame.yaw - 0.5) > (s.kind === "center" ? SCAN_MAX_TURN : PHOTO_MAX_TURN)) return next(80);
       samples.push({ descriptor: d.descriptor, score: Math.round(d.frame.score * 1000) / 1000 });
       if (!photo && s.kind === "center") photo = snapshot(v, d.frame.box);
       if (s.kind === "side") side = Math.sign(dy) || 1;

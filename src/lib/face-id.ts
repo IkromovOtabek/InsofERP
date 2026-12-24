@@ -13,7 +13,7 @@ import { earlyBy, nightOpen, openRecord } from "@/lib/self-attendance";
 import { lateToStore } from "@/lib/attendance-time";
 import { dayPlan } from "@/lib/hr/shifts";
 import {
-  AUTO_OUT_AFTER_MIN, ENROLL_MAX_SAMPLES, ENROLL_MIN_SAMPLES, FACE_DIM, SCAN_PROBES, SNAPSHOT_MAX_CHARS,
+  AUTO_OUT_AFTER_MIN, ENROLL_MAX_SAMPLES, ENROLL_MIN_SAMPLES, FACE_DIM, PHOTO_MAX_TURN, SCAN_PROBES, SNAPSHOT_MAX_CHARS, TURNED_MSG,
   type FaceMode, type FaceScanFail, type FaceScanResult,
 } from "@/lib/face-id-const";
 import type { Session } from "@/lib/auth";
@@ -33,6 +33,8 @@ import type { Prisma } from "@/generated/prisma";
  *     "kim ekan" degan javobni oladi, xodim id'sini o'zi tanlay olmaydi;
  *   · bir urinishda bir nechta ketma-ket kadr vektori keladi, o'rtacha masofa olinadi; eng yaqin ikki xodim
  *     bir-biriga juda yaqin bo'lsa ("aniq emas") — hech narsa yozilmaydi;
+ *   · yon turgan yuzdan tanilmaydi — skaner ham, server ham (`PHOTO_MAX_TURN`); zo'rg'a o'xshash (`SOLO_MAX_DISTANCE` dan
+ *     uzoq) yuz kamida ikki namunaga mos kelishi shart;
  *   · jonlilik (ko'z yumib ochish) skanerda tekshiriladi — chop etilgan surat bilan o'tib bo'lmaydi;
  *     yozilgan har bir belgining kadri saqlanadi (otdel kadr keyin ko'radi);
  *   · ro'yxatga olishda yuz boshqa xodim kartasidagi yuzga mos kelsa rad etiladi (bir odam — ikki karta);
@@ -53,6 +55,12 @@ export const FACE_SOURCE = "FACE_ID";
  * davomat uchun qattiqroq olingan (begonani "tanib" qo'yishdan ko'ra qayta skaner qildirgan yaxshi).
  */
 export const MATCH_MAX_DISTANCE = 0.48;
+/**
+ * 1:N tanishda bitta namunaning o'zi shu masofagacha yetarli. Undan uzoqda (`MATCH_MAX_DISTANCE` gacha) xodimning kamida
+ * yana bitta namunasi ham chegara ichida bo'lishi shart: ro'yxatda yo'q odam bitta chetki (masalan yon burilgan)
+ * namunaga tasodifan yaqin chiqishi mumkin, xodimning o'zi esa bir nechta namunasiga o'xshaydi.
+ */
+export const SOLO_MAX_DISTANCE = 0.4;
 /** Eng yaqin va ikkinchi xodim orasidagi eng kichik farq — kamroq bo'lsa "aniq emas" (o'xshash odamlar). */
 export const MATCH_MIN_MARGIN = 0.06;
 /** Ro'yxatga olishda boshqa xodimning yuziga shuncha yaqin bo'lsa — bir odam ikki kartada, rad etiladi. */
@@ -213,6 +221,10 @@ export function rank(probes: Probe[], list: Candidate[], agg: Aggregate = "mean"
     .sort((a, b) => a.d - b.d);
 }
 
+/** Xodimning nechta namunasi (har biri alohida, `rank` bilan bir xil yig'ish) `MATCH_MAX_DISTANCE` ichida. */
+const supporting = (probes: Probe[], c: Candidate, agg?: Aggregate) =>
+  c.descriptors.filter((t) => rank(probes, [{ employeeId: c.employeeId, descriptors: [t] }], agg)[0]!.d <= MATCH_MAX_DISTANCE).length;
+
 /** `best`/`second` — eng yaqin va ikkinchi xodimgacha masofa (diagnostika, xabardagi o'xshashlik foizi). */
 export type Match =
   | { kind: "empty" }
@@ -231,6 +243,9 @@ export async function matchFace(probes: Probe[], opts: { agg?: Aggregate; exclud
   const second = b?.d ?? null;
   if (!a || a.d > MATCH_MAX_DISTANCE) return { kind: "none", best: a?.d ?? null, second, mirror: a?.mirror ?? false };
   if (b && b.d - a.d < MATCH_MIN_MARGIN) return { kind: "ambiguous", ids: [a.employeeId, b.employeeId], d: a.d, second: b.d, mirror: a.mirror };
+  if (a.d > SOLO_MAX_DISTANCE && supporting(probes, list.find((c) => c.employeeId === a.employeeId)!, opts.agg) < 2) {
+    return { kind: "none", best: a.d, second, mirror: a.mirror };
+  }
   return { kind: "match", employeeId: a.employeeId, d: a.d, second, mirror: a.mirror };
 }
 
@@ -257,6 +272,7 @@ async function photoMatchesProbes(dataUrl: string, probes: number[][]): Promise<
   if (!v) return { ok: false, error: "Kadrda yuz topilmadi — kameraga to'g'ri qarab, yorug' joyda qayta urining" };
   const d = Math.min(...probes.map((p) => distance(v!.descriptor, p)));
   if (!(d <= PHOTO_PROBE_MAX)) return { ok: false, error: "Kadr va yuz ma'lumoti bir-biriga mos emas — qayta urining" };
+  if (Math.abs(v.nose - 0.5) > PHOTO_MAX_TURN) return { ok: false, error: TURNED_MSG };
   return { ok: true, d };
 }
 

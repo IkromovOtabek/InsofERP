@@ -10,7 +10,7 @@ import {
   BlinkDetector, beep, describeFace, detectFaces, drawBox, jumped, loadFaceApi, snapshot, useCamera, useWakeLock,
   type Box, type FaceApi, type FaceFrame,
 } from "./face-engine";
-import { AUTO_OUT_AFTER_MIN, FACE_MODES, SCAN_PROBES, type FaceMode, type FaceScanResult } from "@/lib/face-id-const";
+import { AUTO_OUT_AFTER_MIN, FACE_MODES, SCAN_MAX_TURN, SCAN_PROBES, type FaceMode, type FaceScanResult } from "@/lib/face-id-const";
 import type { FaceLogRow } from "@/lib/face-id";
 import { Badge, Card, Checkbox, InfoButton, Select } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ const TONE_PILL: Record<Tone, string> = {
 
 /** Yuz kengligi kadr enining kamida shuncha qismi (≈ kameradan 1–1,5 m). Uzoqdagi yuz vektori ishonchsiz. */
 const MIN_FACE = 0.16;
+const turned = (f: FaceFrame) => Math.abs(f.yaw - 0.5) > SCAN_MAX_TURN;
 /** Natija ekranda turadigan vaqt. */
 const RESULT_MS = 3500;
 /** Tanilgan xodim kadrdan chiqmaguncha (yoki shuncha vaqt) qayta skaner qilinmaydi. */
@@ -146,6 +147,9 @@ export function FaceScanner({ day, isToday, initialLog, enrolled, total, canEnro
       st.last = f.box;
       if (f.box.width < v.videoWidth * MIN_FACE) { draw([f.box], "work"); say("work", "Yaqinroq keling"); return next(120); }
 
+      // Yon turgan yuz boshqa odamga o'xshab chiqishi mumkin — faqat to'g'ri qaragan yuz
+      if (turned(f)) { reset(); draw([f.box], "work"); say("work", "Kameraga to'g'ri qarang"); return next(100); }
+
       const p = prefsRef.current;
       if (p.liveness && !st.blinkAt) {
         if (!st.blink.push(f)) { draw([f.box], "work"); say("work", "Ko'zingizni bir marta yumib oching"); return next(60); }
@@ -158,7 +162,7 @@ export function FaceScanner({ day, isToday, initialLog, enrolled, total, canEnro
       let d: Awaited<ReturnType<typeof describeFace>> = null;
       try { d = await describeFace(api, v); } catch { /* keyingi kadr */ }
       if (stopped) return;
-      if (!d || jumped(st.last, d.frame.box)) return next(60);
+      if (!d || jumped(st.last, d.frame.box) || turned(d.frame)) return next(60);
       st.probes.push(d.descriptor);
       if (!st.photo) st.photo = snapshot(v, d.frame.box);
       if (st.probes.length < SCAN_PROBES) return next(40);

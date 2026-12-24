@@ -13,6 +13,24 @@ export const SCAN_PROBES = 3;
 export const ENROLL_MIN_SAMPLES = 3;
 export const ENROLL_MAX_SAMPLES = 8;
 
+/**
+ * Burun uchining yuz kengligidagi o'rni (68 nuqta, jag' chizig'i bo'yicha): ~0,5 — to'g'ri qaragan, 0/1 ga yaqin yoki
+ * undan tashqarida — yonga burilgan.
+ */
+export function noseOffset(lm: readonly (readonly [number, number])[]): number {
+  const l = lm[0]![0], r = lm[16]![0];
+  return (lm[30]![0] - l) / (r - l || 1);
+}
+/**
+ * Yon profil vektori ishonchsiz: turli odamlarning yon ko'rinishi bir-biriga yaqin chiqadi (2026-12-24 da ro'yxatda yo'q
+ * odam yon turgan kadrda — burun o'rni −0,14 — boshqa xodim deb tanilgan; to'g'ri kadrlarda 0,48–0,57). Shuning uchun:
+ *   · skaner (brauzer) vektorni faqat 0,5 dan `SCAN_MAX_TURN` gacha og'gan yuzdan oladi;
+ *   · server kadrning o'zidan `PHOTO_MAX_TURN` ni tekshiradi (kengroq — nuqtalar shovqini uchun zaxira).
+ */
+export const SCAN_MAX_TURN = 0.12;
+export const PHOTO_MAX_TURN = 0.3;
+export const TURNED_MSG = "Yuz yonga burilgan — kameraga to'g'ri qarab qayta urining";
+
 /** Kadr (data-URL) chegarasi — skaner yuzni kichik JPEG qilib yuboradi (~30–60 KB). */
 export const SNAPSHOT_MAX_CHARS = 600_000;
 

@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { FaceAnalysis } from "@/lib/face-descriptor";
 import { distance } from "@/lib/face-id";
+import { noseOffset } from "@/lib/face-id-const";
 
 /**
  * Mobil yuz skaneri uchun "jonlilik" (liveness) tekshiruvi — qotgan surat, ekrandagi rasm yoki bir kadr nusxasini
@@ -113,11 +114,6 @@ const dist2 = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export function eyeAspect(lm: P[]): number {
   const one = (s: number) => (dist2(lm[s + 1]!, lm[s + 5]!) + dist2(lm[s + 2]!, lm[s + 4]!)) / (2 * dist2(lm[s]!, lm[s + 3]!) || 1);
   return (one(36) + one(42)) / 2;
-}
-/** Burun uchining yuz kengligidagi o'rni (jag' chizig'i bo'yicha): 0 — kadrdagi chap chet, 1 — o'ng chet. */
-export function noseOffset(lm: P[]): number {
-  const l = lm[0]![0], r = lm[16]![0];
-  return (lm[30]![0] - l) / (r - l || 1);
 }
 /** Ikki kadr yuz nuqtalarining o'rtacha siljishi (har kadr o'z markazi va ko'zlar orasidagi masofasiga normallashtirilgan). */
 export function landmarkMotion(a: P[], b: P[]): number {
