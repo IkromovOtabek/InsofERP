@@ -23,6 +23,7 @@ export function monthRange(ym: string): { from: Date; to: Date } {
   return { from: new Date(Date.UTC(y, m - 1, 1)), to: new Date(Date.UTC(y, m, 0)) };
 }
 
+export const EXTRA_EQUIPMENT = "Qo'shimcha ish";
 export const OPEN: RepairStatus[] = ["PLANNED", "IN_PROGRESS"];
 export const isOverdue = (t: { status: RepairStatus; date: Date }, today = tashkentIso()) => OPEN.includes(t.status) && dateToIso(t.date) < today;
 
@@ -118,6 +119,25 @@ export async function submitReport(taskId: string, employeeId: string, p: { outc
   });
 }
 
+/** Rejadan tashqari ish: vazifa va hisobot birga yaratiladi, darhol tekshiruvga tushadi. */
+export async function createExtra(employeeId: string, p: { note: string; photos: string[]; sender: string }): Promise<{ taskId: string; reportId: string }> {
+  const note = p.note.trim();
+  const t = await db.repairTask.create({
+    data: {
+      date: isoToDate(tashkentIso()), equipment: EXTRA_EQUIPMENT, title: note.slice(0, 500), assigneeId: employeeId, extra: true, status: "REVIEW", outcome: "DONE",
+      reports: { create: { outcome: "DONE", note: note.slice(0, 1000), photos: p.photos, sender: p.sender } },
+    },
+    select: { id: true, reports: { select: { id: true } } },
+  });
+  return { taskId: t.id, reportId: t.reports[0].id };
+}
+
+/** Remont ustalari: oxirgi 60 kunda yoki oldinda rejali vazifasi bor faol xodimlar. */
+export const repairStaff = () => db.employee.findMany({
+  where: { isActive: true, repairTasks: { some: { extra: false, status: { not: "CANCELLED" }, date: { gte: new Date(Date.now() - 60 * 86_400_000) } } } },
+  orderBy: { fullName: "asc" }, take: 40, select: { id: true, fullName: true },
+});
+
 /** Bosh mexanik qarori. `note` — qaytarishda majburiy. Ruxsatni chaqiruvchi `canDecide` bilan tekshiradi. */
 export async function decideReport(reportId: string, userId: string, approve: boolean, note?: string | null): Promise<{ ok: true; taskId: string } | { error: string }> {
   const text = note?.trim().slice(0, 1000) || null;
@@ -139,19 +159,21 @@ export async function decideReport(reportId: string, userId: string, approve: bo
 
 /* ───────────── Statistika ───────────── */
 
-export type Stat = { total: number; done: number; failed: number; progress: number; review: number; planned: number; overdue: number; due: number; pct: number | null };
+export type Stat = { total: number; done: number; failed: number; progress: number; review: number; planned: number; overdue: number; due: number; pct: number | null; /** rejadan tashqari ishlar (total ichida) */ extra: number; /** rejadagidan bajarilgani — foiz shundan */ planDone: number };
 export type RepairStats = { all: Stat; byEmployee: (Stat & { name: string })[]; byLine: (Stat & { name: string })[] };
 
-type StatRow = { status: RepairStatus; date: Date; line: string | null; assigneeId: string; assignee: { fullName: string } };
+type StatRow = { extra: boolean; status: RepairStatus; date: Date; line: string | null; assigneeId: string; assignee: { fullName: string } };
 
 export function statOf(rows: StatRow[], today = tashkentIso()): Stat {
   const n = (s: RepairStatus) => rows.filter((r) => r.status === s).length;
   // Foiz — kuni kelgan vazifalardan: oy boshida kelajakdagi vazifalar xodim foizini tushirmasin
-  const due = rows.filter((r) => dateToIso(r.date) <= today || r.status === "DONE" || r.status === "FAILED").length;
-  const done = n("DONE");
+  // Rejadan tashqari ish foizni ko'tarmaydi ham, tushirmaydi ham
+  const plan = rows.filter((r) => !r.extra);
+  const due = plan.filter((r) => dateToIso(r.date) <= today || r.status === "DONE" || r.status === "FAILED").length;
+  const done = n("DONE"), planDone = plan.filter((r) => r.status === "DONE").length;
   return {
     total: rows.length, done, failed: n("FAILED"), progress: n("IN_PROGRESS"), review: n("REVIEW"), planned: n("PLANNED"),
-    overdue: rows.filter((r) => isOverdue(r, today)).length, due, pct: due ? Math.round((done / due) * 100) : null,
+    overdue: rows.filter((r) => isOverdue(r, today)).length, due, pct: due ? Math.round((planDone / due) * 100) : null, extra: rows.length - plan.length, planDone,
   };
 }
 
@@ -160,13 +182,13 @@ export async function repairStats(from: Date, to: Date, now = new Date()): Promi
   const today = tashkentIso(now);
   const rows = await db.repairTask.findMany({
     where: { date: { gte: from, lte: to }, status: { not: "CANCELLED" } },
-    select: { status: true, date: true, line: true, assigneeId: true, assignee: { select: { fullName: true } } },
+    select: { extra: true, status: true, date: true, line: true, assigneeId: true, assignee: { select: { fullName: true } } },
   });
   const group = (key: (r: StatRow) => string, name: (r: StatRow) => string) => {
     const m = new Map<string, StatRow[]>();
     for (const r of rows) { const k = key(r); const l = m.get(k); if (l) l.push(r); else m.set(k, [r]); }
     return [...m.values()].map((l) => ({ name: name(l[0]), ...statOf(l, today) })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   };
-  const line = (r: StatRow) => r.line || "Yo'nalishsiz";
+  const line = (r: StatRow) => r.line || (r.extra ? EXTRA_EQUIPMENT : "Yo'nalishsiz");
   return { all: statOf(rows, today), byEmployee: group((r) => r.assigneeId, (r) => r.assignee.fullName), byLine: group(line, line) };
 }

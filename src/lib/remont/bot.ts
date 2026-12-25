@@ -7,15 +7,16 @@ import { botUsername as erpBotUsername, type TgCallback, type TgMessage, type Tg
 import { escapeMd } from "@/lib/telegram/notify";
 import { isRepairVideo, saveRepairMedia } from "@/lib/uploads";
 import type { RepairTask } from "@/generated/prisma";
-import { canDecide, decideReport, employeeByChat, isLinked, isoToDate, OPEN, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
-import { afterDecision, refreshPost, sendForReview, taskButtons, taskText } from "./post";
+import { canDecide, createExtra, decideReport, employeeByChat, isLinked, isoToDate, OPEN, repairStaff, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
+import { afterDecision, postTask, refreshPost, sendForReview, taskButtons, taskText } from "./post";
 import { statsText } from "./report-text";
-import { answerCallback, botUsername, downloadFile, sendMessage } from "./tg";
+import { answerCallback, botUsername, downloadFile, editMessage, sendMessage } from "./tg";
 
 /*
  * Remont nazorati boti (ERP botidan alohida bot, `./tg.ts`).
  *   Guruh: vazifa va 3 tugma. «Jarayonda» darhol yoziladi; «Bajarildi» / «Bajarilmadi» ulangan ustaga shaxsiy chatni ochadi,
  *   usta ulanmagan bo'lsa guruhning o'zida javob so'raydi. Vazifa xabariga javob qilingan foto/video ham hisobot bo'ladi.
+ *   «Qo'shimcha ish» (/qoshimcha) — rejada yo'q ish: foto/video + nima qilingani + kim bajargani → yangi vazifa, darhol tekshiruvda.
  *   Shaxsiy chat: foto yoki video → izoh yoki sabab → bosh mexanikka. Yozilayotgan hisobot bazada (`RepairDraft`).
  */
 
@@ -42,6 +43,7 @@ async function group(m: TgMessage): Promise<void> {
     await db.repairSettings.update({ where: { id: "main" }, data: { groupChatId: String(m.migrate_to_chat_id) } });
     return;
   }
+  if (s?.groupChatId === chatId && m.from && !m.from.is_bot && /^\/qoshimcha(@\w+)?\s*$/i.test(m.text?.trim() ?? "")) { await askExtra(chatId, m.from); return; }
   if (!/^\/remont_guruh(@\w+)?\s*$/i.test(m.text?.trim() ?? "")) return s?.groupChatId === chatId ? groupReport(m, chatId) : undefined;
   if (m.chat.type !== "group" && m.chat.type !== "supergroup") return;
   const user = m.from && !m.from.is_bot ? await userByChat(String(m.from.id)) : null;
@@ -63,10 +65,32 @@ const senderName = (u: TgUser) => (u.is_bot ? "Guruh admini" : [u.first_name, u.
 /** Guruhda kim hisobot bera oladi: ustaning o'zi; usta Telegram'ga ulanmagan bo'lsa — istalgan a'zo. */
 const mayReport = async (meId: string | undefined, assigneeId: string) => meId === assigneeId || !(await isLinked(assigneeId));
 
+/** Guruhdagi faylni yozilayotgan hisobotga qo'shish. `null` — hisobotni boshqa (hali yuklanayotgan) fayl yakunlaydi yoki fayl olinmadi. */
+async function storeGroupFile(m: TgMessage, file: string, at: { key: string; kind: "done" | "extra"; taskId: string }, text: string, warn: (s: string) => Promise<void>) {
+  // Avval joy band qilinadi, keyin yuklab olinadi: albomning sekin yuklanayotgan fayli hisobotdan tushib qolmasin
+  const mark = `…${file}`;
+  await db.repairDraft.createMany({ data: [{ chatId: at.key, kind: at.kind, taskId: at.taskId, photos: [], photoIds: [], updatedAt: new Date() }], skipDuplicates: true });
+  const n = await db.$executeRaw`
+    UPDATE "RepairDraft" SET "photos" = array_append("photos", ${mark}), "photoIds" = array_append("photoIds", ${file}), "note" = COALESCE(${text || null}, "note"), "updatedAt" = ${new Date()}
+    WHERE "chatId" = ${at.key} AND cardinality("photos") < ${MAX_PHOTOS}`;
+  if (!n) { await warn(`Ko'pi bilan ${MAX_PHOTOS} ta foto yoki video.`); return null; }
+  let stored: string | null = null;
+  try { stored = await saveRepairMedia((await downloadFile(file)).bytes); } catch (e) { console.error("[remont] fayl olinmadi", e instanceof Error ? e.message : e); }
+  await (stored
+    ? db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_replace("photos", ${mark}, ${stored}), "updatedAt" = ${new Date()} WHERE "chatId" = ${at.key}`
+    : db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_remove("photos", ${mark}), "photoIds" = array_remove("photoIds", ${file}), "updatedAt" = ${new Date()} WHERE "chatId" = ${at.key}`);
+  if (!stored) await warn("Fayl saqlanmadi. Uni oddiy foto yoki video qilib qayta yuboring.");
+  if (m.media_group_id) await new Promise((r) => setTimeout(r, ALBUM_WAIT));
+  const cur = await db.repairDraft.findUnique({ where: { chatId: at.key } });
+  if (!cur?.photos.length || cur.photos.some((p) => p.startsWith("…"))) return null; // qolgan fayl yuklanmoqda — hisobotni o'sha yakunlaydi
+  return cur;
+}
+
 /** Bot xabariga («Vazifa №12») javob: foto/video — bajarildi, «Bajarilmadi» bosilgandan keyin matn — sababi. Boshqa yozishmaga aralashmaydi. */
 async function groupReport(m: TgMessage, chatId: string): Promise<void> {
   const src = m.reply_to_message, file = m.video?.file_id ?? m.photo?.at(-1)?.file_id;
   if (!m.from || !src?.from?.is_bot || src.from.username !== (await botUsername())) return;
+  if (src.text?.startsWith(EXTRA)) return groupExtra(m, chatId);
   const no = Number(src.text?.match(/Vazifa №(\d{1,9})/)?.[1]);
   const t = no ? await db.repairTask.findUnique({ where: { no } }) : null;
   if (!t) return;
@@ -86,26 +110,12 @@ async function groupReport(m: TgMessage, chatId: string): Promise<void> {
 
   if (!file) {
     if (d?.kind === "failed" && text.length >= MIN_REASON) return finishGroup(m, t, key, text);
-    return warn(d?.kind === "failed" ? "Sababini matn bilan, to'liqroq yozing." : "Ish fotosi yoki videosini yuboring (fayl emas, oddiy foto yoki video).");
+    return warn(d?.kind === "failed" ? `Vazifa №${no}: sababini matn bilan, to'liqroq yozing.` : `Vazifa №${no}: ish fotosi yoki videosini yuboring (fayl emas, oddiy foto yoki video).`);
   }
   if ((m.video?.file_size ?? 0) > MAX_MB * 1024 * 1024) return warn(`Video ${MAX_MB} MB dan katta. Qisqaroq (1 daqiqagacha) video yuboring.`);
-  // Avval joy band qilinadi, keyin yuklab olinadi: albomning sekin yuklanayotgan fayli hisobotdan tushib qolmasin
-  const mark = `…${file}`;
-  await db.repairDraft.createMany({ data: [{ chatId: key, kind: "done", taskId: t.id, photos: [], photoIds: [], updatedAt: new Date() }], skipDuplicates: true });
-  const n = await db.$executeRaw`
-    UPDATE "RepairDraft" SET "photos" = array_append("photos", ${mark}), "photoIds" = array_append("photoIds", ${file}), "note" = COALESCE(${text || null}, "note"), "updatedAt" = ${new Date()}
-    WHERE "chatId" = ${key} AND cardinality("photos") < ${MAX_PHOTOS}`;
-  if (!n) return warn(`Ko'pi bilan ${MAX_PHOTOS} ta foto yoki video.`);
-  let stored: string | null = null;
-  try { stored = await saveRepairMedia((await downloadFile(file)).bytes); } catch (e) { console.error("[remont] fayl olinmadi", e instanceof Error ? e.message : e); }
-  await (stored
-    ? db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_replace("photos", ${mark}, ${stored}), "updatedAt" = ${new Date()} WHERE "chatId" = ${key}`
-    : db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_remove("photos", ${mark}), "photoIds" = array_remove("photoIds", ${file}), "updatedAt" = ${new Date()} WHERE "chatId" = ${key}`);
-  if (!stored) await warn("Fayl saqlanmadi. Uni oddiy foto yoki video qilib qayta yuboring.");
-  if (m.media_group_id) await new Promise((r) => setTimeout(r, ALBUM_WAIT));
-  const cur = await db.repairDraft.findUnique({ where: { chatId: key } });
-  if (!cur?.photos.length || cur.photos.some((p) => p.startsWith("…"))) return; // qolgan fayl yuklanmoqda — hisobotni o'sha yakunlaydi
-  if (cur.kind === "failed" && (cur.note ?? "").length < MIN_REASON) return warn("Foto olindi. Endi nega bajarilmaganini shu xabarga javob qilib yozing.");
+  const cur = await storeGroupFile(m, file, { key, kind: "done", taskId: t.id }, text, warn);
+  if (!cur) return;
+  if (cur.kind === "failed" && (cur.note ?? "").length < MIN_REASON) return warn(`Vazifa №${no}: foto olindi. Endi nega bajarilmaganini shu xabarga javob qilib yozing.`);
   await finishGroup(m, t, key, cur.note || "Guruhdan izohsiz yuborildi");
 }
 
@@ -130,14 +140,58 @@ async function askInGroup(cb: TgCallback, chatId: string, t: RepairTask, done: b
   const data = { kind, taskId: t.id, reportId: null, photos: [], photoIds: [], note: null };
   await db.repairDraft.upsert({ where: { chatId: key }, update: data, create: { chatId: key, ...data } });
   await answerCallback(cb.id);
-  const who = (cb.from.first_name ?? "").replace(/[[\]()_*`]/g, "").trim() || "Hurmatli hamkasb";
-  await sendMessage(chatId, `[${who}](tg://user?id=${cb.from.id}), *Vazifa №${t.no}*: shu xabarga javob qilib ${how}.`, { keyboard: "reply" });
+  await sendMessage(chatId, `${mention(cb.from)}, *Vazifa №${t.no}*: shu xabarga javob qilib ${how}.`, { keyboard: "reply" });
+}
+
+/* ───────────── Rejadan tashqari ish ───────────── */
+
+const EXTRA = "➕ Qo'shimcha ish"; // shu so'z bilan boshlangan bot xabariga javob — qo'shimcha ish
+const extraKey = (userId: number) => `g:${userId}:extra`;
+const mention = (u: TgUser) => `[${(u.first_name ?? "").replace(/[[\]()_*`]/g, "").trim() || "Hurmatli hamkasb"}](tg://user?id=${u.id})`;
+const askExtra = (chatId: string, u: TgUser) => sendMessage(chatId, `${EXTRA}. ${mention(u)}, shu xabarga javob qilib foto yoki video yuboring, izohiga nima ish qilinganini yozing.`, { keyboard: "reply" });
+
+/** Bot so'roviga javob: foto/video va nima qilingani (bitta xabarda yoki alohida). Ikkalasi bo'lgach — kim bajargani. */
+async function groupExtra(m: TgMessage, chatId: string): Promise<void> {
+  if (!m.from) return;
+  const key = extraKey(m.from.id), text = (m.text ?? m.caption ?? "").trim(), file = m.video?.file_id ?? m.photo?.at(-1)?.file_id;
+  const first = async (kind: string) => !m.media_group_id || (await db.repairNotice.createMany({ data: [{ key: `${kind}:${chatId}:${m.media_group_id}` }], skipDuplicates: true })).count > 0;
+  const warn = async (s: string) => { if (await first("albom")) await sendMessage(chatId, `${EXTRA}: ${s}`, { replyTo: m.message_id }); };
+  await db.repairDraft.deleteMany({ where: { chatId: key, updatedAt: { lt: new Date(Date.now() - DRAFT_TTL) } } });
+  if ((m.video?.file_size ?? 0) > MAX_MB * 1024 * 1024) return warn(`video ${MAX_MB} MB dan katta. Qisqaroq (1 daqiqagacha) video yuboring.`);
+  let cur;
+  if (file) {
+    cur = await storeGroupFile(m, file, { key, kind: "extra", taskId: "extra" }, text, warn);
+    if (!cur) return;
+  } else {
+    if (m.document || m.video_note) return warn("fayl emas, oddiy foto yoki video yuboring.");
+    if (text.length < MIN_REASON) return text ? warn("nima ish qilinganini to'liqroq yozing.") : undefined;
+    cur = await db.repairDraft.upsert({ where: { chatId: key }, update: { note: text }, create: { chatId: key, kind: "extra", taskId: "extra", photos: [], photoIds: [], note: text } });
+    if (cur.photos.some((p) => p.startsWith("…"))) return; // fayl yuklanmoqda — davomini o'sha bajaradi
+  }
+  if (!cur.photos.length) return warn("endi shu xabarga javob qilib foto yoki video yuboring.");
+  if ((cur.note ?? "").length < MIN_REASON) return warn("fayl olindi. Endi nima ish qilinganini shu xabarga javob qilib yozing.");
+  const [staff, me] = await Promise.all([repairStaff(), employeeByChat(String(m.from.id))]);
+  if (me && staff.some((e) => e.id === me.id)) { await finishExtra(chatId, m.from, me.id); return; }
+  if (!staff.length) return warn("remont ustalari topilmadi. Ishni ERP'da «Yangi vazifa» orqali kiriting.");
+  if (await first("kim")) await sendMessage(chatId, `${EXTRA}. ${mention(m.from)}, ishni kim bajardi?`, { replyTo: m.message_id, inline: staff.map((e) => [{ text: e.fullName, data: `rm:e:${e.id}` }]) });
+}
+
+/** Yozuv o'chirib olinadi — ikki marta bosilsa ham bitta ish yoziladi. */
+async function finishExtra(chatId: string, from: TgUser, employeeId: string): Promise<boolean> {
+  const [d] = await db.$queryRaw<{ note: string; photos: string[]; photoIds: string[] }[]>`
+    DELETE FROM "RepairDraft" WHERE "chatId" = ${extraKey(from.id)} AND "note" IS NOT NULL AND cardinality("photos") > 0 AND array_to_string("photos", ',') NOT LIKE '%…%' RETURNING "note", "photos", "photoIds"`;
+  if (!d) return false;
+  const r = await createExtra(employeeId, { note: d.note, photos: d.photos, sender: senderName(from) });
+  // Guruhga chiqmasa ish baribir saqlangan: xabarni keyingi daqiqada `remontTick` yuboradi
+  await postTask(r.taskId, chatId).catch((e) => console.error("[remont] qo'shimcha ish yuborilmadi", e instanceof Error ? e.message : e));
+  await sendForReview(r.reportId, mediaOf(d));
+  return true;
 }
 
 /* ───────────── Tugmalar ───────────── */
 
 async function callback(cb: TgCallback): Promise<void> {
-  const [, act, id] = (cb.data ?? "").match(/^rm:([pdfarx]):?(.*)$/) ?? [];
+  const [, act, id] = (cb.data ?? "").match(/^rm:([pdfarxne]):?(.*)$/) ?? [];
   // Tugmani kim bosgani: shaxsiy chat id si foydalanuvchi id si bilan bir xil
   const chatId = String(cb.from.id);
   const inPrivate = cb.message?.chat.type === "private";
@@ -151,11 +205,28 @@ async function callback(cb: TgCallback): Promise<void> {
   }
   if (act === "a" || act === "r") { await review(cb, chatId, id, act === "a"); return; }
 
+  // Ulangan guruhda usta ulanmagan bo'lsa ham ish to'xtamaydi: hisobotni guruh a'zosi beradi, ismi hisobotda qoladi
+  const inGroup = !inPrivate && !!cb.message && (await db.repairSettings.count({ where: { id: "main", groupChatId: String(cb.message.chat.id) } })) > 0;
+  if (act === "n" || act === "e") {
+    if (!inGroup || !cb.message) { await answerCallback(cb.id); return; }
+    const groupId = String(cb.message.chat.id);
+    if (act === "n") {
+      // Har bosishda guruhga yangi so'rov yozilmasin
+      const fresh = await db.repairNotice.createMany({ data: [{ key: `extra:${cb.from.id}:${Math.floor(Date.now() / 60_000)}` }], skipDuplicates: true });
+      await answerCallback(cb.id, fresh.count ? undefined : "So'rov guruhga yozildi, o'sha xabarga javob qiling");
+      if (fresh.count) await askExtra(groupId, cb.from);
+      return;
+    }
+    const who = (await repairStaff()).find((e) => e.id === id);
+    const ok = !!who && await finishExtra(groupId, cb.from, who.id);
+    await answerCallback(cb.id, ok ? "ERP'ga yozildi" : "Ustani ishni yuborgan odam tanlaydi yoki ish allaqachon yozilgan", { alert: !ok });
+    if (ok) await editMessage(groupId, cb.message.message_id, `${EXTRA}: ${escapeMd(who.fullName)}. ERP'ga yozildi.`, []).catch((e) => console.error("[remont]", e instanceof Error ? e.message : e));
+    return;
+  }
+
   const t = await db.repairTask.findUnique({ where: { id }, include: taskInclude });
   if (!t) { await answerCallback(cb.id, "Vazifa topilmadi", { alert: true }); return; }
   const me = await employeeByChat(chatId);
-  // Ulangan guruhda usta ulanmagan bo'lsa ham ish to'xtamaydi: hisobotni guruh a'zosi beradi, ismi hisobotda qoladi
-  const inGroup = !inPrivate && cb.message && (await db.repairSettings.count({ where: { id: "main", groupChatId: String(cb.message.chat.id) } })) > 0;
   const viaGroup = me?.id !== t.assigneeId && inGroup && await mayReport(me?.id, t.assigneeId);
   if (me?.id !== t.assigneeId && !viaGroup) {
     await answerCallback(cb.id, me ? `Bu vazifa sizga emas, ${t.assignee.fullName}ga biriktirilgan` : "Siz botga ulanmagansiz. Administratordan ulanish havolasini oling.", { alert: true });
@@ -239,7 +310,8 @@ const HELP = [
   "*Insof Remont Nazorat*", "",
   "1. Vazifalar har kuni 08:00 da «Kunlik remont» guruhiga chiqadi, o'zingiznikini /remont orqali ham ko'rasiz.",
   "2. Avval vazifani tanlab «Bajarildi»ni bosasiz, keyin ish fotosi yoki videosi (20 MB gacha) va izoh yuborasiz. «Bajarilmadi» — sababini yozasiz.",
-  "3. Bosh mexanik tasdiqlagach vazifa yopiladi. Qaytarsa, sababi shu yerga keladi.", "4. Bajarilmay qolgan vazifa ertasi kuni ertalab guruhga qayta chiqadi.", "",
+  "3. Bosh mexanik tasdiqlagach vazifa yopiladi. Qaytarsa, sababi shu yerga keladi.", "4. Bajarilmay qolgan vazifa ertasi kuni ertalab guruhga qayta chiqadi.",
+  "5. Rejada yo'q ish qilinsa, guruhda /qoshimcha deb yozasiz va bot xabariga foto yoki video bilan javob qilasiz.", "",
   "Yozilayotgan hisobotni bekor qilish: /bekor",
 ].join("\n");
 

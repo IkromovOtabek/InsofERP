@@ -15,6 +15,14 @@ export const taskButtons = (id: string): InlineButton[][] => [
   [{ text: "⏳ Jarayonda", data: `rm:p:${id}` }, { text: "❌ Bajarilmadi", data: `rm:f:${id}` }],
 ];
 
+export const extraButton: InlineButton[][] = [[{ text: "➕ Qo'shimcha ish yuborish", data: "rm:n" }]];
+
+/** «Boltlar, xodovoy mexanizm» → raqamlangan qatorlar. Qavs ichidagi va sondagi vergul («0,5») bo'lmaydi. */
+export function equipmentLines(v: string): string {
+  const parts = v.split(/(?:[;\n]|,(?!\d))(?![^(]*\))/).map((x) => x.trim()).filter(Boolean);
+  return parts.length > 1 ? `\n${parts.map((x, i) => `${i + 1}. ${escapeMd(x)}`).join("\n")}` : ` ${escapeMd(v)}`;
+}
+
 /** Foydalanuvchi matni qalin matn ichiga qo'yilmaydi: eski Markdown'da u yerda belgini qochirib bo'lmaydi. */
 export function taskText(t: TaskFull, today = tashkentIso()): string {
   const state = {
@@ -23,10 +31,10 @@ export function taskText(t: TaskFull, today = tashkentIso()): string {
     DONE: "✅ Bajarildi va tasdiqlandi", FAILED: "❌ Bajarilmadi", CANCELLED: `🚫 Bekor qilindi${t.cancelReason ? `: ${escapeMd(t.cancelReason)}` : ""}`,
   }[t.status];
   return [
-    `${ICON[t.status]} *Vazifa №${t.no}*`,
+    `${ICON[t.status]} *Vazifa №${t.no}*${t.extra ? " · ➕ qo'shimcha ish" : ""}`,
     `📅 Sana: ${dateRu(t.date)}`,
     t.line && `🏭 Yo'nalish: ${escapeMd(t.line)}`,
-    `⚙️ Uskuna: ${escapeMd(t.equipment)}`,
+    !t.extra && `⚙️ Uskuna:${equipmentLines(t.equipment)}`,
     `📝 Ish: ${escapeMd(t.title)}`,
     `👤 Mas'ul: ${escapeMd(t.assignee.fullName)}`,
     isOverdue(t, today) && "⚠️ Oldingi kundan qolgan",

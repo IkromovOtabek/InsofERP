@@ -80,8 +80,8 @@ async function dashRows(now: Date, today: string): Promise<Cell[][]> {
   const { from, to } = monthRange(today.slice(0, 7));
   const day = new Date(`${today}T00:00:00.000Z`);
   const [d, m] = await Promise.all([repairStats(day, day, now), repairStats(from, to, now)]);
-  const head = ["Jami", "Bajarildi", "Bajarilmadi", "Jarayonda", "Tasdiq kutilmoqda", "Hisobot yo'q", "Muddati o'tgan", "Bajarilish, %"];
-  const line = (s: Stat): Cell[] => [s.total, s.done, s.failed, s.progress, s.review, s.planned, s.overdue, s.pct ?? ""];
+  const head = ["Jami", "Bajarildi", "Bajarilmadi", "Jarayonda", "Tasdiq kutilmoqda", "Hisobot yo'q", "Muddati o'tgan", "Bajarilish, %", "Shundan qo'shimcha"];
+  const line = (s: Stat): Cell[] => [s.total, s.done, s.failed, s.progress, s.review, s.planned, s.overdue, s.pct ?? "", s.extra];
   return [
     ["Remont nazorati", `Yangilangan: ${dateTime(now)}`], [],
     ["Davr", ...head], [`Bugun, ${dateRu(day)}`, ...line(d.all)], [`Oy, ${today.slice(5, 7)}.${today.slice(0, 4)}`, ...line(m.all)], [],

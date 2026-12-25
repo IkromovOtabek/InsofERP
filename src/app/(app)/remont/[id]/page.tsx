@@ -41,7 +41,7 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
             ...(t.returnNote && open ? [{ k: "Qaytarish sababi", v: t.returnNote }] : []),
             ...(t.cancelReason ? [{ k: "Bekor qilish sababi", v: t.cancelReason }] : []),
             ...(t.decidedAt && !open ? [{ k: "Tasdiqladi", v: `${t.decidedBy?.fullName ?? "—"}, ${dateTime(t.decidedAt)}` }] : []),
-            { k: "Kiritgan", v: t.createdBy.fullName },
+            { k: "Kiritgan", v: t.createdBy?.fullName ?? "Telegram guruhidan" },
           ]} />
           {manage && open && <div className="mt-4"><ActionButton action={resendTask.bind(null, t.id)} variant="secondary"><Send className="size-4" />{t.postedAt ? "Guruhga qayta yuborish" : "Guruhga hozir yuborish"}</ActionButton></div>}
         </Card>

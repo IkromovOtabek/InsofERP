@@ -6204,13 +6204,16 @@ model RepairTask {
   tgChatId     String?
   tgMessageId  Int?
   cancelReason String?
-  createdById  String
+  /// Rejadan tashqari bajarilgan ish — guruhdan yuborilgan, bajarilish foiziga kirmaydi
+  extra        Boolean        @default(false)
+  /// null — guruhdan yuborilgan qo'shimcha ish (kim yuborgani `RepairReport.sender` da)
+  createdById  String?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
   assignee  Employee       @relation("RepairAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   decidedBy User?          @relation("RepairDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
-  createdBy User           @relation("RepairCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy User?          @relation("RepairCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   reports   RepairReport[]
 
   @@index([date, status])
@@ -6258,9 +6261,9 @@ model RepairChat {
 
 /// Botda yozilayotgan hisobot: server qayta ishga tushsa ham yo'qolmasin.
 model RepairDraft {
-  /// Shaxsiy chat id si; guruhda — «g:<foydalanuvchi>:<vazifa>»
+  /// Shaxsiy chat id si; guruhda — «g:<foydalanuvchi>:<vazifa>», qo'shimcha ish — «g:<foydalanuvchi>:extra»
   chatId    String   @id
-  /// done — foto + izoh, failed — sabab, return — bosh mexanik izohi
+  /// done — foto + izoh, failed — sabab, return — bosh mexanik izohi, extra — rejadan tashqari ish
   kind      String
   taskId    String
   reportId  String?

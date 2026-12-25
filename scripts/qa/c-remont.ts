@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { repairMediaPath } from "@/lib/uploads";
 import { handleRepairUpdate } from "@/lib/remont/bot";
 import { decideReport, isoToDate, repairStats, reviewers, submitReport, tashkentHour, tashkentIso } from "@/lib/remont/core";
+import { equipmentLines } from "@/lib/remont/post";
 import { remontTick } from "@/lib/remont/watch";
 import { parseServiceAccount, sealSheetKey, syncSheet } from "@/lib/remont/sheets";
 import type { TgUpdate } from "@/lib/telegram/api";
@@ -66,7 +67,7 @@ async function main() {
 
   let uid = 1;
   const say = (chat: number, text?: string, extra: Record<string, unknown> = {}) => handleRepairUpdate({ update_id: uid++, message: { message_id: uid, date: 0, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false }, text, ...extra } } as TgUpdate);
-  const press = (chat: number, data: string, inGroup = true) => handleRepairUpdate({ update_id: uid++, callback_query: { id: `c${uid}`, from: { id: chat, is_bot: false }, data, message: { message_id: 1, date: 0, chat: { id: inGroup ? GROUP : chat, type: inGroup ? "supergroup" : "private" } } } } as TgUpdate);
+  const press = (chat: number, data: string, inGroup = true) => handleRepairUpdate({ update_id: uid++, callback_query: { id: `c${uid}`, from: { id: chat, is_bot: false, first_name: "Ali", username: "ali_q" }, data, message: { message_id: 1, date: 0, chat: { id: inGroup ? GROUP : chat, type: inGroup ? "supergroup" : "private" } } } } as TgUpdate);
   const groupSay = (from: number, text: string) => handleRepairUpdate({ update_id: uid++, message: { message_id: uid, date: 0, chat: { id: GROUP, type: "supergroup", title: "Kunlik remont" }, from: { id: from, is_bot: false }, text } } as TgUpdate);
   const photo = (id: string, extra = {}) => ({ photo: [{ file_id: `${id}-kichik` }, { file_id: id }], ...extra });
 
@@ -101,7 +102,7 @@ async function main() {
   check("07:00 da hech narsa ketmaydi", take().length === 0);
   await remontTick(at(8));
   let out = take();
-  check("sarlavha + 4 vazifa, tugmalar bilan", texts(out, GROUP).length === 5 && out.filter((s) => s.body.reply_markup).length === 4, texts(out));
+  check("sarlavha («Qo'shimcha ish» tugmasi bilan) + 4 vazifa, tugmalar bilan", texts(out, GROUP).length === 5 && out.filter((s) => s.body.reply_markup).length === 5 && JSON.stringify(out[0].body.reply_markup).includes("rm:n"), texts(out));
   check("hammasi remont boti tokeni bilan ketdi", out.every((s) => s.token === "222:remont-soxta"));
   check("ertangi vazifa yuborilmadi", (await db.repairTask.findUniqueOrThrow({ where: { id: tomorrow.id } })).postedAt === null);
   await Promise.all([remontTick(at(9)), remontTick(at(9))]);
@@ -203,6 +204,35 @@ async function main() {
   check("«Bajarilmadi» sababi guruhdan yoziladi", gf.outcome === "FAILED" && gf.note === "Ehtiyot qism kelmadi" && (await db.repairDraft.count({ where: { chatId: { startsWith: "g:" } } })) === 0);
   for (const p of (await db.repairReport.findMany({ where: { taskId: g1.id } })).flatMap((r) => r.photos)) await rm(repairMediaPath(p)!, { force: true });
   await db.repairTask.deleteMany({ where: { id: { in: [g1.id, g2.id] } } }); take();
+
+  section("4c. Uskuna raqamlanadi, rejadan tashqari ish");
+  check("uskunalar raqamlanadi", equipmentLines("Boltlar,xodovoy mexanizm, kabel_troslari") === "\n1. Boltlar\n2. xodovoy mexanizm\n3. kabel\\_troslari", equipmentLines("Boltlar,xodovoy mexanizm, kabel_troslari"));
+  check("bitta uskuna, qavs va kasr bo'linmaydi", equipmentLines("Press") === " Press" && equipmentLines("Press (katta, kichik)") === " Press (katta, kichik)" && equipmentLines("Nasos 0,5 kVt") === " Nasos 0,5 kVt");
+  const reX = (from: number, extra: Record<string, unknown>, src = "➕ Qo'shimcha ish. Ali, shu xabarga javob qilib…") => handleRepairUpdate({ update_id: uid++, message: { message_id: ++uid, date: 0, chat: { id: GROUP, type: "supergroup" }, from: { id: from, is_bot: false, first_name: "Ali", username: "ali_q" }, reply_to_message: { message_id: 6, date: 0, chat: { id: GROUP, type: "supergroup" }, from: { id: 222, is_bot: true, username: "remont_test_bot" }, text: src }, ...extra } } as TgUpdate);
+  const extras = () => db.repairTask.findMany({ where: { extra: true }, include: { reports: true }, orderBy: { no: "asc" } });
+  await press(chAny, "rm:n"); await press(chAny, "rm:n"); await groupSay(chAny, "/qoshimcha@remont_test_bot"); out = take();
+  check("tugma va /qoshimcha javob so'raydi, tugma takrori yozilmaydi", texts(out, GROUP).length === 2 && texts(out, GROUP).every((t) => t.startsWith("➕ Qo'shimcha ish")), texts(out));
+  await Promise.all(["X1", "X2"].map((x, i) => reX(chAny, photo(x, { media_group_id: "gx", ...(i ? { caption: "Darvoza motori almashtirildi" } : {}) })))); out = take();
+  const ask = out.filter((s) => (s.body.reply_markup as { inline_keyboard?: { callback_data: string }[][] })?.inline_keyboard?.flat().some((b) => b.callback_data.startsWith("rm:e:")));
+  check("albom + izoh: kim bajargani bir marta so'raladi, hali yozilmaydi", ask.length === 1 && (await extras()).length === 0, texts(out));
+  await press(chChief, `rm:e:${worker.id}`);
+  check("ustani boshqa odam tanlay olmaydi", (await extras()).length === 0); take();
+  await Promise.all([press(chAny, `rm:e:${worker.id}`), press(chAny, `rm:e:${worker.id}`)]); out = take();
+  const x1 = (await extras())[0];
+  check("ikki marta bosilsa ham bitta ish: 2 foto, tekshiruvda, yuboruvchi", (await extras()).length === 1 && x1.status === "REVIEW" && x1.assigneeId === worker.id && x1.title === "Darvoza motori almashtirildi" && x1.reports[0].photos.length === 2 && x1.reports[0].sender === "Ali (@ali_q)" && x1.createdById === null, x1);
+  check("guruhga chiqadi, bosh mexanikka boradi", texts(out, GROUP).filter((t) => t.includes("qo'shimcha ish") && t.includes("Darvoza motori")).length === 1 && texts(out, chChief).some((t) => t.includes("Darvoza motori")), texts(out));
+  await reX(chAny, { text: "Shlang ulandi" }); await reX(chAny, photo("X3"), "➕ Qo'shimcha ish: endi shu xabarga javob qilib foto…"); take();
+  await press(chAny, `rm:e:${other.id}`);
+  check("matn va foto alohida yuborilsa ham yoziladi", (await extras()).some((x) => x.title === "Shlang ulandi" && x.assigneeId === other.id));
+  await reX(chWorker, photo("X4", { caption: "Moy quyildi" }));
+  check("ulangan usta yuborsa savolsiz o'ziga yoziladi", (await extras()).some((x) => x.title === "Moy quyildi" && x.assigneeId === worker.id));
+  await decideReport(x1.reports[0].id, chief.id, true);
+  const sx = await repairStats(day, day), px = sx.all;
+  check("jami ichida ko'rinadi, foizga kirmaydi", px.extra === 3 && px.done === px.planDone + 1 && px.pct === Math.round((px.planDone / px.due) * 100), px);
+  take(); await remontTick(at(9));
+  check("qo'shimcha ish guruhga takror chiqmaydi", texts(take(), GROUP).length === 0);
+  for (const p of (await extras()).flatMap((x) => x.reports).flatMap((r) => r.photos)) await rm(repairMediaPath(p)!, { force: true });
+  await db.repairTask.deleteMany({ where: { extra: true } }); take();
 
   section("5. «Bajarilmadi» va o'z vazifasi");
   await press(chWorker, `rm:f:${t2.id}`, false);

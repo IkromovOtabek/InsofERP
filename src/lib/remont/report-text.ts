@@ -4,7 +4,7 @@ import type { RepairStats, Stat, TaskFull } from "./core";
 
 /** Bot hisobotlari matni (Telegram Markdown). */
 export const statsText = (s: Stat) => [
-  `Jami vazifa: ${s.total}`,
+  `Jami vazifa: ${s.total}${s.extra ? ` (shundan qo'shimcha ish: ${s.extra})` : ""}`,
   `✅ Bajarildi: ${s.done}`,
   `🕓 Tasdiq kutilmoqda: ${s.review}`,
   `⏳ Jarayonda: ${s.progress}`,
@@ -15,7 +15,7 @@ export const statsText = (s: Stat) => [
 ].filter(Boolean).join("\n");
 
 export const groupLines = (rows: (Stat & { name: string })[]) =>
-  rows.map((r) => `• ${escapeMd(r.name)}: ${r.done}/${r.due}${r.pct === null ? "" : ` — ${r.pct}%`}${r.overdue ? `, muddati o'tgan ${r.overdue}` : ""}`).join("\n");
+  rows.map((r) => `• ${escapeMd(r.name)}: ${r.planDone}/${r.due}${r.pct === null ? "" : ` — ${r.pct}%`}${r.overdue ? `, muddati o'tgan ${r.overdue}` : ""}${r.extra ? `, qo'shimcha ${r.extra}` : ""}`).join("\n");
 
 export function dayText(day: Date, s: RepairStats, overdueAll: number): string {
   return [`📊 *Kunlik remont hisoboti — ${dateRu(day)}*`, statsText(s.all), overdueAll ? `\n⚠️ Oldingi kunlardan qolgan ochiq vazifalar: ${overdueAll}` : "", s.byEmployee.length ? `\n*Xodimlar*\n${groupLines(s.byEmployee)}` : ""].filter(Boolean).join("\n");
