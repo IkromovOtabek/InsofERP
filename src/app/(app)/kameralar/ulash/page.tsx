@@ -26,6 +26,7 @@ export default async function ConnectCamerasPage() {
           <li>O&apos;rnatish faylini oling va videoregistrator turgan tarmoqdagi doim yoniq <b>Windows</b> kompyuterga o&apos;tkazing.</li>
           <li>Faylni ikki marta bosing va ruxsat bering. Kerakli dasturlar (Node.js, ffmpeg) o&apos;zi o&apos;rnatiladi.</li>
           <li>Ochilgan sahifada «Tarmoqdan qidirish»ni bosing, registratorni tanlang va parolini kiriting.</li>
+          <li>Agar shu kompyuterda go2rtc ishlayotgan bo&apos;lsa, «go2rtc orqali ulash» → «Oqimlarni olish» orqali ham kamera tanlashingiz mumkin. Bu usulda arxiv ochilmaydi.</li>
           <li>Kameralar shu yerda o&apos;zi paydo bo&apos;ladi.</li>
         </ol>
         <NewAgent />

@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { fork, spawn, spawnSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 const DIR = process.env.INSOF_KAMERA_DIR || path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_PORT = Number(process.env.INSOF_KAMERA_PORT) || 8377;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -194,7 +194,7 @@ const dahua = {
 };
 
 /** ONVIF: brendi noma'lum qurilmalar. Parol WS-Security digest bilan (ochiq yuborilmaydi). */
-async function onvifCall(d, uri, body, skew = 0) {
+async function onvifCall(d, uri, body, skew = 0, strict = true) {
   const nonce = randomBytes(16), created = new Date(Date.now() + skew).toISOString();
   const digest = createHash("sha1").update(Buffer.concat([nonce, Buffer.from(created + d.pass)])).digest("base64");
   const wsse = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss";
@@ -204,49 +204,81 @@ async function onvifCall(d, uri, body, skew = 0) {
     body: `<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">${head}<s:Body>${body}</s:Body></s:Envelope>`,
   });
   const x = r.body.toString("utf8");
-  if (/NotAuthorized|Sender not authorized/i.test(x)) throw new AuthError();
+  if ((strict && r.status === 403) || /NotAuthorized|Sender not authorized/i.test(x)) throw new AuthError();
   return r.status === 200 ? x : "";
 }
 const TDS = 'xmlns="http://www.onvif.org/ver10/device/wsdl"', TRT = 'xmlns="http://www.onvif.org/ver10/media/wsdl"', TT = 'xmlns:tt="http://www.onvif.org/ver10/schema"';
 const pathOf = (u) => { const x = new URL(u); return x.pathname + x.search; };
+const MEDIA2 = "http://www.onvif.org/ver20/media/wsdl";
+async function mediaChannels(d, media, v2) {
+  const ns = v2 ? `xmlns="${MEDIA2}"` : TRT;
+  const body = v2 ? `<GetProfiles ${ns}><Type>All</Type></GetProfiles>` : `<GetProfiles ${ns}/>`;
+  const profiles = tags(await onvifCall(d, media, body, d.skew), "Profiles");
+  const bySource = new Map();
+  for (const p of profiles) {
+    const token = p.attr.match(/token=["']([^"']+)["']/)?.[1];
+    const src = tag(p.text, "SourceToken") || (v2 && tag(p.text, "VideoSourceToken"));
+    if (!token || !src) continue;
+    const width = Number(tag(tags(p.text, v2 ? "VideoEncoder" : "VideoEncoderConfiguration")[0]?.text || "", "Width")) || 0;
+    if (!bySource.has(src)) bySource.set(src, []);
+    bySource.get(src).push({ token: unxml(token), width });
+  }
+  const uris = {};
+  const out = [];
+  let ch = 0;
+  for (const list of bySource.values()) {
+    ch++;
+    list.sort((a, b) => b.width - a.width);
+    const uri = async (token) => {
+      const setup = v2 ? "<Protocol>RTSP</Protocol>" : `<StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></StreamSetup>`;
+      const body = `<GetStreamUri ${ns} ${TT}>${setup}<ProfileToken>${esc(token)}</ProfileToken></GetStreamUri>`;
+      const value = tag(await onvifCall(d, media, body, d.skew), "Uri");
+      return /^rtsps?:\/\//i.test(value) && URL.canParse(value) ? value : null;
+    };
+    const main = await uri(list[0].token);
+    if (!main) continue;
+    uris[ch] = { main, sub: list.length > 1 ? await uri(list[1].token) || main : main };
+    out.push({ ch, name: `Kamera ${ch}`, online: null });
+  }
+  return { out, uris };
+}
 const onvif = {
   label: "ONVIF",
   async probe(d) {
-    const t = await onvifCall({ ...d, user: "" }, "/onvif/device_service", `<GetSystemDateAndTime ${TDS}/>`);
+    const t = await onvifCall({ ...d, user: "" }, "/onvif/device_service", `<GetSystemDateAndTime ${TDS}/>`, 0, false);
     if (!/GetSystemDateAndTimeResponse/.test(t)) return null;
     const utc = tag(t, "UTCDateTime") || "";
     const n = (k) => Number(tag(utc, k) ?? NaN);
     const at = Date.UTC(n("Year"), n("Month") - 1, n("Day"), n("Hour"), n("Minute"), n("Second"));
     d.skew = Number.isFinite(at) ? at - Date.now() : 0; // registrator soati noto'g'ri bo'lsa ham parol qabul qilinsin
-    const i = await onvifCall(d, "/onvif/device_service", `<GetDeviceInformation ${TDS}/>`, d.skew);
+    // Faqat ko'rish huquqi bor hisobga model berilmasligi mumkin (403) — bu parol xatosi emas
+    const i = await onvifCall(d, "/onvif/device_service", `<GetDeviceInformation ${TDS}/>`, d.skew, false);
     return [tag(i, "Manufacturer"), tag(i, "Model")].filter(Boolean).join(" ") || "ONVIF qurilma";
   },
   async channels(d) {
-    const cap = await onvifCall(d, "/onvif/device_service", `<GetCapabilities ${TDS}><Category>Media</Category></GetCapabilities>`, d.skew);
-    const xaddr = tag(tag(cap, "Media") || "", "XAddr");
-    const media = xaddr ? pathOf(xaddr) : "/onvif/media_service";
-    const profiles = tags(await onvifCall(d, media, `<GetProfiles ${TRT}/>`, d.skew), "Profiles");
-    const bySource = new Map();
-    for (const p of profiles) {
-      const token = p.attr.match(/token="([^"]+)"/)?.[1];
-      const src = tag(p.text, "SourceToken");
-      if (!token || !src) continue;
-      const width = Number(tag(tags(p.text, "VideoEncoderConfiguration")[0]?.text || "", "Width")) || 0;
-      if (!bySource.has(src)) bySource.set(src, []);
-      bySource.get(src).push({ token, width });
+    // Media1 va Media2 da kanallar tartibi har xil bo'lishi mumkin: birinchi ulanishda (0) ishlagani saqlanadi va keyin almashmaydi,
+    // aks holda kamera nomlari boshqa tasvirga o'tib ketadi. 1.2 va undan oldin faqat Media1 bo'lgan.
+    const saved = d.media ?? 1;
+    const call = (body) => onvifCall(d, "/onvif/device_service", body, d.skew);
+    let firstError;
+    if (saved !== 2) try {
+      const cap = await call(`<GetCapabilities ${TDS}><Category>Media</Category></GetCapabilities>`);
+      const addr = tag(tag(cap, "Media") || "", "XAddr");
+      const { out, uris } = await mediaChannels(d, addr ? pathOf(addr) : "/onvif/media_service", false);
+      if (out.length) { d.uris = uris; d.media = 1; }
+      if (out.length || saved === 1) return out;
+    } catch (e) {
+      if (e.auth || saved === 1) throw e;
+      firstError = e;
     }
-    d.uris = {};
-    const out = [];
-    let ch = 0;
-    for (const list of bySource.values()) {
-      ch++;
-      list.sort((a, b) => b.width - a.width);
-      const uri = async (token) => tag(await onvifCall(d, media, `<GetStreamUri ${TRT} ${TT}><StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></StreamSetup><ProfileToken>${esc(token)}</ProfileToken></GetStreamUri>`, d.skew), "Uri");
-      const main = await uri(list[0].token);
-      if (!main) continue;
-      d.uris[ch] = { main, sub: list.length > 1 ? await uri(list[1].token) || main : main };
-      out.push({ ch, name: `Kamera ${ch}`, online: null });
-    }
+    const services = await call(`<GetServices ${TDS}><IncludeCapability>false</IncludeCapability></GetServices>`);
+    const media2 = tags(services, "Service").find(({ text }) => tag(text, "Namespace") === MEDIA2);
+    const addr = media2 && tag(media2.text, "XAddr");
+    if (!addr) throw firstError || new Error("ONVIF video profili topilmadi. Media xizmati va ko'rish huquqini tekshiring");
+    const { out, uris } = await mediaChannels(d, pathOf(addr), true);
+    if (!out.length) throw new Error("Media2 orqali RTSP oqimi topilmadi");
+    d.uris = uris;
+    d.media = 2;
     return out;
   },
   rtsp(d, ch, main) {
@@ -736,6 +768,9 @@ button{height:40px;border:0;border-radius:10px;padding:0 16px;font:600 14px syst
 <form id="add"><div class="two"><div><label>IP manzil</label><input name="host" required placeholder="192.168.1.64"></div><div><label>Port</label><input name="port" value="80" inputmode="numeric"></div></div>
 <label>Login</label><input name="user" value="admin" autocomplete="off"><label>Parol</label><input name="pass" type="password" autocomplete="new-password">
 <p class="m">Parol faqat shu kompyuterda shifrlangan holda saqlanadi, ERP'ga yuborilmaydi.</p><button>Ulash</button> <span id="am"></span></form>
+<details><summary>go2rtc orqali ulash</summary>
+<p class="m">Shu kompyuterda ishlayotgan go2rtc oqimlarini tanlang. Ulashdan oldin bir kadr tekshiriladi. Faqat jonli tasvir va suratlar.</p>
+<button class="g" id="streams">Oqimlarni olish</button><p id="streamMsg" class="m"></p><div id="streamList"></div></details>
 <details><summary class="m">Alohida RTSP havola bilan qo'shish</summary><form id="rt"><label>Nomi</label><input name="name" required><label>RTSP havola</label><input name="url" required placeholder="rtsp://login:parol@192.168.1.70:554/..."><p><button class="g">Qo'shish</button> <span id="rm"></span></p></form></details></section></main>
 <script>
 const $=(i)=>document.getElementById(i),api=async(p,b)=>{const r=await fetch(p,{method:b?"POST":"GET",headers:{"X-Insof":"1","Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});return r.json()};
@@ -746,11 +781,68 @@ for(const x of d.devices){const r=el("div","row"),a=el("div");a.append(el("b",""
 const b=el("button","g","O'chirish");b.onclick=async()=>{if(confirm("Qurilma o'chirilsinmi?")){await api("/ochir",{id:x.id});load()}};r.append(a,b);l.append(r)}}
 $("find").onclick=async()=>{$("find").disabled=true;$("fm").textContent="Qidirilmoqda, 10–20 soniya…";const d=await api("/qidir",{});$("find").disabled=false;$("fm").textContent=d.length?d.length+" ta qurilma topildi":"Topilmadi — IP manzilni qo'lda kiriting";
 $("found").replaceChildren(...d.map(x=>{const r=el("div","row"),a=el("div");a.append(el("b","",x.host),el("div","m",[x.kind,x.model].filter(Boolean).join(" · ")||"kamera yoki registrator"));const b=el("button","g","Tanlash");b.onclick=()=>{const f=$("add");f.host.value=x.host;f.port.value=x.port;f.pass.focus()};r.append(a,b);return r}))};
+$("streams").onclick=async()=>{
+  const msg=$("streamMsg"),list=$("streamList");
+  list.replaceChildren();msg.textContent="Tekshirilmoqda…";$("streams").disabled=true;
+  try {
+    const data=await api("/go2rtc",{});
+    msg.textContent=data.error||(data.skipped?data.skipped+" ta nom mos kelmadi. Lotin harflari, raqam, nuqta, - va _ ishlating.":data.streams.length?"":"go2rtc da oqimlar topilmadi");
+    for(const stream of data.streams||[]){
+      const row=el("div","row"),info=el("div","",stream.name),status=el("div","bad");
+      const btn=el("button","g",stream.connected?"Ulangan":"Tekshirish va ulash");
+      btn.disabled=stream.connected;
+      btn.onclick=async()=>{
+        btn.disabled=true;status.textContent="";btn.textContent="Tekshirilmoqda…";
+        try {
+          const result=await api("/qosh",{stream:stream.name});
+          if(result.error){status.textContent=result.error;btn.disabled=false}
+          else load();
+        }catch{status.textContent="Dasturga ulanib bo'lmadi";btn.disabled=false}
+        btn.textContent=btn.disabled?"Ulangan":"Qayta urinish";
+      };
+      info.append(status);row.append(info,btn);list.append(row);
+    }
+  }catch{msg.textContent="Dasturga ulanib bo'lmadi"}
+  finally{$("streams").disabled=false}
+};
 const send=(f,m,p)=>f.onsubmit=async(e)=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;m.className="m";m.textContent="Ulanmoqda…";const d=await api(p,Object.fromEntries(new FormData(f)));b.disabled=false;m.className=d.error?"bad":"ok";m.textContent=d.error||d.note;if(!d.error){f.reset();load()}};
 send($("add"),$("am"),"/qosh");send($("rt"),$("rm"),"/qosh");load();setInterval(load,5000);
 </script></html>`;
 
+// go2rtc manba URL va parollarini brauzerga uzatmaymiz. Faqat lokal, nomlangan RTSP oqimlari.
+const streamName = (name) => typeof name === "string" && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}$/.test(name);
+const relayUrl = (name) => `rtsp://127.0.0.1:8554/${name}`;
+export async function relayStreams(devices, get = request) {
+  try {
+    const r = await get("http://127.0.0.1:1984/api/streams", { timeout: 4000, max: 2e6 });
+    if (r.status !== 200) throw new Error();
+    const data = JSON.parse(r.body.toString("utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    const urls = new Set(devices.map((d) => d.url));
+    const names = Object.keys(data);
+    const streams = names.filter(streamName).map((name) => ({ name, connected: urls.has(relayUrl(name)) }));
+    return { streams, skipped: names.length - streams.length };
+  } catch {
+    return { error: "go2rtc javob bermadi. Shu kompyuterda 127.0.0.1:1984 API ishlashini tekshiring" };
+  }
+}
+
+export async function verifyRelay(dev, list = relayStreams, capture = snapshot) {
+  const data = await list([]);
+  if (data.error) return data.error;
+  if (!data.streams.some((x) => relayUrl(x.name) === dev.url)) return "Oqim topilmadi, ro'yxatni yangilang";
+  try {
+    const frame = await capture({ dev, brand: rtsp, ch: 1 });
+    if (frame?.[0] === 0xff && frame[1] === 0xd8) return null;
+  } catch { /* FFmpeg xabarida manba manzili bo'lishi mumkin */ }
+  return "Tasvir kelmadi. go2rtc oqimini, 8554 portini va FFmpeg'ni tekshiring";
+}
+
 export function deviceFrom(b) {
+  if (b.stream !== undefined) {
+    if (!streamName(b.stream)) return { error: "Oqim nomi noto'g'ri" };
+    b = { name: b.stream, url: relayUrl(b.stream) };
+  }
   const id = randomBytes(5).toString("hex");
   if (b.url) {
     let u; try { u = new URL(String(b.url).trim()); } catch { return { error: "Havola noto'g'ri" }; }
@@ -761,7 +853,7 @@ export function deviceFrom(b) {
   const host = String(b.host || "").trim(), port = Number(b.port) || 80;
   if (!/^[\w.-]{1,253}$/.test(host)) return { error: "IP manzil noto'g'ri" };
   if (port < 1 || port > 65535) return { error: "Port noto'g'ri" };
-  return { id, kind: "", host, port, https: port === 443, user: String(b.user || "").trim(), pass: String(b.pass || "") };
+  return { id, kind: "", media: 0, host, port, https: port === 443, user: String(b.user || "").trim(), pass: String(b.pass || "") };
 }
 
 function localServer() {
@@ -778,6 +870,7 @@ function localServer() {
       let raw = "";
       for await (const c of req) { raw += c; if (raw.length > 10_000) { res.writeHead(413); return res.end(); } }
       const b = raw ? JSON.parse(raw) : {};
+      if (req.url === "/go2rtc") return json(res, await relayStreams(loadDevices()));
       if (req.url === "/qidir") return json(res, await discover());
       if (req.url === "/ochir") {
         saveDevices(loadDevices().filter((d) => d.id !== b.id)); state.delete(b.id);
@@ -787,17 +880,24 @@ function localServer() {
       if (req.url === "/qosh") {
         const d = deviceFrom(b);
         if (d.error) return json(res, d);
+        if (b.stream !== undefined) {
+          const error = await verifyRelay(d);
+          if (error) return json(res, { error });
+        }
         // Shu manzil qayta kiritilsa (masalan parol almashgan) — eskisining o'rniga, kameralar nomi va tartibi saqlanadi
         const list = loadDevices();
-        const old = d.kind !== "rtsp" && list.find((x) => x.host === d.host && x.port === d.port);
+        const old = d.kind === "rtsp" ? list.find((x) => x.url === d.url)
+          : list.find((x) => x.host === d.host && x.port === d.port);
         if (old) d.id = old.id;
+        if (old?.kind === "onvif") d.media = old.media ?? 1;
+        if (!old && list.length >= 50) return json(res, { error: "Bitta dasturga 50 tagacha qurilma ulash mumkin" });
         const prev = state.get(d.id);
         state.delete(d.id);
         const s = await check(d);
         if (s.error) { if (prev) state.set(d.id, prev); else state.delete(d.id); return json(res, { error: s.error }); }
         const keep = { ...d };
         delete keep.uris; delete keep.skew; // har ulanishda qayta olinadi
-        saveDevices([...list.filter((x) => x.id !== d.id), keep]);
+        saveDevices([...loadDevices().filter((x) => x.id !== d.id), keep]);
         known = true;
         await report(true).catch(() => {});
         return json(res, { note: `Ulandi: ${s.channels.length} ta kamera` });

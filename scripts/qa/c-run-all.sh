@@ -13,4 +13,6 @@ for t in c-no-sms c-mobile-auth c-mobile-roles c-mobile-scope c-mobile-money c-m
   echo "════════ $t"
   npx tsx "scripts/qa/$t.ts" || fail=1
 done
+echo "════════ kamera-media"
+node --test scripts/qa/kamera-media.test.mjs || fail=1
 exit $fail
