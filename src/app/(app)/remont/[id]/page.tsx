@@ -5,6 +5,7 @@ import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { dateRu, dateTime } from "@/lib/format";
 import { canDecide, dateToIso, isOverdue, OPEN } from "@/lib/remont/core";
+import { isRepairVideo } from "@/lib/uploads";
 import { OUTCOME_LABEL, REPAIR_STATUS } from "@/lib/remont/labels";
 import { ActionButton } from "@/components/action-button";
 import { Badge, Card, CardHeader, DL, Empty, PageHeader } from "@/components/ui";
@@ -52,7 +53,9 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
               <div key={r.id} className="space-y-2 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm"><Badge color={r.outcome === "DONE" ? "green" : "red"}>{OUTCOME_LABEL[r.outcome]}</Badge><span className="text-slate-500">{dateTime(r.createdAt)}</span></div>
                 <p className="whitespace-pre-wrap text-sm text-slate-900 [overflow-wrap:anywhere]">{r.note}</p>
-                {r.photos.length > 0 && <div className="flex flex-wrap gap-2">{r.photos.map((p, i) => (
+                {r.photos.length > 0 && <div className="flex flex-wrap gap-2">{r.photos.map((p, i) => isRepairVideo(p) ? (
+                  <video key={p} src={`/remont/surat/${p}`} controls preload="metadata" playsInline aria-label={`${i + 1}-video`} className="h-48 max-w-full rounded-lg border border-slate-200 bg-black" />
+                ) : (
                   // eslint-disable-next-line @next/next/no-img-element -- login talab qiladigan marshrut, optimallashtirgich ocholmaydi
                   <a key={p} href={`/remont/surat/${p}`} target="_blank" rel="noreferrer"><img src={`/remont/surat/${p}`} alt={`${i + 1}-foto`} loading="lazy" className="h-28 w-28 rounded-lg border border-slate-200 object-cover" /></a>
                 ))}</div>}

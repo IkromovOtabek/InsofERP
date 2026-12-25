@@ -63,7 +63,7 @@ async function taskRows(today: string): Promise<Cell[][]> {
   });
   const base = (process.env.APP_URL ?? "").replace(/\/+$/, "");
   return [
-    ["Vazifa ID raqami", "Sana", "Uskuna", "Vazifa nomi", "Mas'ul xodim", "Bajarilish holati", "Foto hisobot", "Xodim izohi", "Tasdiqlovchi", "Tasdiqlangan vaqt", "Yo'nalish"],
+    ["Vazifa ID raqami", "Sana", "Uskuna", "Vazifa nomi", "Mas'ul xodim", "Bajarilish holati", "Foto va video hisobot", "Xodim izohi", "Tasdiqlovchi", "Tasdiqlangan vaqt", "Yo'nalish"],
     ...tasks.map((t): Cell[] => {
       const r = t.reports[0];
       return [

@@ -13,7 +13,7 @@ export const REPAIR_COMMANDS = [
 export const sendMessage = (chatId: number | string, text: string, opts?: { inline?: tg.InlineButton[][] }) => tg.sendMessage(chatId, text, opts, repairToken());
 export const editMessage = (chatId: string, messageId: number, text: string, inline?: tg.InlineButton[][]) => tg.editMessage(chatId, messageId, text, inline, repairToken());
 export const answerCallback = (id: string, text?: string, opts?: { alert?: boolean; url?: string }) => tg.answerCallback(id, text, opts, repairToken());
-export const sendPhotos = (chatId: string, fileIds: string[], caption?: string) => tg.sendPhotos(chatId, fileIds, caption, repairToken());
+export const sendMedia = (chatId: string, files: tg.SentMedia[], caption?: string) => tg.sendMedia(chatId, files, caption, repairToken());
 export const downloadFile = (fileId: string) => tg.downloadFile(fileId, repairToken());
 
 let name: { token: string; username: string } | null = null;

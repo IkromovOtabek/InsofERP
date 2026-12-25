@@ -1,10 +1,10 @@
 import { db } from "@/lib/db";
 import { dateRu } from "@/lib/format";
-import { TelegramError, type InlineButton } from "@/lib/telegram/api";
+import { TelegramError, type InlineButton, type SentMedia } from "@/lib/telegram/api";
 import { escapeMd } from "@/lib/telegram/notify";
 import { OUTCOME_LABEL } from "./labels";
-import { botEnabled, editMessage, sendMessage, sendPhotos } from "./tg";
-import { chatOf, reviewers, taskInclude, type TaskFull } from "./core";
+import { botEnabled, editMessage, sendMedia, sendMessage } from "./tg";
+import { chatOf, isOverdue, OPEN, reviewers, tashkentIso, taskInclude, type TaskFull } from "./core";
 
 /* Telegram xabarlari: guruhdagi vazifa, bosh mexanikka hisobot, xodimga qaror. */
 
@@ -16,7 +16,7 @@ export const taskButtons = (id: string): InlineButton[][] => [
 ];
 
 /** Foydalanuvchi matni qalin matn ichiga qo'yilmaydi: eski Markdown'da u yerda belgini qochirib bo'lmaydi. */
-export function taskText(t: TaskFull): string {
+export function taskText(t: TaskFull, today = tashkentIso()): string {
   const state = {
     PLANNED: "", IN_PROGRESS: t.returnNote ? `↩️ Qayta ishlashga qaytarildi: ${escapeMd(t.returnNote)}` : "⏳ Jarayonda",
     REVIEW: `🕓 Bosh mexanik tekshirmoqda (${t.outcome ? OUTCOME_LABEL[t.outcome] : "hisobot"})`,
@@ -29,6 +29,7 @@ export function taskText(t: TaskFull): string {
     `⚙️ Uskuna: ${escapeMd(t.equipment)}`,
     `📝 Ish: ${escapeMd(t.title)}`,
     `👤 Mas'ul: ${escapeMd(t.assignee.fullName)}`,
+    isOverdue(t, today) && "⚠️ Oldingi kundan qolgan",
     state && `\n${state}`,
   ].filter(Boolean).join("\n");
 }
@@ -40,18 +41,20 @@ export const surelyNotSent = (e: unknown) => e instanceof TelegramError || (e in
 
 /**
  * Vazifani guruhga yuborish. Avval `postedAt` band qilinadi, keyin yuboriladi: server o'rtada o'chsa ham ikki marta ketmaydi.
+ * `prev` — kechadan qolgan vazifa qayta chiqarilganda oldingi yuborilgan vaqti; eski xabarning tugmalari olinadi.
  * `false` — allaqachon yuborilgan yoki band.
  */
-export async function postTask(id: string, groupChatId: string): Promise<boolean> {
-  const claim = await db.repairTask.updateMany({ where: { id, postedAt: null, status: { not: "CANCELLED" } }, data: { postedAt: new Date() } });
+export async function postTask(id: string, groupChatId: string, now = new Date(), prev: Date | null = null): Promise<boolean> {
+  const claim = await db.repairTask.updateMany({ where: { id, postedAt: prev, status: prev ? { in: OPEN } : { not: "CANCELLED" } }, data: { postedAt: now } });
   if (!claim.count) return false;
   const t = await db.repairTask.findUniqueOrThrow({ where: { id }, include: taskInclude });
   try {
-    const m = await sendMessage(groupChatId, taskText(t), { inline: buttonsFor(t) });
+    const m = await sendMessage(groupChatId, taskText(t, tashkentIso(now)), { inline: buttonsFor(t) });
     await db.repairTask.update({ where: { id }, data: { tgChatId: groupChatId, tgMessageId: m?.message_id ?? null } });
+    if (t.tgChatId && t.tgMessageId) await editMessage(t.tgChatId, t.tgMessageId, `${taskText(t, tashkentIso(now))}\n\n⬇️ Vazifa pastda qayta chiqarildi`, []).catch((e) => console.error("[remont] eski xabar", e instanceof Error ? e.message : e));
     return true;
   } catch (e) {
-    if (surelyNotSent(e)) await db.repairTask.update({ where: { id }, data: { postedAt: null } });
+    if (surelyNotSent(e)) await db.repairTask.update({ where: { id }, data: { postedAt: prev } });
     throw e;
   }
 }
@@ -65,8 +68,8 @@ export async function refreshPost(id: string): Promise<void> {
   } catch (e) { console.error("[remont] guruh xabari yangilanmadi", e instanceof Error ? e.message : e); }
 }
 
-/** Hisobot — bosh mexanikka: suratlar va «Tasdiqlash / Qaytarish» tugmalari. Qaytaradi: nechta odamga yetdi. */
-export async function sendForReview(reportId: string, photoIds: string[]): Promise<number> {
+/** Hisobot — bosh mexanikka: surat, video va «Tasdiqlash / Qaytarish» tugmalari. Qaytaradi: nechta odamga yetdi. */
+export async function sendForReview(reportId: string, media: SentMedia[]): Promise<number> {
   const r = await db.repairReport.findUniqueOrThrow({ where: { id: reportId }, include: { task: { include: taskInclude } } });
   const t = r.task;
   const text = [
@@ -80,7 +83,7 @@ export async function sendForReview(reportId: string, photoIds: string[]): Promi
   let n = 0;
   for (const u of await reviewers(t.assigneeId)) {
     try {
-      if (photoIds.length) await sendPhotos(u.chatId, photoIds, `Vazifa №${t.no}`).catch((e) => console.error("[remont] surat", e instanceof Error ? e.message : e));
+      if (media.length) await sendMedia(u.chatId, media, `Vazifa №${t.no}`).catch((e) => console.error("[remont] surat/video", e instanceof Error ? e.message : e));
       await sendMessage(u.chatId, text, { inline: [[{ text: "✅ Tasdiqlash", data: `rm:a:${r.id}` }], [{ text: "↩️ Qayta ishlashga yuborish", data: `rm:r:${r.id}` }]] });
       n++;
     } catch (e) { console.error("[remont] tekshiruvga yuborilmadi", e instanceof Error ? e.message : e); }

@@ -65,6 +65,9 @@ export type TgMessage = {
   contact?: TgContact;
   /** Bir suratning bir necha o'lchami — oxirgisi eng kattasi */
   photo?: { file_id: string }[];
+  video?: { file_id: string; file_size?: number };
+  /** Fayl qilib yuborilgan surat, video yoki hujjat */
+  document?: { file_id: string };
   media_group_id?: string;
   /** Guruh superguruhga aylanganda yangi chat id */
   migrate_to_chat_id?: number;
@@ -145,9 +148,10 @@ export async function answerCallback(id: string, text?: string, opts?: { alert?:
 }
 
 /** Botga kelgan suratlarni `file_id` bo'yicha boshqa chatga yuborish (qayta yuklamasdan). 10 tagacha. */
-export async function sendPhotos(chatId: number | string, fileIds: string[], caption?: string, token?: string) {
-  if (fileIds.length === 1) return void (await call("sendPhoto", { chat_id: chatId, photo: fileIds[0], caption }, token));
-  if (fileIds.length) await call("sendMediaGroup", { chat_id: chatId, media: fileIds.slice(0, 10).map((media, i) => ({ type: "photo", media, caption: i ? undefined : caption })) }, token);
+export type SentMedia = { type: "photo" | "video"; id: string };
+export async function sendMedia(chatId: number | string, files: SentMedia[], caption?: string, token?: string) {
+  if (files.length === 1) return void (await call(files[0].type === "video" ? "sendVideo" : "sendPhoto", { chat_id: chatId, [files[0].type]: files[0].id, caption }, token));
+  if (files.length) await call("sendMediaGroup", { chat_id: chatId, media: files.slice(0, 10).map((f, i) => ({ type: f.type, media: f.id, caption: i ? undefined : caption })) }, token);
 }
 
 /** "yozmoqda…" holati — uzoq javoblarda foydalanuvchi kutayotganini bilishi uchun. */

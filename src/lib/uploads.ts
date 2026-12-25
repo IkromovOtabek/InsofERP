@@ -171,12 +171,15 @@ export async function removeRequestPhoto(stored: string | null | undefined) {
   try { await unlink(p); } catch { /* fayl allaqachon yo'q */ }
 }
 
-// ───────────────────────── Remont hisoboti suratlari (Telegram botdan) ─────────────────────────
+// ───────────────────────── Remont hisoboti surat va videolari (Telegram botdan) ─────────────────────────
 
-/** Botga kelgan surat — `uploads/remont/`; faqat login talab qiladigan `/remont/surat/<nom>` orqali beriladi. Rasm bo'lmasa — null. */
-export async function saveRepairPhoto(bytes: Uint8Array): Promise<string | null> {
-  const ext = sniffFileKind(bytes);
-  if (!ext || !["jpg", "png", "webp"].includes(ext)) return null;
+const isMp4 = (b: Uint8Array) => b.length >= 12 && ascii(b, 4, 8) === "ftyp" && !HEIF_BRANDS.has(ascii(b, 8, 12));
+export const isRepairVideo = (stored: string) => stored.endsWith(".mp4");
+
+/** Botga kelgan surat yoki video — `uploads/remont/`; faqat login talab qiladigan `/remont/surat/<nom>` orqali beriladi. Boshqa fayl — null. */
+export async function saveRepairMedia(bytes: Uint8Array): Promise<string | null> {
+  const ext = isMp4(bytes) ? "mp4" : sniffFileKind(bytes);
+  if (!ext || !["jpg", "png", "webp", "mp4"].includes(ext)) return null;
   const dir = path.join(UPLOADS_DIR, "remont");
   await mkdir(dir, { recursive: true });
   const stored = `rm-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
@@ -184,8 +187,8 @@ export async function saveRepairPhoto(bytes: Uint8Array): Promise<string | null>
   return stored;
 }
 
-export function repairPhotoPath(stored: string) {
-  if (!/^rm-[\w-]+\.(jpg|png|webp)$/.test(stored)) return null;
+export function repairMediaPath(stored: string) {
+  if (!/^rm-[\w-]+\.(jpg|png|webp|mp4)$/.test(stored)) return null;
   return path.join(UPLOADS_DIR, "remont", stored);
 }
 

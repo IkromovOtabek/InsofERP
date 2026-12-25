@@ -8,7 +8,7 @@ import { botEnabled, sendMessage } from "./tg";
 
 /*
  * Avtomatik xabarlar (Toshkent vaqti), har daqiqalik tekshiruv:
- *   08:00 — bugungi vazifalar guruhga; 16:00 — yakunlanmaganlar; 18:00 — kunlik hisobot; oyning 1-sanasi 08:00 — o'tgan oy statistikasi.
+ *   08:00 — bugungi va oldingi kunlardan qolgan ochiq vazifalar guruhga; 16:00 — yakunlanmaganlar; 18:00 — kunlik hisobot; oyning 1-sanasi 08:00 — o'tgan oy statistikasi.
  * Server o'sha paytda o'chiq bo'lsa — yoqilgach yuboriladi (eslatma 18:00 gacha, qolganlari kun oxirigacha).
  * Takrorlanmaslik: har xabar YUBORISHDAN OLDIN bazada band qilinadi (`RepairTask.postedAt`, `RepairNotice.key`);
  * ikki jarayon bir bazada ishlasa (deploy payti) — advisory lock.
@@ -44,10 +44,13 @@ async function notices(now: Date) {
 
   if (hour >= MORNING && group) {
     const tasks = await db.repairTask.findMany({ where: { date: day, postedAt: null, status: { not: "CANCELLED" } }, orderBy: { no: "asc" }, select: { id: true } });
-    if (tasks.length) await once(`ertalab:${iso}`, () => sendMessage(group, `🔧 *Kunlik remont — ${dateRu(day)}*\nBugungi vazifalar: ${tasks.length} ta`));
-    for (const t of tasks) {
+    // Bajarilmay qolganlar har kuni bir marta qayta chiqadi: shu kuni (Toshkent) hali yuborilmagan ochiq vazifalar
+    const midnight = new Date(`${iso}T00:00:00+05:00`);
+    const left = await db.repairTask.findMany({ where: { date: { lt: day }, status: { in: OPEN }, OR: [{ postedAt: null }, { postedAt: { lt: midnight } }] }, orderBy: [{ date: "asc" }, { no: "asc" }], select: { id: true, postedAt: true } });
+    if (tasks.length || left.length) await once(`ertalab:${iso}`, () => sendMessage(group, [`🔧 *Kunlik remont — ${dateRu(day)}*`, `Bugungi vazifalar: ${tasks.length} ta`, left.length ? `⚠️ Oldingi kunlardan qolgan: ${left.length} ta` : ""].filter(Boolean).join("\n")));
+    for (const t of [...tasks.map((x) => ({ id: x.id, postedAt: null })), ...left]) {
       // Telegram rad etsa (masalan daqiqalik limit) — qolganlari keyingi daqiqada, tartib buzilmaydi
-      try { await postTask(t.id, group); } catch (e) { console.error("[remont] vazifa yuborilmadi", e instanceof Error ? e.message : e); break; }
+      try { await postTask(t.id, group, now, t.postedAt); } catch (e) { console.error("[remont] vazifa yuborilmadi", e instanceof Error ? e.message : e); break; }
     }
   }
 

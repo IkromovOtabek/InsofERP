@@ -101,7 +101,7 @@ export async function startTask(taskId: string, employeeId: string): Promise<Res
 
 export async function submitReport(taskId: string, employeeId: string, p: { outcome: RepairOutcome; note: string; photos: string[] }): Promise<{ ok: true; reportId: string } | { error: string }> {
   if (!p.note.trim()) return { error: p.outcome === "DONE" ? "Izoh yozilmagan" : "Sabab yozilmagan" };
-  if (p.outcome === "DONE" && !p.photos.length) return { error: "Foto yuborilmagan" };
+  if (p.outcome === "DONE" && !p.photos.length) return { error: "Foto yoki video yuborilmagan" };
   return db.$transaction(async (tx) => {
     const r = await tx.repairTask.updateMany({
       where: { id: taskId, assigneeId: employeeId, status: { in: OPEN } },

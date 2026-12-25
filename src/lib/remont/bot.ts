@@ -5,8 +5,8 @@ import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
 import { botUsername as erpBotUsername, type TgCallback, type TgMessage, type TgUpdate } from "@/lib/telegram/api";
 import { escapeMd } from "@/lib/telegram/notify";
-import { saveRepairPhoto } from "@/lib/uploads";
-import { canDecide, decideReport, employeeByChat, isOverdue, isoToDate, OPEN, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
+import { isRepairVideo, saveRepairMedia } from "@/lib/uploads";
+import { canDecide, decideReport, employeeByChat, isoToDate, OPEN, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
 import { afterDecision, refreshPost, sendForReview, taskButtons, taskText } from "./post";
 import { statsText } from "./report-text";
 import { answerCallback, botUsername, downloadFile, sendMessage } from "./tg";
@@ -14,10 +14,11 @@ import { answerCallback, botUsername, downloadFile, sendMessage } from "./tg";
 /*
  * Remont nazorati boti (ERP botidan alohida bot, `./tg.ts`).
  *   Guruh: vazifa va 3 tugma. «Jarayonda» darhol yoziladi; «Bajarildi» / «Bajarilmadi» shaxsiy chatni ochadi.
- *   Shaxsiy chat: foto → izoh yoki sabab → bosh mexanikka. Yozilayotgan hisobot bazada (`RepairDraft`).
+ *   Shaxsiy chat: foto yoki video → izoh yoki sabab → bosh mexanikka. Yozilayotgan hisobot bazada (`RepairDraft`).
  */
 
 const MAX_PHOTOS = 10;
+const MAX_MB = 20; // Telegram botga bundan katta faylni bermaydi
 const DRAFT_TTL = 12 * 3_600_000;
 const MIN_REASON = 3;
 
@@ -118,7 +119,7 @@ async function openDraft(chatId: string, taskId: string, done: boolean) {
   if (!OPEN.includes(t.status)) { await sendMessage(chatId, `Vazifa №${t.no} bo'yicha hisobot allaqachon yuborilgan.`); return; }
   const data = { kind: done ? "done" : "failed", taskId, reportId: null, photos: [], photoIds: [] };
   await db.repairDraft.upsert({ where: { chatId }, update: data, create: { chatId, ...data } });
-  await sendMessage(chatId, `*Vazifa №${t.no}*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}\n\n${done ? "📷 Bajarilgan ish fotosini yuboring (10 tagacha)." : "❌ Nega bajarilmadi? Sababini yozing."}`, { inline: CANCEL });
+  await sendMessage(chatId, `*Vazifa №${t.no}*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}\n\n${done ? "📷 Bajarilgan ishning fotosi yoki videosini yuboring (10 tagacha)." : "❌ Nega bajarilmadi? Sababini yozing."}`, { inline: CANCEL });
 }
 
 async function privateChat(m: TgMessage): Promise<void> {
@@ -140,6 +141,11 @@ async function privateChat(m: TgMessage): Promise<void> {
   if (!text.startsWith("/")) {
     const d = await db.repairDraft.findUnique({ where: { chatId } });
     if (d && Date.now() - d.updatedAt.getTime() < DRAFT_TTL) return draftInput(m, chatId, d);
+    // Vazifa tanlanmagan: isbot qaysi ishga tegishliligi noma'lum. Albomning har fayli alohida keladi — javob bitta
+    if (m.photo || m.video || m.video_note || m.document) {
+      if (m.media_group_id && !(await db.repairNotice.createMany({ data: [{ key: `albom:${chatId}:${m.media_group_id}` }], skipDuplicates: true })).count) return;
+      await sendMessage(chatId, "Avval vazifani tanlang: kerakli vazifa ostidagi «✅ Bajarildi» tugmasini bosing, keyin foto yoki videoni qayta yuboring.");
+    }
   }
   await menu(chatId);
 }
@@ -147,8 +153,8 @@ async function privateChat(m: TgMessage): Promise<void> {
 const HELP = [
   "*Insof Remont Nazorat*", "",
   "1. Vazifalar har kuni 08:00 da «Kunlik remont» guruhiga chiqadi, o'zingiznikini /remont orqali ham ko'rasiz.",
-  "2. «Bajarildi» — ish fotosi va izoh yuborasiz. «Bajarilmadi» — sababini yozasiz.",
-  "3. Bosh mexanik tasdiqlagach vazifa yopiladi. Qaytarsa, sababi shu yerga keladi.", "",
+  "2. Avval vazifani tanlab «Bajarildi»ni bosasiz, keyin ish fotosi yoki videosi (20 MB gacha) va izoh yuborasiz. «Bajarilmadi» — sababini yozasiz.",
+  "3. Bosh mexanik tasdiqlagach vazifa yopiladi. Qaytarsa, sababi shu yerga keladi.", "4. Bajarilmay qolgan vazifa ertasi kuni ertalab guruhga qayta chiqadi.", "",
   "Yozilayotgan hisobotni bekor qilish: /bekor",
 ].join("\n");
 
@@ -156,26 +162,27 @@ type Draft = { kind: string; taskId: string; reportId: string | null; photos: st
 
 async function draftInput(m: TgMessage, chatId: string, d: Draft) {
   const text = (m.text ?? "").trim();
-  const fileId = m.photo?.at(-1)?.file_id;
+  const fileId = m.video?.file_id ?? m.photo?.at(-1)?.file_id;
 
   if (d.kind === "done" && fileId) {
+    if ((m.video?.file_size ?? 0) > MAX_MB * 1024 * 1024) { await sendMessage(chatId, `Video ${MAX_MB} MB dan katta. Qisqaroq (1 daqiqagacha) video yuboring.`, { inline: CANCEL }); return; }
     let stored: string | null = null;
-    try { stored = await saveRepairPhoto((await downloadFile(fileId)).bytes); } catch (e) { console.error("[remont] surat olinmadi", e instanceof Error ? e.message : e); }
-    if (!stored) { await sendMessage(chatId, "Surat saqlanmadi. Uni oddiy foto qilib qayta yuboring."); return; }
+    try { stored = await saveRepairMedia((await downloadFile(fileId)).bytes); } catch (e) { console.error("[remont] fayl olinmadi", e instanceof Error ? e.message : e); }
+    if (!stored) { await sendMessage(chatId, "Fayl saqlanmadi. Uni oddiy foto yoki video qilib qayta yuboring."); return; }
     // Albom suratlari parallel keladi: shartli `push` — hech biri yo'qolmaydi, limitdan oshmaydi
     const n = await db.$executeRaw`
       UPDATE "RepairDraft" SET "photos" = array_append("photos", ${stored}), "photoIds" = array_append("photoIds", ${fileId}), "updatedAt" = now()
       WHERE "chatId" = ${chatId} AND "taskId" = ${d.taskId} AND "kind" = 'done' AND cardinality("photos") < ${MAX_PHOTOS}`;
-    if (!n) { await sendMessage(chatId, `Ko'pi bilan ${MAX_PHOTOS} ta foto. Endi izoh yozing.`); return; }
+    if (!n) { await sendMessage(chatId, `Ko'pi bilan ${MAX_PHOTOS} ta foto yoki video. Endi izoh yozing.`); return; }
     // Izoh so'rovi bir marta: birinchi suratdan keyin
     const cur = await db.repairDraft.findUnique({ where: { chatId }, select: { photos: true } });
     const caption = m.caption?.trim();
     if (caption && !m.media_group_id) { await finish(chatId, caption); return; }
-    if (cur?.photos[0] === stored) await sendMessage(chatId, "Foto qabul qilindi. Yana foto yuborishingiz mumkin yoki *izoh yozing* — shundan keyin hisobot bosh mexanikka ketadi.", { inline: CANCEL });
+    if (cur?.photos[0] === stored) await sendMessage(chatId, `${m.video ? "Video" : "Foto"} qabul qilindi. Yana foto yoki video yuborishingiz mumkin yoki *izoh yozing* — shundan keyin hisobot bosh mexanikka ketadi.`, { inline: CANCEL });
     return;
   }
-  if (!text) { await sendMessage(chatId, d.kind === "done" ? (d.photos.length ? "Endi izohni matn bilan yozing." : "Bajarilgan ish fotosini yuboring (fayl emas, oddiy foto).") : "Sababini matn bilan yozing.", { inline: CANCEL }); return; }
-  if (d.kind === "done" && !d.photos.length) { await sendMessage(chatId, "Avval foto yuboring, keyin izoh yozasiz.", { inline: CANCEL }); return; }
+  if (!text) { await sendMessage(chatId, d.kind === "done" ? (d.photos.length ? "Endi izohni matn bilan yozing." : "Bajarilgan ishning fotosi yoki videosini yuboring (fayl emas, oddiy foto yoki video).") : "Sababini matn bilan yozing.", { inline: CANCEL }); return; }
+  if (d.kind === "done" && !d.photos.length) { await sendMessage(chatId, "Avval foto yoki video yuboring, keyin izoh yozasiz.", { inline: CANCEL }); return; }
   if (d.kind !== "done" && text.length < MIN_REASON) { await sendMessage(chatId, "Sababini to'liqroq yozing.", { inline: CANCEL }); return; }
   await finish(chatId, text);
 }
@@ -198,7 +205,7 @@ async function finish(chatId: string, note: string) {
   if (!me) { await sendMessage(chatId, "Siz botga ulanmagansiz. Administratordan ulanish havolasini oling."); return; }
   const r = await submitReport(d.taskId, me.id, { outcome: d.kind === "done" ? "DONE" : "FAILED", note, photos: d.photos });
   if ("error" in r) { await sendMessage(chatId, r.error); return; }
-  const n = await sendForReview(r.reportId, d.photoIds);
+  const n = await sendForReview(r.reportId, d.photoIds.map((id, i) => ({ type: isRepairVideo(d.photos[i]) ? "video" : "photo", id })));
   await sendMessage(chatId, n ? "✅ Hisobot bosh mexanikka tekshirishga yuborildi." : "✅ Hisobot saqlandi. Bosh mexanik botga ulanmagan, u hisobotni ERP'da ko'radi.");
   await refreshPost(d.taskId);
 }
@@ -225,7 +232,7 @@ async function menu(chatId: string) {
     await sendMessage(chatId, [`*Remont: bugun, ${dateRu(day)}*`, statsText((await repairStats(day, day)).all), "", "*Shu oy*", statsText((await repairStats(month, end)).all)].join("\n"));
   }
   const mine = me ? await db.repairTask.findMany({ where: { assigneeId: me.id, status: { in: OPEN }, date: { lte: isoToDate(today) } }, orderBy: [{ date: "asc" }, { no: "asc" }], take: 10, include: taskInclude }) : [];
-  for (const t of mine) await sendMessage(chatId, `${taskText(t)}${isOverdue(t, today) ? "\n⚠️ Muddati o'tgan" : ""}`, { inline: taskButtons(t.id) });
+  for (const t of mine) await sendMessage(chatId, taskText(t, today), { inline: taskButtons(t.id) });
   if (mine.length || viewer) return;
   if (!me) {
     const erp = await erpBotUsername();

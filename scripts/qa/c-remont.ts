@@ -9,7 +9,7 @@ import { rm } from "node:fs/promises";
 import { generateKeyPairSync } from "node:crypto";
 import { check, section, done } from "./c-lib";
 import { db } from "@/lib/db";
-import { repairPhotoPath } from "@/lib/uploads";
+import { repairMediaPath } from "@/lib/uploads";
 import { handleRepairUpdate } from "@/lib/remont/bot";
 import { decideReport, isoToDate, repairStats, reviewers, submitReport, tashkentHour, tashkentIso } from "@/lib/remont/core";
 import { remontTick } from "@/lib/remont/watch";
@@ -29,13 +29,14 @@ let msgId = 100;
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status });
 globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
   const url = String(input);
+  if (url.endsWith("/videos/a.mp4")) return new Response(new Uint8Array([0, 0, 0, 24, ...Buffer.from("ftypisom"), ...Array(64).fill(1)]));
   if (url.startsWith("https://api.telegram.org/file/")) return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(1)]));
   const tg = url.match(/^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/);
   if (tg) {
     const body = JSON.parse(String(init?.body ?? "{}"));
     if (fail?.method === tg[2] && fail.times-- > 0) return json({ ok: false, error_code: fail.code, description: "soxta xato" }, fail.code);
     sent.push({ token: tg[1], method: tg[2], body });
-    const result = tg[2] === "getMe" ? { id: 222, username: "remont_test_bot" } : tg[2] === "getFile" ? { file_path: "photos/a.jpg" } : { message_id: ++msgId };
+    const result = tg[2] === "getMe" ? { id: 222, username: "remont_test_bot" } : tg[2] === "getFile" ? { file_path: String(body.file_id).startsWith("V") ? "videos/a.mp4" : "photos/a.jpg" } : { message_id: ++msgId };
     return json({ ok: true, result });
   }
   if (url === "https://oauth2.googleapis.com/token") return json({ access_token: "t", expires_in: 3600 });
@@ -153,6 +154,24 @@ async function main() {
   check("bir vaqtda 3 marta bosilsa ham bitta tasdiq", ok1.status === "DONE" && !!ok1.decidedAt && texts(take(), chWorker).length === 1);
   check("yopilgan hisobot qayta ko'rib chiqilmaydi", "error" in (await decideReport(r2.id, dir.id, false, "yo'q")));
 
+  section("4a. Video isbot, avval vazifa tanlanadi");
+  await Promise.all(["A", "B"].map((x) => say(chOther, undefined, photo(x, { media_group_id: "g2" }))));
+  out = take();
+  check("vazifa tanlanmagan foto saqlanmaydi, eslatma bitta", texts(out, chOther).filter((t) => t.includes("Avval vazifani tanlang")).length === 1 && !out.some((s) => s.method === "getFile") && texts(out, chOther).some((t) => t.includes("Podshipnik")), texts(out));
+  const tv = await mk("Video ish", other.id);
+  await press(chOther, `rm:d:${tv.id}`, false); take();
+  await say(chOther, undefined, { video: { file_id: "Vkatta", file_size: 21 * 1024 * 1024 } });
+  out = take();
+  check("20 MB dan katta video rad etiladi", texts(out, chOther)[0]?.includes("20 MB") && !out.some((s) => s.method === "getFile"));
+  await say(chOther, undefined, { video: { file_id: "V1", file_size: 5_000_000 } });
+  await say(chOther, undefined, photo("E"));
+  take(); await say(chOther, "Bajarildi"); out = take();
+  const rv = await db.repairReport.findFirstOrThrow({ where: { taskId: tv.id } });
+  const album = out.find((s) => s.method === "sendMediaGroup")?.body.media as { type: string; media: string }[];
+  check("video va foto tanlangan vazifaga yozildi, bosh mexanikka turi bilan bordi", rv.photos.length === 2 && rv.photos[0].endsWith(".mp4") && album?.map((x) => `${x.type}:${x.media}`).join() === "video:V1,photo:E", { rv, album });
+  await decideReport(rv.id, chief.id, true); for (const p of rv.photos) await rm(repairMediaPath(p)!, { force: true });
+  await db.repairTask.delete({ where: { id: tv.id } });
+
   section("5. «Bajarilmadi» va o'z vazifasi");
   await press(chWorker, `rm:f:${t2.id}`, false);
   await say(chWorker, "yo");
@@ -169,6 +188,8 @@ async function main() {
 
   section("6. 16:00, 18:00 va oylik");
   const old = await mk("Kechagi", other.id, new Date(day.getTime() - 86_400_000), "Beton uzeli");
+  take(); await remontTick(at(9)); out = take();
+  check("kechadan qolgan vazifa guruhga belgi bilan chiqadi", texts(out, GROUP).length === 1 && texts(out, GROUP)[0].includes("Kechagi") && texts(out, GROUP)[0].includes("Oldingi kundan qolgan"), texts(out));
   // Ishchi botni hali ochmagan holat: chat ma'lum, lekin /start yo'q
   await db.repairChat.delete({ where: { chatId: String(chOther) } });
   take(); await remontTick(at(16)); out = take();
@@ -181,6 +202,14 @@ async function main() {
   check("18:00 hisobot: guruh, bosh mexanik, direktor", texts(out, GROUP).length === 1 && texts(out, chChief).length === 1 && texts(out, chDir).length === 1 && texts(out, GROUP)[0].includes("Kunlik remont hisoboti"), texts(out));
   await remontTick(at(19));
   check("19:00 da takror yo'q", take().length === 0);
+  const tmr = new Date(day.getTime() + 86_400_000).toISOString().slice(0, 10);
+  await remontTick(at(7, tmr));
+  check("ertasi 07:00 da hech narsa ketmaydi", take().length === 0);
+  await Promise.all([remontTick(at(8, tmr)), remontTick(at(8, tmr))]); await remontTick(at(9, tmr)); out = take();
+  const g = texts(out, GROUP);
+  check("ertasi 08:00: yangi vazifa + qolgan 3 ta bir martadan, sarlavhada soni", g.filter((t) => t.includes("Vazifa №")).length === 4 && g.some((t) => t.includes("Bugungi vazifalar: 1 ta") && t.includes("Oldingi kunlardan qolgan: 3 ta")), g);
+  check("bajarilgan va tekshiruvdagi vazifa qayta chiqmaydi", !g.some((t) => t.includes("Remen") || t.includes("Moy") || t.includes("Tekshiruv")));
+  check("eski xabar tugmalari olinadi", out.filter((s) => s.method === "editMessageText" && String(s.body.text).includes("qayta chiqarildi")).length === 3);
   const [y, m] = today.split("-").map(Number), next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
   await remontTick(at(8, next));
   check("keyingi oy 1-sanasida oylik statistika", texts(take(), GROUP).filter((t) => t.includes("Oylik remont statistikasi")).length === 1);
@@ -210,7 +239,7 @@ async function main() {
   await db.repairTask.update({ where: { id: old.id }, data: { line: "Yangi" } }); await syncSheet(new Date());
   check("o'zgargach yana yoziladi", sheet.length > 0);
 
-  for (const r of await db.repairReport.findMany({ select: { photos: true } })) for (const p of r.photos) await rm(repairPhotoPath(p)!, { force: true });
+  for (const r of await db.repairReport.findMany({ select: { photos: true } })) for (const p of r.photos) await rm(repairMediaPath(p)!, { force: true });
   await db.$disconnect();
   done();
 }
