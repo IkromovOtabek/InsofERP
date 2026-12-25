@@ -1,11 +1,12 @@
 import { db } from "./db";
 import { productionCapacity } from "./production-capacity";
-import { dayRange, orderLogistics, parseDay, vehicleServiceDue } from "./logistics";
+import { dayRange, orderLogistics, parseDay } from "./logistics";
 import { techSheet } from "./tech-sheet";
 import { materialBalances } from "./stock";
 import { fmtUnitTotals, loadKind, unitLabel, unitTotals, type LoadKind, type UnitRow } from "./unit";
 import { itemTons } from "./trip-plan";
 import { fmtNum } from "./format";
+import { ttnOrderRest } from "./waybill";
 
 /**
  * "ERP — Sklad & Logistika Dashboard" (Mexanik bosh sahifasi):
@@ -25,9 +26,8 @@ import { fmtNum } from "./format";
 
 export const MECHANIC_HOME_ROLES = ["MECHANIC"] as const;
 
-/** Mexanik bosh sahifasidagi asosiy inert va sement qoldiqlari — xomashyo nomidan (lotin va kirill). */
+/** Mexanik bosh sahifasidagi asosiy inert xomashyo qoldiqlari — xomashyo nomidan (lotin va kirill). */
 const BASE_MATERIALS: { key: string; label: string; re: RegExp; optional?: boolean }[] = [
-  { key: "sement", label: "Sement", re: /sement|cement|цемент/i },
   { key: "sheben", label: "Sheben", re: /sheben|щеб|shag.?al|шағал|graviy|гравий/i },
   { key: "klines", label: "Klines", re: /klin|klen|клин/i },
   { key: "qum", label: "Qum", re: /(^|[^a-z])qum([^a-z]|$)|pesok|песок|қум/i, optional: true },
@@ -35,18 +35,13 @@ const BASE_MATERIALS: { key: string; label: string; re: RegExp; optional?: boole
 
 export type MechanicStatus = {
   ok: number; broken: number; brokenNames: string[];
-  /** Reysga biriktirilgan yoki yo'ldagi mashinalar; servis muddati o'tgan / yaqin yozuvlar */
-  onTrip: number; service: number; serviceLate: number;
   /** `found: false` — skladda bunday nomli faol xomashyo yo'q (0 qoldiq bilan adashmasin) */
   materials: { key: string; label: string; found: boolean; text: string; low: boolean; negative: boolean; ids: string[]; last: { date: Date; text: string } | null }[];
 };
 
 /** Mexanik bosh sahifasi tepasi — hozirgi holat: texnika soz / nosoz («Tex sozlik» varag'i bilan bir xil son) va asosiy xomashyo qoldig'i. */
 export async function mechanicStatus(): Promise<MechanicStatus> {
-  const [sheet, balances, service, active] = await Promise.all([
-    techSheet(), materialBalances(), vehicleServiceDue(),
-    db.trip.findMany({ where: { status: { in: ["LOADED", "ON_ROAD"] } }, distinct: ["vehicleId"], select: { vehicleId: true } }),
-  ]);
+  const [sheet, balances] = await Promise.all([techSheet(), materialBalances()]);
   const groups = BASE_MATERIALS.map((g) => ({ ...g, rows: balances.filter((m) => m.category === "XOMASHYO" && g.re.test(m.name)) }));
   const ids = groups.flatMap((g) => g.rows.map((m) => m.id));
   const lastIn = ids.length
@@ -56,7 +51,6 @@ export async function mechanicStatus(): Promise<MechanicStatus> {
   const row = (unit: string, v: number): UnitRow => (unit === "kg" ? { unit: "t", qty: v / 1000 } : { unit, qty: v });
   return {
     ok: sheet.ok, broken: sheet.broken, brokenNames: sheet.rows.filter((r) => r.broken).map((r) => (r.reason ? `${r.name} — ${r.reason}` : r.name)),
-    onTrip: active.length, service: service.length, serviceLate: service.filter((x) => x.level === "crit").length,
     materials: groups.filter((g) => g.rows.length || !g.optional).map((g) => {
       const unitOf = new Map(g.rows.map((m) => [m.id, m.unit]));
       const last = lastIn.find((x) => unitOf.has(x.materialId!));
@@ -113,6 +107,9 @@ export type SlOrder = {
  */
 export type SlLoad = { kind: LoadKind; qty: number; orders: number; left: number; extra: string; approx: boolean };
 
+/** Shu kunga yozilgan (realizatsiyaga yoki boshqa skladga o'tkazilgan) TTN — zayavkaga bog'lanmagani ham. */
+export type SlTtn = { id: string; no: string; customer: string; toStock: boolean; cargo: string; vehicle: string | null; driver: string | null; destination: string | null };
+
 export type SlStage = { key: string; label: string; count: number; hint: string };
 
 export type SkladLogistika = {
@@ -121,6 +118,8 @@ export type SkladLogistika = {
     orders: number; drafts: number; volume: string; shipped: number; left: number; problem: number;
     shippedVolume: string; leftVolume: string; overdue: number;
     loads: SlLoad[];
+    /** «Jo'natilgan» kartasi: shu kungi TTN'lar + zayavkasiga TTN yozilmagan, shu kuni yuklangan reyslar (ikki marta sanalmaydi) */
+    sent: { count: number; trips: number; volume: string; ttns: SlTtn[] };
   };
   tomorrow: {
     orders: number; drafts: number; need: string; available: string; short: string; shortCount: number;
@@ -160,17 +159,23 @@ function loadOrders(where: object) {
 
 /**
  * Reys miqdori zayavka qatorlariga ulush bo'yicha taqsimlanadi (reysda mahsulot ko'rsatilmaydi —
- * bitta mahsulotli zayavkada aynan o'sha qatorga tushadi).
+ * bitta mahsulotli zayavkada aynan o'sha qatorga tushadi). `ttnLeft` — zayavkaga yozilgan TTN'lardan keyingi qoldiq
+ * (qator bo'yicha); jo'natilgani — reys va TTN'dagi miqdorning kattasi (`lib/order-rest.ts` dagi qoida).
  */
-function itemSplit(o: LoadedOrder) {
+function itemSplit(o: LoadedOrder, ttnLeft?: number[]) {
   const total = o.items.reduce((s, i) => s + Number(i.qtyM3), 0);
-  const shipped = o.trips.filter((t) => SHIPPED.includes(t.status)).reduce((s, t) => s + Number(t.qtyM3), 0);
+  const byTrip = o.trips.filter((t) => SHIPPED.includes(t.status)).reduce((s, t) => s + Number(t.qtyM3), 0);
+  const sentOf = o.items.map((i, n) => {
+    const need = Number(i.qtyM3);
+    return Math.max(total > 0 ? Math.min(need, byTrip * (need / total)) : 0, need - (ttnLeft?.[n] ?? need));
+  });
+  const shipped = sentOf.reduce((s, x) => s + x, 0);
   const done = o.status === "DELIVERED" || o.status === "CLOSED" || (total > 0 && shipped >= total - EPS);
   return {
     total, shipped: Math.min(shipped, total), done,
-    items: o.items.map((i) => {
+    items: o.items.map((i, n) => {
       const need = Number(i.qtyM3);
-      const sent = done ? need : total > 0 ? Math.min(need, shipped * (need / total)) : 0;
+      const sent = done ? need : sentOf[n]!;
       const left = Math.max(0, need - sent);
       // Dona mahsulot bo'linmaydi — ulushdan chiqqan kasr yuqoriga yaxlitlanadi
       return { product: i.product, need, left: i.product.unit === "m3" ? left : Math.ceil(left - EPS) };
@@ -192,7 +197,7 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
 
   // Qoralama va bloklangan ham kiradi: sklad ertangi ehtiyojni tasdiqdan oldin bilishi kerak (hisobda belgi bilan)
   const live = { status: { not: "CANCELLED" as const } };
-  const [todayOrders, tomorrowOrders, overdueOrders, prodSums, capacity, vehicles, assignedTrips] = await Promise.all([
+  const [todayOrders, tomorrowOrders, openBefore, prodSums, capacity, vehicles, assignedTrips, waybills, dayTrips] = await Promise.all([
     loadOrders({ deliveryDate: { gte: from, lt: to }, ...live }),
     loadOrders({ deliveryDate: { gte: next, lt: afterNext }, ...live }),
     // Oldingi kunlardan qolib ketgan: sanasi o'tgan, hali to'liq jo'natilmagan
@@ -201,7 +206,17 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
     productionCapacity(),
     db.vehicle.findMany({ where: { isActive: true }, select: { type: true, status: true, capacityM3: true } }),
     db.trip.count({ where: { status: { not: "CANCELLED" }, order: { deliveryDate: { gte: next, lt: afterNext } } } }),
+    db.waybill.findMany({ where: { status: "POSTED", date: { gte: from, lt: to } }, orderBy: { createdAt: "desc" }, include: { lines: { orderBy: { pos: "asc" } } } }),
+    db.trip.findMany({
+      where: { status: { in: ["LOADED", "ON_ROAD", "DELIVERED"] }, OR: [{ loadedAt: { gte: from, lt: to } }, { loadedAt: null, deliveredAt: { gte: from, lt: to } }] },
+      select: { orderId: true, qtyM3: true, product: { select: { unit: true } }, order: { select: { items: { select: { product: { select: { unit: true } } } } } } },
+    }),
   ]);
+
+  // Zayavkaga yozilgan TTN'lar ham jo'natilgan hisoblanadi (TTN zayavka holatini o'zgartirmaydi)
+  const ttnRest = await ttnOrderRest([...todayOrders, ...openBefore].map((o) => ({ id: o.id, items: o.items.map((i) => ({ productName: i.product.name, qty: Number(i.qtyM3) })) })), { postedOnly: true });
+  const split = (o: LoadedOrder) => itemSplit(o, ttnRest.get(o.id));
+  const overdueOrders = openBefore.filter((o) => !split(o).done);
 
   const stock = new Map(prodSums.map((x) => [x.productId!, Number(x._sum.qty ?? 0)]));
   const make = new Map(capacity.map((c) => [c.productId, c.canMake]));
@@ -214,12 +229,12 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
     if (!a) { a = { product: p, today: 0, todayLeft: 0, tomorrow: 0 }; acc.set(p.id, a); }
     return a;
   };
-  const todaySplit = todayOrders.map((o) => ({ o, s: itemSplit(o) }));
+  const todaySplit = todayOrders.map((o) => ({ o, s: split(o) }));
   for (const { s } of todaySplit) {
     for (const i of s.items) { const a = row(i.product); a.today += i.need; a.todayLeft += i.left; }
   }
   // Kechikkan (oldingi kun) zayavkalarning qolgani ham bugun jo'natilishi kerak
-  for (const o of overdueOrders) for (const i of itemSplit(o).items) row(i.product).todayLeft += i.left;
+  for (const o of overdueOrders) for (const i of split(o).items) row(i.product).todayLeft += i.left;
   for (const o of tomorrowOrders) for (const i of o.items) row(i.product).tomorrow += Number(i.qtyM3);
 
   const products: SlProduct[] = [...acc.values()].map((a) => {
@@ -238,7 +253,7 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
   }).sort((a, b) => a.balance - b.balance || b.tomorrow - a.tomorrow || a.code.localeCompare(b.code));
 
   // ── Bugungi zayavkalar ──
-  const orders: SlOrder[] = [...todaySplit, ...overdueOrders.map((o) => ({ o, s: itemSplit(o) }))].map(({ o, s }) => {
+  const orders: SlOrder[] = [...todaySplit, ...overdueOrders.map((o) => ({ o, s: split(o) }))].map(({ o, s }) => {
     const logi = orderLogistics(o, now);
     const units = unitTotals(o.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 })));
     const overdue = o.deliveryDate < from;
@@ -264,6 +279,19 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
   const problemCount = orders.filter((o) => !o.done && (o.late || o.blocked || o.problem)).length;
   const volumeRows = (pick: (s: ReturnType<typeof itemSplit>["items"][number]) => number): UnitRow[] =>
     todaySplit.flatMap(({ s }) => s.items.map((i) => ({ unit: i.product.unit, qty: pick(i) })));
+
+  // «Jo'natilgan» — shu kungi hujjatlar: TTN'lar va TTN yozilmagan zayavkalarning reyslari
+  const withTtn = new Set((await db.waybill.findMany({ where: { status: "POSTED", orderId: { in: [...new Set(dayTrips.map((t) => t.orderId))] } }, select: { orderId: true } })).map((w) => w.orderId));
+  const plainTrips = dayTrips.filter((t) => !withTtn.has(t.orderId));
+  const tripUnit = (t: (typeof dayTrips)[number]) => t.product?.unit ?? t.order.items[0]?.product.unit ?? "m3";
+  const dispatched = {
+    count: waybills.length + plainTrips.length, trips: plainTrips.length,
+    volume: fmtUnitTotals([...waybills.flatMap((w) => w.lines.map((l) => ({ unit: l.unit, qty: l.qty }))), ...plainTrips.map((t) => ({ unit: tripUnit(t), qty: t.qtyM3 }))]),
+    ttns: waybills.map((w): SlTtn => ({
+      id: w.id, no: w.no, customer: w.customerName, toStock: !!w.toWarehouseId, vehicle: w.vehicle, driver: w.driverName, destination: w.destination,
+      cargo: w.lines.map((l) => `${l.productName} — ${inUnit(Number(l.qty), l.unit)}`).join("; "),
+    })),
+  };
 
   // Yuk turi bo'yicha (bugungi zayavkalar): m³, dona (m², m ham shu guruhda — «extra» da alohida), tonna
   const loads: SlLoad[] = (["m3", "dona", "t"] as const).map((kind) => {
@@ -366,7 +394,7 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
       shippedVolume: fmtUnitTotals(volumeRows((i) => i.need - i.left)),
       leftVolume: fmtUnitTotals(volumeRows((i) => i.left)),
       overdue: overdueOrders.length,
-      loads,
+      loads, sent: dispatched,
     },
     tomorrow: {
       orders: tomorrowOrders.length,

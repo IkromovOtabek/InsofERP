@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, Bell, Blocks, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Container, Package, PackageCheck, PackageX, Send, ShoppingBasket, Truck, Warehouse, Weight, Wrench,
+  AlertTriangle, ArrowRight, Bell, Blocks, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Container, Package, PackageCheck, PackageX, Send, ShoppingBasket, Truck, Warehouse, Weight,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { SUPPLY_COLOR, SUPPLY_LABEL, SUPPLY_OWNER } from "@/lib/supply";
-import { mechanicStatus, skladLogistika, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
+import { mechanicStatus, skladLogistika, type SkladLogistika as SkladLogistikaData, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
 import { VEHICLE_TYPE, vehicleServiceDue } from "@/lib/logistics";
 import { fleetPeriod, fmtLoad } from "@/lib/vehicle-report";
 import { TRIP_STEP } from "@/lib/trips";
@@ -58,6 +58,12 @@ export function loadsText(loads: SlLoad[]) {
   return p.length ? p.join(" · ") : "zayavka yo'q";
 }
 
+/** «Jo'natilgan» kartasi izohi: «TTN 12 · reys 1 · 96 m³ · 40 dona». */
+export function sentHint(s: SkladLogistikaData["today"]["sent"]) {
+  if (!s.count) return "TTN yozilmagan, reys chiqmagan";
+  return [s.ttns.length && `TTN ${s.ttns.length}`, s.trips && `TTN'siz reys ${s.trips}`, s.volume].filter(Boolean).join(" · ");
+}
+
 export function loadHint(l: SlLoad) {
   if (!l.orders) return "bu kun zayavka yo'q";
   const parts = [`${l.orders} ta zayavka`];
@@ -67,21 +73,19 @@ export function loadHint(l: SlLoad) {
   return parts.join(" · ");
 }
 
-/** Mexanik bosh sahifasi: sklad va logistika nazorati, o'rtasida — texnika bloki (ehtiyot qism zayavkalari, texnik xizmat). */
-export async function MechanicHome({ day, unit, base = "/dashboard" }: { day?: string; unit?: string; base?: string }) {
-  return <div className="space-y-6"><HozirgiHolat /><SkladLogistika day={day} unit={unit} base={base} middle={<MechanicTech />} /></div>;
+/** Mexanik bosh sahifasi: hozirgi holat, bugungi va ertangi nazorat, mahsulotlar, oxirida — transportlar faoliyati. */
+export async function MechanicHome({ day, base = "/dashboard" }: { day?: string; base?: string }) {
+  return <div className="space-y-6"><HozirgiHolat /><SkladLogistika day={day} base={base} brief /><Transportlar /></div>;
 }
 
-/** Eng tepada — hozirgi holat: texnika soz / nosoz, reysdagi mashinalar, servis muddati va asosiy xomashyo qoldig'i. */
+/** Eng tepada — hozirgi holat: texnika soz / nosoz va asosiy xomashyo qoldig'i. */
 async function HozirgiHolat() {
   const h = await mechanicStatus();
   return (
     <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan: transport, pritsep va boshqa texnika.</p><p>Xomashyo — hamma skladdagi joriy qoldiq. Kelgan zahoti brigada yoki BRU&apos;ga berilgani qoldiqda turmaydi, oxirgi kirimda ko&apos;rinadi.</p></>}>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Soz texnika" value={`${h.ok} ta`} hint={`jami ${h.ok + h.broken} ta texnika`} icon={CheckCircle2} tone="success" href="/logistika/tex-sozlik" />
         <StatCard label="Nosoz texnika" value={`${h.broken} ta`} hint={h.broken ? `${h.brokenNames.slice(0, 2).join("; ")}${h.broken > 2 ? ` va yana ${h.broken - 2} ta` : ""}` : "hammasi soz"} icon={AlertTriangle} tone={h.broken ? "danger" : "success"} href="/logistika/tex-sozlik" />
-        <StatCard label="Yukda / yo'lda" value={`${h.onTrip} ta mashina`} hint="yuklangan, hali yetkazilmagan" icon={Truck} tone={h.onTrip ? "info" : "default"} href="/logistika/transport" />
-        <StatCard label="Texnik xizmat muddati" value={`${h.service} ta`} hint={h.serviceLate ? `${h.serviceLate} tasining muddati o'tgan` : h.service ? "muddati yaqinlashdi" : "yaqin muddat yo'q"} icon={Wrench} tone={h.serviceLate ? "danger" : h.service ? "warning" : "success"} href="#texnik-xizmat" />
         {h.materials.map((m) => (
           <StatCard key={m.key} label={`${m.label} — skladda`} value={m.found ? m.text : "—"}
             hint={!m.found ? "skladda bunday xomashyo yo'q" : [m.negative ? "qoldiq minusda" : m.low ? "minimumdan kam" : null, m.last ? `oxirgi kirim ${date(m.last.date)}: ${m.last.text}` : "kirim yo'q"].filter(Boolean).join(" · ")}
@@ -93,32 +97,21 @@ async function HozirgiHolat() {
   );
 }
 
-/**
- * Texnika bloki — faqat mexanik ishi: transportlar (davr faoliyati), snabjenetsga ehtiyot qism zayavkalari va texnik xizmat muddati.
- * Tahlil → Mexanik sahifasida ham shu blok (logistika nazoratisiz, tanlangan davr bilan) ko'rsatiladi.
- * `period` berilmasa — shu oy boshidan bugungacha.
- */
-export async function MechanicTech({ period }: { period?: { from: Date; to: Date; label: string; qs: string } } = {}) {
+type TechPeriod = { from: Date; to: Date; label: string; qs: string };
+
+/** Transportlar jadvali — davr faoliyati (reys, yuk, xarajat, daromad, foyda). `period` berilmasa — shu oy boshidan bugungacha. */
+async function Transportlar({ period }: { period?: TechPeriod }) {
   const now = new Date();
   const p = period ?? { from: new Date(now.getFullYear(), now.getMonth(), 1), to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), label: "Shu oy", qs: "" };
   const cardHref = (id: string) => `/logistika/transport/${id}${p.qs ? `?${p.qs}` : ""}`;
-  // Texnik xizmat muddati — logistika moduli hisoblaydi (`vehicleServiceDue`), bu yerda faqat ko'rsatiladi
-  // Snabjenetsga zayavkalar (texnika ehtiyoji): bo'limi «Texnika» yoki mexanik yuborgani — hali yopilmaganlari
-  const [service, supply, vehicles, stats] = await Promise.all([
-    vehicleServiceDue(),
-    db.supplyRequest.findMany({
-      where: { status: { in: ["NEW", "PRICED", "APPROVED", "FUNDED"] }, OR: [{ department: "Texnika" }, { createdBy: { role: "MECHANIC" } }] },
-      orderBy: { date: "desc" }, take: 10,
-      select: { id: true, date: true, createdAt: true, status: true, needBy: true, items: { select: { name: true }, orderBy: { sortOrder: "asc" } }, createdBy: { select: { fullName: true } } },
-    }),
+  const [vehicles, stats] = await Promise.all([
     db.vehicle.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { plate: "asc" }], select: { id: true, plate: true, type: true, brand: true, model: true, status: true, statusNote: true } }),
     fleetPeriod(p.from, p.to),
   ]);
   const fleet = vehicles.map((v) => ({ v, x: stats.get(v.id) })).sort((a, b) => (b.x?.trips ?? 0) - (a.x?.trips ?? 0) || a.v.plate.localeCompare(b.v.plate));
   const sum = (f: (x: NonNullable<(typeof fleet)[number]["x"]>) => number) => fleet.reduce((s, r) => s + (r.x ? f(r.x) : 0), 0);
   return (
-    <>
-      {/* ── Transportlar: raqam bosilsa — transport kartasi (xarajatlar, qayerga qatnagani, daromad, foyda) shu davr bilan ── */}
+      /* ── Transportlar: raqam bosilsa — transport kartasi (xarajatlar, qayerga qatnagani, daromad, foyda) shu davr bilan ── */
       <Section id="transportlar" title={`Transportlar — ${p.label}`}
         info="Transport raqamini bosing — qanday xarajat yozilgani, qayerga necha reys qilgani, necha m³ / dona / tonna tashigani, daromad va foyda batafsil." action={more(`/logistika/transport${p.qs ? `?${p.qs}` : ""}`, "Transport ro'yxati")}>
         <Table maxHeight="60vh">
@@ -154,6 +147,27 @@ export async function MechanicTech({ period }: { period?: { from: Date; to: Date
           </tbody>
         </Table>
       </Section>
+  );
+}
+
+/**
+ * Texnika bloki (Tahlil → Mexanik, tanlangan davr bilan): transportlar, snabjenetsga ehtiyot qism zayavkalari va texnik xizmat muddati.
+ * Mexanik bosh sahifasida faqat transportlar turadi.
+ */
+export async function MechanicTech({ period }: { period?: TechPeriod } = {}) {
+  // Texnik xizmat muddati — logistika moduli hisoblaydi (`vehicleServiceDue`), bu yerda faqat ko'rsatiladi
+  // Snabjenetsga zayavkalar (texnika ehtiyoji): bo'limi «Texnika» yoki mexanik yuborgani — hali yopilmaganlari
+  const [service, supply] = await Promise.all([
+    vehicleServiceDue(),
+    db.supplyRequest.findMany({
+      where: { status: { in: ["NEW", "PRICED", "APPROVED", "FUNDED"] }, OR: [{ department: "Texnika" }, { createdBy: { role: "MECHANIC" } }] },
+      orderBy: { date: "desc" }, take: 10,
+      select: { id: true, date: true, createdAt: true, status: true, needBy: true, items: { select: { name: true }, orderBy: { sortOrder: "asc" } }, createdBy: { select: { fullName: true } } },
+    }),
+  ]);
+  return (
+    <>
+      <Transportlar period={period} />
 
       {/* ── Snabjenetsga zayavka: ehtiyot qism, moy, shina — sklad kabi «Kerakli mahsulotlar» jadvali ── */}
       <Section title="Snabjenetsga zayavkalar"
@@ -200,9 +214,10 @@ export async function MechanicTech({ period }: { period?: { from: Date; to: Date
 /**
  * Sklad va logistika nazorati — "ERP — Sklad & Logistika Dashboard" PDF bo'limlari tartibida:
  * bugungi nazorat → ertangi kun → mahsulot bo'yicha → avtomatik ogohlantirish → ish jarayoni.
- * Hamma raqam `skladLogistika()` dan — UI o'zi hisoblamaydi. `middle` — 4-bo'limdan keyin qo'shiladigan blok.
+ * Hamma raqam `skladLogistika()` dan — UI o'zi hisoblamaydi. `brief` — mexanik bosh sahifasi: faqat 1–3-bo'limlar,
+ * tonna va «Muammoli / kechikkan» kartalarisiz (Tahlil → Logistika'da to'liq).
  */
-export async function SkladLogistika({ day, unit, base = "/dashboard", middle }: { day?: string; unit?: string; base?: string; middle?: React.ReactNode }) {
+export async function SkladLogistika({ day, unit, base = "/dashboard", brief = false }: { day?: string; unit?: string; base?: string; brief?: boolean }) {
   const d = await skladLogistika(day);
   const kind = isLoadKind(unit) ? unit : null;
   const alerts = d.alerts;
@@ -231,16 +246,16 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
 
       {/* ── 1. Bugungi nazorat ── */}
       <Section title={`1. ${dayName} nazorat`} className="mt-0" action={more("/trips", "Reyslar")}>
-        <div data-tour="stats" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div data-tour="stats" className={cn("grid grid-cols-2 gap-3", brief ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
           <StatCard label={`${dayName} zayavka`} value={`${t.orders} ta`} hint={`${loadsText(t.loads)}${t.drafts ? ` · ${t.drafts} tasi tasdiqlanmagan` : ""}`} icon={Package} tone="brand" href={page(null)} />
           {/* Kunlik zayavka — yuk turi bo'yicha (m³ · dona · tonna); bosilsa «Kunlik zayavkalar» sahifasi shu turdagi zayavkalar bilan */}
-          {t.loads.map((l) => {
+          {t.loads.filter((l) => !brief || l.kind !== "t").map((l) => {
             const c = LOAD_CARD[l.kind];
             return <StatCard key={l.kind} label={`${dayName} zayavka — ${c.label}`} value={`${fmtNum(l.qty, l.kind === "dona" ? 0 : 2)} ${c.unit}`} hint={loadHint(l)} icon={c.icon} tone={l.orders ? c.tone : "default"} href={page(l.kind)} />;
           })}
-          <StatCard label="Jo'natilgan" value={`${t.shipped} ta`} hint={t.shippedVolume} icon={Send} tone={t.shipped ? "success" : "default"} href={page(null, "jonatilgan")} />
+          <StatCard label="Jo'natilgan" value={`${t.sent.count} ta`} hint={sentHint(t.sent)} icon={Send} tone={t.sent.count ? "success" : "default"} href={page(null, "jonatilgan")} />
           <StatCard label="Qolgan zayavka" value={`${t.left} ta`} hint={t.leftVolume} icon={CalendarClock} tone={t.left ? "warning" : "success"} href={page(null, "qolgan")} />
-          <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={t.problem ? "danger" : "success"} href={page(null, "muammoli")} />
+          {!brief && <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={t.problem ? "danger" : "success"} href={page(null, "muammoli")} />}
           <StatCard label="Jami hajm" value={t.volume} hint={t.loads.find((l) => l.kind === "t")?.orders ? `og'irligi ${loadsText(t.loads.filter((l) => l.kind === "t"))}` : "bugungi zayavkalar, birlik bo'yicha"} icon={ClipboardList} tone="default" href={page(null)} />
         </div>
       </Section>
@@ -265,9 +280,9 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
         </p>
       </Section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+      <div className={cn("grid grid-cols-1 gap-6", !brief && "xl:grid-cols-3")}>
         {/* ── 3. Mahsulot bo'yicha ── */}
-        <Section id="mahsulot" title="3. Mahsulot bo'yicha nazorat" className="mt-0 xl:col-span-2"
+        <Section id="mahsulot" title="3. Mahsulot bo'yicha nazorat" className={cn("mt-0", !brief && "xl:col-span-2")}
           info={<><p>Skladda: dona mahsulot — hovlidagi qoldiq; beton — xomashyo qoldig&apos;i bilan retsept bo&apos;yicha chiqadigani.</p><p>Holat = skladda − bugungi jo&apos;natilmagan − ertaga.</p></>} action={more("/stock", "Sklad")}>
           <Table>
             <thead><tr><Th>Mahsulot</Th><Th right>Bugun</Th><Th right>Ertaga</Th><Th right>Skladda</Th><Th right>Holat</Th></tr></thead>
@@ -303,7 +318,7 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
         </Section>
 
         {/* ── 4. Avtomatik ogohlantirish ── */}
-        <Section title="4. Avtomatik ogohlantirish" className="mt-0">
+        {!brief && <Section title="4. Avtomatik ogohlantirish" className="mt-0">
           <Card padded={false}>
             <div className="border-b border-slate-100 px-4 py-3"><CardHeader title={`${alerts.length} ta ogohlantirish`} icon={Bell} /></div>
             <div className="space-y-2 p-3">
@@ -318,11 +333,10 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
               ))}
             </div>
           </Card>
-        </Section>
+        </Section>}
       </div>
 
-      {middle}
-
+      {!brief && <>
       {/* ── 5. Asosiy ish jarayoni ── */}
       <Section title={`5. Ish jarayoni (${d.isToday ? "bugun" : date(d.day)})`}>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -356,6 +370,7 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
         </div>
         <ZayavkaTable orders={shown} empty={kind ? `Bu kunda ${LOAD_FILTER[kind]} zayavkasi yo'q` : "Zayavka yo'q"} />
       </Section>
+      </>}
     </div>
   );
 }

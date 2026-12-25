@@ -640,14 +640,6 @@ async function writeNoCashMonth(tx: Tx, x: { amount: number; driverId: string; m
   return { id: lt.id, docNo };
 }
 
-/** Ish boshqaruvchi berishi kerak bo'lgan (tasdiqlangan) logistika so'rovlari — pul «Mexanik so'rovlari» da beriladi. */
-export async function logiRequestsToPay() {
-  return db.mechanicRequest.findMany({
-    where: { status: "APPROVED", ...LOGI_REQUEST_WHERE }, orderBy: [{ urgent: "desc" }, { decidedAt: "asc" }], take: 200,
-    select: { id: true, amount: true, problem: true, payee: true, decidedAt: true, urgent: true, target: true, object: true, vehicle: { select: { plate: true } }, createdBy: { select: { fullName: true } } },
-  });
-}
-
 // ───────────────────────── Zayavka dostavkasi → logistika hisobi ─────────────────────────
 
 /**

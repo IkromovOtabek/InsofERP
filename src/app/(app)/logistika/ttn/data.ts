@@ -31,7 +31,7 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
   const bruNames = brus.map((b) => b.name);
   const groups = new Map(base.products.map((p) => [productNameKey(p.name), p.group]));
   // Zayavka qatorlaridan shu zayavkaga yozilgan TTN miqdori ayiriladi — ro'yxatda va to'ldirishda faqat qoldiq
-  const rest = await ttnOrderRest(orders.map((o) => ({ id: o.id, items: o.items.map((i) => ({ productName: i.product.name, qty: Number(i.qtyM3) })) })), opts?.excludeWaybillId);
+  const rest = await ttnOrderRest(orders.map((o) => ({ id: o.id, items: o.items.map((i) => ({ productName: i.product.name, qty: Number(i.qtyM3) })) })), opts);
   const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
   const catPrice = new Map(catalog.map((p) => [p.name.toLowerCase(), Number(p.price)]));
   const names = new Set(driverNames.map((n) => n.trim().toLowerCase()));

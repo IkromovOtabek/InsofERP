@@ -5,9 +5,9 @@ import { pathAllowed } from "@/lib/nav";
 import { skladLogistika } from "@/lib/sklad-logistika";
 import { date, fmtNum, isoDate } from "@/lib/format";
 import type { LoadKind } from "@/lib/unit";
-import { Badge, PageHeader, Section, StatCard } from "@/components/ui";
+import { Badge, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { byLoad, HOLAT, isHolat, isLoadKind, LOAD_CARD, LOAD_FILTER, loadHint, loadsText, zayavkaHref, ZayavkaTable, type Holat } from "../mechanic-home";
+import { byLoad, HOLAT, isHolat, isLoadKind, LOAD_CARD, LOAD_FILTER, loadHint, loadsText, sentHint, zayavkaHref, ZayavkaTable, type Holat } from "../mechanic-home";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   const kind = isLoadKind(sp.birlik) ? sp.birlik : null;
   const holat = isHolat(sp.holat) ? sp.holat : null;
   const t = d.today;
+  const mechanic = s.role === "MECHANIC"; // mexanikda «Muammoli / kechikkan» kartasi yo'q
 
   // Sukut — shu kunning zayavkalari; «Oldingi kunlardan» / «Muammoli» filtrida kechikkanlari ham
   const pool = holat === "kechikkan" || holat === "muammoli" ? d.orders : d.orders.filter((o) => !o.overdue);
@@ -30,6 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   const dayArg = d.isToday ? undefined : d.day;
   const href = (birlik: LoadKind | null, h: Holat | null = holat) => zayavkaHref({ day: dayArg, birlik, holat: h });
   const dayHref = (x: Date) => zayavkaHref({ day: x, birlik: kind, holat });
+  const ttnHref = pathAllowed("/logistika/ttn", s.role, s.perms);
   const prev = new Date(d.day); prev.setDate(prev.getDate() - 1);
   const title = [kind ? LOAD_CARD[kind].label : null, holat ? HOLAT[holat].label : null].filter(Boolean).join(" · ");
   const chip = (active: boolean) => cn("rounded-full border px-3 py-1 font-medium transition", active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300");
@@ -57,11 +59,31 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
         })}
         <StatCard label="Zayavkalar soni" value={`${t.orders} ta`} hint={`${loadsText(t.loads)}${t.drafts ? ` · ${t.drafts} tasi tasdiqlanmagan` : ""}`} icon={Package} tone="brand" href={href(null, null)} />
       </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Jo'natilgan" value={`${t.shipped} ta`} hint={t.shippedVolume} icon={Send} tone={holat === "jonatilgan" ? "brand" : t.shipped ? "success" : "default"} href={href(kind, holat === "jonatilgan" ? null : "jonatilgan")} />
+      <div className={cn("mt-3 grid grid-cols-1 gap-3", mechanic ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+        <StatCard label="Jo'natilgan" value={`${t.sent.count} ta`} hint={sentHint(t.sent)} icon={Send} tone={holat === "jonatilgan" ? "brand" : t.sent.count ? "success" : "default"} href={href(kind, holat === "jonatilgan" ? null : "jonatilgan")} />
         <StatCard label="Qolgan zayavka" value={`${t.left} ta`} hint={t.leftVolume} icon={CalendarClock} tone={holat === "qolgan" ? "brand" : t.left ? "warning" : "success"} href={href(kind, holat === "qolgan" ? null : "qolgan")} />
-        <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={holat === "muammoli" ? "brand" : t.problem ? "danger" : "success"} href={href(kind, holat === "muammoli" ? null : "muammoli")} />
+        {!mechanic && <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={holat === "muammoli" ? "brand" : t.problem ? "danger" : "success"} href={href(kind, holat === "muammoli" ? null : "muammoli")} />}
       </div>
+
+      {holat === "jonatilgan" && t.sent.ttns.length > 0 && (
+        <Section title={`Yozilgan TTN'lar — ${t.sent.ttns.length} ta`}>
+          <Table>
+            <thead><tr><Th>TTN №</Th><Th>Kimga</Th><Th>Yuk</Th><Th>Mashina</Th><Th>Haydovchi</Th><Th>Qayerga</Th></tr></thead>
+            <tbody>
+              {t.sent.ttns.map((w) => (
+                <Tr key={w.id}>
+                  <Td className="whitespace-nowrap font-semibold tabular">{ttnHref ? <Link href={`/logistika/ttn/${w.id}`} prefetch={false} className="hover:underline">№{w.no}</Link> : `№${w.no}`}</Td>
+                  <Td>{w.customer}{w.toStock && <> <Badge color="blue">Sklad</Badge></>}</Td>
+                  <Td className="min-w-52">{w.cargo}</Td>
+                  <Td className="whitespace-nowrap tabular">{w.vehicle ?? "—"}</Td>
+                  <Td>{w.driver ?? "—"}</Td>
+                  <Td>{w.destination ?? "—"}</Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </Section>
+      )}
 
       <Section title={`Zayavkalar — ${shown.length} ta`}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[13px]">

@@ -353,14 +353,14 @@ export async function orderRealizationDelivery(orderId: string): Promise<{ total
 /**
  * Zayavka qatorlarining TTN'lardan keyingi qoldig'i: qator miqdori − shu zayavkaga bog'langan (bekor qilinmagan) yuk xatlaridagi
  * shu mahsulot miqdori. Bir mahsulot bir necha qatorda bo'lsa — yozilgani qatorlarga tartib bo'yicha taqsimlanadi.
- * `excludeWaybillId` — tahrirdagi yuk xatining o'z qatorlari hisobga olinmasin. Natija: orderId → qator indeksi bo'yicha qoldiq.
+ * `excludeWaybillId` — tahrirdagi yuk xatining o'z qatorlari hisobga olinmasin; `postedOnly` — qoralamalarsiz. Natija: orderId → qator indeksi bo'yicha qoldiq.
  */
 export async function ttnOrderRest(
-  orders: { id: string; items: { productName: string; qty: number }[] }[], excludeWaybillId?: string | null,
+  orders: { id: string; items: { productName: string; qty: number }[] }[], opts?: { excludeWaybillId?: string | null; postedOnly?: boolean },
 ): Promise<Map<string, number[]>> {
   const ids = orders.map((o) => o.id);
   const lines = ids.length ? await db.waybillLine.findMany({
-    where: { waybill: { orderId: { in: ids }, status: { not: "CANCELLED" }, ...(excludeWaybillId ? { id: { not: excludeWaybillId } } : {}) } },
+    where: { waybill: { orderId: { in: ids }, status: opts?.postedOnly ? "POSTED" : { not: "CANCELLED" }, ...(opts?.excludeWaybillId ? { id: { not: opts.excludeWaybillId } } : {}) } },
     select: { productName: true, qty: true, waybill: { select: { orderId: true } } },
   }) : [];
   const used = new Map<string, number>();

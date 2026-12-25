@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Banknote, Blocks, CalendarDays, CircleCheck, Clock, Coins, Container, Fuel, Hourglass, MapPin, Receipt, Route, Send, TrendingUp, Truck, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Banknote, Blocks, CalendarDays, CircleCheck, Clock, Coins, Container, Fuel, MapPin, Receipt, Route, Send, TrendingUp, Truck, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { requireRoles } from "@/lib/page-guard";
 import { logisticsSheetReport, type SheetSum, type SheetTiming } from "@/lib/logistics-sheet-report";
 import { fmtNum, isoDate, moneyShort, qty } from "@/lib/format";
@@ -105,10 +105,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         action={<ExcelButton file={`logistika-${isoDate(r.from)}`} sheets={sheets} />} />
       <RangeForm base="/logistika/hisobotlar" from={r.from} to={r.to} />
 
-      {stats.length === 0 && rep.open === 0 ? <Card className="mb-5 text-sm text-slate-500">Bu davrda ma&apos;lumot yo&apos;q</Card> : (
+      {stats.length === 0 ? <Card className="mb-5 text-sm text-slate-500">Bu davrda ma&apos;lumot yo&apos;q</Card> : (
         <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">
           {stats.map((c) => <StatCard key={c.title} compact label={c.title} value={c.text(t)} icon={ICON[c.title]} tone={c.title === "Foyda" ? (t.profit < 0 ? "danger" : "success") : "default"} />)}
-          {rep.open > 0 && <StatCard compact label="Hali yetkazilmagan" value={`${rep.open} reys`} icon={Hourglass} tone="warning" />}
         </div>
       )}
 

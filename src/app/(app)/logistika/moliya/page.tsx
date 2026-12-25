@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Building2, Landmark } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { avtoReport } from "@/lib/fin-report/avto";
 import {
-  LOGI_EXPENSE, LOGI_INCOME, LOGI_TRANSFER_IN, canLogiSpend, canLogiWrite, canSeeLogiMoney, cashLinkCandidates, logiAccounts, logiJournal, logiRequestsToPay, paySources,
+  LOGI_EXPENSE, LOGI_INCOME, LOGI_TRANSFER_IN, canLogiSpend, canLogiWrite, canSeeLogiMoney, cashLinkCandidates, logiAccounts, logiJournal, paySources,
 } from "@/lib/logistics-finance";
 import { driverEmployees } from "@/lib/logistics";
 import { pathAllowed } from "@/lib/nav";
@@ -58,14 +58,14 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
 
   // Umumiy — logistikaning hamma muhim raqami bitta joyda (kirim, chiqim, qoldiq, foyda, to'lovlar, mashinalar)
   if (tab === "umumiy") {
-    const period = parseDayRange(sp), toPay = await logiRequestsToPay();
+    const period = parseDayRange(sp);
     return (
       <div>
         {header}
         {tabs}
         <div className="mt-4">
           <DayRangeBar base={BASE} range={period} />
-          <LogiOverview period={period} toPay={toPay} />
+          <LogiOverview period={period} />
         </div>
       </div>
     );
