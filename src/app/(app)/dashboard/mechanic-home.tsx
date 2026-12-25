@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, Bell, Blocks, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Container, Package, PackageCheck, PackageX, Send, ShoppingBasket, Truck, Warehouse, Weight,
+  AlertTriangle, ArrowRight, Bell, Blocks, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Container, Package, PackageCheck, PackageX, Send, ShoppingBasket, Truck, Warehouse, Weight, Wrench,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { SUPPLY_COLOR, SUPPLY_LABEL, SUPPLY_OWNER } from "@/lib/supply";
-import { skladLogistika, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
+import { mechanicStatus, skladLogistika, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
 import { VEHICLE_TYPE, vehicleServiceDue } from "@/lib/logistics";
 import { fleetPeriod, fmtLoad } from "@/lib/vehicle-report";
 import { TRIP_STEP } from "@/lib/trips";
@@ -69,7 +69,28 @@ export function loadHint(l: SlLoad) {
 
 /** Mexanik bosh sahifasi: sklad va logistika nazorati, o'rtasida — texnika bloki (ehtiyot qism zayavkalari, texnik xizmat). */
 export async function MechanicHome({ day, unit, base = "/dashboard" }: { day?: string; unit?: string; base?: string }) {
-  return <SkladLogistika day={day} unit={unit} base={base} middle={<MechanicTech />} />;
+  return <div className="space-y-6"><HozirgiHolat /><SkladLogistika day={day} unit={unit} base={base} middle={<MechanicTech />} /></div>;
+}
+
+/** Eng tepada — hozirgi holat: texnika soz / nosoz, reysdagi mashinalar, servis muddati va asosiy xomashyo qoldig'i. */
+async function HozirgiHolat() {
+  const h = await mechanicStatus();
+  return (
+    <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan: transport, pritsep va boshqa texnika.</p><p>Xomashyo — hamma skladdagi joriy qoldiq. Kelgan zahoti brigada yoki BRU&apos;ga berilgani qoldiqda turmaydi, oxirgi kirimda ko&apos;rinadi.</p></>}>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Soz texnika" value={`${h.ok} ta`} hint={`jami ${h.ok + h.broken} ta texnika`} icon={CheckCircle2} tone="success" href="/logistika/tex-sozlik" />
+        <StatCard label="Nosoz texnika" value={`${h.broken} ta`} hint={h.broken ? `${h.brokenNames.slice(0, 2).join("; ")}${h.broken > 2 ? ` va yana ${h.broken - 2} ta` : ""}` : "hammasi soz"} icon={AlertTriangle} tone={h.broken ? "danger" : "success"} href="/logistika/tex-sozlik" />
+        <StatCard label="Yukda / yo'lda" value={`${h.onTrip} ta mashina`} hint="yuklangan, hali yetkazilmagan" icon={Truck} tone={h.onTrip ? "info" : "default"} href="/logistika/transport" />
+        <StatCard label="Texnik xizmat muddati" value={`${h.service} ta`} hint={h.serviceLate ? `${h.serviceLate} tasining muddati o'tgan` : h.service ? "muddati yaqinlashdi" : "yaqin muddat yo'q"} icon={Wrench} tone={h.serviceLate ? "danger" : h.service ? "warning" : "success"} href="#texnik-xizmat" />
+        {h.materials.map((m) => (
+          <StatCard key={m.key} label={`${m.label} — skladda`} value={m.found ? m.text : "—"}
+            hint={!m.found ? "skladda bunday xomashyo yo'q" : [m.negative ? "qoldiq minusda" : m.low ? "minimumdan kam" : null, m.last ? `oxirgi kirim ${date(m.last.date)}: ${m.last.text}` : "kirim yo'q"].filter(Boolean).join(" · ")}
+            icon={Warehouse} tone={m.negative ? "danger" : m.low ? "warning" : "default"}
+            href={m.ids.length === 1 ? `/stock?tab=moves&material=${m.ids[0]}` : "/stock?kat=xomashyo"} />
+        ))}
+      </div>
+    </Section>
+  );
 }
 
 /**
@@ -157,7 +178,7 @@ export async function MechanicTech({ period }: { period?: { from: Date; to: Date
       </Section>
 
       {/* ── Texnik xizmat muddati (moy, filtr, ko'rik…) ── */}
-      <Section title="Texnik xizmat muddati" action={more("/logistika/transport", "Transport")}>
+      <Section id="texnik-xizmat" title="Texnik xizmat muddati" action={more("/logistika/transport", "Transport")}>
         {service.length === 0 ? (
           <Card className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} /> Muddati o&apos;tgan yoki 14 kun / 1000 km ichida keladigan texnik xizmat yo&apos;q</Card>
         ) : (
@@ -211,12 +232,12 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", middle }:
       {/* ── 1. Bugungi nazorat ── */}
       <Section title={`1. ${dayName} nazorat`} className="mt-0" action={more("/trips", "Reyslar")}>
         <div data-tour="stats" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <StatCard label={`${dayName} zayavka`} value={`${t.orders} ta`} hint={`${loadsText(t.loads)}${t.drafts ? ` · ${t.drafts} tasi tasdiqlanmagan` : ""}`} icon={Package} tone="brand" href={page(null)} />
           {/* Kunlik zayavka — yuk turi bo'yicha (m³ · dona · tonna); bosilsa «Kunlik zayavkalar» sahifasi shu turdagi zayavkalar bilan */}
           {t.loads.map((l) => {
             const c = LOAD_CARD[l.kind];
-            return <StatCard key={l.kind} label={`Kunlik zayavka — ${c.label}`} value={`${fmtNum(l.qty, l.kind === "dona" ? 0 : 2)} ${c.unit}`} hint={loadHint(l)} icon={c.icon} tone={l.orders ? c.tone : "default"} href={page(l.kind)} />;
+            return <StatCard key={l.kind} label={`${dayName} zayavka — ${c.label}`} value={`${fmtNum(l.qty, l.kind === "dona" ? 0 : 2)} ${c.unit}`} hint={loadHint(l)} icon={c.icon} tone={l.orders ? c.tone : "default"} href={page(l.kind)} />;
           })}
-          <StatCard label="Zayavkalar soni" value={`${t.orders} ta`} hint={`${loadsText(t.loads)}${t.drafts ? ` · ${t.drafts} tasi tasdiqlanmagan` : ""}`} icon={Package} tone="brand" href={page(null)} />
           <StatCard label="Jo'natilgan" value={`${t.shipped} ta`} hint={t.shippedVolume} icon={Send} tone={t.shipped ? "success" : "default"} href={page(null, "jonatilgan")} />
           <StatCard label="Qolgan zayavka" value={`${t.left} ta`} hint={t.leftVolume} icon={CalendarClock} tone={t.left ? "warning" : "success"} href={page(null, "qolgan")} />
           <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={t.problem ? "danger" : "success"} href={page(null, "muammoli")} />

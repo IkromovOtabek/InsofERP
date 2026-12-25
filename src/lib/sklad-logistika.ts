@@ -1,6 +1,8 @@
 import { db } from "./db";
 import { productionCapacity } from "./production-capacity";
-import { dayRange, orderLogistics, parseDay } from "./logistics";
+import { dayRange, orderLogistics, parseDay, vehicleServiceDue } from "./logistics";
+import { techSheet } from "./tech-sheet";
+import { materialBalances } from "./stock";
 import { fmtUnitTotals, loadKind, unitLabel, unitTotals, type LoadKind, type UnitRow } from "./unit";
 import { itemTons } from "./trip-plan";
 import { fmtNum } from "./format";
@@ -22,6 +24,51 @@ import { fmtNum } from "./format";
  */
 
 export const MECHANIC_HOME_ROLES = ["MECHANIC"] as const;
+
+/** Mexanik bosh sahifasidagi asosiy inert va sement qoldiqlari — xomashyo nomidan (lotin va kirill). */
+const BASE_MATERIALS: { key: string; label: string; re: RegExp; optional?: boolean }[] = [
+  { key: "sement", label: "Sement", re: /sement|cement|цемент/i },
+  { key: "sheben", label: "Sheben", re: /sheben|щеб|shag.?al|шағал|graviy|гравий/i },
+  { key: "klines", label: "Klines", re: /klin|klen|клин/i },
+  { key: "qum", label: "Qum", re: /(^|[^a-z])qum([^a-z]|$)|pesok|песок|қум/i, optional: true },
+];
+
+export type MechanicStatus = {
+  ok: number; broken: number; brokenNames: string[];
+  /** Reysga biriktirilgan yoki yo'ldagi mashinalar; servis muddati o'tgan / yaqin yozuvlar */
+  onTrip: number; service: number; serviceLate: number;
+  /** `found: false` — skladda bunday nomli faol xomashyo yo'q (0 qoldiq bilan adashmasin) */
+  materials: { key: string; label: string; found: boolean; text: string; low: boolean; negative: boolean; ids: string[]; last: { date: Date; text: string } | null }[];
+};
+
+/** Mexanik bosh sahifasi tepasi — hozirgi holat: texnika soz / nosoz («Tex sozlik» varag'i bilan bir xil son) va asosiy xomashyo qoldig'i. */
+export async function mechanicStatus(): Promise<MechanicStatus> {
+  const [sheet, balances, service, active] = await Promise.all([
+    techSheet(), materialBalances(), vehicleServiceDue(),
+    db.trip.findMany({ where: { status: { in: ["LOADED", "ON_ROAD"] } }, distinct: ["vehicleId"], select: { vehicleId: true } }),
+  ]);
+  const groups = BASE_MATERIALS.map((g) => ({ ...g, rows: balances.filter((m) => m.category === "XOMASHYO" && g.re.test(m.name)) }));
+  const ids = groups.flatMap((g) => g.rows.map((m) => m.id));
+  const lastIn = ids.length
+    ? await db.stockMove.findMany({ where: { materialId: { in: ids }, type: "RECEIPT", qty: { gt: 0 } }, orderBy: { date: "desc" }, distinct: ["materialId"], select: { materialId: true, date: true, qty: true } })
+    : [];
+  // kg — tonnada: «45 200 kg» emas, «45,2 t»; bir guruhda kg va t bo'lsa ham bitta son chiqadi
+  const row = (unit: string, v: number): UnitRow => (unit === "kg" ? { unit: "t", qty: v / 1000 } : { unit, qty: v });
+  return {
+    ok: sheet.ok, broken: sheet.broken, brokenNames: sheet.rows.filter((r) => r.broken).map((r) => (r.reason ? `${r.name} — ${r.reason}` : r.name)),
+    onTrip: active.length, service: service.length, serviceLate: service.filter((x) => x.level === "crit").length,
+    materials: groups.filter((g) => g.rows.length || !g.optional).map((g) => {
+      const unitOf = new Map(g.rows.map((m) => [m.id, m.unit]));
+      const last = lastIn.find((x) => unitOf.has(x.materialId!));
+      return {
+        key: g.key, label: g.label, found: g.rows.length > 0, ids: g.rows.map((m) => m.id),
+        text: fmtUnitTotals(g.rows.map((m) => row(m.unit, m.balance))),
+        low: g.rows.some((m) => m.low), negative: g.rows.some((m) => m.balance < -EPS),
+        last: last ? { date: last.date, text: fmtUnitTotals([row(unitOf.get(last.materialId!)!, Number(last.qty))]) } : null,
+      };
+    }),
+  };
+}
 
 /** Mikser sig'imi kiritilmagan bo'lsa — bir reysga shuncha m³ deb olinadi. */
 const DEFAULT_MIXER_M3 = 8;

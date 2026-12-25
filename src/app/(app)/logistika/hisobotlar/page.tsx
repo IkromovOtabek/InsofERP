@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { CalendarDays, MapPin, Truck, Users } from "lucide-react";
+import { Banknote, Blocks, CalendarDays, CircleCheck, Clock, Coins, Container, Fuel, Hourglass, MapPin, Receipt, Route, Send, TrendingUp, Truck, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { requireRoles } from "@/lib/page-guard";
 import { logisticsSheetReport, type SheetSum, type SheetTiming } from "@/lib/logistics-sheet-report";
 import { fmtNum, isoDate, moneyShort, qty } from "@/lib/format";
 import { minutesLabel, VEHICLE_TYPE } from "@/lib/logistics";
-import { Card, CardHeader, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
+import { Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { periodRange, RangeForm } from "../ui";
 import { ExcelButton } from "../excel-button";
 import { SectionTabs } from "@/components/section-tabs";
@@ -33,6 +33,12 @@ const AVG: Col = { title: "O'rt. vaqt", text: (r) => (r.avg ? minutesLabel(r.avg
 const ISSUES: Col = { ...num("Muammo", (r) => r.issues, String), cls: (r) => (r.issues ? "font-medium text-red-700" : "") };
 const DAYS: Col = { title: "Ish kuni", text: (r) => (r.days ? String(r.days) : "—"), raw: (r) => r.days ?? null };
 const BUSY: Col = { title: "Band vaqt", text: (r) => (r.busyMin ? `${minutesLabel(r.busyMin)} (${r.utilization}%)` : "—"), raw: (r) => (r.busyMin ? Math.round(r.busyMin) : null) };
+
+/** Tepadagi jami kartalari ikonkasi — ustun nomi bo'yicha. */
+const ICON: Record<string, LucideIcon> = {
+  Reys: Send, "Beton, m³": Container, Dona: Blocks, Km: Route, Zapravka: Fuel, Tushum: Banknote, "Yoqilg'i puli": Fuel, "Haydovchi haqi": Coins,
+  "Ta'mir, zapchast": Wrench, "Vulkanizator, yo'l, kassa": Receipt, "Jami xarajat": Wallet, Foyda: TrendingUp, "O'z vaqtida": CircleCheck, "O'rt. vaqt": Clock,
+};
 
 /** Davrda birorta ham qiymati yo'q ustun chizilmaydi — bo'sh ustunlar ma'lumotni bosib ketmasin. */
 const used = (cols: Col[], rows: Any[]) => cols.filter((c) => rows.some((r) => c.text(r) !== "—"));
@@ -99,13 +105,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         action={<ExcelButton file={`logistika-${isoDate(r.from)}`} sheets={sheets} />} />
       <RangeForm base="/logistika/hisobotlar" from={r.from} to={r.to} />
 
-      <Card className="mb-5">
-        <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-4 xl:grid-cols-7">
-          {stats.length === 0 && <div className="col-span-full text-slate-500">Bu davrda ma&apos;lumot yo&apos;q</div>}
-          {stats.map((c) => <div key={c.title}><div className="text-xs text-slate-500">{c.title}</div><div className={`font-semibold tabular ${c.cls?.(t) ?? ""}`}>{c.text(t)}</div></div>)}
-          {rep.open > 0 && <div><div className="text-xs text-slate-500">Hali yetkazilmagan</div><div className="font-semibold tabular">{rep.open} reys</div></div>}
+      {stats.length === 0 && rep.open === 0 ? <Card className="mb-5 text-sm text-slate-500">Bu davrda ma&apos;lumot yo&apos;q</Card> : (
+        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">
+          {stats.map((c) => <StatCard key={c.title} compact label={c.title} value={c.text(t)} icon={ICON[c.title]} tone={c.title === "Foyda" ? (t.profit < 0 ? "danger" : "success") : "default"} />)}
+          {rep.open > 0 && <StatCard compact label="Hali yetkazilmagan" value={`${rep.open} reys`} icon={Hourglass} tone="warning" />}
         </div>
-      </Card>
+      )}
 
       <Card padded={false} className="mb-5">
         <div className="px-5 pt-5"><CardHeader title="Kunlar bo'yicha" icon={CalendarDays} /></div>

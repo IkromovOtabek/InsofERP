@@ -9,7 +9,7 @@ import { normMonth } from "@/lib/attendance-report";
 import { monthTitle, shiftMonth, today } from "@/lib/davomat";
 import { fuelNormText, PAY_TYPE_LABEL, payTrips, pendingApprovalWhere, unpricedWhere, type PayTripRow } from "@/lib/driver-trip-pay";
 import { MASTER_PROBLEMS, MECH_STATUS_COLOR, MECH_STATUS_LABEL } from "@/lib/mechanic-requests";
-import { driverLedger, fuelBalanceAt, fuelBalances, fuelNormOf, ledgerTotals, type FuelBalance, type LedgerTotals } from "@/lib/driver-ledger";
+import { driverLedger, fuelBalanceAt, fuelBalances, fuelNormOf, ledgerTotals, NO_VEHICLE, type FuelBalance, type LedgerRow, type LedgerTotals } from "@/lib/driver-ledger";
 import { driverEmployees, mainDriverOf } from "@/lib/logistics";
 import { driverPayRows, payEarned } from "@/lib/driver-pay";
 import { avtoReport } from "@/lib/fin-report/avto";
@@ -18,7 +18,7 @@ import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt } fr
 import { Badge, Callout, Card, CardHeader, Empty, InfoButton, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { ApproveButton, EntryEditButton, EntryEditProvider, MasterPayForm, PriceForm, RejectPayForm } from "./tabel-forms";
 import { LedgerSheet } from "./ledger-sheet";
-import { LedgerFormsProvider, LedgerRowForm, type LedgerOptions } from "./ledger-forms";
+import { LedgerCell, LedgerFormsProvider, LedgerRowForm, type LedgerOptions } from "./ledger-forms";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelEntryAction } from "../actions";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
@@ -106,8 +106,24 @@ function OtherMonths({ label, dates, month, href }: { label: string; dates: Date
   );
 }
 
-/** Haydovchining oydagi reyslari: ko'rsatkichlar va narx. */
-function TripRows({ rows, canPrice, bal }: { rows: PayTripRow[]; canPrice: boolean; bal: BalMap }) {
+/** Hisob varag'i qatori haqi: turi va tasdiq bosqichi (kassa holati — «Oylik hisoblash» da). */
+function LedgerPayStatus({ r }: { r: LedgerRow }) {
+  if (r.pay <= 0) return <Badge color="amber">Narxsiz</Badge>;
+  return (
+    <div className="mt-0.5 flex flex-wrap justify-end gap-1">
+      {r.payType && <Badge color="slate" dot={false}>{PAY_TYPE_LABEL[r.payType]}</Badge>}
+      {r.approvedAt ? <Badge color="green">Tasdiqlangan</Badge> : <Badge color="amber">Tasdiq kutilmoqda</Badge>}
+    </div>
+  );
+}
+
+/**
+ * Haydovchining oydagi reyslari: ko'rsatkichlar va narx. `entries` — reys bo'lib ochilmagan ish (Hisob varag'idagi qo'lda va
+ * Realizatsiyadan tushgan qator): km, soat va haqi shu yerda qalam bilan yoziladi (`canEdit` — hisob varag'i huquqi).
+ */
+function TripRows({ rows: trips, entries, canPrice, canEdit, bal }: { rows: PayTripRow[]; entries: LedgerRow[]; canPrice: boolean; canEdit: boolean; bal: BalMap }) {
+  const rows = [...trips.map((t) => ({ at: t.deliveredAt, t, e: null })), ...entries.map((e) => ({ at: e.at, t: null, e }))].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const cell = (e: LedgerRow, field: "km" | "hours" | "pay", label: string, node: React.ReactNode) => (canEdit ? <LedgerCell kind="entry" id={e.id} field={field} label={label} right>{node}</LedgerCell> : node);
   return (
     <Table>
       <thead>
@@ -118,7 +134,19 @@ function TripRows({ rows, canPrice, bal }: { rows: PayTripRow[]; canPrice: boole
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
+        {rows.map(({ t: r, e }) => (e ? (
+          <Tr key={e.id}>
+            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{e.when}</span><div className="text-xs text-slate-500">{e.plate} · {e.realId ? "Realizatsiyadan" : "qo'lda"}{e.trips > 1 ? ` · ${e.trips} reys` : ""}</div></Td>
+            <Td className="max-w-48 text-sm"><div className="truncate" title={e.dropoff}>{e.dropoff}</div>{e.cargo && e.cargo !== "—" && <div className="truncate text-xs text-slate-500" title={e.cargo}>{e.cargo}</div>}</Td>
+            <Td right className="tabular">{cell(e, "km", "Probeg, km", e.km > 0 ? fmtNum(e.km, 0) : <span className="text-amber-700">kiritilmagan</span>)}</Td>
+            <Td right>—</Td><Td right>—</Td>
+            <Td right className="tabular">{cell(e, "hours", "Ishlagan soat", e.workHours != null ? `${fmtNum(e.workHours, 1)} soat` : "—")}</Td>
+            <Td right className="tabular">{[e.useExtra ? `${fmtNum(e.useExtra, 1)} l` : null, e.use ? `${fmtNum(e.use, 1)} ${e.unit}` : null].filter(Boolean).join(" + ") || "—"}</Td>
+            <Td right className="tabular">{e.vehicleId === NO_VEHICLE ? "—" : <Bal v={e.balAfter} unit={e.unit} />}</Td>
+            <Td right>—</Td>
+            <Td right>{cell(e, "pay", "Haydovchi haqi", <>{e.pay > 0 && <div className="font-semibold tabular">{money(e.pay)}</div>}<LedgerPayStatus r={e} /></>)}</Td>
+          </Tr>
+        ) : (
           <Tr key={r.id}>
             <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{dateTime(r.deliveredAt)}</span><div className="text-xs text-slate-500">{r.plate}</div></Td>
             <Td className="max-w-48 truncate text-sm">{r.customer}</Td>
@@ -138,13 +166,15 @@ function TripRows({ rows, canPrice, bal }: { rows: PayTripRow[]; canPrice: boole
                 : !canPrice && !r.pricedAt && <Badge color="amber">Narxsiz</Badge>}
             </Td>
           </Tr>
-        ))}
+        )))}
       </tbody>
     </Table>
   );
 }
 
 /**
+ * «Reyslar va narx» ikki manbadan: yetkazilgan reyslar va Hisob varag'idagi qo'lda / Realizatsiya qatorlari — ishning ko'pi
+ * reys bo'lib ochilmaydi, faqat reysdan yig'ilganda oyna bo'sh turardi (2026-12-25).
  * Haydovchilar tabeli (dispetcher): yetkazilgan har reys o'zi tushadi — km, obyektda kutish, mikser aylantirish,
  * ishlagan soat, yoqilg'i normasi va taklif. Dispetcher narxni «Reyslar va narx» da haydovchi oyida qo'yadi, ish boshqaruvchi
  * «Oylik hisoblash» da tasdiqlaydi (narxsiz, tasdiq, oy jami, ombor, tarif tablari olib tashlangan — 2026-12-24). Narxlangan reyslar oy yakunida Ish haqi vedomostiga «Reyslar» bo'lib tushadi.
@@ -260,7 +290,18 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
     if (r.pricedAt) d.sum += r.amount ?? 0; else d.unpriced++;
     byDriver.set(r.driverId, d);
   }
-  const drivers = [...byDriver.values()].sort((a, b) => b.sum - a.sum || a.name.localeCompare(b.name));
+  // Reys bo'lib ochilmagan ish — Hisob varag'i qatorlari (qo'lda yozilgan va Realizatsiyadan tushgan). Haydovchisi yozilmagani — alohida qatorda
+  const handRows = bolim === "reyslar" ? full.rows.filter((r) => r.kind === "entry" && (!sp.driver || r.driverId === sp.driver)) : [];
+  const NO_DRIVER = "-";
+  for (const r of handRows) {
+    const id = r.driverId ?? NO_DRIVER;
+    const d = byDriver.get(id) ?? { id, name: r.driver ?? "Haydovchi yozilmagan", trips: 0, km: 0, wait: 0, hours: 0, turns: 0, fuelL: 0, fuelM3: 0, sum: 0, unpriced: 0 };
+    d.trips += r.trips; d.km += r.km; d.hours += r.workHours ?? 0; d.fuelL += r.useExtra ?? 0;
+    if (r.unit === "m³") d.fuelM3 += r.use ?? 0; else d.fuelL += r.use ?? 0;
+    if (r.pay > 0) d.sum += r.pay; else d.unpriced++;
+    byDriver.set(id, d);
+  }
+  const drivers = [...byDriver.values()].sort((a, b) => Number(a.id === NO_DRIVER) - Number(b.id === NO_DRIVER) || b.sum - a.sum || b.trips - a.trips || a.name.localeCompare(b.name));
   const picked = sp.driver ? drivers.find((d) => d.id === sp.driver) ?? null : null;
   const qs = (o: { oy?: string; driver?: string | null; bolim?: SectionKey; transport?: string | null; kesim?: "transport" | null }) => {
     const b = o.bolim ?? bolim;
@@ -310,7 +351,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   return (
     // Hisob varag'i — keng Excel varaq: qobiqning eni cheklovi va yon bo'shliqlari olinadi (`data-wide`, app-shell)
     <div {...(bolim === "hisob" ? { "data-wide": "" } : {})}>
-      <PageHeader title="Haydovchilar tabeli" info="Yetkazilgan reyslar o'zi tushadi · narx va to'lov turini dispetcher qo'yadi · ish boshqaruvchi tasdiqlaydi: naqd — kassa, oylik — Ish haqi" />
+      <PageHeader title="Haydovchilar tabeli" info="Yetkazilgan reyslar va Hisob varag'i qatorlari o'zi tushadi · narx va to'lov turini dispetcher qo'yadi · ish boshqaruvchi tasdiqlaydi: naqd — kassa, oylik — Ish haqi" />
 
       <Tabs scroll={false} current={bolim} items={[
         { key: "usta", label: "Remont usta puli", href: qs({ bolim: "usta" }), icon: Wrench, ...(openMasters ? { count: openMasters } : {}) },
@@ -408,30 +449,31 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
       {/* ── Reyslar va narx: haydovchilar bo'yicha oy, haydovchi tanlansa — uning reyslari ── */}
       {bolim === "reyslar" && <Section title={monthTitleText} className="mt-0" action={monthNav} info={<>
         <p>Yoqilg&apos;i normasi: km × 100 km normasi + ishlagan soat × turib ishlash normasi (metan — m³, dizel — l).</p>
-        <p>Oylik {date(new Date(y!, m!, 0))} gacha yetkazilgan reyslardan.</p>
+        <p>Yetkazilgan reyslar va Hisob varag&apos;idagi qatorlar (qo&apos;lda yozilgan, Realizatsiyadan tushgan) {date(new Date(y!, m!, 0))} gacha.</p>
+        <p>Haydovchi ustiga bosing — reyslari ochiladi, haq shu yerda qo&apos;yiladi. «Haydovchi yozilmagan» — Hisob varag&apos;ida haydovchisi tanlanmagan qatorlar.</p>
       </>}>
         <OtherMonths label="Boshqa oylarda narxsiz reys" dates={openTrips.map((t) => t.deliveredAt!)} month={month} href={(oy) => qs({ oy })} />
         {picked ? (
           <Card padded={false}>
-            {monthTrips.length === 0 ? <Empty text="Bu oyda yetkazilgan reys yo'q" icon={Route} /> : <TripRows rows={[...monthTrips].reverse()} canPrice={canPrice} bal={balOf} />}
+            <TripRows rows={monthTrips} entries={handRows} canPrice={canPrice} canEdit={canLedger} bal={balOf} />
           </Card>
         ) : (
           <Card padded={false}>
             <Table>
               <thead><tr><Th>Haydovchi</Th><Th right>Reys</Th><Th right>Km</Th><Th right>Kutish</Th><Th right>Ishlagan soat</Th><Th right>Aylantirish</Th><Th right>Yoqilg&apos;i normasi</Th><Th right>Yoqilg&apos;i qoldig&apos;i</Th><Th right>Narxsiz</Th><Th right>Summa</Th></tr></thead>
               <tbody>
-                {drivers.length === 0 && <Empty text="Bu oyda yetkazilgan reys yo'q" icon={Users} />}
+                {drivers.length === 0 && <Empty text="Bu oyda reys ham, Hisob varag'ida qator ham yo'q" icon={Users} />}
                 {drivers.map((d) => (
                   <Tr key={d.id}>
-                    <Td><Link href={qs({ driver: d.id })} className="font-medium hover:underline">{d.name}</Link></Td>
+                    <Td><Link href={d.id === NO_DRIVER ? `${qs({ bolim: "hisob" })}&qisman=1` : qs({ driver: d.id })} className={d.id === NO_DRIVER ? "text-amber-800 hover:underline" : "font-medium hover:underline"}>{d.name}</Link></Td>
                     <Td right className="tabular">{d.trips}</Td>
                     <Td right className="tabular">{fmtNum(d.km, 0)}</Td>
-                    <Td right className="tabular">{hours(d.wait)}</Td>
-                    <Td right className="tabular">{fmtNum(d.hours, 1)}</Td>
+                    <Td right className="tabular">{hours(d.wait || null)}</Td>
+                    <Td right className="tabular">{d.hours ? fmtNum(d.hours, 1) : "—"}</Td>
                     <Td right className="tabular">{d.turns || "—"}</Td>
                     <Td right className="tabular">{[d.fuelL ? `${fmtNum(d.fuelL, 0)} l` : null, d.fuelM3 ? `${fmtNum(d.fuelM3, 0)} m³` : null].filter(Boolean).join(" + ") || "—"}</Td>
                     <Td right className="tabular text-sm">
-                      {(driverVehicles.get(d.id) ?? []).map((vid) => balById.get(vid)).filter((b) => !!b).map((b) => (
+                      {(driverVehicles.get(d.id) ?? []).map((vid) => balById.get(vid)).filter((b) => !!b && b.vehicleId !== NO_VEHICLE).map((b) => b!).map((b) => (
                         <div key={b.vehicleId} className="whitespace-nowrap"><span className="text-xs text-slate-500">{b.plate}</span> <Bal v={b.closing} unit={b.unit} /></div>
                       ))}
                     </Td>
