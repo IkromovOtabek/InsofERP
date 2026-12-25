@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Cctv, VideoOff, X } from "lucide-react";
-import { Badge, Callout, IconButton } from "@/components/ui";
+import { Cctv, History, Radio, VideoOff, X } from "lucide-react";
+import { Badge, Button, Callout, IconButton } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { ArchivePlayer } from "./archive";
 import { LivePlayer } from "./player";
 
 type Cam = { id: string; name: string; online: boolean | null };
@@ -97,6 +98,8 @@ function LiveDialog({ cam, shot, onClose }: { cam: Cam; shot: number | null; onC
   /** Ko'rinib turgan sifat: yangisi tayyor bo'lguncha eskisi o'ynab turadi */
   const [shown, setShown] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Yozuv rejimi: qaysi paytdan (null — jonli) */
+  const [archive, setArchive] = useState<number | null>(null);
   const [poster] = useState(() => (shot ? `/api/kamera/${cam.id}/surat?t=${shot}` : undefined));
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
   return (
@@ -105,23 +108,26 @@ function LiveDialog({ cam, shot, onClose }: { cam: Cam; shot: number | null; onC
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <h2 className="truncate font-semibold text-slate-900">{cam.name}</h2>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-xl border border-slate-200 p-0.5" role="group" aria-label="Video sifati">
+          <Button type="button" size="sm" variant="secondary" onClick={() => setArchive((a) => (a ? null : Date.now() - 5 * 60_000))}>
+            {archive ? <><Radio className="size-4" />Jonli</> : <><History className="size-4" />Yozuv</>}
+          </Button>
+          {!archive && <div className="flex rounded-xl border border-slate-200 p-0.5" role="group" aria-label="Video sifati">
             {([[false, "Tez"], [true, "Tiniq"]] as const).map(([v, label]) => (
               <button key={label} type="button" aria-pressed={main === v} onClick={() => { setMain(v); setFailed(false); }}
                 className={cn("h-8 rounded-lg px-3 text-sm font-medium", main === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900")}>{label}</button>
             ))}
-          </div>
+          </div>}
           <IconButton icon={X} label="Yopish" onClick={onClose} />
         </div>
       </div>
-      <div className="relative aspect-video max-h-[80vh] w-full bg-black">
+      {archive ? <ArchivePlayer cams={[cam]} at={archive} /> : <div className="relative aspect-video max-h-[80vh] w-full bg-black">
         {(main === shown ? [shown] : [shown, main]).map((q) => (
           <LivePlayer key={String(q)} id={cam.id} main={q} poster={poster} over={q !== shown}
             onReady={q === main ? () => setShown(q) : undefined}
             onFail={q !== shown ? () => { setMain(shown); setFailed(true); } : undefined} />
         ))}
         {failed && <p role="alert" className="absolute bottom-3 left-3 rounded-lg bg-black/70 px-3 py-1.5 text-sm text-white">Bu sifatda ochilmadi — oldingisi ko&apos;rsatilmoqda</p>}
-      </div>
+      </div>}
     </dialog>
   );
 }

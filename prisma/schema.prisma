@@ -6130,6 +6130,11 @@ model CameraAgent {
   cameras    Camera[]
 }
 
+enum CameraPlace {
+  LOADING // yuklash (BRU, hovli)
+  GATE // darvoza — chiqish
+}
+
 /// Kamera (registrator kanali). Ro'yxatni dastur yuboradi; nom, tartib va yashirish — ERP'da.
 model Camera {
   id         String      @id @default(cuid())
@@ -6142,6 +6147,10 @@ model Camera {
   name       String?
   sort       Int         @default(0)
   hidden     Boolean     @default(false)
+  /// Reys kartasida qaysi payt ko'rsatiladi: yuklash joyi yoki darvoza (bo'sh — reysga aloqasi yo'q)
+  place      CameraPlace?
+  /// Yuklash kamerasi qaysi BRU niki (Brigade.isBru); bo'sh — hamma yuklashlar
+  bruId      String?
   /// Kamida bir marta ishlagan — registratordagi bo'sh kanal uchun uzilish xabari ketmasin
   wasOnline  Boolean     @default(false)
   /// Uzilgani haqida xabar yuborilgan vaqt (tiklanganda bo'shaydi)

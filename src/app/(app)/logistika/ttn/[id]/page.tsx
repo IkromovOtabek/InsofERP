@@ -12,6 +12,7 @@ import { TtnForm } from "../ttn-form";
 import { ttnOptions } from "../data";
 import { cancelWaybillAction, postWaybillAction, reopenWaybillAction } from "../actions";
 import { orderRest } from "@/lib/order-rest";
+import { TripVideo } from "@/components/trip-video";
 import { OrderRestButton } from "@/components/order-rest-dialog";
 
 export default async function TtnCard({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ xato?: string; yozildi?: string }> }) {
@@ -67,6 +68,7 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
         seller: w.seller ?? "", delivery: Number(w.delivery) ? String(Number(w.delivery)) : "", note: w.note ?? "",
         lines: w.lines.map((l) => ({ productName: l.productName, unit: l.unit, qty: String(Number(l.qty)), price: String(Number(l.price)), note: l.note ?? "" })),
       }} />
+      <TripVideo session={s} bruName={w.loadPlace} loadedAt={w.createdAt} leftAt={w.createdAt} />
       <p className="text-xs text-slate-500">Yozgan: {who(w.createdById)}, {dateTime(w.createdAt)}</p>
     </div>
   );

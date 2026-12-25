@@ -13,6 +13,8 @@ import { randomUUID } from "node:crypto";
 /** Bir vaqtda zavoddan keladigan videolar va jami ko'ruvchilar — server va zavod interneti to'lib qolmasin */
 export const MAX_STREAMS = 8;
 export const MAX_VIEWERS = 24;
+/** Eski yozuv registratorni ham band qiladi — bir vaqtda kam bo'lsin */
+export const MAX_ARCHIVE = 3;
 export const MAX_CHUNK = 8 * 1024 * 1024;
 export const MAX_SHOT = 1024 * 1024;
 const SHOT_TTL = 25_000;     // sahifa yopilgach surat so'rash shuncha vaqtda to'xtaydi
@@ -39,6 +41,8 @@ type Stream = {
   viewers: Map<Viewer, { ready: boolean }>; at: number;
   /** Ko'ruvchisiz qolgan vaqti (null — kimdir ko'ryapti) */
   idleAt: number | null;
+  /** Eski yozuv oralig'i, ms (yo'q — jonli) */
+  from?: number; to?: number;
 };
 type Agent = {
   seenAt: number; version: number; waiters: Set<() => void>; polls: number;
@@ -118,7 +122,7 @@ class Hub {
       v: String(a.version),
       report: !a.reported, // ERP qayta ishga tushgan — kameralar holati xotirada yo'q
       shots: [...this.wanted.values()].filter((w) => w.agentId === agentId).map((w) => w.ref),
-      streams: [...this.streams.values()].filter((s) => s.agentId === agentId).map(({ sid, ref, main, h264 }) => ({ sid, ref, main, h264 })),
+      streams: [...this.streams.values()].filter((s) => s.agentId === agentId).map(({ sid, ref, main, h264, from, to }) => ({ sid, ref, main, h264, from, to })),
     };
   }
 
@@ -184,9 +188,10 @@ class Hub {
   }
 
   /** Videoga ulanish. Qaytadi: uzilish funksiyasi yoki xato matni. */
-  watch(cam: { agentId: string; ref: string }, opt: { main: boolean; h264: boolean }, viewer: Viewer): (() => void) | string {
+  watch(cam: { agentId: string; ref: string }, opt: { main: boolean; h264: boolean; from?: number; to?: number }, viewer: Viewer): (() => void) | string {
     if (!this.alive(cam.agentId)) return "Zavoddagi kamera dasturi bilan aloqa yo'q";
-    const key = `${cam.agentId}|${cam.ref}|${opt.main}|${opt.h264}`;
+    const key = `${cam.agentId}|${cam.ref}|${opt.main}|${opt.h264}${opt.from ? `|${randomUUID()}` : ""}`; // yozuvni har kim o'z joyidan ko'radi
+    if (opt.from && [...this.streams.values()].filter((x) => x.from).length >= MAX_ARCHIVE) return "Hozir boshqalar ham yozuv ko'ryapti — birozdan keyin urinib ko'ring";
     let s = this.streams.get(key);
     let total = 0;
     for (const x of this.streams.values()) total += x.viewers.size;
@@ -204,7 +209,7 @@ class Hub {
     st.idleAt = null;
     st.viewers.set(viewer, { ready: st.gop.length > 0 });
     if (st.init) { viewer.open(st.codec ?? ""); viewer.push(st.init); for (const f of st.gop) viewer.push(f); }
-    return () => { if (st.viewers.delete(viewer) && !st.viewers.size) st.idleAt = Date.now(); };
+    return () => { if (st.viewers.delete(viewer) && !st.viewers.size) { if (st.from) this.endStream(st); else st.idleAt = Date.now(); } };
   }
 }
 

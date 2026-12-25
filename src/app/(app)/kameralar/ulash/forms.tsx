@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Download, Save, Unlink } from "lucide-react";
-import { Button, Checkbox, Field, FormError, FormSuccess, Input } from "@/components/ui";
+import { Button, Checkbox, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import { disconnectAgent, makeInstaller, saveCamera } from "./actions";
 
@@ -52,13 +52,22 @@ export function AgentActions({ id, name }: { id: string; name: string }) {
   );
 }
 
-export function CameraRow({ cam }: { cam: { id: string; name: string | null; sourceName: string; sort: number; hidden: boolean } }) {
+export function CameraRow({ cam, brus }: { cam: { id: string; name: string | null; sourceName: string; sort: number; hidden: boolean; place: string | null; bruId: string | null }; brus: { id: string; name: string }[] }) {
+  const [place, setPlace] = useState(cam.place ?? "");
   const [state, act, pending] = useActionState(saveCamera, undefined);
   return (
     <form action={act} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={cam.id} />
       <Input name="name" aria-label="Kamera nomi" defaultValue={cam.name ?? ""} placeholder={cam.sourceName} maxLength={80} className="w-56" />
       <Input name="sort" aria-label="Tartib raqami" type="number" min={0} max={9999} defaultValue={cam.sort} className="w-20" />
+      <Select name="place" aria-label="Reysdagi o'rni" value={place} onChange={(e) => setPlace(e.target.value)} className="w-40">
+        <option value="">Reysda emas</option><option value="LOADING">Yuklash</option><option value="GATE">Darvoza</option>
+      </Select>
+      {place === "LOADING" && brus.length > 0 && (
+        <Select name="bruId" aria-label="BRU" defaultValue={cam.bruId ?? ""} className="w-40">
+          <option value="">Hamma yuklash</option>{brus.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </Select>
+      )}
       <Checkbox name="shown" label="Ko'rinsin" defaultChecked={!cam.hidden} />
       <Button variant="ghost" size="sm" disabled={pending}><Save className="size-4" />Saqlash</Button>
       {state?.error && <span className="text-xs text-red-600">{state.error}</span>}

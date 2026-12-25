@@ -43,6 +43,21 @@ async function main() {
   check("1.4 hammasi ko'rilayotgan bo'lsa — rad etiladi", typeof watch("r:91") === "string");
   hub.drop("ag");
 
+  hub.touch("yz");
+  const archive = (from: number) => hub.watch({ agentId: "yz", ref: "r:1" }, { main: true, h264: false, from, to: from + MIN }, viewer());
+  const first = archive(1_000) as () => void;
+  archive(1_000); archive(2_000);
+  const yz = async () => (await hub.command("yz", "", new AbortController().signal)).streams;
+  check("1.5 yozuv: har ko'ruvchiga alohida oqim, vaqti dasturga boradi", (await yz()).length === 3 && (await yz()).filter((s) => s.from === 1_000 && s.to === 1_000 + MIN).length === 2);
+  check("1.6 yozuv ko'ruvchilari cheklangan", typeof archive(3_000) === "string");
+  first();
+  check("1.7 yozuv yopilsa darhol to'xtaydi", (await yz()).length === 2);
+  hub.drop("yz");
+  const { BRANDS } = await import("../../src/kamera/insof-kamera.mjs");
+  const dev = { host: "10.0.0.5", user: "a", pass: "p/1", rtspPort: 554 }, t = Date.UTC(2026, 11, 25, 9, 5, 7);
+  check("1.8 Hikvision yozuv manzili", BRANDS.hikvision.playback(dev, 3, t, t + MIN) === "rtsp://a:p%2F1@10.0.0.5:554/Streaming/tracks/301?starttime=20261225T090507Z&endtime=20261225T090607Z");
+  check("1.9 Dahua yozuv manzili", BRANDS.dahua.playback(dev, 3, t, t + MIN) === "rtsp://a:p%2F1@10.0.0.5:554/cam/playback?channel=3&subtype=0&starttime=2026_12_25_09_05_07&endtime=2026_12_25_09_06_07");
+
   section("2. Uzilish xabari");
   await db.cameraAgent.deleteMany();
   await db.notification.deleteMany({ where: { type: "CAMERA_STATUS" } });

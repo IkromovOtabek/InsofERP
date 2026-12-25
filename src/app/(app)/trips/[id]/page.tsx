@@ -24,6 +24,7 @@ import { distanceLabel, tripLine, tripTrack, tripTrackStats } from "@/lib/trips"
 import { tripActivity } from "@/lib/activity";
 import { ActivityLog } from "@/components/activity-log";
 import { TripTrackMap } from "./track-map";
+import { TripVideo } from "@/components/trip-video";
 import { unitLabel, soleUnit } from "@/lib/unit";
 import { EcoSyncButtons } from "./eco-sync";
 import { ecoEnabled } from "@/lib/eco/client";
@@ -149,6 +150,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
           : <StatCard label={VEHICLE_TYPE[t.vehicle.type] ?? "Transport"} value={<span className="tabular">{t.vehicle.plate}</span>} hint={t.driver.fullName} icon={Truck} href={pathAllowed("/logistika/transport", s.role, s.perms) ? `/logistika/transport/${t.vehicle.id}` : undefined} />}
         <StatCard label="Yakunlandi" value={<span className="text-base">{dt(t.deliveredAt)}</span>} hint={t.receiverName ? `qabul qildi: ${t.receiverName}` : undefined} icon={Clock} tone={t.deliveredAt ? "success" : "default"} />
       </div>
+
+      {/* Yo'lga chiqqan vaqt faqat yuklashdan keyingi bir kunda bo'lsa haqiqiy — sana keyin o'zgartirilgan reysda siljib qoladi */}
+      <TripVideo session={s} bruId={t.bruId} loadedAt={t.loadedAt ?? t.createdAt}
+        leftAt={t.loadedAt && t.departedAt && t.departedAt > t.loadedAt && t.departedAt.getTime() - t.loadedAt.getTime() < 86_400_000 ? t.departedAt : t.loadedAt ?? t.createdAt} />
 
       {/* ── Muammolar ── */}
       {t.status !== "CANCELLED" && (

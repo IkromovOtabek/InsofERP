@@ -14,7 +14,7 @@ export async function watcher(): Promise<Session | null> {
 export const visibleCameras = () => db.camera.findMany({
   where: { hidden: false, agent: { active: true } },
   orderBy: [{ sort: "asc" }, { createdAt: "asc" }, { ref: "asc" }],
-  select: { id: true, agentId: true, ref: true, name: true, sourceName: true },
+  select: { id: true, agentId: true, ref: true, name: true, sourceName: true, place: true, bruId: true },
 });
 
 export const findCamera = (id: string) => db.camera.findFirst({

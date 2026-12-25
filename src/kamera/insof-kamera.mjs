@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { fork, spawn, spawnSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 const DIR = process.env.INSOF_KAMERA_DIR || path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_PORT = Number(process.env.INSOF_KAMERA_PORT) || 8377;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,6 +131,9 @@ export const tag = (xml, name) => { const t = tags(xml, name)[0]; return t ? unx
 
 const rtspBase = (d) => `rtsp://${encodeURIComponent(d.user)}:${encodeURIComponent(d.pass)}@${d.host}:${d.rtspPort || 554}`;
 
+/** Registrator soatidagi «devor vaqti»: 2026-12-25T15:00:00 → bo'laklar (yil, oy, …) */
+const wallParts = (ms) => new Date(ms).toISOString().slice(0, 19).split(/[-T:]/);
+
 /** Har brend: probe() → modeli yoki null; channels() → [{ch, name, online}]; rtsp(); shot() */
 const hikvision = {
   label: "Hikvision",
@@ -159,6 +162,9 @@ const hikvision = {
   },
   rtsp: (d, ch, main) => `${rtspBase(d)}/Streaming/Channels/${ch}0${main ? 1 : 2}`,
   shotUri: (ch) => `/ISAPI/Streaming/channels/${ch}01/picture`,
+  clock: async (d) => tag((await authed(d, "/ISAPI/System/time")).body.toString("utf8"), "localTime"),
+  // Registrator vaqtni mahalliy soatda kutadi (oxiridagi Z shunchaki shakl)
+  playback: (d, ch, from, to) => { const f = (ms) => { const [y, m, k, h, i, s] = wallParts(ms); return `${y}${m}${k}T${h}${i}${s}Z`; }; return `${rtspBase(d)}/Streaming/tracks/${ch}01?starttime=${f(from)}&endtime=${f(to)}`; },
 };
 
 const dahua = {
@@ -183,6 +189,8 @@ const dahua = {
   },
   rtsp: (d, ch, main) => `${rtspBase(d)}/cam/realmonitor?channel=${ch}&subtype=${main ? 0 : 1}`,
   shotUri: (ch) => `/cgi-bin/snapshot.cgi?channel=${ch}`,
+  clock: async (d) => (await authed(d, "/cgi-bin/global.cgi?action=getCurrentTime")).body.toString("utf8").match(/result\s*=\s*(.+)/)?.[1].trim(),
+  playback: (d, ch, from, to) => { const f = (ms) => wallParts(ms).join("_"); return `${rtspBase(d)}/cam/playback?channel=${ch}&subtype=0&starttime=${f(from)}&endtime=${f(to)}`; },
 };
 
 /** ONVIF: brendi noma'lum qurilmalar. Parol WS-Security digest bilan (ochiq yuborilmaydi). */
@@ -520,22 +528,39 @@ async function shotLoop() {
   }
 }
 
+/* ── Eski yozuv ── */
+const clocks = new Map();
+/** Registrator soati bilan haqiqiy vaqt farqi (mintaqa va xato birga): yozuv registratorning O'Z soati bo'yicha qidiriladi */
+async function clockOffset({ dev, brand }) {
+  const c = clocks.get(dev.id);
+  if (c && Date.now() - c.at < 10 * 60_000) return c.off;
+  let m;
+  try { m = String(await brand.clock(dev) ?? "").match(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)/); } catch (e) { if (e.auth) throw e; }
+  if (!m) { log("Registrator soati o'qilmadi, kompyuter mintaqasi olindi", dev.host); return -new Date().getTimezoneOffset() * 60_000; }
+  const off = Date.parse(`${m[1]}T${m[2]}Z`) - Date.now();
+  clocks.set(dev.id, { off, at: Date.now() });
+  return off;
+}
+
 /* ── Jonli video ── */
 /** sid → { stop } */
 const live = new Map();
 /** H.265 beradigan oqimlar (birinchi ochilganda aniqlanadi) */
 const hevc = new Set();
-function startStream({ sid, ref, main, h264 }) {
+/** `from`/`to` (ms) berilsa — jonli emas, registratordagi yozuv */
+function startStream({ sid, ref, main, h264, from, to }) {
   const cam = find(ref);
   const send = (q, body, headers = {}) => api(`oqim?sid=${sid}&${q}`, { method: "POST", headers: { "Content-Type": "application/octet-stream", ...headers }, body });
   if (!cam) { void send("xato=" + encodeURIComponent("Kamera registratorda topilmadi")).catch(() => {}); return; }
+  if (from && !cam.brand.playback) { void send("xato=" + encodeURIComponent("Bu registrator yozuvini ERP'dan ochib bo'lmaydi (faqat Hikvision va Dahua)")).catch(() => {}); return; }
+  let source = from ? "" : cam.brand.rtsp(cam.dev, cam.ch, main);
   const video = h264
     ? ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-vf", "scale='min(1280,iw)':-2", "-g", "50", "-b:v", "900k", "-maxrate", "1200k", "-bufsize", "2400k"]
     : ["-c:v", "copy"];
   // H.265 brauzerda (ayniqsa Safari) faqat `hvc1` belgisi bilan ochiladi; H.264 ga bu belgi berilsa ffmpeg xato qaytaradi
-  const args = (tagged) => ["-hide_banner", "-loglevel", "error", "-fflags", "+genpts+nobuffer", ...RTSP_IN(cam.brand.rtsp(cam.dev, cam.ch, main)), "-map", "0:v:0", "-an",
+  const args = (tagged) => ["-hide_banner", "-loglevel", "error", "-fflags", "+genpts+nobuffer", ...(from ? ["-re"] : []), ...RTSP_IN(source), "-map", "0:v:0", "-an",
     ...video, ...(tagged ? ["-tag:v", "hvc1"] : []), "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "500000", "-f", "mp4", "pipe:1"];
-  const memo = `${ref}:${main}`;
+  const memo = `${ref}:${from ? "yozuv" : main}`;
   let stopped = false, proc;
   const stop = () => { if (stopped) return; stopped = true; live.delete(sid); proc?.kill("SIGKILL"); };
   live.set(sid, { stop });
@@ -551,6 +576,7 @@ function startStream({ sid, ref, main, h264 }) {
           const f = queue.shift();
           const r = await send(`n=${seq++}&tur=${f.init ? "bosh" : f.key ? "kalit" : "davom"}`, f.data, f.codec ? { "X-Codec": f.codec } : {});
           if (r.status !== 204) return stop(); // ko'ruvchi qolmagan
+          if (from && queue.length < 6) child.stdout.resume();
         }
       } catch (e) { log("oqim", ref, e.message); stop(); } finally { sending = false; }
     };
@@ -560,10 +586,12 @@ function startStream({ sid, ref, main, h264 }) {
           if (f.codec?.startsWith("hvc1") && !tagged) { hevc.add(memo); retag = true; child.kill("SIGKILL"); return; }
           got = true;
           // Internet sekin: navbat to'lsa, keyingi kalit kadrgacha tashlanadi — video orqada qolib ketmaydi
-          if (queue.length > 12 && !f.init) { while (queue.length && !queue.at(-1).init) queue.pop(); skip = true; }
+          // (yozuvda kadr tashlanmaydi — registratordan o'qish sekinlashadi)
+          if (!from && queue.length > 12 && !f.init) { while (queue.length && !queue.at(-1).init) queue.pop(); skip = true; }
           if (skip && !f.init) { if (!f.key) continue; skip = false; }
           queue.push(f);
         }
+        if (from && queue.length > 12) child.stdout.pause();
         void pump();
       } catch (e) { err = e.message; child.kill("SIGKILL"); }
     });
@@ -575,10 +603,19 @@ function startStream({ sid, ref, main, h264 }) {
       if (tagged && !got) hevc.delete(memo); // registratorda kodek almashgan bo'lishi mumkin — keyingi safar belgisiz
       log("oqim to'xtadi", ref, err.trim());
       stop();
-      void send("xato=" + encodeURIComponent(/401|Unauthorized/i.test(err) ? "Registrator parolni qabul qilmadi" : got ? "Kamera aloqasi uzildi" : "Kameradan video kelmadi")).catch(() => {});
+      void send("xato=" + encodeURIComponent(/401|Unauthorized/i.test(err) ? "Registrator parolni qabul qilmadi" : from ? (got ? "Yozuv tugadi" : "Bu vaqtda yozuv topilmadi") : got ? "Kamera aloqasi uzildi" : "Kameradan video kelmadi")).catch(() => {});
     });
   };
-  begin(!h264 && hevc.has(memo));
+  if (!from) return begin(!h264 && hevc.has(memo));
+  clockOffset(cam).then((off) => {
+    if (stopped) return;
+    source = cam.brand.playback(cam.dev, cam.ch, from + off, to + off);
+    begin(!h264 && hevc.has(memo));
+  }).catch((e) => {
+    if (e.auth) { cam.s.auth = true; cam.s.error = e.message; }
+    stop();
+    void send("xato=" + encodeURIComponent(e.auth ? "Registrator parolni qabul qilmadi" : "Registrator javob bermadi")).catch(() => {});
+  });
 }
 
 async function commandLoop() {

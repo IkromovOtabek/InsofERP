@@ -53,16 +53,18 @@ export async function saveCamera(_: ActionState, fd: FormData): Promise<ActionSt
   const p = parseForm(z.object({
     id: zStr(), name: zOpt.pipe(z.string().max(80, "Nom juda uzun").nullable()),
     sort: z.coerce.number({ message: "Tartib raqam bo'lsin" }).int("Tartib butun son bo'lsin").min(0, "Tartib 0 dan kichik bo'lmasin").max(9999, "Tartib juda katta"),
-    shown: z.string().optional(),
+    shown: z.string().optional(), place: z.enum(["LOADING", "GATE"]).nullable().catch(null), bruId: zOpt,
   }), fd);
   if ("error" in p) return p;
-  const { id, name, sort, shown } = p.data;
-  const old = await db.camera.findUnique({ where: { id }, select: { agentId: true, ref: true, name: true, sort: true, hidden: true } });
+  const { id, name, sort, shown, place } = p.data;
+  const bruId = place === "LOADING" && p.data.bruId ? p.data.bruId : null;
+  if (bruId && !(await db.brigade.count({ where: { id: bruId, isBru: true } }))) return { error: "BRU topilmadi" };
+  const old = await db.camera.findUnique({ where: { id }, select: { agentId: true, ref: true, name: true, sort: true, hidden: true, place: true, bruId: true } });
   if (!old) return { error: "Kamera topilmadi" };
-  const next = { name, sort, hidden: !shown };
+  const next = { name, sort, hidden: !shown, place, bruId };
   await db.camera.update({ where: { id }, data: next });
   if (next.hidden) hub.drop(old.agentId, old.ref);
-  await audit(db, s.userId, "UPDATE", "Camera", id, { name: old.name, sort: old.sort, hidden: old.hidden }, next);
+  await audit(db, s.userId, "UPDATE", "Camera", id, { name: old.name, sort: old.sort, hidden: old.hidden, place: old.place, bruId: old.bruId }, next);
   refresh();
   return { ok: true, note: "Saqlandi" };
 }

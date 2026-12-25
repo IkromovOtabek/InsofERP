@@ -1,6 +1,7 @@
 /**
  * Sun'iy videoregistrator — «Insof Kamera» dasturini haqiqiy NVR'siz sinash uchun (faqat 127.0.0.1).
  * Hikvision ISAPI (Digest) + RTSP (TCP interleaved, Digest). 3 kanal: 1 — H.264, 2 — H.265, 3 — aloqasi yo'q.
+ * Yozuv (tracks): soati ataylab 7 daqiqa oldinda, 2 kundan eski yozuv yo'q; oxirgi so'rov — /__yozuv.
  *   node scripts/qa/kamera-nvr.mjs [httpPort=18080] [rtspPort=18554]      login: sinov / parol: sinov12345
  */
 import http from "node:http";
@@ -12,7 +13,9 @@ import { spawn, spawnSync } from "node:child_process";
 const HTTP = Number(process.argv[2]) || 18080, RTSP = Number(process.argv[3]) || 18554;
 const USER = "sinov", PASS = "sinov12345", REALM = "sinov-nvr", NONCE = randomBytes(8).toString("hex");
 const md5 = (s) => createHash("md5").update(s).digest("hex");
-let badLogins = 0;
+let badLogins = 0, lastPlayback = "";
+/** Registratorning mahalliy soati (UTC+5, 7 daqiqa oldinda) */
+const wall = () => new Date(Date.now() + (5 * 60 + 7) * 60_000);
 function allowed(h, method) {
   if (!h) return false;
   const p = Object.fromEntries([...h.matchAll(/(\w+)="?([^",]+)"?/g)].map((m) => [m[1], m[2]]));
@@ -31,6 +34,8 @@ const pages = {
 };
 http.createServer((q, s) => {
   if (q.url === "/__xato") return s.end(String(badLogins));
+  if (q.url === "/__yozuv") return s.end(lastPlayback);
+  pages["/ISAPI/System/time"] = `<Time><timeMode>manual</timeMode><localTime>${wall().toISOString().slice(0, 19)}+05:00</localTime></Time>`;
   const shot = /^\/ISAPI\/Streaming\/channels\/[12]01\/picture$/.test(q.url);
   if (!pages[q.url] && !shot) { s.writeHead(404); return s.end(); }
   if (!allowed(q.headers.authorization, q.method)) { s.writeHead(401, { "WWW-Authenticate": `Digest qop="auth", realm="${REALM}", nonce="${NONCE}"` }); return s.end(); }
@@ -51,9 +56,10 @@ net.createServer((c) => {
       const [method, url] = lines[0].split(" ");
       const h = Object.fromEntries(lines.slice(1).map((l) => [l.slice(0, l.indexOf(":")).toLowerCase(), l.slice(l.indexOf(":") + 1).trim()]));
       const reply = (code, extra = "", body = "") => c.write(`RTSP/1.0 ${code}\r\nCSeq: ${h.cseq}\r\n${extra}${body ? `Content-Length: ${body.length}\r\n` : ""}\r\n${body}`);
-      ch = Number(url.match(/Channels\/(\d)0\d/)?.[1]) || ch;
+      ch = Number(url.match(/(?:Channels|tracks)\/(\d)0\d/)?.[1]) || ch;
       if (method === "OPTIONS") reply("200 OK", "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n");
       else if (!allowed(h.authorization, method)) reply("401 Unauthorized", `WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}"\r\n`);
+      else if (method === "DESCRIBE" && url.includes("/tracks/") && (lastPlayback = url.match(/starttime=(\w+)/)[1]) < new Date(wall().getTime() - 2 * 86_400_000).toISOString().replace(/[-:]/g, "")) reply("404 Not Found");
       else if (method === "DESCRIBE") reply("200 OK", "Content-Type: application/sdp\r\n", sdp(ch === 2));
       else if (method === "SETUP") reply("200 OK", "Session: 1\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n");
       else if (method === "PLAY") {

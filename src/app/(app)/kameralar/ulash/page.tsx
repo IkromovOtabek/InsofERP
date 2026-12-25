@@ -2,6 +2,7 @@ import { Cctv, Download, MonitorDown } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireRoles } from "@/lib/page-guard";
 import { dateTime } from "@/lib/format";
+import { activeBrus } from "@/lib/brigades";
 import { hub } from "@/lib/kamera/hub";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
 import { AgentActions, CameraRow, NewAgent } from "./forms";
@@ -14,6 +15,7 @@ type Recorder = { id: string; brand: string; model: string; host: string; error:
 export default async function ConnectCamerasPage() {
   await requireRoles([], { module: "kamera", actions: ["settings"] });
   const agents = await db.cameraAgent.findMany({ where: { active: true }, orderBy: { createdAt: "asc" }, include: { cameras: { orderBy: [{ sort: "asc" }, { ref: "asc" }] } } });
+  const brus = await activeBrus();
   const cams = agents.flatMap((a) => a.cameras.map((c) => ({ ...c, online: hub.online(a.id, c.ref) })));
   return (
     <div>
@@ -51,7 +53,7 @@ export default async function ConnectCamerasPage() {
 
       {cams.length > 0 && (
         <Card padded={false} className="mt-5">
-          <div className="px-5 pt-5"><CardHeader title="Kameralar" icon={Cctv} info="Nom bo'sh qolsa registratordagi nom ko'rinadi. Tartib raqami kichik kamera oldin turadi. «Ko'rinsin» olib tashlansa, kamera hech kimga ko'rinmaydi." /></div>
+          <div className="px-5 pt-5"><CardHeader title="Kameralar" icon={Cctv} info="Nom bo'sh qolsa registratordagi nom ko'rinadi. Tartib raqami kichik kamera oldin turadi. «Ko'rinsin» olib tashlansa, kamera hech kimga ko'rinmaydi. «Yuklash» yoki «Darvoza» tanlansa, reys va TTN sahifasida shu kameraning o'sha paytdagi yozuvi ochiladi." /></div>
           <Table>
             <thead><tr><Th>Registratordagi nom</Th><Th>Holat</Th><Th>Nomi, tartibi, ko&apos;rinishi</Th></tr></thead>
             <tbody>
@@ -59,7 +61,7 @@ export default async function ConnectCamerasPage() {
                 <Tr key={c.id}>
                   <Td className="font-medium">{c.sourceName}</Td>
                   <Td>{c.online === false ? <Badge color="red">Aloqa yo&apos;q</Badge> : c.online ? <Badge color="green">Ishlayapti</Badge> : <Badge>Noma&apos;lum</Badge>}</Td>
-                  <Td><CameraRow cam={c} /></Td>
+                  <Td><CameraRow cam={c} brus={brus} /></Td>
                 </Tr>
               ))}
             </tbody>
