@@ -12,7 +12,9 @@
  *   ENV_FILE=… npx tsx scripts/beton-markalar.ts --nom --yes           (yozish; oldin pg_dump!)
  *   ENV_FILE=… npx tsx scripts/beton-markalar.ts --otkazish --yes
  * `--yes` siz qadam to'liq bajarilib, oxirida bekor qilinadi. Har qadam bitta tranzaksiya, sklad qulfi ostida; yopilgan oy
- * bo'lsa trigger rad etadi va hech narsa yozilmaydi. AuditLog — birinchi faol direktor nomidan, via «beton-markalar».
+ * bo'lsa trigger rad etadi va hech narsa yozilmaydi. TTN va reestr qatorlaridagi eski yozuv («B400», «Beton 300») ham yangi nomga
+ * o'tadi: zayavka qoldig'i va reysning takror qatori nom bo'yicha solishtiriladi. Yozishdan oldin va keyin jami (qator, m³, summa,
+ * sklad) solishtiriladi — farq bo'lsa hammasi bekor. AuditLog — birinchi faol direktor nomidan, via «beton-markalar».
  */
 import { join } from "node:path";
 import type * as DbMod from "@/lib/db";
@@ -76,14 +78,38 @@ async function main() {
   }
 
   const log: string[] = [];
+  type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+  /** Butun baza bo'yicha jami — markalar ichida ko'chadi, umumiysi o'zgarmasligi shart */
+  const totals = async (tx: Tx) => JSON.stringify(await tx.$queryRaw`SELECT
+    (SELECT concat_ws(' / ', count(*), sum(qty), sum(qty * price), sum(delivery), sum(vat)) FROM "RealizationEntry" WHERE "cancelledAt" IS NULL) AS reestr,
+    (SELECT concat_ws(' / ', count(*), sum("qtyM3"), sum("qtyM3" * price)) FROM "OrderItem") AS zayavka,
+    (SELECT concat_ws(' / ', count(*), sum(qty)) FROM "StockMove") AS sklad,
+    (SELECT concat_ws(' / ', count(*), sum(qty), sum(qty * price)) FROM "WaybillLine") AS ttn,
+    (SELECT concat_ws(' / ', count(*), sum("qtyM3")) FROM "Trip") AS reys`);
+  /** Matn nomi eski kalitda qolgan qatorlar → markaning yangi nomi */
+  const fixText = async (tx: Tx, g: number, oldNames: string[]) => {
+    const keys = oldNames.map(productNameKey), hit = (n: string | null) => !!n && keys.includes(productNameKey(n));
+    const sel = { id: true, productName: true } as const, data = { productName: target(g) };
+    const w = (await tx.waybillLine.findMany({ where: { unit: "m3" }, select: sel })).filter((x) => hit(x.productName));
+    const e = (await tx.realizationEntry.findMany({ where: { unit: "m3" }, select: sel })).filter((x) => hit(x.productName));
+    const l = (await tx.realizationLine.findMany({ where: { productName: { not: null } }, select: { key: true, productName: true } })).filter((x) => hit(x.productName));
+    if (w.length) await tx.waybillLine.updateMany({ where: { id: { in: w.map((x) => x.id) } }, data });
+    if (e.length) await tx.realizationEntry.updateMany({ where: { id: { in: e.map((x) => x.id) } }, data });
+    if (l.length) await tx.realizationLine.updateMany({ where: { key: { in: l.map((x) => x.key) } }, data });
+    for (const [entity, rows] of [["WaybillLine", w], ["RealizationEntry", e]] as const)
+      await auditMany(tx, userId, "UPDATE", entity, rows.map((x) => ({ id: x.id, before: { productName: x.productName }, after: { ...data, via: VIA } })));
+    if (w.length || e.length || l.length) log.push(`  yozuvdagi eski nom → «${target(g)}»: TTN qatori ${w.length}, reestr ${e.length}, reestr tuzatishi ${l.length}`);
+  };
   try {
     await db.$transaction(async (tx) => {
       await lockStock(tx);
+      const before = await totals(tx);
       const list = await load(tx);
       for (const g of GRADES) {
         const card = cardOf(list, g);
         if (!card) { log.push(`  ${target(g)}: retseptli karta yo'q — tegilmadi`); continue; }
         if (doName) {
+          await fixText(tx, g, [`B${g}`]);
           if (card.name === target(g)) { log.push(`  ${target(g)}: allaqachon shunday`); continue; }
           const data = { name: target(g), aliases: aliasesAfterRename(card.name, card.aliases, target(g)) };
           await tx.product.update({ where: { id: card.id }, data });
@@ -92,6 +118,7 @@ async function main() {
           continue;
         }
         if (card.name !== target(g)) throw new Error(`«${card.name}» hali nomlanmagan — avval --nom --yes`);
+        await fixText(tx, g, [`B${g}`, `Beton ${g}`]);
         for (const p of plainOf(list, g)) {
           // Reys mahsuloti (Trip.productId) yadroda yo'q — nusxada qolsa reys zayavka qatorini topolmaydi
           const trips = (await tx.trip.updateMany({ where: { productId: p.id }, data: { productId: card.id } })).count;
@@ -111,6 +138,9 @@ async function main() {
         }
         await auditMany(tx, userId, "UPDATE", "RealizationEntry", hits.map((h) => ({ id: h.id, before: { productId: null }, after: { productId: h.c.id, via: VIA } })));
       }
+      const after = await totals(tx);
+      if (after !== before) throw new Error(`Jami o'zgarib qoldi — hech narsa yozilmadi\n  oldin: ${before}\n  keyin: ${after}`);
+      log.push(`  Jami oldin = keyin: ${after}`);
       if (!yes) throw new DryRun();
     }, { timeout: 180_000, maxWait: 30_000 });
   } catch (e) { if (!(e instanceof DryRun)) throw e; }
