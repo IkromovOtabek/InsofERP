@@ -8,6 +8,8 @@
  *  · Hisob varag'i qatori realizatsiyadan uzilib yuk xatiga ulanadi — haydovchi, km va haq o'zgarmaydi; dostavka kirimi olinadi
  *    (o'z skladimizga olib borish uchun hech kim to'lamaydi);
  *  · realizatsiya qatorlari o'chadi, skladdan chiqimi qaytadi; o'rniga AYNAN o'sha omborlardan `TRANSFER` yoziladi.
+ *  · Sotuvda skladdan chiqmagan qator (ro'yxatda kartasi yo'q «Brak…» yoki sverkagacha yozilgan) ko'chirilmaydi — TTN'da yozuv
+ *    bo'lib qoladi va hisobotda alohida ko'rsatiladi.
  * Shuning uchun manba skladning har brigada qoldig'i o'zgarmaydi, qabul skladiga TTN'dagi miqdor qo'shiladi. Shu ikkisidan biri
  * yoki haydovchi haqi jami buzilsa — hech narsa yozilmaydi.
  */
@@ -48,7 +50,10 @@ async function main() {
   if (customers.length !== 1) throw new Error(`Mijoz «${customerName}»: ${customers.length} ta topildi — aniq bitta bo'lsin`);
   const to = await db.warehouse.findFirst({ where: { name: warehouseName, isActive: true }, select: { id: true, name: true } });
   if (!to) throw new Error(`Faol sklad «${warehouseName}» topilmadi`);
+  const main = await db.warehouse.findFirst({ where: { isDefault: true, isActive: true }, select: { id: true } });
+  if (!main || main.id === to.id) throw new Error("Asosiy sklad belgilanmagan yoki qabul skladining o'zi");
   const log: string[] = [];
+  let paperQty = 0;
 
   try {
     await db.$transaction(async (tx) => {
@@ -77,19 +82,21 @@ async function main() {
         const ids = w.lines.map((l) => l.realizationEntryId);
         if (ids.some((id) => !id || !byId.has(id))) throw new Error(`TTN №${w.no}: qatorlarning hammasi shu mijozniki emas`);
         const rz = ids.map((id) => byId.get(id!)!);
-        const lines = await transferLines(w.lines.map((l) => ({ productName: l.productName, qty: Number(l.qty) })));
-        for (const [n, l] of lines.entries()) if (l.productId !== rz[n]!.productId || l.qty !== r3(Number(rz[n]!.qty))) throw new Error(`TTN №${w.no}, ${n + 1}-qator: sotuv qatori bilan mos emas (${l.name} ${l.qty} ↔ ${rz[n]!.productName} ${Number(rz[n]!.qty)})`);
-
         // Sotuv qaysi omborlardan chiqqan bo'lsa, ko'chirish ham o'shalardan
-        const g = (await tx.stockMove.groupBy({ by: ["warehouseId", "productId", "ownerBrigadeId"], where: { refType: RZ_STOCK_REF, refId: { in: ids as string[] } }, _sum: { qty: true } }))
-          .map((x) => ({ warehouseId: x.warehouseId, productId: x.productId!, owner: x.ownerBrigadeId, qty: r3(-Number(x._sum.qty ?? 0)) })).filter((x) => x.qty !== 0);
+        const g = (await tx.stockMove.groupBy({ by: ["refId", "warehouseId", "productId", "ownerBrigadeId"], where: { refType: RZ_STOCK_REF, refId: { in: ids as string[] } }, _sum: { qty: true } }))
+          .map((x) => ({ refId: x.refId!, warehouseId: x.warehouseId, productId: x.productId!, owner: x.ownerBrigadeId, qty: r3(-Number(x._sum.qty ?? 0)) })).filter((x) => x.qty !== 0);
+        const inStock = new Set(g.map((x) => x.refId));
+        const kept = w.lines.map((l, n) => ({ l, e: rz[n]! })).filter((x) => inStock.has(x.e.id));
+        const paper = w.lines.filter((_, n) => !inStock.has(rz[n]!.id));
+        const lines = await transferLines(kept.map(({ l }) => ({ productName: l.productName, qty: Number(l.qty) })));
+        for (const [n, l] of lines.entries()) if (l.productId !== kept[n]!.e.productId || l.qty !== r3(Number(kept[n]!.e.qty))) throw new Error(`TTN №${w.no}: sotuv qatori bilan mos emas (${l.name} ${l.qty} ↔ ${kept[n]!.e.productName} ${Number(kept[n]!.e.qty)})`);
         const whs = [...new Set(g.map((x) => x.warehouseId))];
-        if (whs.length !== 1 || whs[0] === to.id || g.some((x) => x.qty < 0)) throw new Error(`TTN №${w.no}: sotuv chiqimi bitta manba skladdan emas`);
+        if (whs.length > 1 || whs[0] === to.id || g.some((x) => x.qty < 0)) throw new Error(`TTN №${w.no}: sotuv chiqimi bitta manba skladdan emas`);
         for (const l of lines) {
           const need = r3(lines.filter((x) => x.productId === l.productId).reduce((s, x) => s + x.qty, 0)), got = r3(g.filter((x) => x.productId === l.productId).reduce((s, x) => s + x.qty, 0));
           if (need !== got) throw new Error(`TTN №${w.no}: ${l.name} — TTN'da ${need}, skladdan chiqqani ${got}`);
         }
-        const from = await tx.warehouse.findUniqueOrThrow({ where: { id: whs[0]! }, select: { id: true, name: true } });
+        const from = await tx.warehouse.findUniqueOrThrow({ where: { id: whs[0] ?? main.id }, select: { id: true, name: true } });
 
         const les = await tx.logisticsEntry.findMany({ where: { realizationEntryId: { in: ids as string[] }, cancelledAt: null } });
         if (les.length > 1) throw new Error(`TTN №${w.no}: Hisob varag'ida ${les.length} ta qator — bittasi bo'lsin`);
@@ -109,7 +116,8 @@ async function main() {
         await audit(tx, userId, "UPDATE", "Waybill", w.id, w, { ...data, removedEntries: ids, via: VIA });
         await writeTransferTx(tx, { id: w.id, no: w.no, date: w.date, from, to }, lines, userId, g);
         for (const l of lines) moved.set(l.productId, r3((moved.get(l.productId) ?? 0) + l.qty));
-        log.push(`  TTN №${w.no}: ${lines.map((l) => `${l.name} ${l.qty}`).join("; ")} · ${from.name} → ${to.name}${le ? ` · haq ${Number(le.payAmount ?? 0)}` : " · Hisob varag'i qatori yo'q"}`);
+        paperQty = r3(paperQty + paper.reduce((x, l) => x + Number(l.qty), 0));
+        log.push(`  TTN №${w.no}: ${lines.map((l) => `${l.name} ${l.qty}`).join("; ") || "ko'chadigan yuk yo'q"}${paper.length ? ` [faqat qog'ozda: ${paper.map((l) => `${l.productName} ${Number(l.qty)}`).join("; ")}]` : ""} · ${from.name} → ${to.name}${le ? ` · haq ${Number(le.payAmount ?? 0)}` : " · Hisob varag'i qatori yo'q"}`);
       }
 
       const after = await balances(), payAfter = await paySum();
@@ -121,6 +129,7 @@ async function main() {
       if (payAfter !== payBefore) throw new Error(`Haydovchi haqi o'zgarib qoldi — hech narsa yozilmadi\n  oldin: ${payBefore}\n  keyin: ${payAfter}`);
       const names = new Map((await tx.product.findMany({ where: { id: { in: [...moved.keys()] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
       log.push(`  «${to.name}» ga kirdi — ${r3([...moved.values()].reduce((s, x) => s + x, 0))} dona: ${[...moved].map(([id, q]) => `${names.get(id)} ${q}`).join("; ")}`);
+      if (paperQty) log.push(`  Skladga kirmadi (sotuvda ham skladdan chiqmagan, TTN'da yozuv qoladi): ${paperQty} dona`);
       log.push(`  Sotuvdan chiqdi: ${entries.length} qator, ${Math.round(sales)} so'm (QQS bilan); logistika kirimidan chiqdi: ${revenue} so'm`);
       log.push(`  Manba sklad qoldig'i o'zgarmadi. Hisob varag'i: ${payAfter}`);
       if (!yes) throw new DryRun();
