@@ -6125,6 +6125,8 @@ model CameraAgent {
   lastSeenAt DateTime?
   createdAt  DateTime  @default(now())
   disabledAt DateTime?
+  /// Aloqa uzilgani haqida xabar yuborilgan vaqt (tiklanganda bo'shaydi)
+  alertedAt  DateTime?
   cameras    Camera[]
 }
 
@@ -6140,6 +6142,10 @@ model Camera {
   name       String?
   sort       Int         @default(0)
   hidden     Boolean     @default(false)
+  /// Kamida bir marta ishlagan — registratordagi bo'sh kanal uchun uzilish xabari ketmasin
+  wasOnline  Boolean     @default(false)
+  /// Uzilgani haqida xabar yuborilgan vaqt (tiklanganda bo'shaydi)
+  alertedAt  DateTime?
   createdAt  DateTime    @default(now())
 
   @@unique([agentId, ref])

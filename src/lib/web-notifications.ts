@@ -42,6 +42,7 @@ const WEB_PATH: Record<string, (id: string) => string> = {
   "crm-client": (id) => `/crm/mijozlar/${id}`, // CRM vazifasi (qo'yildi / muddati keldi)
   "crm-tasks": () => "/crm/vazifalar", // ommaviy qo'yilgan vazifalar
   // Skladdan haydovchiga / transportga chiqim (`lib/driver-stock.ts`): id "employees:<haydovchi>" | "vehicles:<transport>"
+  kameralar: () => "/kameralar", // kamera yoki zavod kompyuteri uzildi / tiklandi (`lib/kamera/watch.ts`)
   "driver-stock": (id) => (id.startsWith("employees:") ? `/logistika/haydovchilar/${id.slice(10)}` : `/logistika/transport/${id.replace(/^vehicles:/, "")}`),
 };
 

@@ -1,8 +1,18 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** Zavod kompyuterida ishlaydigan dastur matni (npm'siz bitta fayl). */
-export const agentSource = () => readFile(path.join(process.cwd(), "src/kamera/insof-kamera.mjs"));
+const SOURCE = path.join(process.cwd(), "src/kamera/insof-kamera.mjs");
+export const agentSource = () => readFile(SOURCE);
+
+let build: { mtime: number; hash: string } | null = null;
+/** Dastur nusxasining sha256 belgisi (fayl o'zgarmasa qayta hisoblanmaydi). */
+export async function agentBuild(): Promise<string> {
+  const { mtimeMs } = await stat(SOURCE);
+  if (build?.mtime !== mtimeMs) build = { mtime: mtimeMs, hash: createHash("sha256").update(await agentSource()).digest("hex") };
+  return build.hash;
+}
 
 /**
  * Windows o'rnatish fayli (.cmd): ikki marta bosilsa administrator huquqini so'raydi, Node.js va ffmpeg'ni winget orqali

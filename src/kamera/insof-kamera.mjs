@@ -7,6 +7,8 @@
  *  · Surat va video faqat kimdir ERP'da ko'rib turganda uzatiladi.
  *  · Registrator login/paroli shu kompyuterda shifrlangan holda turadi, ERP'ga yuborilmaydi.
  *
+ * Ikki jarayon: nazoratchi (yiqilsa qayta ko'taradi, yaramagan yangilanishni qaytaradi) va ishchi (`--ish`).
+ *
  * Sozlash sahifasi — faqat shu kompyuterdan: http://127.0.0.1:8377
  * Sozlama papkasi: INSOF_KAMERA_DIR yoki dastur turgan papka (config.json, kalit.bin, qurilmalar.enc).
  */
@@ -18,10 +20,10 @@ import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import { fork, spawn, spawnSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const DIR = process.env.INSOF_KAMERA_DIR || path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_PORT = Number(process.env.INSOF_KAMERA_PORT) || 8377;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -587,12 +589,14 @@ async function commandLoop() {
       if (!r.ok) throw new Error(`ERP javobi: ${r.status}`);
       const d = await r.json();
       v = d.v; wantShots = d.shots;
+      process.send?.("ok"); // nazoratchi: yangi nusxa ERP bilan ishlay oldi
       if (d.report) await report(true);
       const want = new Set(d.streams.map((s) => s.sid));
       for (const [sid, s] of live) if (!want.has(sid)) s.stop();
       for (const s of d.streams) if (!live.has(s.sid)) startStream(s);
       Object.assign(erp, { ok: true, error: null, at: Date.now() });
       wait = 1000;
+      if (d.build && d.build !== BUILD) void selfUpdate(d.build);
     } catch (e) {
       Object.assign(erp, { ok: false, error: e.name === "TimeoutError" || e.message === "fetch failed" ? "ERP bilan aloqa yo'q — internetni tekshiring" : e.message });
       wantShots = [];
@@ -600,6 +604,84 @@ async function commandLoop() {
       await sleep(wait); wait = Math.min(wait * 2, 30_000); v = "";
     }
   }
+}
+
+/* ───────────── O'zini yangilash ───────────── */
+
+const SELF = fileURLToPath(import.meta.url);
+const OLD = SELF.replace(/\.mjs$/, ".eski.mjs");
+const RESTART = 75; // ishchi «yangi nusxa qo'yildi, qayta ko'tar» deb chiqadi
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const BUILD = sha(fs.readFileSync(SELF));
+const readJson = (n) => { try { return JSON.parse(fs.readFileSync(file(n), "utf8")); } catch { return null; } };
+let updating = false, updateSince = 0, updateRetry = 0;
+/** ERP'dagi nusxa boshqa bo'lsa: yuklaydi, belgisi va sintaksisini tekshiradi, almashtiradi. Kimdir video ko'rayotgan bo'lsa kutadi. */
+async function selfUpdate(build) {
+  // Faqat nazoratchi ostida va o'z papkasidan ishlayotganda: qo'lda (masalan manba papkasidan) ochilgan fayl almashtirilmasin
+  if (updating || !process.send || Date.now() < updateRetry || fs.realpathSync(DIR) !== path.dirname(fs.realpathSync(SELF))) return;
+  updateSince ||= Date.now();
+  if (live.size && Date.now() - updateSince < 6 * 3_600_000) return;
+  const bad = readJson("yaroqsiz.json");
+  if (bad?.build === build && Date.now() - bad.at < 24 * 3_600_000) return;
+  updating = true;
+  const tmp = SELF.replace(/\.mjs$/, ".yangi.mjs");
+  try {
+    const r = await api("dastur", { timeout: 60_000 });
+    if (!r.ok) throw new Error(`ERP javobi: ${r.status}`);
+    const b = Buffer.from(await r.arrayBuffer());
+    if (sha(b) !== build) throw new Error("yuklangan fayl belgisi mos kelmadi");
+    fs.writeFileSync(tmp, b);
+    const c = spawnSync(process.execPath, ["--check", tmp], { windowsHide: true, timeout: 20_000 });
+    if (c.status !== 0) throw new Error("yangi nusxa ochilmadi");
+    fs.copyFileSync(SELF, OLD);
+    fs.writeFileSync(file("sinov.json"), JSON.stringify({ build }));
+    fs.renameSync(tmp, SELF);
+    log("Dastur yangilandi, qayta ishga tushmoqda");
+    for (const s of [...live.values()]) s.stop();
+    process.exit(RESTART);
+  } catch (e) {
+    log("yangilash", e.message);
+    fs.rmSync(tmp, { force: true });
+    updating = false; updateRetry = Date.now() + 10 * 60_000;
+  }
+}
+
+/**
+ * Nazoratchi: ishchi jarayonni ko'taradi va yiqilsa qayta ishga tushiradi. Yangilanishdan keyin ishchi 3 daqiqada ERP bilan
+ * bog'lana olmasa yoki yiqilsa — oldingi nusxa qaytariladi (zavodga borib qo'lda tuzatish shart bo'lmasin).
+ */
+const TRIAL_MS = Number(process.env.INSOF_KAMERA_SINOV_MS) || 3 * 60_000;
+function supervise() {
+  let child, closing = false, pause = 1000;
+  const start = () => {
+    const trial = readJson("sinov.json"), born = Date.now();
+    let ok = false;
+    child = fork(SELF, ["--ish"], { windowsHide: true });
+    const timer = trial && setTimeout(() => child.kill("SIGKILL"), TRIAL_MS);
+    child.on("message", (m) => {
+      if (m !== "ok" || ok) return;
+      ok = true;
+      clearTimeout(timer);
+      if (trial) fs.rmSync(file("sinov.json"), { force: true });
+    });
+    child.on("error", (e) => log("nazoratchi", e.message));
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      if (closing) return;
+      if (trial && !ok) {
+        try {
+          fs.writeFileSync(file("yaroqsiz.json"), JSON.stringify({ build: trial.build, at: Date.now() }));
+          fs.copyFileSync(OLD, SELF);
+          log("Yangi nusxa ishlamadi — oldingisi qaytarildi");
+        } catch (e) { log("nazoratchi", e.message); }
+        fs.rmSync(file("sinov.json"), { force: true });
+      }
+      pause = code === RESTART || Date.now() - born > 60_000 ? 1000 : Math.min(pause * 2, 60_000);
+      setTimeout(start, pause);
+    });
+  };
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { closing = true; child?.kill(sig); setTimeout(() => process.exit(0), 500); });
+  start();
 }
 
 /* ───────────── Sozlash sahifasi (faqat shu kompyuterdan) ───────────── */
@@ -696,9 +778,11 @@ function main() {
   ffmpeg = cfg.ffmpeg || "ffmpeg";
   process.on("unhandledRejection", (e) => log("xato", e?.message ?? e));
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { for (const s of [...live.values()]) s.stop(); process.exit(0); });
+  // Nazoratchi to'xtatilsa (vazifa o'chirilsa) ishchi yetim qolib ketmasin
+  process.on("disconnect", () => { for (const s of [...live.values()]) s.stop(); process.exit(0); });
   log(`Insof Kamera ${VERSION}`);
   try { loadState(); } catch { log("Saqlangan qurilmalar ro'yxatini ochib bo'lmadi — qurilmani sozlash sahifasida qayta ulang"); }
   localServer();
   void checkLoop(); void commandLoop(); void shotLoop();
 }
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(SELF)) { if (process.argv.includes("--ish")) main(); else supervise(); }

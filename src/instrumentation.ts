@@ -22,6 +22,7 @@ export async function register() {
   startStaffRatingWatch(isTestMode());
   startOneCWatch(isTestMode());
   startRemontWatch(isTestMode());
+  startKameraWatch(isTestMode());
   if (!isTestMode()) return;
   try {
     assertSafeTestEnv();
@@ -150,5 +151,15 @@ function startRemontWatch(test: boolean) {
   if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
   if (process.env.NEXT_RUNTIME === "nodejs") {
     void import("./lib/remont/watch").then((m) => m.startRemontWatch()).catch((e) => console.error("[remont] ishga tushmadi", e));
+  }
+}
+
+/** Kameralar uzilishi haqida xabar (`lib/kamera/watch.ts`), har daqiqada. `KAMERA_WATCH=off` — o'chirish; test va lokal dev'da sukut bo'yicha o'chiq. */
+function startKameraWatch(test: boolean) {
+  if (process.env.INSOF_MODE === "control" || process.env.NEXT_PHASE === "phase-production-build") return;
+  const flag = (process.env.KAMERA_WATCH ?? "").trim().toLowerCase();
+  if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./lib/kamera/watch").then((m) => m.startCameraWatch()).catch((e) => console.error("[kamera] ishga tushmadi", e));
   }
 }

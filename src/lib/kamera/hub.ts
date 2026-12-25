@@ -19,6 +19,7 @@ const SHOT_TTL = 25_000;     // sahifa yopilgach surat so'rash shuncha vaqtda to
 const SHOT_KEEP = 90_000;    // bundan eski surat «jonli» deb ko'rsatilmaydi
 const START_TIMEOUT = 30_000;
 const STALL = 20_000;
+const LINGER = 15_000;       // oxirgi ko'ruvchi ketgach oqim shuncha «iliq» turadi — qayta ochilsa darhol ko'rinadi
 const GOP_MAX = 12 * 1024 * 1024;
 const BACKLOG = 4 * 1024 * 1024;
 const POLL_MS = 25_000;
@@ -36,6 +37,8 @@ type Stream = {
   sid: string; key: string; agentId: string; ref: string; main: boolean; h264: boolean;
   codec?: string; init?: Uint8Array<ArrayBuffer>; gop: Uint8Array<ArrayBuffer>[]; gopSize: number;
   viewers: Map<Viewer, { ready: boolean }>; at: number;
+  /** Ko'ruvchisiz qolgan vaqti (null — kimdir ko'ryapti) */
+  idleAt: number | null;
 };
 type Agent = {
   seenAt: number; version: number; waiters: Set<() => void>; polls: number;
@@ -71,7 +74,8 @@ class Hub {
     for (const [k, s] of this.shots) if (s.at < now - SHOT_KEEP) this.shots.delete(k);
     for (const id of changed) this.bump(id);
     for (const s of [...this.streams.values()]) {
-      if (now - s.at > (s.init ? STALL : START_TIMEOUT)) this.endStream(s, s.init ? "Kamera aloqasi uzildi" : "Kameradan video kelmadi");
+      if (s.idleAt && now - s.idleAt > LINGER) this.endStream(s);
+      else if (now - s.at > (s.init ? STALL : START_TIMEOUT)) this.endStream(s, s.init ? "Kamera aloqasi uzildi" : "Kameradan video kelmadi");
     }
   }
 
@@ -87,6 +91,8 @@ class Hub {
     a.online = new Map(list.map((c) => [c.ref, c.online]));
     a.reported = true;
   }
+  /** Kameralar holati ma'lummi (dastur aloqada va ro'yxat yuborgan) — uzilish kuzatuvi uchun */
+  known(agentId: string) { return this.alive(agentId) && !!this.agents.get(agentId)?.reported; }
   online(agentId: string, ref: string): boolean | null {
     if (!this.alive(agentId)) return false;
     const a = this.agents.get(agentId);
@@ -184,15 +190,21 @@ class Hub {
     let s = this.streams.get(key);
     let total = 0;
     for (const x of this.streams.values()) total += x.viewers.size;
+    // Joy qolmagan bo'lsa, avval hech kim ko'rmayotgan «iliq» oqim bo'shatiladi
+    if (!s && this.streams.size >= MAX_STREAMS) {
+      const idle = [...this.streams.values()].filter((x) => x.idleAt).sort((a, b) => a.idleAt! - b.idleAt!)[0];
+      if (idle) this.endStream(idle);
+    }
     if (total >= MAX_VIEWERS || (!s && this.streams.size >= MAX_STREAMS)) return "Hozir juda ko'p kamera ochiq — birozdan keyin urinib ko'ring";
     if (!s) {
-      this.streams.set(key, s = { sid: randomUUID(), key, agentId: cam.agentId, ref: cam.ref, ...opt, gop: [], gopSize: 0, viewers: new Map(), at: Date.now() });
+      this.streams.set(key, s = { sid: randomUUID(), key, agentId: cam.agentId, ref: cam.ref, ...opt, gop: [], gopSize: 0, viewers: new Map(), at: Date.now(), idleAt: null });
       this.bump(cam.agentId);
     }
     const st = s;
+    st.idleAt = null;
     st.viewers.set(viewer, { ready: st.gop.length > 0 });
     if (st.init) { viewer.open(st.codec ?? ""); viewer.push(st.init); for (const f of st.gop) viewer.push(f); }
-    return () => { if (st.viewers.delete(viewer) && !st.viewers.size) this.endStream(st); };
+    return () => { if (st.viewers.delete(viewer) && !st.viewers.size) st.idleAt = Date.now(); };
   }
 }
 
