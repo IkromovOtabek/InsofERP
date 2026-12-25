@@ -33,20 +33,42 @@ const BASE_MATERIALS: { key: string; label: string; re: RegExp; optional?: boole
   { key: "qum", label: "Qum", re: /(^|[^a-z])qum([^a-z]|$)|pesok|песок|қум/i, optional: true },
 ];
 
+export type NazoratPeriod = { from: Date; /** kirmaydi */ to: Date; single: boolean; chosen: boolean };
+
+/** Davr filtri (`dan` + `gacha`, ikkalasi ham kiradi; bitta kun — `date`). Tanlanmagan bo'lsa — bugun, `chosen: false`. */
+export function nazoratPeriod(sp: { date?: string; dan?: string; gacha?: string }): NazoratPeriod {
+  const a0 = sp.dan || sp.gacha || sp.date;
+  let a = parseDay(a0), b = parseDay(sp.gacha || a0);
+  if (a > b) [a, b] = [b, a];
+  return { from: a, to: dayRange(b).to, single: a.getTime() === b.getTime(), chosen: !!a0 };
+}
+/** Bitta kun — kun ko'rinishi (bugun / ertaga), aks holda davr va keyingi teng davr. */
+export const nazoratData = (p: NazoratPeriod) => (p.single ? skladLogistika(ymd(p.from)) : skladLogistika(undefined, p));
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export type MechanicStatus = {
   ok: number; broken: number; brokenNames: string[];
   /** `found: false` — skladda bunday nomli faol xomashyo yo'q (0 qoldiq bilan adashmasin) */
-  materials: { key: string; label: string; found: boolean; text: string; low: boolean; negative: boolean; ids: string[]; last: { date: Date; text: string } | null }[];
+  /** `came` — tanlangan davrda kelgani; `text` — hozirgi qoldiq */
+  materials: { key: string; label: string; found: boolean; came: string; text: string; negative: boolean; ids: string[]; last: { date: Date; text: string } | null }[];
 };
 
-/** Mexanik bosh sahifasi tepasi — hozirgi holat: texnika soz / nosoz («Tex sozlik» varag'i bilan bir xil son) va asosiy xomashyo qoldig'i. */
-export async function mechanicStatus(): Promise<MechanicStatus> {
+/**
+ * Mexanik bosh sahifasi tepasi — hozirgi holat: texnika soz / nosoz («Tex sozlik» varag'i bilan bir xil son) va
+ * asosiy xomashyoning davrda kelgani. Qoldiq asosiy son emas: kirim odatda o'sha zahoti BRU'ga chiqim qilinadi («Darhol chiqim») va 0 turadi.
+ */
+export async function mechanicStatus(p: { from: Date; to: Date }): Promise<MechanicStatus> {
   const [sheet, balances] = await Promise.all([techSheet(), materialBalances()]);
   const groups = BASE_MATERIALS.map((g) => ({ ...g, rows: balances.filter((m) => m.category === "XOMASHYO" && g.re.test(m.name)) }));
   const ids = groups.flatMap((g) => g.rows.map((m) => m.id));
-  const lastIn = ids.length
-    ? await db.stockMove.findMany({ where: { materialId: { in: ids }, type: "RECEIPT", qty: { gt: 0 } }, orderBy: { date: "desc" }, distinct: ["materialId"], select: { materialId: true, date: true, qty: true } })
-    : [];
+  // Bekor qilingan kirimning asl va teskari harakati ham (sanalari boshqa oyda bo'lishi mumkin) hisobga kirmaydi
+  const dead = (await db.goodsReceipt.findMany({ where: { cancelledAt: { not: null }, items: { some: { materialId: { in: ids } } } }, select: { id: true } })).map((r) => r.id);
+  const inWhere = { materialId: { in: ids }, type: "RECEIPT" as const, OR: [{ refId: null }, { refId: { notIn: dead } }] };
+  const [lastIn, cameIn] = await Promise.all([
+    db.stockMove.findMany({ where: { ...inWhere, qty: { gt: 0 } }, orderBy: { date: "desc" }, distinct: ["materialId"], select: { materialId: true, date: true, qty: true } }),
+    db.stockMove.groupBy({ by: ["materialId"], where: { ...inWhere, date: { gte: p.from, lt: p.to } }, _sum: { qty: true } }),
+  ]);
+  const came = new Map(cameIn.map((x) => [x.materialId, Number(x._sum.qty ?? 0)]));
   // kg — tonnada: «45 200 kg» emas, «45,2 t»; bir guruhda kg va t bo'lsa ham bitta son chiqadi
   const row = (unit: string, v: number): UnitRow => (unit === "kg" ? { unit: "t", qty: v / 1000 } : { unit, qty: v });
   return {
@@ -56,8 +78,9 @@ export async function mechanicStatus(): Promise<MechanicStatus> {
       const last = lastIn.find((x) => unitOf.has(x.materialId!));
       return {
         key: g.key, label: g.label, found: g.rows.length > 0, ids: g.rows.map((m) => m.id),
+        came: fmtUnitTotals(g.rows.map((m) => row(m.unit, came.get(m.id) ?? 0))),
         text: fmtUnitTotals(g.rows.map((m) => row(m.unit, m.balance))),
-        low: g.rows.some((m) => m.low), negative: g.rows.some((m) => m.balance < -EPS),
+        negative: g.rows.some((m) => m.balance < -EPS),
         last: last ? { date: last.date, text: fmtUnitTotals([row(unitOf.get(last.materialId!)!, Number(last.qty))]) } : null,
       };
     }),

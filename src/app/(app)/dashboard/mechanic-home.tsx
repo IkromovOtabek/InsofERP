@@ -4,13 +4,14 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { SUPPLY_COLOR, SUPPLY_LABEL, SUPPLY_OWNER } from "@/lib/supply";
-import { mechanicStatus, skladLogistika, type SkladLogistika as SkladLogistikaData, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
+import { mechanicStatus, nazoratData, nazoratPeriod, skladLogistika, type NazoratPeriod, type SkladLogistika as SkladLogistikaData, type SlLoad, type SlOrder, type SlTone } from "@/lib/sklad-logistika";
 import { VEHICLE_TYPE, vehicleServiceDue } from "@/lib/logistics";
 import { fleetPeriod, fmtLoad } from "@/lib/vehicle-report";
 import { TRIP_STEP } from "@/lib/trips";
 import { date, fmtNum, isoDate, moneyShort, opAt } from "@/lib/format";
 import { unitLabel, type LoadKind } from "@/lib/unit";
 import { Badge, Card, CardHeader, Empty, LinkButton, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
 
 const more = (href: string, text: string) => (
@@ -43,10 +44,14 @@ export type Holat = keyof typeof HOLAT;
 export const isHolat = (v?: string): v is Holat => !!v && v in HOLAT;
 export const byLoad = (o: SlOrder, k: LoadKind) => (k === "t" ? o.tons != null : o.kinds.includes(k));
 
+/** Davrning oxirgi kuni (`to` kirmaydi). */
+export const lastDay = (p: { to: Date }) => new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate() - 1);
+
 /** Karta bosilganda ochiladigan sahifa: shu kun zayavkalari, yuk turi / holat filtri bilan. */
-export function zayavkaHref(p: { day?: Date; birlik?: LoadKind | null; holat?: Holat | null }) {
+export function zayavkaHref(p: { day?: Date; range?: NazoratPeriod; birlik?: LoadKind | null; holat?: Holat | null }) {
   const q = new URLSearchParams();
-  if (p.day) q.set("date", isoDate(p.day));
+  if (p.range) { q.set("dan", isoDate(p.range.from)); q.set("gacha", isoDate(lastDay(p.range))); }
+  else if (p.day) q.set("date", isoDate(p.day));
   if (p.birlik) q.set("birlik", p.birlik);
   if (p.holat) q.set("holat", p.holat);
   const s = q.toString();
@@ -74,23 +79,38 @@ export function loadHint(l: SlLoad) {
 }
 
 /** Mexanik bosh sahifasi: hozirgi holat, bugungi va ertangi nazorat, mahsulotlar, oxirida — transportlar faoliyati. */
-export async function MechanicHome({ day, base = "/dashboard" }: { day?: string; base?: string }) {
-  return <div className="space-y-6"><HozirgiHolat /><SkladLogistika day={day} base={base} brief /><Transportlar /></div>;
+export async function MechanicHome({ sp = {}, base = "/dashboard" }: { sp?: { date?: string; dan?: string; gacha?: string }; base?: string }) {
+  const p = nazoratPeriod(sp);
+  const [path, query] = base.split("?");
+  const now = new Date();
+  // Filtr tanlanmaganda nazorat — bugun, xomashyo va transport — shu oy; tanlansa hammasi shu davr bo'yicha
+  const range = p.chosen ? p : { from: new Date(now.getFullYear(), now.getMonth(), 1), to: p.to };
+  const text = rangeText(range.from, lastDay(range));
+  const qs = `dan=${isoDate(range.from)}&gacha=${isoDate(lastDay(range))}`;
+  return (
+    <div className="space-y-6">
+      <DateRangeBar base={path!} from={p.from} to={lastDay(p)} keep={Object.fromEntries(new URLSearchParams(query))} className="mb-6"
+        label={p.chosen ? undefined : "Bugun · xomashyo va transport — shu oy"} />
+      <HozirgiHolat range={range} text={p.chosen ? "davrda" : "shu oy"} />
+      <SkladLogistika period={p} base={base} brief />
+      <Transportlar period={p.chosen ? { ...range, label: text, qs } : undefined} />
+    </div>
+  );
 }
 
-/** Eng tepada — hozirgi holat: texnika soz / nosoz va asosiy xomashyo qoldig'i. */
-async function HozirgiHolat() {
-  const h = await mechanicStatus();
+/** Eng tepada — hozirgi holat: texnika soz / nosoz (hozir) va davrda kelgan asosiy xomashyo. */
+async function HozirgiHolat({ range, text }: { range: { from: Date; to: Date }; text: string }) {
+  const h = await mechanicStatus(range);
   return (
-    <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan: transport, pritsep va boshqa texnika.</p><p>Xomashyo — hamma skladdagi joriy qoldiq. Kelgan zahoti brigada yoki BRU&apos;ga berilgani qoldiqda turmaydi, oxirgi kirimda ko&apos;rinadi.</p></>}>
+    <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan, hozirgi holat — davr filtriga bog&apos;liq emas.</p><p>Xomashyo — tanlangan davrda skladga kirim qilingani (filtr tanlanmasa shu oy). Kirim odatda o&apos;sha zahoti BRU&apos;ga beriladi, shuning uchun skladdagi qoldiq 0 bo&apos;lishi mumkin.</p></>}>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Soz texnika" value={`${h.ok} ta`} hint={`jami ${h.ok + h.broken} ta texnika`} icon={CheckCircle2} tone="success" href="/logistika/tex-sozlik" />
         <StatCard label="Nosoz texnika" value={`${h.broken} ta`} hint={h.broken ? `${h.brokenNames.slice(0, 2).join("; ")}${h.broken > 2 ? ` va yana ${h.broken - 2} ta` : ""}` : "hammasi soz"} icon={AlertTriangle} tone={h.broken ? "danger" : "success"} href="/logistika/tex-sozlik" />
         {h.materials.map((m) => (
-          <StatCard key={m.key} label={`${m.label} — skladda`} value={m.found ? m.text : "—"}
-            hint={!m.found ? "skladda bunday xomashyo yo'q" : [m.negative ? "qoldiq minusda" : m.low ? "minimumdan kam" : null, m.last ? `oxirgi kirim ${date(m.last.date)}: ${m.last.text}` : "kirim yo'q"].filter(Boolean).join(" · ")}
-            icon={Warehouse} tone={m.negative ? "danger" : m.low ? "warning" : "default"}
-            href={m.ids.length === 1 ? `/stock?tab=moves&material=${m.ids[0]}` : "/stock?kat=xomashyo"} />
+          <StatCard key={m.key} label={`${m.label} — ${text} keldi`} value={m.found ? m.came : "—"}
+            hint={!m.found ? "skladda bunday xomashyo yo'q" : [`skladda ${m.text}`, m.last ? `oxirgi kirim ${date(m.last.date)}: ${m.last.text}` : "kirim yo'q"].filter(Boolean).join(" · ")}
+            icon={Warehouse} tone={m.negative ? "danger" : "default"}
+            href={m.ids.length === 1 ? `/stock?tab=moves&material=${m.ids[0]}&period=custom&from=${isoDate(range.from)}&to=${isoDate(lastDay(range))}` : "/stock?kat=xomashyo"} />
         ))}
       </div>
     </Section>
@@ -217,8 +237,9 @@ export async function MechanicTech({ period }: { period?: TechPeriod } = {}) {
  * Hamma raqam `skladLogistika()` dan — UI o'zi hisoblamaydi. `brief` — mexanik bosh sahifasi: faqat 1–3-bo'limlar,
  * tonna va «Muammoli / kechikkan» kartalarisiz (Tahlil → Logistika'da to'liq).
  */
-export async function SkladLogistika({ day, unit, base = "/dashboard", brief = false }: { day?: string; unit?: string; base?: string; brief?: boolean }) {
-  const d = await skladLogistika(day);
+export async function SkladLogistika({ day, period, unit, base = "/dashboard", brief = false }: { day?: string; period?: NazoratPeriod; unit?: string; base?: string; brief?: boolean }) {
+  const d = await (period ? nazoratData(period) : skladLogistika(day));
+  const multi = period && !period.single ? period : undefined;
   const kind = isLoadKind(unit) ? unit : null;
   const alerts = d.alerts;
   const t = d.today, n = d.tomorrow;
@@ -229,23 +250,26 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", brief = f
   const shown = kind ? d.orders.filter((o) => (kind === "t" ? o.tons != null : o.kinds.includes(kind))) : d.orders;
   // Kartalar alohida «Kunlik zayavkalar» sahifasini ochadi (shu kun, filtr bilan)
   const dayArg = d.isToday ? undefined : d.day;
-  const page = (birlik: LoadKind | null, holat: Holat | null = null) => zayavkaHref({ day: dayArg, birlik, holat });
-  const dayName = d.isToday ? "Bugungi" : `${date(d.day)} —`;
-  const nextName = d.isToday ? "Ertangi" : `${date(d.next)} —`;
+  const page = (birlik: LoadKind | null, holat: Holat | null = null) => zayavkaHref({ day: dayArg, range: multi, birlik, holat });
+  const dayName = multi ? "Davrdagi" : d.isToday ? "Bugungi" : `${date(d.day)} —`;
+  const nextName = multi ? "Keyingi davr" : d.isToday ? "Ertangi" : `${date(d.next)} —`;
+  // Keyingi teng davr: masalan 01–25-dekabr tanlansa — undan keyingi 25 kun
+  const nextRange: NazoratPeriod | undefined = multi && { from: multi.to, to: new Date(multi.to.getTime() + (multi.to.getTime() - multi.from.getTime())), single: false, chosen: true };
+  const cur = multi ? "Davrda" : d.isToday ? "Bugun" : date(d.day), nxt = multi ? "Keyingi davr" : d.isToday ? "Ertaga" : date(d.next);
   const flowMax = Math.max(1, d.flow[0]?.count ?? 0);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-1 text-sm">
+      {!period && <div className="flex flex-wrap items-center gap-1 text-sm">
         <Link href={link(prev)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Oldingi kun"><ChevronLeft size={16} /></Link>
         <span className="font-medium tabular">{date(d.day)}</span>
         <Link href={link(d.next)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Keyingi kun"><ChevronRight size={16} /></Link>
         {!d.isToday && <Link href={base} className="ml-2 text-xs text-blue-700 hover:underline">Bugun</Link>}
         {!d.isToday && <Badge>boshqa kun</Badge>}
-      </div>
+      </div>}
 
       {/* ── 1. Bugungi nazorat ── */}
-      <Section title={`1. ${dayName} nazorat`} className="mt-0" action={more("/trips", "Reyslar")}>
+      <Section title={multi ? `1. Nazorat — ${rangeText(multi.from, lastDay(multi))}` : `1. ${dayName} nazorat`} className="mt-0" action={more("/trips", "Reyslar")}>
         <div data-tour="stats" className={cn("grid grid-cols-2 gap-3", brief ? "xl:grid-cols-3" : "xl:grid-cols-4")}>
           <StatCard label={`${dayName} zayavka`} value={`${t.orders} ta`} hint={`${loadsText(t.loads)}${t.drafts ? ` · ${t.drafts} tasi tasdiqlanmagan` : ""}`} icon={Package} tone="brand" href={page(null)} />
           {/* Kunlik zayavka — yuk turi bo'yicha (m³ · dona · tonna); bosilsa «Kunlik zayavkalar» sahifasi shu turdagi zayavkalar bilan */}
@@ -256,20 +280,20 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", brief = f
           <StatCard label="Jo'natilgan" value={`${t.sent.count} ta`} hint={sentHint(t.sent)} icon={Send} tone={t.sent.count ? "success" : "default"} href={page(null, "jonatilgan")} />
           <StatCard label="Qolgan zayavka" value={`${t.left} ta`} hint={t.leftVolume} icon={CalendarClock} tone={t.left ? "warning" : "success"} href={page(null, "qolgan")} />
           {!brief && <StatCard label="Muammoli / kechikkan" value={`${t.problem} ta`} hint={t.overdue ? `${t.overdue} tasi oldingi kunlardan` : "kechikish, blok, reys muammosi"} icon={AlertTriangle} tone={t.problem ? "danger" : "success"} href={page(null, "muammoli")} />}
-          <StatCard label="Jami hajm" value={t.volume} hint={t.loads.find((l) => l.kind === "t")?.orders ? `og'irligi ${loadsText(t.loads.filter((l) => l.kind === "t"))}` : "bugungi zayavkalar, birlik bo'yicha"} icon={ClipboardList} tone="default" href={page(null)} />
+          <StatCard label="Jami hajm" value={t.volume} hint={t.loads.find((l) => l.kind === "t")?.orders ? `og'irligi ${loadsText(t.loads.filter((l) => l.kind === "t"))}` : "zayavkalar, birlik bo'yicha"} icon={ClipboardList} tone="default" href={page(null)} />
         </div>
       </Section>
 
       {/* ── 2. Ertangi kun ── */}
-      <Section title={`2. ${nextName} kun nazorati`}
+      <Section title={nextRange ? `2. Keyingi davr — ${rangeText(nextRange.from, lastDay(nextRange))}` : `2. ${nextName} kun nazorati`}
         info="Transport — reys soni: beton mikser sig'imiga bo'linadi, dona mahsulot zayavkasiga bitta yuk mashina." action={more("/logistika/transport", "Transport")}>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-          <StatCard label="Ertangi zayavka" value={`${n.orders} ta`} hint={n.drafts ? `${n.drafts} tasi tasdiqlanmagan` : date(d.next)} icon={ClipboardList} tone="info" href={zayavkaHref({ day: d.next })} />
+          <StatCard label={`${nextName} zayavka`} value={`${n.orders} ta`} hint={n.drafts ? `${n.drafts} tasi tasdiqlanmagan` : nextRange ? rangeText(nextRange.from, lastDay(nextRange)) : date(d.next)} icon={ClipboardList} tone="info" href={zayavkaHref({ day: d.next, range: nextRange })} />
           <StatCard label="Kerak bo'ladigan mahsulot" value={n.need} icon={Package} tone="brand" href="#mahsulot" />
-          <StatCard label="Skladda mavjud" value={n.available} hint="bugungi jo'natishdan keyin" icon={Warehouse} tone="default" href="/stock" />
+          <StatCard label="Skladda mavjud" value={n.available} hint={multi ? "qolgan jo'natishdan keyin" : "bugungi jo'natishdan keyin"} icon={Warehouse} tone="default" href="/stock" />
           <StatCard label="Yetishmaydigan mahsulot" value={n.short} hint={n.shortCount ? `${n.shortCount} xil mahsulot` : "hammasi yetarli"} icon={n.shortCount ? PackageX : PackageCheck} tone={n.shortCount ? "danger" : "success"} href="#mahsulot" />
           <StatCard
-            label="Ertangi transport ehtiyoji" value={`${n.trips} ta mashina`}
+            label={`${nextName} transport ehtiyoji`} value={`${n.trips} ta mashina`}
             hint={[n.mixerTrips && `${n.mixerTrips} mikser`, n.truckTrips && `${n.truckTrips} yuk`, n.pumps && `${n.pumps} nasos`, `saflda ${n.vehicles.mixer + n.vehicles.truck}`].filter(Boolean).join(" · ")}
             icon={Truck} tone={n.trips > n.vehicles.mixer + n.vehicles.truck ? "warning" : "info"} href="/logistika/transport"
           />
@@ -283,11 +307,11 @@ export async function SkladLogistika({ day, unit, base = "/dashboard", brief = f
       <div className={cn("grid grid-cols-1 gap-6", !brief && "xl:grid-cols-3")}>
         {/* ── 3. Mahsulot bo'yicha ── */}
         <Section id="mahsulot" title="3. Mahsulot bo'yicha nazorat" className={cn("mt-0", !brief && "xl:col-span-2")}
-          info={<><p>Skladda: dona mahsulot — hovlidagi qoldiq; beton — xomashyo qoldig&apos;i bilan retsept bo&apos;yicha chiqadigani.</p><p>Holat = skladda − bugungi jo&apos;natilmagan − ertaga.</p></>} action={more("/stock", "Sklad")}>
+          info={<><p>Skladda: dona mahsulot — hovlidagi qoldiq; beton — xomashyo qoldig&apos;i bilan retsept bo&apos;yicha chiqadigani.</p><p>Holat = skladda − shu kun / davrda jo&apos;natilmagan − keyingi kun / davr. Qoldiq hozirgi holat bo&apos;yicha.</p></>} action={more("/stock", "Sklad")}>
           <Table>
-            <thead><tr><Th>Mahsulot</Th><Th right>Bugun</Th><Th right>Ertaga</Th><Th right>Skladda</Th><Th right>Holat</Th></tr></thead>
+            <thead><tr><Th>Mahsulot</Th><Th right>{cur}</Th><Th right>{nxt}</Th><Th right>Skladda</Th><Th right>Holat</Th></tr></thead>
             <tbody>
-              {d.products.length === 0 && <Empty text="Bugun va ertaga zayavka yo'q" icon={Package} />}
+              {d.products.length === 0 && <Empty text={`${cur} va ${nxt.toLowerCase()} zayavka yo'q`} icon={Package} />}
               {d.products.map((p) => {
                 const short = p.balance < -0.001;
                 const tight = !short && p.tomorrow > 0 && p.balance < p.tomorrow * 0.1;

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Package, Send } from "lucide-react";
 import { requireRoles } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
-import { skladLogistika } from "@/lib/sklad-logistika";
+import { nazoratData, nazoratPeriod } from "@/lib/sklad-logistika";
 import { date, fmtNum, isoDate } from "@/lib/format";
 import type { LoadKind } from "@/lib/unit";
 import { Badge, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
-import { byLoad, HOLAT, isHolat, isLoadKind, LOAD_CARD, LOAD_FILTER, loadHint, loadsText, sentHint, zayavkaHref, ZayavkaTable, type Holat } from "../mechanic-home";
+import { byLoad, HOLAT, isHolat, isLoadKind, lastDay, LOAD_CARD, LOAD_FILTER, loadHint, loadsText, sentHint, zayavkaHref, ZayavkaTable, type Holat } from "../mechanic-home";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +17,12 @@ export const dynamic = "force-dynamic";
  * tanlangan kunning zayavkalari yuk turi (`birlik`: m3 / dona / t) va holat (`holat`) bo'yicha.
  * Raqamlar bosh sahifa bilan bitta manbadan — `skladLogistika()`.
  */
-export default async function Page({ searchParams }: { searchParams: Promise<{ date?: string; birlik?: string; holat?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ date?: string; dan?: string; gacha?: string; birlik?: string; holat?: string }> }) {
   const s = await requireRoles(["MECHANIC", "LOGISTICS", "DISPATCHER", "FINANCE", "ACCOUNTING"]);
   const sp = await searchParams;
-  const d = await skladLogistika(sp.date);
+  const p = nazoratPeriod(sp);
+  const d = await nazoratData(p);
+  const range = p.single ? undefined : p;
   const kind = isLoadKind(sp.birlik) ? sp.birlik : null;
   const holat = isHolat(sp.holat) ? sp.holat : null;
   const t = d.today;
@@ -29,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   const pool = holat === "kechikkan" || holat === "muammoli" ? d.orders : d.orders.filter((o) => !o.overdue);
   const shown = pool.filter((o) => (!kind || byLoad(o, kind)) && (!holat || HOLAT[holat].test(o)));
   const dayArg = d.isToday ? undefined : d.day;
-  const href = (birlik: LoadKind | null, h: Holat | null = holat) => zayavkaHref({ day: dayArg, birlik, holat: h });
+  const href = (birlik: LoadKind | null, h: Holat | null = holat) => zayavkaHref({ day: dayArg, range, birlik, holat: h });
   const dayHref = (x: Date) => zayavkaHref({ day: x, birlik: kind, holat });
   const ttnHref = pathAllowed("/logistika/ttn", s.role, s.perms);
   const prev = new Date(d.day); prev.setDate(prev.getDate() - 1);
@@ -39,17 +42,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
 
   return (
     <div>
-      <PageHeader back={{ href: d.isToday ? "/dashboard" : `/dashboard?date=${isoDate(d.day)}`, label: "Bosh sahifa" }}
+      <PageHeader back={{ href: range ? `/dashboard?dan=${isoDate(range.from)}&gacha=${isoDate(lastDay(range))}` : d.isToday ? "/dashboard" : `/dashboard?date=${isoDate(d.day)}`, label: "Bosh sahifa" }}
         title={`Kunlik zayavkalar${title ? ` — ${title}` : ""}`}
-        subtitle={<>{d.isToday ? "Bugun" : "Kun"}: {date(d.day)} · {loadsText(t.loads)}</>} />
+        subtitle={<>{range ? "Davr" : d.isToday ? "Bugun" : "Kun"}: {range ? rangeText(range.from, lastDay(range)) : date(d.day)} · {loadsText(t.loads)}</>} />
 
-      <div className="mb-4 flex flex-wrap items-center gap-1 text-sm">
+      <DateRangeBar base="/dashboard/zayavkalar" from={p.from} to={lastDay(p)} keep={{ birlik: kind, holat }} />
+      {!range && <div className="mb-4 flex flex-wrap items-center gap-1 text-sm">
         <Link href={dayHref(prev)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Oldingi kun"><ChevronLeft size={16} /></Link>
         <span className="font-medium tabular">{date(d.day)}</span>
         <Link href={dayHref(d.next)} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Keyingi kun"><ChevronRight size={16} /></Link>
         {!d.isToday && <Link href={zayavkaHref({ birlik: kind, holat })} className="ml-2 text-xs text-blue-700 hover:underline">Bugun</Link>}
         {!d.isToday && <Badge>boshqa kun</Badge>}
-      </div>
+      </div>}
 
       {/* Yuk turi kartalari — m³, dona, tonna; bosilsa jadval shu turga filtrlanadi (yana bosilsa — filtr olinadi) */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -99,7 +103,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
           ))}
         </div>
         <ZayavkaTable orders={shown} orderHref={pathAllowed("/orders", s.role, s.perms)}
-          empty={kind ? `Bu kunda ${LOAD_FILTER[kind]} zayavkasi yo'q` : holat ? `«${HOLAT[holat].label}» zayavka yo'q` : "Bu kunda zayavka yo'q"} />
+          empty={kind ? `Bu kunda ${LOAD_FILTER[kind]} zayavkasi yo'q` : holat ? `«${HOLAT[holat].label}» zayavka yo'q` : "Bu davrda zayavka yo'q"} />
         {!holat && t.overdue > 0 && (
           <p className="mt-2 text-xs text-slate-500">
             Oldingi kunlardan jo&apos;natilmay qolgan yana {t.overdue} ta zayavka bor — <Link href={href(kind, "kechikkan")} className="text-blue-700 hover:underline">ko&apos;rish</Link>.

@@ -26,16 +26,18 @@ import { HrHome } from "./hr-home";
 import { DispatcherHome } from "./dispatcher-home";
 import { WarehouseHome } from "./warehouse-home";
 
+type DaySp = { date?: string; dan?: string; gacha?: string };
+
 /** Lavozim bosh sahifasi: belgilangan bloklar belgilangan tartibda (ruxsat `lib/home-blocks.ts` da tekshirilgan). */
-export function PositionHome({ s, blocks }: { s: Session; blocks: HomeBlockDef[] }) {
-  return <div className="space-y-2">{blocks.map((b) => <Block key={b.key} s={s} b={b} />)}</div>;
+export function PositionHome({ s, blocks, sp }: { s: Session; blocks: HomeBlockDef[]; sp?: DaySp }) {
+  return <div className="space-y-2">{blocks.map((b) => <Block key={b.key} s={s} b={b} sp={sp} />)}</div>;
 }
 
 const more = (href: string, label = "Hammasi") => (
   <Link href={href} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">{label} <ArrowRight size={14} /></Link>
 );
 
-async function Block({ s, b }: { s: Session; b: HomeBlockDef }) {
+async function Block({ s, b, sp }: { s: Session; b: HomeBlockDef; sp?: DaySp }) {
   switch (b.key) {
     case "crm_due": return <CrmDue s={s} b={b} />;
     case "crm_tasks": return <CrmTasks s={s} b={b} />;
@@ -47,7 +49,7 @@ async function Block({ s, b }: { s: Session; b: HomeBlockDef }) {
     case "warehouse": return <Section title={b.label}><WarehouseHome s={s} /></Section>;
     case "procurement": return <Section title={b.label}><ProcurementHome /></Section>;
     case "logistics": return <Section title={b.label}><LogisticsHome money={canSeeLogiMoney(s)} /></Section>;
-    case "mechanic": return <Section title={b.label}><MechanicHome /></Section>;
+    case "mechanic": return <Section title={b.label}><MechanicHome sp={sp} /></Section>;
     case "dispatcher": return <Section title={b.label}><DispatcherHome /></Section>;
     case "hr": return <Section title={b.label}><HrHome /></Section>;
     default: return null;
