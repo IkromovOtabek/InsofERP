@@ -35,7 +35,7 @@ for (const withProducts of [true, false]) {
 const options: TtnOptions = {
   customers: [], products: [{ name: "Maxsus qorishma", group: "Beton", price: 0, unit: "m3" }],
   sellers: [], vehicles: [], loadPlaces: ["Asosiy sklad", "INSOF", "Paxta"], bruNames: brus.map((b) => b.name),
-  destinations: [], drivers: [], pays: [], orders: [],
+  destinations: [], drivers: [], pays: [], orders: [], warehouses: [],
 };
 const choices = (html: string) => [...html.matchAll(/<option (?![^>]*disabled)[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
 for (const value of ["", "old", "1"]) {
@@ -44,7 +44,7 @@ for (const value of ["", "old", "1"]) {
 }
 function ttn(names: string[], loadPlace = "INSOF", readOnly = false) {
   const initial: TtnValues = {
-    no: "1", date: "2026-12-01", orderId: "test", customerName: "", refName: "", loadPlace, destination: "",
+    no: "1", date: "2026-12-01", orderId: "test", customerName: "", refName: "", loadPlace, fromWarehouseId: "", toWarehouseId: "", destination: "",
     vehicle: "", driverId: "", driverName: "", payGroup: "BANK", seller: "", delivery: "", note: "",
     lines: names.map((productName) => ({ productName, unit: "m3", qty: "10", price: "0", note: "" })),
   };

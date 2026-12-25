@@ -19,7 +19,7 @@ export type RealRow = {
   iso: string; when: string;
   pay: PayGroupKey; seller: string; customer: string; typedName?: string; product: string; group: string; ttn: string | null; tripTtn?: string; vehicle: string | null;
   unitKey: string; unit: string; qty: number; price: number; delivery: number; net: number; vat: number; total: number;
-  loadPlace: string; destination: string; note: string; refName: string;
+  loadPlace: string; destination: string; note: string; refName: string; warehouseId?: string;
   orderId?: string; tripId?: string; line?: string;
   filled?: LogFields; suggest?: LogFields; orig?: Partial<Record<string, string>>;
 };
@@ -114,7 +114,7 @@ export const RealizationRow = memo(function RealizationRow({ r, can }: { r: Real
               <EntryButton entry={{
                 id: r.ref, date: r.iso, payGroup: r.pay, seller: r.seller, customerName: r.customer, productName: r.product, groupName: r.group,
                 unit: r.unitKey, ttn: r.ttn ?? "", vehicle: r.vehicle ?? "", qty: r.qty, price: r.price, delivery: r.delivery,
-                loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName === r.customer ? "" : r.refName,
+                loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName === r.customer ? "" : r.refName, warehouseId: r.warehouseId ?? "",
               }} />
               <ConfirmButton action={deleteRealizationAction.bind(null, r.ref)} reason="optional" label="" title="O'chirish" icon={<Trash2 size={14} />}
                 question={`${dmy(r.iso)} · ${r.customer} · ${r.product} qatori o'chirilsinmi? Debitorka va Tahlil'dan ham chiqadi`} okText="O'chirildi" className="h-6 px-1 text-red-600" />

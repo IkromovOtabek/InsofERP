@@ -243,7 +243,7 @@ async function buildPlan(tx: Tx, x: XData, ctx: Ctx, N: typeof NameMod): Promise
     const k = `${b.ownerBrigadeId ?? ""}|${b.productId}`;
     sysOpen.set(k, r3((sysOpen.get(k) ?? 0) + Number(b._sum.qty ?? 0)));
   }
-  const OUT_TYPES = new Set(["SHIPMENT", "ISSUE", "WRITE_OFF"]);
+  const OUT_TYPES = new Set(["SHIPMENT", "ISSUE", "WRITE_OFF", "TRANSFER"]);
   for (const m of moves) {
     const k = `${m.ownerBrigadeId ?? ""}|${m.productId}`;
     const day = tashDay(m.date);

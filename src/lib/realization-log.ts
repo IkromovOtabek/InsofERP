@@ -70,6 +70,8 @@ export type LogRow = {
   productId: string | null;
   /** Ko'rinadigan qiymat: to'ldirilgani, bo'lmasa taklif */
   loadPlace: string; destination: string; note: string; refName: string;
+  /** Qo'lda qatorda tanlangan sklad (`Warehouse.id`); bo'sh — asosiy */
+  warehouseId?: string | null;
   /** Reysdan qatorda: dispetcher to'ldirgani (formada) va taklif (placeholder) */
   filled: LogFields | null; suggest: LogFields | null;
   /** Reysdan qatorning mahsulot qatori kaliti (`RealizationLine.key`); qo'lda qatorda null */
@@ -199,7 +201,7 @@ export async function realizationLog(from: Date, to: Date, opts?: { customerIds?
       date: e.date, at: e.createdAt, pay, payLabel: PAY_LABEL[pay], seller: e.seller ?? "", customer, typedName: customer === e.customerName ? null : e.customerName, product: e.productName, group: e.groupName,
       ttn: e.ttn, tripTtn: null, vehicle: e.vehicle, unitKey: e.unit, unit: unitLabel(e.unit), qty, price, delivery, net, vat, total: r3(net + vat),
       deliveryVat: nds.delivery, productId: e.productId,
-      loadPlace: e.loadPlace ?? "", destination: e.destination ?? "", note: e.note ?? "", refName: e.refName ?? customer,
+      loadPlace: e.loadPlace ?? "", destination: e.destination ?? "", note: e.note ?? "", refName: e.refName ?? customer, warehouseId: e.warehouseId,
       filled: null, suggest: null, line: null, orig: {},
     });
   }
@@ -218,6 +220,8 @@ export type LogOptions = {
   pays: { key: PayGroupKey; label: string }[];
   customers: string[]; products: { name: string; unit: string; group: string }[]; groups: string[];
   sellers: string[]; vehicles: string[]; loadPlaces: string[]; destinations: string[];
+  /** Faol skladlar — asosiysi birinchi; bittadan ko'p bo'lsagina formada «Qaysi skladdan» chiqadi */
+  warehouses: { id: string; name: string }[];
 };
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.map((x) => x?.trim()).filter((x): x is string => !!x))];
@@ -231,7 +235,7 @@ export async function realizationOptions(): Promise<LogOptions> {
     db.vehicle.findMany({ orderBy: { plate: "asc" }, select: { plate: true } }),
     db.companySettings.findUnique({ where: { id: "main" }, select: { bruNames: true } }),
     db.brigade.findMany({ where: { isBru: true }, orderBy: { name: "asc" }, select: { name: true, isActive: true, archivedAt: true, aliases: true } }),
-    db.warehouse.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { name: true } }),
+    db.warehouse.findMany({ where: { isActive: true }, orderBy: [{ isDefault: "desc" }, { id: "asc" }], select: { id: true, name: true } }),
     db.realizationEntry.findMany({ where: { cancelledAt: null }, orderBy: { createdAt: "desc" }, take: 500, select: { seller: true, loadPlace: true, destination: true, groupName: true } }),
     db.realizationNote.findMany({ orderBy: { updatedAt: "desc" }, take: 500, select: { loadPlace: true, destination: true } }),
   ]);
@@ -249,6 +253,7 @@ export async function realizationOptions(): Promise<LogOptions> {
     vehicles: uniq(vehicles.map((v) => v.plate)),
     loadPlaces: uniq([...active.map((b) => b.name), ...warehouses.map((w) => w.name), ...previous.filter((p) => !oldNames.has(nameKey(p)))]),
     destinations: uniq([...notes.map((n) => n.destination), ...entries.map((e) => e.destination)]).slice(0, 300),
+    warehouses,
   };
 }
 
@@ -276,6 +281,8 @@ export const entrySchema = z.object({
   price: numIn(0, 10_000_000_000),
   delivery: numIn(0, 10_000_000_000),
   loadPlace: text(MAX_LEN.loadPlace),
+  /** Dona mahsulot qaysi skladdan chiqadi; bo'sh — asosiy */
+  warehouseId: z.string().trim().max(40).optional().transform((v) => v || null),
   destination: text(MAX_LEN.destination),
   note: text(MAX_LEN.note),
   refName: text(MAX_LEN.refName),
@@ -343,7 +350,7 @@ function entryData(d: EntryInput, lk: Lookup) {
       date: d.date!, payGroup: d.payGroup, seller: d.seller, customerId, customerName: d.customerName,
       productId: product?.id ?? null, productName: product?.name ?? d.productName, groupName: group ?? "Boshqa",
       ttn: d.ttn, vehicle: d.vehicle, unit, qty, price, delivery, vat: entryNds(d.payGroup, qty, price, delivery).total,
-      loadPlace: d.loadPlace, destination: d.destination, note: d.note, refName: d.refName,
+      loadPlace: d.loadPlace, destination: d.destination, note: d.note, refName: d.refName, warehouseId: d.warehouseId,
     },
   } as const;
 }
@@ -399,10 +406,11 @@ export async function updateRealizationEntryField(id: string, field: EntryCell, 
   const e = await db.realizationEntry.findUnique({ where: { id } });
   if (!e) return { error: "Qator topilmadi" };
   if (field === "unit" && e.productId) return { error: "O'lchov mahsulotdan olinadi — mahsulot kartasida o'zgartiriladi", field };
-  const raw: Record<EntryCell, string> = {
+  const raw: Record<EntryCell | "warehouseId", string> = {
     date: isoDate(e.date), payGroup: e.payGroup, seller: e.seller ?? "", customerName: e.customerName, productName: e.productName, groupName: e.groupName,
     unit: e.unit, ttn: e.ttn ?? "", vehicle: e.vehicle ?? "", qty: String(e.qty), price: String(e.price), delivery: String(e.delivery),
     loadPlace: e.loadPlace ?? "", destination: e.destination ?? "", note: e.note ?? "", refName: e.refName ?? "",
+    warehouseId: e.warehouseId ?? "",
   };
   raw[field] = value;
   if (field === "productName" && (await entryLookup([], [value])).product(value.trim())) raw.groupName = "";
@@ -428,7 +436,7 @@ async function writeEntry(id: string, before: RealizationEntry | null, d: EntryI
     await audit(tx, userId, "UPDATE", "RealizationEntry", id, before, data);
     await syncRealizationLedgerTx(tx, id, userId, before);
     // Miqdor / mahsulot / sana o'zgargan bo'lsa sklad yozuvi farq bilan tuzatiladi
-    return syncRealizationSale(tx, id, { id, date: data.date, productId: data.productId, customerName: data.customerName, qty: data.qty, ttn: data.ttn }, userId);
+    return syncRealizationSale(tx, id, { id, date: data.date, productId: data.productId, customerName: data.customerName, qty: data.qty, ttn: data.ttn, warehouseId: data.warehouseId }, userId);
   });
   if (!sync) return { error: "Qator boshqa joyda o'zgartirildi — sahifani yangilang" };
   notifyShortSales([sync], userId);
@@ -1273,6 +1281,12 @@ export async function prepareEntries(inputs: EntryInput[]): Promise<{ rows: Entr
     rows.push(r.data);
   }
   return { rows };
+}
+
+/** Yuk nomlari → katalog mahsuloti (sotuv qatori bilan bir xil qoida: nom kaliti, boshqa nomi, kodi). Topilmasa null. */
+export async function findProducts(names: string[]): Promise<({ id: string; name: string; unit: string } | null)[]> {
+  const lk = await entryLookup([], names);
+  return names.map((n) => lk.product(n));
 }
 
 /**

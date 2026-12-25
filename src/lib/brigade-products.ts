@@ -127,15 +127,15 @@ export type OwnerTurnRow = { productId: string; name: string; unit: string; byOw
  * kirim, chiqim va davr oxiridagi qoldiq (`to` gacha barcha harakatlar yig'indisi). Kirim/chiqim qoidasi «Excel ko'rinish» bilan bir xil
  * (`yard-month.ts` → `madeWhere`): kirim — ishlab chiqarilgani, chiqim — qolgan hamma harakat netto (qaytgani va storno ayirilgan),
  * boshqa ombordan ko'chib kelgani ko'p bo'lsa chiqim manfiy. Ko'chirish «Jami» da o'zini yopadi — sklad jami o'zgarmaydi.
- * `to` — eksklyuziv (`components/stock-period.tsx`).
+ * `to` — eksklyuziv (`components/stock-period.tsx`). `warehouseId` — faqat shu sklad (boshqa skladdan TTN bilan kelgani — kirim).
  */
-export async function ownerTurnover(period: { from: Date; to: Date }): Promise<{ columns: OwnerColumn[]; rows: OwnerTurnRow[] }> {
-  const dona: Prisma.StockMoveWhereInput = { productId: { not: null }, product: { unit: { not: "m3" } } };
+export async function ownerTurnover(period: { from: Date; to: Date }, warehouseId?: string | null): Promise<{ columns: OwnerColumn[]; rows: OwnerTurnRow[] }> {
+  const dona: Prisma.StockMoveWhereInput = { productId: { not: null }, product: { unit: { not: "m3" } }, ...(warehouseId ? { warehouseId } : {}) };
   const inPeriod: Prisma.StockMoveWhereInput = { ...dona, date: { gte: period.from, lt: period.to } };
   const [close, moved, made, products, names] = await Promise.all([
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { ...dona, date: { lt: period.to } }, _sum: { qty: true } }),
     db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: inPeriod, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { AND: [inPeriod, madeWhere()] }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "ownerBrigadeId"], where: { AND: [inPeriod, madeWhere(!!warehouseId)] }, _sum: { qty: true } }),
     db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, unit: true } }),
     brigadeNames(),
   ]);

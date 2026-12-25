@@ -53,7 +53,7 @@ export function OptionsProvider({ options, children }: { options: LogOptions; ch
     </Options.Provider>
   );
 }
-const useOptions = () => useContext(Options) ?? { pays: [], customers: [], products: [], groups: [], sellers: [], vehicles: [], loadPlaces: [], destinations: [] };
+const useOptions = () => useContext(Options) ?? { pays: [], customers: [], products: [], groups: [], sellers: [], vehicles: [], loadPlaces: [], destinations: [], warehouses: [] };
 
 /**
  * Yuborish — `onSubmit` + `startTransition`: `<form action>` bo'lsa React 19 xato bilan qaytgan amaldan keyin ham formani
@@ -72,7 +72,7 @@ function List({ id, items }: { id: string; items: string[] }) {
 export type EntryValues = {
   id: string; date: string; payGroup: string; seller: string; customerName: string; productName: string; groupName: string;
   unit: string; ttn: string; vehicle: string; qty: number; price: number; delivery: number;
-  loadPlace: string; destination: string; note: string; refName: string;
+  loadPlace: string; destination: string; note: string; refName: string; warehouseId: string;
 };
 
 /**
@@ -163,6 +163,13 @@ function EntryFields({ entry, token, action, pending, error, onClose }: {
         <Field label="Narx (QQSsiz)"><MoneyInput name="price" value={price} onChange={setPrice} decimals={3} /></Field>
         <Field label="Dostavka"><MoneyInput name="delivery" value={delivery} onChange={setDelivery} decimals={3} /></Field>
         <Field label="Ortilgan joy"><Input name="loadPlace" list={`${uid}-l`} defaultValue={entry?.loadPlace} maxLength={60} autoComplete="off" placeholder="BSU-1, Sklad-2…" /></Field>
+        {options.warehouses.length > 1 && unit !== "m3" && (
+          <Field label="Qaysi skladdan">
+            <Select name="warehouseId" defaultValue={entry?.warehouseId || options.warehouses[0]!.id}>
+              {options.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label="Boradigan manzil" className="sm:col-span-2"><Input name="destination" list={`${uid}-d`} defaultValue={entry?.destination} maxLength={200} autoComplete="off" /></Field>
         <Field label="Izoh (TTN, mashina, telefon)" className="sm:col-span-2"><Input name="note" defaultValue={entry?.note} maxLength={300} /></Field>
         <Field label="Xaridor (spravka nomi)" className="sm:col-span-2"><Input name="refName" defaultValue={entry?.refName} placeholder={customer || "Bo'sh bo'lsa — xaridor nomi"} maxLength={200} /></Field>

@@ -12,7 +12,7 @@ import { isAccessDenied } from "@/lib/access-denied";
 import type { YardDir, YardEdit, YardMoveRow, YardMoves } from "@/lib/yard-moves";
 
 /** Oynani ochish uchun so'rov: qaysi mahsulot, qaysi ombor (brigada id / "" umumiy / "*" butun sklad), yo'nalish, davr */
-export type YardMovesQuery = { productId: string; owner: string; dir: YardDir; from?: string; to?: string };
+export type YardMovesQuery = { productId: string; owner: string; dir: YardDir; from?: string; to?: string; /** Faqat shu sklad (Hovli sklad filtri) */ warehouseId?: string };
 type Load = (q: YardMovesQuery) => Promise<{ data?: YardMoves; error?: string }>;
 type Done = Promise<{ ok?: true; error?: string }>;
 /** Yozuvni tahrirlash / o'chirish (Sklad → Tayyor mahsulotlar); huquq — `data.can` (server beradi) */
@@ -220,8 +220,8 @@ function Stat({ icon: Icon, k, v, tone }: { icon: React.ComponentType<{ size?: n
  * Jadvaldagi kataklar uchun bitta umumiy oyna: katak ichidagi `<button data-ym-p="<mahsulot>" data-ym-o="<ombor>" data-ym-d="in|out|all">`
  * bosilganda (hodisa delegatsiyasi) shu oyna ochiladi. Har katak alohida klient komponent emas — katta jadval yengil qoladi.
  */
-export function YardMovesHost({ children, load, from, to, periodLabel, balanceLabel, edit, remove }: {
-  children: React.ReactNode; load: Load; from?: string; to?: string; periodLabel?: string | null;
+export function YardMovesHost({ children, load, from, to, warehouseId, periodLabel, balanceLabel, edit, remove }: {
+  children: React.ReactNode; load: Load; from?: string; to?: string; warehouseId?: string; periodLabel?: string | null;
   /** Qoldiq katagi (`all`) sarlavhasi: qoldiq — davr oxirigacha barcha harakatlar, davr boshidan oldingilari ham */
   balanceLabel?: string | null;
 } & YardMoveEditors) {
@@ -235,7 +235,7 @@ export function YardMovesHost({ children, load, from, to, periodLabel, balanceLa
       const d = el.dataset.ymD;
       const dir: YardDir = d === "in" || d === "out" ? d : "all";
       // Qoldiq = davr oxirigacha hamma harakat yig'indisi — oynada ham davr boshidan oldingi yozuvlar (boshlang'ich qoldiq) ko'rinsin
-      setQ({ productId: el.dataset.ymP!, owner: el.dataset.ymO ?? "", dir, from: dir === "all" ? undefined : from, to });
+      setQ({ productId: el.dataset.ymP!, owner: el.dataset.ymO ?? "", dir, from: dir === "all" ? undefined : from, to, warehouseId });
     }}>
       {children}
       {q && <YardMovesDialog query={q} load={load} onClose={close} periodLabel={q.dir === "all" ? (balanceLabel ?? periodLabel) : periodLabel} editors={{ edit, remove }} />}

@@ -441,7 +441,7 @@ export function ledgerTwin(auto: TwinSide, q: TwinCand): boolean {
 }
 const dayRange = (d: Date) => { const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return { gte: a, lt: new Date(a.getTime() + 86_400_000) }; };
 /** Avtomatik qatordagi xaridor: izohdagi «Realizatsiya: <xaridor> · TTN …» */
-const autoCustomer = (note: string) => note.replace(/^Realizatsiya:\s*/, "").replace(/\s*·.*$/, "");
+const autoCustomer = (note: string) => note.replace(/^(Realizatsiya|Sklad):\s*/, "").replace(/\s*·.*$/, "");
 
 /**
  * Dispetcher qatori yozilgach — shu kungi mos avtomatik qatorlar bekor (haqi tasdiqlangan yoki zapravka/xarajat bog'langani
@@ -449,7 +449,7 @@ const autoCustomer = (note: string) => note.replace(/^Realizatsiya:\s*/, "").rep
  */
 async function dropAutoTwinsTx(tx: Prisma.TransactionClient, e: { id: string; docNo: string; date: Date } & TwinCand, userId: string): Promise<string[]> {
   const autos = await tx.logisticsEntry.findMany({
-    where: { realizationEntryId: { not: null }, cancelledAt: null, payApprovedAt: null, date: dayRange(e.date), fuelLogs: { none: { cancelledAt: null } }, expenses: { none: { cancelledAt: null } } },
+    where: { OR: [{ realizationEntryId: { not: null } }, { waybillId: { not: null } }], cancelledAt: null, payApprovedAt: null, date: dayRange(e.date), fuelLogs: { none: { cancelledAt: null } }, expenses: { none: { cancelledAt: null } } },
     select: { id: true, docNo: true, note: true, cargo: true, vehicleId: true },
   });
   const now = new Date(), why = `Takror: shu ish dispetcher qatori ${e.docNo} da`;
@@ -612,7 +612,7 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
   if (g?.any) return after();
   // Shu ishni dispetcher allaqachon yozgan bo'lsa — avtomatik qator ochilmaydi (takror bo'lmasin)
   const manual = await tx.logisticsEntry.findMany({
-    where: { realizationEntryId: null, cancelledAt: null, date: dayRange(re.date) },
+    where: { realizationEntryId: null, waybillId: null, cancelledAt: null, date: dayRange(re.date) },
     select: { dropoff: true, note: true, cargo: true, vehicleId: true },
   });
   if (manual.some((q) => ledgerTwin({ customer: re.customerName, vehicleId, cargo, ttn: re.ttn }, q))) return after();
@@ -625,4 +625,62 @@ export async function syncRealizationLedgerTx(tx: Prisma.TransactionClient, real
   await audit(tx, userId, "CREATE", "LogisticsEntry", e.id, undefined, { ...e, via: "realizatsiya" });
   await syncEntryRevenueTx(tx, e.id, userId);
   return after();
+}
+
+// ───────────────────────── Skladlararo TTN → Hisob varag'i ─────────────────────────
+
+/**
+ * Skladlararo TTN (`lib/waybill-transfer.ts`) reysi Hisob varag'ida sotuv TTN'idagidek bitta qator: haydovchi, mashina, yuk, yo'nalish.
+ * Kirim yo'q — yuk o'z skladimizga boradi, dostavka puli olinmaydi. Km, baraban soati va haqni dispetcher to'ldiradi.
+ * Qator bor bo'lsa (yuk xati tahrirga qaytarilib qayta yozilgan) — yuk va sana yangilanadi, dispetcher to'ldirgani tegilmaydi.
+ * Shu ishni dispetcher qo'lda yozgan bo'lsa yangi qator ochilmaydi; u bekor qilgani qayta tiklanmaydi.
+ */
+export async function syncWaybillLedgerTx(
+  tx: Prisma.TransactionClient,
+  w: { id: string; no: string; date: Date; vehicle: string | null; driverId: string | null; loadPlace: string | null; destination: string | null; cargo: string; from: string; to: string },
+  userId: string,
+): Promise<void> {
+  const le = await tx.logisticsEntry.findUnique({ where: { waybillId: w.id } });
+  if (le?.cancelledAt) return;
+  const plates = await tx.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true } });
+  const vehicleId = w.vehicle ? plates.find((v) => plateKey(v.plate) === plateKey(w.vehicle))?.id ?? null : null;
+  const base = { date: w.date, cargo: w.cargo.slice(0, 120), note: `Sklad: ${w.to} · TTN ${w.no}`.slice(0, 300) };
+  if (le) {
+    const data = {
+      ...base, ...(le.payApprovedAt ? { date: le.date } : {}),
+      ...(vehicleId && !le.payApprovedAt ? { vehicleId } : {}), ...(w.driverId && !le.payApprovedAt ? { driverId: w.driverId } : {}),
+      pickup: (w.loadPlace || w.from).slice(0, 120), dropoff: (w.destination || w.to).slice(0, 160),
+    };
+    await tx.logisticsEntry.update({ where: { id: le.id }, data });
+    await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, le, { ...data, via: "ttn-sklad" });
+    return;
+  }
+  const manual = await tx.logisticsEntry.findMany({
+    where: { realizationEntryId: null, waybillId: null, cancelledAt: null, date: dayRange(w.date) },
+    select: { dropoff: true, note: true, cargo: true, vehicleId: true },
+  });
+  if (manual.some((q) => ledgerTwin({ customer: w.to, vehicleId, cargo: base.cargo, ttn: w.no }, q))) return;
+  const e = await tx.logisticsEntry.create({
+    data: {
+      ...base, docNo: await nextNo(tx, "logisticsEntry", ENTRY_PREFIX), waybillId: w.id, vehicleId, driverId: w.driverId, trips: 1,
+      pickup: (w.loadPlace || w.from).slice(0, 120), dropoff: (w.destination || w.to).slice(0, 160), createdById: userId,
+    },
+  });
+  await audit(tx, userId, "CREATE", "LogisticsEntry", e.id, undefined, { ...e, via: "ttn-sklad" });
+}
+
+/** Yuk xati bekor bo'ldi: reys qatori ham bekor; haqi tasdiqlangan bo'lsa — bog'lanish uziladi, qator (va haq) qoladi. */
+export async function dropWaybillLedgerTx(tx: Prisma.TransactionClient, waybillId: string, why: string, userId: string): Promise<void> {
+  const le = await tx.logisticsEntry.findUnique({ where: { waybillId } });
+  if (!le || le.cancelledAt) return;
+  if (le.payApprovedAt) {
+    await tx.logisticsEntry.update({ where: { id: le.id }, data: { waybillId: null } });
+    await audit(tx, userId, "UPDATE", "LogisticsEntry", le.id, { waybillId }, { waybillId: null, reason: `${why} — haq tasdiqlangan, qator qoldi` });
+    return;
+  }
+  const now = new Date();
+  // Bog'lanish ham uziladi: shu yuk xati keyin qayta yozilsa, yangi qator ochilsin
+  await tx.logisticsEntry.update({ where: { id: le.id }, data: { waybillId: null, cancelledAt: now, cancelledById: userId, cancelReason: why } });
+  await audit(tx, userId, "STATUS_CHANGE", "LogisticsEntry", le.id, { cancelledAt: null }, { cancelledAt: now, cancelReason: why });
+  await cancelLinked(tx, le.id, le.docNo, why, userId, now);
 }

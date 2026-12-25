@@ -7,6 +7,7 @@ import { dateTime, tripAt } from "./format";
 import { adjustManualConsume } from "./brigade-stock";
 import { MANUAL_OUTPUT_REF } from "./product-stock";
 import { madeWhere, notMadeWhere } from "./yard-month";
+import { isWaybillMove } from "./waybill-ref";
 
 /**
  * Hovli (tayyor dona mahsulot) harakatlari — Sklad → «Hovli va tayyor mahsulot» jadvalidagi Kirim / Chiqim katagi bosilganda
@@ -49,15 +50,16 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (v: unknown) => (typeof v === "string" && DAY.test(v) ? new Date(`${v}T00:00:00`) : null);
 
 /** Klientdan kelgan so'rovni tekshirish: id'lar, yo'nalish va davr («to» — kiritilgan kun ham kiradi) */
-export function parseYardQuery(q: { productId?: unknown; owner?: unknown; dir?: unknown; from?: unknown; to?: unknown } | null | undefined):
-  { productId: string; owner: YardOwner; dir: YardDir; from: Date | null; to: Date | null } | null {
+export function parseYardQuery(q: { productId?: unknown; owner?: unknown; dir?: unknown; from?: unknown; to?: unknown; warehouseId?: unknown } | null | undefined):
+  { productId: string; owner: YardOwner; dir: YardDir; from: Date | null; to: Date | null; warehouseId: string | null } | null {
   if (!q || typeof q.productId !== "string" || !ID.test(q.productId)) return null;
   const owner = typeof q.owner === "string" ? q.owner : "";
   if (owner && owner !== "*" && !ID.test(owner)) return null;
   const dir: YardDir = q.dir === "in" || q.dir === "out" ? q.dir : "all";
   const from = day(q.from), toDay = day(q.to);
   const to = toDay ? new Date(toDay.getFullYear(), toDay.getMonth(), toDay.getDate() + 1) : null;
-  return { productId: q.productId, owner, dir, from, to };
+  if (q.warehouseId && (typeof q.warehouseId !== "string" || !ID.test(q.warehouseId))) return null;
+  return { productId: q.productId, owner, dir, from, to, warehouseId: (q.warehouseId as string) || null };
 }
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -79,16 +81,18 @@ function kindOf(m: { type: string; refType: string | null; qty: number; note: st
   }
 }
 
-export async function yardMoves(p: { productId: string; owner: YardOwner; dir: YardDir; from?: Date | null; to?: Date | null }): Promise<YardMoves | null> {
+export async function yardMoves(p: { productId: string; owner: YardOwner; dir: YardDir; from?: Date | null; to?: Date | null; warehouseId?: string | null }): Promise<YardMoves | null> {
   const product = await db.product.findUnique({ where: { id: p.productId }, select: { id: true, name: true, unit: true } });
   if (!product) return null;
   const all = p.owner === "*";
-  const ownerWhere: Prisma.StockMoveWhereInput = all ? { type: { not: "OWNER_TRANSFER" } } : { ownerBrigadeId: p.owner || null };
+  const one = !!p.warehouseId, whWhere = p.warehouseId ? { warehouseId: p.warehouseId } : {};
+  // Barcha skladlar birga: skladlararo ko'chirish ham (brigadalararo kabi) o'zini yopadi — ko'rsatilmaydi
+  const ownerWhere: Prisma.StockMoveWhereInput = all ? { type: one ? { not: "OWNER_TRANSFER" } : { notIn: ["OWNER_TRANSFER", "TRANSFER"] } } : { ownerBrigadeId: p.owner || null };
   const where: Prisma.StockMoveWhereInput = {
     productId: product.id,
-    ...ownerWhere,
+    ...ownerWhere, ...whWhere,
     ...(p.from || p.to ? { date: { ...(p.from ? { gte: p.from } : {}), ...(p.to ? { lt: p.to } : {}) } } : {}),
-    ...(p.dir === "in" ? { AND: [madeWhere()] } : p.dir === "out" ? { AND: [notMadeWhere()] } : {}),
+    ...(p.dir === "in" ? { AND: [madeWhere(one)] } : p.dir === "out" ? { AND: [notMadeWhere(one)] } : {}),
   };
   const [moves, plus, minus, bal, brigade] = await Promise.all([
     db.stockMove.findMany({
@@ -100,20 +104,23 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
     }),
     db.stockMove.aggregate({ where: { ...where, qty: { gt: 0 } }, _sum: { qty: true }, _count: true }),
     db.stockMove.aggregate({ where: { ...where, qty: { lt: 0 } }, _sum: { qty: true }, _count: true }),
-    db.stockMove.aggregate({ where: { productId: product.id, ...(all ? {} : { ownerBrigadeId: p.owner || null }) }, _sum: { qty: true } }),
+    db.stockMove.aggregate({ where: { productId: product.id, ...whWhere, ...(all ? {} : { ownerBrigadeId: p.owner || null }) }, _sum: { qty: true } }),
     !all && p.owner ? db.brigade.findUnique({ where: { id: p.owner }, select: { name: true } }) : null,
   ]);
 
   // Hujjatlar: reys (nakladnoy, mijoz), brigada topshirig'i (zayavka), ko'chirishning qarshi tomoni
   const ids = (t: string) => [...new Set(moves.filter((m) => m.refType === t && m.refId).map((m) => m.refId!))];
   const outIds = moves.filter((m) => m.type === "OWNER_TRANSFER").map((m) => (m.refId ?? m.id));
-  const [trips, tasks, pairs] = await Promise.all([
+  const wbIds = [...new Set(moves.filter((m) => isWaybillMove(m.refType) && m.refId).map((m) => m.refId!))];
+  const [waybills, trips, tasks, pairs] = await Promise.all([
+    wbIds.length ? db.waybill.findMany({ where: { id: { in: wbIds } }, select: { id: true, no: true } }) : [],
     ids("Trip").length ? db.trip.findMany({ where: { id: { in: ids("Trip") } }, select: { id: true, createdAt: true, deliveredAt: true, ttn: true, order: { select: { customer: { select: { name: true } } } } } }) : [],
     ids("BrigadeTask").length ? db.brigadeTask.findMany({ where: { id: { in: ids("BrigadeTask") } }, select: { id: true, orderId: true, order: { select: { orderNo: true, kind: true, customer: { select: { name: true } } } } } }) : [],
     outIds.length ? db.stockMove.findMany({ where: { type: "OWNER_TRANSFER", OR: [{ id: { in: outIds } }, { refId: { in: outIds } }] }, select: { id: true, refId: true, ownerBrigade: { select: { name: true } } } }) : [],
   ]);
   const tripBy = new Map(trips.map((t) => [t.id, t]));
   const taskBy = new Map(tasks.map((t) => [t.id, t]));
+  const wbNo = new Map(waybills.map((w) => [w.id, w.no]));
   // Ko'chirish juftligi: chiqim yozuvi (refId yo'q) va kirim yozuvi (refId = chiqim id)
   const pairOwner = (m: { id: string; refId: string | null }) => {
     const key = m.refId ?? m.id;
@@ -133,7 +140,8 @@ export async function yardMoves(p: { productId: string; owner: YardOwner; dir: Y
     } else if (m.type === "OWNER_TRANSFER") {
       const o = pairOwner(m);
       doc = { label: o ? (qty > 0 ? `${o} omboridan` : `${o} omboriga`) : "Ko'chirish", href: null };
-    } else if (m.refType === "ProductDefect") doc = { label: "Brak yozuvi", href: null };
+    } else if (isWaybillMove(m.refType) && m.refId) doc = { label: `TTN №${wbNo.get(m.refId) ?? "—"}`, href: `/logistika/ttn/${m.refId}` };
+    else if (m.refType === "ProductDefect") doc = { label: "Brak yozuvi", href: null };
     else if (m.refType === "Manual" || m.refType === "StockIn") doc = { label: "Tayyor mahsulot qo'shish", href: null };
     else if (m.refType === "Inventory") doc = { label: "Inventarizatsiya", href: "/stock/inventarizatsiya" };
     const kind = kindOf({ ...m, qty });
@@ -175,6 +183,8 @@ const moveSel = { id: true, type: true, qty: true, date: true, note: true, refId
 async function withPair(tx: Prisma.TransactionClient, id: string) {
   const m = await tx.stockMove.findUnique({ where: { id }, select: moveSel });
   if (!m || !m.productId) return null;
+  // Ikki sklad yozuvi TTN bilan birga yuradi — bittasi alohida o'zgarsa qoldiqlar ajralib ketadi
+  if (isWaybillMove(m.refType)) throw new YardError("Bu yozuv TTN bilan ko'chirilgan — Logistika → TTN da «Tahrirga qaytarish» orqali tuzating");
   const pair = m.type === "OWNER_TRANSFER"
     ? await tx.stockMove.findFirst({ where: { type: "OWNER_TRANSFER", id: { not: m.id }, OR: [{ refId: m.id }, ...(m.refId ? [{ id: m.refId }] : [])] }, select: moveSel })
     : null;

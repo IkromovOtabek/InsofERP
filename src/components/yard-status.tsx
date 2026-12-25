@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRightLeft, Boxes, HardHat, Warehouse } from "lucide-react";
+import { db } from "@/lib/db";
 import { stockSnapshot, type SnapshotProduct } from "@/lib/stock";
 import { COMMON_KEY, ownerTurnover, type TurnCell } from "@/lib/brigade-products";
 import { dateRu, dateTime, isoDate, qty } from "@/lib/format";
@@ -57,7 +58,9 @@ function Cell({ productId, owner, dir, v, title }: { productId: string; owner: s
 
 type Row = { productId: string; name: string; unit: string; byOwner: Record<string, TurnCell>; total: TurnCell };
 
-export async function YardStatus({ ombor, period, canDistribute = false }: {
+export async function YardStatus({ ombor, sklad, period, canDistribute = false }: {
+  /** Sklad filtri (`?wh=`): sklad id; bo'sh yoki noma'lum — barcha skladlar birga */
+  sklad?: string;
   /** Ombor filtri (`?ombor=`): brigada id yoki «umumiy»; bo'sh — hammasi */
   ombor?: string;
   /** Kirim / chiqim davri; qoldiq — davr oxiriga */
@@ -65,7 +68,9 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
   /** «Brigadalarga ajratish» tugmasi (`stock` → `products`) */
   canDistribute?: boolean;
 }) {
-  const [s, t] = await Promise.all([stockSnapshot(), ownerTurnover(period)]);
+  const warehouses = await db.warehouse.findMany({ where: { isActive: true }, orderBy: [{ isDefault: "desc" }, { id: "asc" }], select: { id: true, name: true } });
+  const wh = warehouses.length > 1 ? warehouses.find((w) => w.id === sklad) ?? null : null;
+  const [s, t] = await Promise.all([stockSnapshot(), ownerTurnover(period, wh?.id)]);
   const snap = new Map(s.pieces.map((p) => [p.id, p]));
   const cellOf = (r: Row, k: string) => r.byOwner[k] ?? ZERO;
   const colName = new Map(t.columns.map((c) => [urlKey(c.key), c.name]));
@@ -76,17 +81,20 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
   // Qatorlar: davrda harakati yoki qoldig'i bor + zayavkaga band qilingani bor (hovlida yo'q bo'lsa ham — yetishmaydi)
   const seen = new Set(t.rows.map((r) => r.productId));
   // Band / Erkin — faqat hozirgi holat: o'tgan kun tanlansa u kunga tegishli emas, ko'rsatilmaydi
-  const now = period.toStr >= isoDate(new Date());
+  // Zayavka bandi skladga bog'lanmagan — bitta sklad tanlansa ham ko'rsatilmaydi
+  const now = period.toStr >= isoDate(new Date()) && !wh;
   const bandOnly: Row[] = !now ? [] : s.pieces.filter((p) => !seen.has(p.id) && Math.abs(p.owned) > EPS)
     .map((p) => ({ productId: p.id, name: p.name, unit: p.unit, byOwner: {}, total: ZERO }));
   const all: Row[] = [...t.rows, ...bandOnly].sort((a, b) => a.name.localeCompare(b.name, "uz", { numeric: true }));
   const rows = dbKey !== null ? all.filter((r) => live(cellOf(r, dbKey))) : all;
-  const empty = dbKey !== null ? [] : s.pieces.filter((p) => !seen.has(p.id) && Math.abs(p.owned) <= EPS);
+  const empty = dbKey !== null || wh ? [] : s.pieces.filter((p) => !seen.has(p.id) && Math.abs(p.owned) <= EPS);
   const bandOf = (r: Row) => snap.get(r.productId)?.owned ?? 0;
   const freeOf = (r: Row) => { const p = snap.get(r.productId); return p ? p.free : r.total.close; };
   const sum = (f: (r: Row) => number) => rows.reduce((a, r) => a + f(r), 0);
 
-  const baseQ = { bolim: "hovli", from: period.fromStr, to: period.toStr };
+  const baseQ = { bolim: "hovli", from: period.fromStr, to: period.toStr, ...(wh ? { wh: wh.id } : {}) };
+  // Sklad almashganda brigada filtri tushadi: u skladda o'sha brigada mahsuloti bo'lmasligi mumkin
+  const whHref = (id: string | null) => `/stock?${new URLSearchParams({ bolim: "hovli", from: period.fromStr, to: period.toStr, ...(id ? { wh: id } : {}) }).toString()}#hovli`;
   const chipHref = (k: string | null) => `/stock?${new URLSearchParams({ ...baseQ, ...(k ? { ombor: k } : {}) }).toString()}#hovli`;
   const chip = (href: string, on: boolean, label: string, v: number, common = false) => (
     <Link key={href} href={href} scroll={false}
@@ -98,7 +106,8 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
   const pickCell = (r: Row) => (dbKey !== null ? cellOf(r, dbKey) : r.total);
   const kpi = { in: sum((r) => pickCell(r).in), out: sum((r) => pickCell(r).out), close: sum((r) => pickCell(r).close) };
   const names = (f: (c: TurnCell) => number) => rows.filter((r) => Math.abs(f(pickCell(r))) > EPS).length;
-  const where = pick ? ` · ${colName.get(pick)}` : "";
+  const where = `${wh ? ` · ${wh.name}` : ""}${pick ? ` · ${colName.get(pick)}` : ""}`;
+  const jami = wh ? wh.name : "Butun sklad";
   const dayLabel = period.fromStr === period.toStr ? dateRu(period.from) : period.label;
   const concrete = [...s.concrete].sort((a, b) => (b.make?.canMake ?? -1) - (a.make?.canMake ?? -1));
   const groups = [...cols.map((c) => c.key), "__jami"];
@@ -136,7 +145,19 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
               </LinkButton>
             )}
           </div>
-          <StockPeriodBar base="/stock" period={period} hidden={{ bolim: "hovli", ...(pick ? { ombor: pick } : {}) }} />
+          <StockPeriodBar base="/stock" period={period} hidden={{ bolim: "hovli", ...(wh ? { wh: wh.id } : {}), ...(pick ? { ombor: pick } : {}) }} />
+          {/* Sklad: bittasi tanlansa boshqa skladdan TTN bilan kelgani — kirim, ketgani — chiqim */}
+          {warehouses.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="navigation" aria-label="Skladlar">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-slate-500"><Warehouse size={13} /> Sklad:</span>
+              {[null, ...warehouses].map((w) => (
+                <Link key={w?.id ?? "all"} href={whHref(w?.id ?? null)} scroll={false} prefetch={false}
+                  className={cn("inline-flex max-w-full items-center rounded-full border px-3 py-1 text-[12.5px] transition", (w?.id ?? null) === (wh?.id ?? null) ? "border-slate-900 bg-slate-900 font-semibold text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900")}>
+                  {w?.name ?? "Barcha skladlar"}
+                </Link>
+              ))}
+            </div>
+          )}
           {/* Ombor filtri: faqat bitta brigada ustunlari; raqam — davr oxiridagi qoldiq */}
           {t.columns.length > 1 && (
             <div className="flex flex-wrap items-center gap-1.5" role="navigation" aria-label="Brigada omborlari">
@@ -145,7 +166,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
               {t.columns.map((c) => chip(chipHref(urlKey(c.key)), pick === urlKey(c.key), c.name, t.rows.reduce((a, r) => a + cellOf(r, c.key).close, 0), c.owner === null))}
             </div>
           )}
-          <YardMovesHost load={yardMovesInfo} edit={editYardMoveAction} remove={deleteYardMoveAction} from={period.fromStr} to={period.toStr} periodLabel={`Davr: ${period.label}`} balanceLabel={`Qoldiq: ${dateRu(new Date(period.to.getTime() - 1))} holatiga — barcha harakatlar`}>
+          <YardMovesHost load={yardMovesInfo} edit={editYardMoveAction} remove={deleteYardMoveAction} from={period.fromStr} to={period.toStr} warehouseId={wh?.id} periodLabel={`Davr: ${period.label}`} balanceLabel={`Qoldiq: ${dateRu(new Date(period.to.getTime() - 1))} holatiga — barcha harakatlar`}>
           <Sheet lang="uz" maxHeight="75vh">
             <SheetHead>
               <tr>
@@ -155,7 +176,7 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                     {c.owner ? <Link href={`/oluvchi/b/${c.owner}`} className="hover:underline">{c.name}</Link> : c.name}
                   </SheetTh>
                 ))}
-                <SheetTh colSpan={3} tone="gray" title="Butun sklad: brigadalar va umumiy hovli. Ko'chirish jamiga ta'sir qilmaydi">Jami</SheetTh>
+                <SheetTh colSpan={3} tone="gray" title={wh ? `${wh.name}: brigadalar va umumiy hovli` : "Barcha skladlar: brigadalar va umumiy hovli. Ko'chirish jamiga ta'sir qilmaydi"}>Jami</SheetTh>
                 {now && <SheetTh colSpan={2} tone="gray" title="Zayavkalarga band qilingani va erkin qismi — hozirgi holat">Hozir</SheetTh>}
               </tr>
               <tr>
@@ -189,9 +210,9 @@ export async function YardStatus({ ombor, period, canDistribute = false }: {
                         <SheetTd key={`${c.key}-q`} right tone="gray" className={cn("font-semibold", x.close < -EPS ? "text-red-600" : "text-slate-900")}><Cell productId={r.productId} owner={c.key} dir="all" v={x.close} title={`${c.name}: qoldiq — barcha harakatlar (bosing)`} /></SheetTd>,
                       ];
                     })}
-                    <SheetTd right tone="green" strong><Cell productId={r.productId} owner="*" dir="in" v={r.total.in} title="Butun sklad: kirim — kim, qachon (bosing)" /></SheetTd>
-                    <SheetTd right tone="red" strong><Cell productId={r.productId} owner="*" dir="out" v={r.total.out} title="Butun sklad: chiqim — kim, qachon (bosing)" /></SheetTd>
-                    <SheetTd right className={cn("font-bold", r.total.close > EPS ? "bg-emerald-100 text-emerald-900" : r.total.close < -EPS ? "bg-red-100 text-red-700" : "text-slate-400")}>{Math.abs(r.total.close) > EPS ? <Cell productId={r.productId} owner="*" dir="all" v={r.total.close} title="Butun sklad: barcha harakatlar (bosing)" /> : qty(r.total.close)}</SheetTd>
+                    <SheetTd right tone="green" strong><Cell productId={r.productId} owner="*" dir="in" v={r.total.in} title={`${jami}: kirim — kim, qachon (bosing)`} /></SheetTd>
+                    <SheetTd right tone="red" strong><Cell productId={r.productId} owner="*" dir="out" v={r.total.out} title={`${jami}: chiqim — kim, qachon (bosing)`} /></SheetTd>
+                    <SheetTd right className={cn("font-bold", r.total.close > EPS ? "bg-emerald-100 text-emerald-900" : r.total.close < -EPS ? "bg-red-100 text-red-700" : "text-slate-400")}>{Math.abs(r.total.close) > EPS ? <Cell productId={r.productId} owner="*" dir="all" v={r.total.close} title={`${jami}: barcha harakatlar (bosing)`} /> : qty(r.total.close)}</SheetTd>
                     {now && <SheetTd right className="font-semibold text-blue-700">{n(band)}</SheetTd>}
                     {now && <SheetTd right className={cn("font-semibold", free < -EPS ? "text-red-600" : "text-emerald-700")}>
                       {free < -EPS ? <span title="Band qilingani hovlidagidan ko'p — yetishmaydi">{qty(free)}</span> : n(free)}

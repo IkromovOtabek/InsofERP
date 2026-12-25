@@ -10,6 +10,9 @@ import { customerNameKey } from "@/lib/customer-name";
 import { isConcreteLoad, productNameKey } from "@/lib/product-name";
 import { activeBrus } from "@/lib/brigades";
 import { dateTime, fmtNum } from "@/lib/format";
+import { dropWaybillLedgerTx, syncWaybillLedgerTx } from "@/lib/logistics-entry";
+import { defaultWarehouse } from "@/lib/warehouse";
+import { WaybillTransferError, reverseTransferTx, transferLines, writeTransferTx } from "@/lib/waybill-transfer";
 
 /**
  * Logistika → TTN (transport yuk xati), 2026-12-01. «Insof — Sotuv» Google jadvalining «Yuk xati» varag'i o'rnida:
@@ -23,6 +26,9 @@ import { dateTime, fmtNum } from "@/lib/format";
  * Reys (Trip) ochilmaydi — «yuklandi / yo'lga chiqdi» bosqichlari yo'q. Zayavka tanlansa faqat to'ldirish va bog'lash uchun,
  * zayavka holati o'zgarmaydi (zayavkaning o'zi realizatsiyaga ikkinchi marta tushmasin).
  * «Tahrirga qaytarish» va «Bekor qilish» realizatsiya qatorlarini o'chiradi (sklad, Hisob varag'i ham qaytadi).
+ *
+ * «Skladga» turi (`toWarehouseId`): yuk o'z skladimizga boradi — sotuv emas. Zayavka, narx va dostavka yo'q; yozilganda bir skladdan
+ * chiqib ikkinchisiga kiradi (`lib/waybill-transfer.ts`), reys Hisob varag'iga kirimsiz tushadi.
  */
 
 export const WAYBILL_STATUS: Record<string, { label: string; tone: "gray" | "green" | "red" }> = {
@@ -30,6 +36,10 @@ export const WAYBILL_STATUS: Record<string, { label: string; tone: "gray" | "gre
   POSTED: { label: "Realizatsiyada", tone: "green" },
   CANCELLED: { label: "Bekor qilingan", tone: "red" },
 };
+
+/** Holat yorlig'i: skladlararo yuk xati «Realizatsiyada» emas. */
+export const waybillStatus = (w: { status: string; toWarehouseId: string | null }) =>
+  (w.toWarehouseId && w.status === "POSTED" ? { label: "Skladga ko'chirildi", tone: "green" as const } : WAYBILL_STATUS[w.status]!);
 
 export const MAX_LINES = 20;
 
@@ -54,6 +64,8 @@ export const waybillSchema = z.object({
   customerName: z.string().trim().min(2, "«Kimga» ni yozing").max(200).transform((v) => v.replace(/\s+/g, " ")),
   refName: text(200),
   loadPlace: text(60),
+  fromWarehouseId: z.string().trim().max(40).optional().transform((v) => v || null),
+  toWarehouseId: z.string().trim().max(40).optional().transform((v) => v || null),
   destination: text(200),
   vehicle: text(40),
   driverId: z.string().trim().optional().transform((v) => v || null),
@@ -121,7 +133,7 @@ async function noTaken(tx: Prisma.TransactionClient, no: string, exceptId: strin
 
 const headerData = (d: WaybillInput) => ({
   no: d.no, date: d.date!, orderId: d.orderId, customerName: d.customerName, refName: d.refName, loadPlace: d.loadPlace,
-  destination: d.destination, vehicle: d.vehicle, driverId: d.driverId, driverName: d.driverName, payGroup: d.payGroup, seller: d.seller, delivery: d.delivery, note: d.note,
+  fromWarehouseId: d.fromWarehouseId, toWarehouseId: d.toWarehouseId, destination: d.destination, vehicle: d.vehicle, driverId: d.driverId, driverName: d.driverName, payGroup: d.payGroup, seller: d.seller, delivery: d.delivery, note: d.note,
 });
 const lineData = (d: WaybillInput) => d.lines.map((l, i) => ({ pos: i + 1, productName: l.productName, unit: l.unit, qty: r3(l.qty), price: r3(l.price ?? 0), note: l.note }));
 
@@ -133,16 +145,30 @@ async function checkLoadPlace(place: string | null, lines: { productName: string
 }
 
 /** Yangi yuk xati yoki qoralamani saqlash. Yozilgan (POSTED) yuk xati avval «Tahrirga qaytarish» bilan ochiladi. */
-export async function saveWaybill(id: string | null, d: WaybillInput, userId: string): Promise<Result> {
+export async function saveWaybill(id: string | null, input: WaybillInput, userId: string): Promise<Result> {
+  let d = input;
   if (d.date!.getTime() > Date.now() + 86_400_000) return { error: "Sana kelajakda bo'lmasin" };
   // Yangi yuk xati faqat zayavka asosida (2026-12-14): qoldiq va realizatsiya zayavkaga bog'lansin. Eski zayavkasiz qoralamalar tahrirlanaveradi
-  if (!id && !d.orderId) return { error: "Zayavkani tanlang" };
+  if (!id && !d.orderId && !d.toWarehouseId) return { error: "Zayavkani tanlang" };
+  if (d.fromWarehouseId || d.toWarehouseId) {
+    const ids = [d.fromWarehouseId, d.toWarehouseId].filter((x): x is string => !!x);
+    const whs = await db.warehouse.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true, name: true } });
+    if (whs.length !== new Set(ids).size) return { error: "Sklad topilmadi yoki yopilgan" };
+    if (d.toWarehouseId) {
+      const from = d.fromWarehouseId ?? (await defaultWarehouse())?.id ?? null;
+      if (from === d.toWarehouseId) return { error: "Yuk chiqadigan va boradigan sklad bir xil — boshqasini tanlang" };
+      // Sotuv emas: zayavka, narx va dostavka yozilmaydi — «Kimga» da skladning nomi turadi
+      const name = whs.find((w) => w.id === d.toWarehouseId)!.name;
+      d = { ...d, fromWarehouseId: from, orderId: null, customerName: name, refName: null, delivery: 0, lines: d.lines.map((l) => ({ ...l, price: 0 })) };
+      try { await transferLines(d.lines); } catch (e) { if (e instanceof WaybillTransferError) return { error: e.message }; throw e; }
+    }
+  }
   if (d.orderId && !(await db.order.findFirst({ where: { id: d.orderId, kind: "SALE" }, select: { id: true } }))) return { error: "Zayavka topilmadi" };
   if (!id && d.clientToken) {
     const dup = await db.waybill.findUnique({ where: { clientToken: d.clientToken }, select: { id: true } });
     if (dup) return { ok: true, id: dup.id };
   }
-  const loadError = await checkLoadPlace(d.loadPlace, d.lines);
+  const loadError = d.toWarehouseId ? null : await checkLoadPlace(d.loadPlace, d.lines);
   if (loadError) return { error: loadError };
   try {
     return await db.$transaction(async (tx) => {
@@ -159,6 +185,8 @@ export async function saveWaybill(id: string | null, d: WaybillInput, userId: st
       if (before.status !== "DRAFT") return { error: "Realizatsiyaga yozilgan yuk xati — avval «Tahrirga qaytarish»" };
       const u = await tx.waybill.updateMany({ where: { id, status: "DRAFT", updatedAt: before.updatedAt }, data: headerData(d) });
       if (u.count !== 1) return { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
+      // Skladga yozilgan yuk xati sotuvga aylandi — eski reys qatori yopiladi, yangisi realizatsiyadan ochiladi
+      if (before.toWarehouseId && !d.toWarehouseId) await dropWaybillLedgerTx(tx, id, `TTN №${before.no} sotuvga o'zgartirildi`, userId);
       await tx.waybillLine.deleteMany({ where: { waybillId: id } });
       await tx.waybillLine.createMany({ data: lineData(d).map((l) => ({ ...l, waybillId: id })) });
       const after = await tx.waybill.findUnique({ where: { id }, include: { lines: true } });
@@ -184,11 +212,13 @@ export async function postWaybill(id: string, userId: string): Promise<Result> {
   if (w.status === "POSTED") return { ok: true, id };
   if (w.status !== "DRAFT") return { error: "Bekor qilingan yuk xati" };
   if (!w.lines.length) return { error: "Yuk qatorlari yo'q" };
+  if (w.toWarehouseId) return postTransfer(w, userId);
   // Dostavka butun yuk xatiga bitta — birinchi qatorga yoziladi (Hisob varag'ida TTN bo'yicha yig'iladi, ikki marta sanalmaydi)
   const inputs: EntryInput[] = w.lines.map((l, n) => ({
     date: w.date, payGroup: w.payGroup as EntryInput["payGroup"], seller: w.seller, customerName: w.customerName, productName: l.productName,
     groupName: null, unit: l.unit, ttn: w.no, vehicle: w.vehicle, qty: Number(l.qty), price: Number(l.price), delivery: n === 0 ? Number(w.delivery) : 0,
     loadPlace: w.loadPlace, destination: w.destination, note: [l.note, w.note].filter(Boolean).join(" · ") || null, refName: w.refName, clientToken: null,
+    warehouseId: w.fromWarehouseId,
   }));
   const prep = await prepareEntries(inputs);
   if ("error" in prep) return { error: prep.error };
@@ -210,6 +240,29 @@ export async function postWaybill(id: string, userId: string): Promise<Result> {
   return { ok: true, id, warn: saleWarnText(r) };
 }
 
+/** «Skladga ko'chirish»: bir skladdan chiqim, ikkinchisiga kirim va Hisob varag'iga reys. Holat shartli — ikki marta yozilmaydi. */
+async function postTransfer(w: Prisma.WaybillGetPayload<{ include: { lines: true } }>, userId: string): Promise<Result> {
+  const whs = await db.warehouse.findMany({ where: { id: { in: [w.fromWarehouseId, w.toWarehouseId].filter((x): x is string => !!x) }, isActive: true }, select: { id: true, name: true } });
+  const from = whs.find((x) => x.id === w.fromWarehouseId), to = whs.find((x) => x.id === w.toWarehouseId);
+  if (!from || !to || from.id === to.id) return { error: "Yuk chiqadigan yoki boradigan sklad topilmadi" };
+  try {
+    const lines = await transferLines(w.lines.map((l) => ({ productName: l.productName, qty: Number(l.qty) })));
+    const ok = await db.$transaction(async (tx) => {
+      const u = await tx.waybill.updateMany({ where: { id: w.id, status: "DRAFT", updatedAt: w.updatedAt }, data: { status: "POSTED", postedAt: new Date(), postedById: userId } });
+      if (u.count !== 1) return false;
+      await writeTransferTx(tx, { id: w.id, no: w.no, date: w.date, from, to }, lines, userId);
+      const cargo = lines.map((l) => `${l.name} · ${fmtNum(l.qty, 3)} ${l.unit}`).join("; ");
+      await syncWaybillLedgerTx(tx, { id: w.id, no: w.no, date: w.date, vehicle: w.vehicle, driverId: w.driverId, loadPlace: w.loadPlace, destination: w.destination, cargo, from: from.name, to: to.name }, userId);
+      await audit(tx, userId, "STATUS_CHANGE", "Waybill", w.id, { status: "DRAFT" }, { status: "POSTED", transfer: { from: from.id, to: to.id } });
+      return true;
+    });
+    return ok ? { ok: true, id: w.id } : { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
+  } catch (e) {
+    if (e instanceof WaybillTransferError) return { error: e.message };
+    throw e;
+  }
+}
+
 /** Yozilgan yuk xatini qaytarish: realizatsiya qatorlari o'chadi; `cancel` — bekor, aks holda qoralamaga (tahrir uchun). */
 export async function unpostWaybill(id: string, reason: string, userId: string, cancel: boolean): Promise<Result> {
   const why = reason.trim().slice(0, 300);
@@ -218,19 +271,26 @@ export async function unpostWaybill(id: string, reason: string, userId: string, 
   if (!w) return { error: "Yuk xati topilmadi" };
   if (w.status === "CANCELLED") return { error: "Allaqachon bekor qilingan" };
   if (!cancel && w.status === "DRAFT") return { ok: true, id };
-  const ok = await db.$transaction(async (tx) => {
+  const undo = async (tx: Prisma.TransactionClient) => {
     const now = new Date();
     const data = cancel
       ? { status: "CANCELLED" as const, cancelledAt: now, cancelledById: userId, cancelReason: why }
       : { status: "DRAFT" as const, postedAt: null, postedById: null };
     const u = await tx.waybill.updateMany({ where: { id, status: w.status, updatedAt: w.updatedAt }, data });
     if (u.count !== 1) return false;
+    if (w.toWarehouseId) {
+      if (w.status === "POSTED") await reverseTransferTx(tx, w, userId);
+      // Tahrirga qaytarilganda reys qatori qoladi (km va haq yo'qolmasin) — qayta yozilganda yangilanadi
+      if (cancel) await dropWaybillLedgerTx(tx, id, `TTN №${w.no} bekor: ${why}`, userId);
+    }
     const ids = w.lines.map((l) => l.realizationEntryId).filter((x): x is string => !!x);
     await removeEntriesTx(tx, ids, cancel ? `TTN №${w.no} bekor: ${why}` : `TTN №${w.no} tahrirga qaytarildi`, userId);
     await tx.waybillLine.updateMany({ where: { waybillId: id }, data: { realizationEntryId: null } });
     await audit(tx, userId, "STATUS_CHANGE", "Waybill", id, { status: w.status }, { status: data.status, reason: why || undefined, removedEntries: ids });
     return true;
-  });
+  };
+  let ok: boolean;
+  try { ok = await db.$transaction(undo); } catch (e) { if (e instanceof WaybillTransferError) return { error: e.message }; throw e; }
   return ok ? { ok: true, id } : { error: "Yuk xati shu payt o'zgardi — sahifani yangilang" };
 }
 

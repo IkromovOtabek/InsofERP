@@ -30,7 +30,7 @@ export async function saveWaybillAction(id: string | null, _prev: ActionState, f
   refresh();
   if ("error" in p) {
     if (!id) redirect(`/logistika/ttn/${saved.id}?xato=${encodeURIComponent(p.error)}`);
-    return { error: `Saqlandi, lekin realizatsiyaga yozilmadi: ${p.error}` };
+    return { error: `Saqlandi, lekin ${r.data.toWarehouseId ? "skladga ko'chirilmadi" : "realizatsiyaga yozilmadi"}: ${p.error}` };
   }
   redirect(`/logistika/ttn/${saved.id}?yozildi=1`);
 }
@@ -48,7 +48,7 @@ async function unpost(id: string, reason: string, cancel: boolean): Promise<Acti
   const r = await unpostWaybill(id, String(reason ?? ""), s.userId, cancel);
   if ("error" in r) return { error: r.error };
   refresh();
-  return { ok: true, note: cancel ? "Bekor qilindi" : "Tahrirga qaytarildi — realizatsiya qatorlari olib tashlandi" };
+  return { ok: true, note: cancel ? "Bekor qilindi" : "Tahrirga qaytarildi" };
 }
 
 /** Bekor qilish — realizatsiya qatorlari o'chadi, yuk xati «Bekor» bo'lib qoladi (sabab bilan). */

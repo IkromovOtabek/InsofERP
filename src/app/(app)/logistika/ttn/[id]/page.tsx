@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { dateTime, isoDate } from "@/lib/format";
-import { WAYBILL_STATUS } from "@/lib/waybill";
+import { waybillStatus } from "@/lib/waybill";
 import { Badge, Callout, LinkButton, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
 import { TtnForm } from "../ttn-form";
@@ -28,7 +28,7 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
     const o = await db.order.findUnique({ where: { id: w.orderId }, select: { orderNo: true, deliveryDate: true, deliveryTime: true, customer: { select: { name: true } } } });
     if (o) options.orders.unshift({ id: w.orderId, customerName: o.customer.name, orderNo: o.orderNo, date: isoDate(o.deliveryDate), time: o.deliveryTime ?? "", restText: "", restShort: "", destination: "", payGroup: w.payGroup, loadPlace: w.loadPlace ?? "", lines: [] });
   }
-  const st = WAYBILL_STATUS[w.status]!;
+  const st = waybillStatus(w);
   const users = await db.user.findMany({ where: { id: { in: [w.createdById, w.postedById, w.cancelledById].filter((x): x is string => !!x) } }, select: { id: true, fullName: true } });
   const who = (uid: string | null) => users.find((u) => u.id === uid)?.fullName ?? "—";
   const draft = w.status === "DRAFT";
@@ -43,28 +43,28 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
             {rest?.hasRest && w.orderId && <OrderRestButton orderId={w.orderId} restText={rest.restText} />}
             {w.status !== "CANCELLED" && <LinkButton variant={w.status === "POSTED" ? "primary" : "secondary"} href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton>}
             {can && draft && w.lines.length > 0 && (
-              <ConfirmButton action={postWaybillAction.bind(null, w.id)} question="Saqlangan qatorlar realizatsiyaga yozilsinmi?" icon={<Send size={16} />} label="Realizatsiyaga yozish" />
+              <ConfirmButton action={postWaybillAction.bind(null, w.id)} question={w.toWarehouseId ? `Saqlangan yuk «${w.customerName}» skladiga ko'chirilsinmi?` : "Saqlangan qatorlar realizatsiyaga yozilsinmi?"} icon={<Send size={16} />} label={w.toWarehouseId ? "Skladga ko'chirish" : "Realizatsiyaga yozish"} />
             )}
             {can && w.status === "POSTED" && (
-              <ConfirmButton action={reopenWaybillAction.bind(null, w.id)} question="Realizatsiya qatorlari o'chadi (sklad va Hisob varag'i ham qaytadi), yuk xati qoralamaga qaytadi. Davom etilsinmi?" label="Tahrirga qaytarish" okText="Qaytarildi" />
+              <ConfirmButton action={reopenWaybillAction.bind(null, w.id)} question={w.toWarehouseId ? "Yuk chiqqan skladiga qaytadi, yuk xati qoralama bo'ladi. Haydovchi reysi va haqi joyida qoladi. Davom etilsinmi?" : "Realizatsiya qatorlari o'chadi (sklad va Hisob varag'i ham qaytadi), yuk xati qoralamaga qaytadi. Davom etilsinmi?"} label="Tahrirga qaytarish" okText="Qaytarildi" />
             )}
             {can && w.status !== "CANCELLED" && (
               <ConfirmButton action={cancelWaybillAction.bind(null, w.id)} reason="required" question="Yuk xatini bekor qilish sababi?" label="Bekor qilish" okText="Bekor qilindi" />
             )}
           </div>
         } />
-      {xato && <Callout tone="danger" title="Realizatsiyaga yozilmadi">{xato}</Callout>}
+      {xato && <Callout tone="danger" title={w.toWarehouseId ? "Skladga ko'chirilmadi" : "Realizatsiyaga yozilmadi"}>{xato}</Callout>}
       {w.status === "POSTED" && (
-        <Callout tone="success" title={yozildi ? "Saqlandi va realizatsiyaga yozildi" : undefined}>
+        <Callout tone="success" title={yozildi ? (w.toWarehouseId ? "Saqlandi va skladga ko'chirildi" : "Saqlandi va realizatsiyaga yozildi") : undefined}>
           {yozildi && <div className="mb-2"><LinkButton href={`/logistika/ttn/${w.id}/print`}><Printer size={16} /> Chop etish</LinkButton></div>}
-          Realizatsiyaga yozilgan: {dateTime(w.postedAt!)}, {who(w.postedById)}.{" "}
-          <Link className="font-medium underline" href={`/sales/realizatsiya?from=${isoDate(w.date)}&to=${isoDate(w.date)}&q=${encodeURIComponent(w.no)}`}>Realizatsiyada ko&apos;rish</Link>
+          {w.toWarehouseId ? <>«{w.customerName}» skladiga ko&apos;chirilgan</> : "Realizatsiyaga yozilgan"}: {dateTime(w.postedAt!)}, {who(w.postedById)}.{" "}
+          {w.toWarehouseId ? <Link className="font-medium underline" href={`/stock?bolim=hovli&wh=${w.toWarehouseId}#hovli`}>Hovlida ko&apos;rish</Link> : <Link className="font-medium underline" href={`/sales/realizatsiya?from=${isoDate(w.date)}&to=${isoDate(w.date)}&q=${encodeURIComponent(w.no)}`}>Realizatsiyada ko&apos;rish</Link>}
         </Callout>
       )}
       {w.status === "CANCELLED" && <Callout tone="danger">Bekor qilingan: {dateTime(w.cancelledAt!)}, {who(w.cancelledById)} — {w.cancelReason}</Callout>}
       <TtnForm id={w.id} options={options} readOnly={!can || !draft} initial={{
         no: w.no, date: isoDate(w.date), orderId: w.orderId ?? "", customerName: w.customerName, refName: w.refName ?? "", loadPlace: w.loadPlace ?? "",
-        destination: w.destination ?? "", vehicle: w.vehicle ?? "", driverId: w.driverId ?? "", driverName: w.driverName ?? "", payGroup: w.payGroup,
+        fromWarehouseId: w.fromWarehouseId ?? "", toWarehouseId: w.toWarehouseId ?? "", destination: w.destination ?? "", vehicle: w.vehicle ?? "", driverId: w.driverId ?? "", driverName: w.driverName ?? "", payGroup: w.payGroup,
         seller: w.seller ?? "", delivery: Number(w.delivery) ? String(Number(w.delivery)) : "", note: w.note ?? "",
         lines: w.lines.map((l) => ({ productName: l.productName, unit: l.unit, qty: String(Number(l.qty)), price: String(Number(l.price)), note: l.note ?? "" })),
       }} />

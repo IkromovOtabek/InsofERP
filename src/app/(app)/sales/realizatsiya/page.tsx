@@ -102,7 +102,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
       pay: r.pay, seller: r.seller, customer: r.customer, typedName: r.typedName || undefined, product: r.product, group: r.group,
       ttn: r.ttn, tripTtn: r.tripTtn || undefined, vehicle: r.vehicle, unitKey: r.unitKey, unit: r.unit,
       qty: r.qty, price: r.price, delivery: r.delivery, net: r.net, vat: r.vat, total: r.total,
-      loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName,
+      loadPlace: r.loadPlace, destination: r.destination, note: r.note, refName: r.refName, warehouseId: r.warehouseId ?? undefined,
       orderId: r.orderId ?? undefined, tripId: r.tripId ?? undefined, line: r.line ?? undefined,
       filled: r.filled ?? undefined, suggest: (canAuto && r.suggest) || undefined, orig: Object.keys(r.orig).length ? r.orig : undefined,
     };

@@ -2375,6 +2375,8 @@ model LogisticsEntry {
   revenue            Decimal?           @db.Decimal(18, 2) // kirim (daromad)
   /// Realizatsiyadagi qo'lda (reyssiz) qatordan avtomatik yaratilgan qator — `RealizationEntry.id` (2026-11-26)
   realizationEntryId String?            @unique
+  /// Skladlararo TTN'dan avtomatik yaratilgan qator — `Waybill.id` (sotuv emas, kirimsiz)
+  waybillId          String?            @unique
   note               String
   mechanicRequestId  String?            @unique // naqd haq kassaga o'tgan so'rov
   /// Oylik haq Logistika moliyadan to'langan bo'lsa — shu yozuv; zavod vedomostiga tushmaydi
@@ -2479,6 +2481,8 @@ model RealizationEntry {
   delivery      Decimal   @default(0) @db.Decimal(18, 3)
   vat           Decimal   @default(0) @db.Decimal(18, 3) // perechisleniyeda 12% (miqdor × narx dan)
   loadPlace     String? // ortilgan joy: BSU-1, Sklad-2…
+  /// Dona mahsulot qaysi skladdan chiqadi (`Warehouse.id`); bo'sh — asosiy sklad
+  warehouseId   String?
   destination   String? // boradigan manzil
   note          String?
   refName       String? // xaridor (spravka nomi)
@@ -5891,6 +5895,10 @@ model Waybill {
   customerName  String // Kimga
   refName       String? // Mijoz (spravka nomi)
   loadPlace     String? // Ortish joyi
+  /// Yuk qaysi skladdan chiqadi (`Warehouse.id`); bo'sh — asosiy sklad
+  fromWarehouseId String?
+  /// To'ldirilgan bo'lsa — sotuv emas, skladlararo ko'chirish: yuk shu skladga kiradi (`lib/waybill-transfer.ts`)
+  toWarehouseId   String?
   destination   String? // Tushirish joyi
   vehicle       String? // Avtomashina raqami
   driverId      String?

@@ -459,7 +459,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       {holdings && !bolim && <div className="mb-4"><HoldingsPanel holdings={holdings} collapsible /></div>}
       {/* Xomashyo holati (yetadi / zayavkalarga kerak) va hovli — har biri o'z oynasida (tepadagi tugmalar); asosiy oynada — xomashyo qoldiqlari */}
       {tab === "balance" && bolim === "holat" && <RawStockStatus />}
-      {tab === "balance" && bolim === "hovli" && <YardStatus ombor={sp.ombor} period={period} canDistribute={canDo(s, "stock", "products")} />}
+      {tab === "balance" && bolim === "hovli" && <YardStatus ombor={sp.ombor} sklad={sp.wh} period={period} canDistribute={canDo(s, "stock", "products")} />}
       {tab === "balance" && (!bolim || bolim === "xomashyo") && (
         <div id="xomashyo" className="scroll-mt-20 space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3">

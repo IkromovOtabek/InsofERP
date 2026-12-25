@@ -3,6 +3,7 @@ import { db } from "./db";
 import { MANUAL_OUTPUT_REF } from "./product-stock";
 import { STOCK_EPS } from "./stock-lock";
 import { brigadeLabel } from "./issue-target";
+import { WB_IN_REF } from "./waybill-ref";
 
 /**
  * Sklad → Tayyor mahsulot qo'shish → «Excel ko'rinish»: «Realizatsiya 2026» kitobining «Mahsulot 12» varag'i kabi oy matritsasi.
@@ -24,12 +25,17 @@ export type YardMonthBlock = { brigadeId: string | null; name: string; rows: Yar
 /**
  * Kirim («Ishlab ch.») qoidasi bitta joyda — Excel ko'rinish, Hovli jadvali (`ownerTurnover`) va uning oynasi (`yardMoves`) uchun:
  * topshiriqdan chiqqani (teskarisi ham — ayiriladi) va brigadaga qo'lda qo'shilgani. Qolgan hamma harakat — Chiqim (netto).
+ * `oneWarehouse` — bitta sklad ko'rilyapti: TTN bilan boshqa skladdan kelgan yuk (qaytarilgani ayirilib) ham Kirim. Barcha
+ * skladlar birga ko'rilganda ko'chirish kirim emas — ikki tomoni bir-birini yopadi.
  */
-export const madeWhere = (): Prisma.StockMoveWhereInput =>
-  ({ OR: [{ type: "PRODUCTION_OUTPUT" }, { type: "ADJUSTMENT", refId: MANUAL_OUTPUT_REF, qty: { gt: 0 } }] });
+export const madeWhere = (oneWarehouse = false): Prisma.StockMoveWhereInput =>
+  ({ OR: [{ type: "PRODUCTION_OUTPUT" }, { type: "ADJUSTMENT", refId: MANUAL_OUTPUT_REF, qty: { gt: 0 } }, ...(oneWarehouse ? [{ type: "TRANSFER" as const, refType: WB_IN_REF }] : [])] });
 /** `madeWhere` ning teskarisi. `NOT` emas: refId bo'sh (NULL) yozuvlar SQL'da tushib qolardi */
-export const notMadeWhere = (): Prisma.StockMoveWhereInput =>
-  ({ type: { not: "PRODUCTION_OUTPUT" }, OR: [{ type: { not: "ADJUSTMENT" } }, { refId: null }, { refId: { not: MANUAL_OUTPUT_REF } }, { qty: { lte: 0 } }] });
+export const notMadeWhere = (oneWarehouse = false): Prisma.StockMoveWhereInput =>
+  ({
+    type: { not: "PRODUCTION_OUTPUT" }, OR: [{ type: { not: "ADJUSTMENT" } }, { refId: null }, { refId: { not: MANUAL_OUTPUT_REF } }, { qty: { lte: 0 } }],
+    ...(oneWarehouse ? { AND: [{ OR: [{ type: { not: "TRANSFER" as const } }, { refType: null }, { refType: { not: WB_IN_REF } }] }] } : {}),
+  });
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -76,7 +82,7 @@ export async function yardMonth(ym: string, warehouseId: string, costs?: Map<str
     const c = r.days[mv.date.getDate() - 1];
     if (!c) continue;
     // Topshiriq qaydi bekor qilinsa teskari PRODUCTION_OUTPUT (manfiy) shu kunga yoziladi — chiqim emas, ishlab chiqarilgandan ayiriladi
-    const made = mv.type === "PRODUCTION_OUTPUT" || (q > 0 && mv.type === "ADJUSTMENT" && mv.refId === MANUAL_OUTPUT_REF);
+    const made = mv.type === "PRODUCTION_OUTPUT" || (mv.type === "TRANSFER" && mv.refType === WB_IN_REF) || (q > 0 && mv.type === "ADJUSTMENT" && mv.refId === MANUAL_OUTPUT_REF);
     if (made) c.in = r3(c.in + q);
     else c.out = r3(c.out - q);
     if (mv.refType === "ProductDefect") c.brak = r3(c.brak - q);

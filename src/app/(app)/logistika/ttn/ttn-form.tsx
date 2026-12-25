@@ -12,13 +12,15 @@ import { cn } from "@/lib/utils";
 
 export type TtnLine = { productName: string; unit: string; qty: string; price: string; note: string };
 export type TtnValues = {
-  no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; destination: string;
+  no: string; date: string; orderId: string; customerName: string; refName: string; loadPlace: string; fromWarehouseId: string; toWarehouseId: string; destination: string;
   vehicle: string; driverId: string; driverName: string; payGroup: string; seller: string; delivery: string; note: string; lines: TtnLine[];
 };
 export type TtnOrder = { id: string; customerName: string; /** Faqat qidiruv va tartib uchun — ekranda sana va vaqt turadi */ orderNo: string; date: string; time: string; /** Xuddi shunday ikkinchi zayavka bo'lsa — ochilgan vaqti */ opened?: string; restText: string; /** Faqat qoldiq: «10 m³ · 4 dona» */ restShort: string; destination: string; payGroup: string; /** Zayavkadagi ortish joyi: BRU yoki brigada nomi */ loadPlace: string; lines: TtnLine[] };
 export type TtnOptions = {
   customers: string[]; products: { name: string; unit: string; price: number; group: string }[]; sellers: string[]; vehicles: string[]; loadPlaces: string[]; bruNames: string[]; destinations: string[];
   drivers: { id: string; name: string; plate: string | null }[]; pays: { key: string; label: string }[]; orders: TtnOrder[];
+  /** Faol skladlar, asosiysi birinchi */
+  warehouses: { id: string; name: string }[];
 };
 
 const EMPTY_LINE: TtnLine = { productName: "", unit: "dona", qty: "", price: "", note: "" };
@@ -50,12 +52,29 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
   const set = <K extends keyof TtnValues>(k: K, val: TtnValues[K]) => setV((p) => ({ ...p, [k]: val }));
   const setLine = (i: number, patch: Partial<TtnLine>) => setV((p) => ({ ...p, lines: p.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
 
+  // «Skladga» — yuk o'z skladimizga: zayavka va narx yo'q, sotuv yozilmaydi
+  const toSklad = !!v.toWarehouseId;
+  const mainWh = options.warehouses[0]?.id ?? "";
+  const whName = (id: string) => options.warehouses.find((w) => w.id === id)?.name ?? "";
+  const fromWh = v.fromWarehouseId || mainWh;
+  const setKind = (sklad: boolean) => setV((p) => {
+    if (sklad === !!p.toWarehouseId) return p;
+    if (!sklad) return { ...p, toWarehouseId: "", customerName: "", destination: "" };
+    const to = options.warehouses.find((w) => w.id !== (p.fromWarehouseId || mainWh))!;
+    // Zayavkadan tushgan qatorlar sotuvniki — skladga yozishda bo'sh blankadan boshlanadi
+    return { ...p, toWarehouseId: to.id, orderId: "", customerName: to.name, refName: "", destination: to.name, loadPlace: "", delivery: "", ...(p.orderId ? { lines: pad([]) } : {}) };
+  });
+  const pickTo = (id: string) => setV((p) => ({
+    ...p, toWarehouseId: id, customerName: whName(id), destination: !p.destination.trim() || p.destination === whName(p.toWarehouseId) ? whName(id) : p.destination,
+    ...((p.fromWarehouseId || mainWh) === id ? { fromWarehouseId: options.warehouses.find((w) => w.id !== id)!.id } : {}),
+  }));
+
   const productOf = useMemo(() => new Map(options.products.map((p) => [p.name.toLowerCase(), p])), [options.products]);
   // «Kimga» bo'yicha — shu xaridorning har mahsulotga oxirgi narxi (realizatsiya va zayavkalardan, QQS'siz)
   const [last, setLast] = useState<{ name: string; prices: Record<string, { price: number; date: string }> } | null>(null);
   const custName = v.customerName.trim();
   useEffect(() => {
-    if (readOnly || custName.length < 2) return;
+    if (readOnly || toSklad || custName.length < 2) return;
     let live = true;
     const t = setTimeout(() => {
       void ttnLastPricesAction(custName).then((prices) => {
@@ -69,14 +88,14 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
       }).catch(() => {});
     }, 400);
     return () => { live = false; clearTimeout(t); };
-  }, [custName, readOnly]);
+  }, [custName, readOnly, toSklad]);
   const lastOf = (name: string) => (last && last.name === custName ? last.prices[productNameKey(name)] : undefined);
   /** Mahsulot tanlanganda narx: mijozning oxirgi narxi, bo'lmasa katalog narxi */
   const priceFor = (name: string) => { const lp = lastOf(name); const cat = productOf.get(name.trim().toLowerCase())?.price ?? 0; return lp ? lp.price : cat; };
   const vat = v.payGroup === "BANK" ? NDS_RATE : 0;
   const calc = v.lines.map((l) => { const sum = r3(toNum(l.qty) * toNum(l.price)); const t = r3(sum * vat); return { sum, vat: t, total: r3(sum + t) }; });
   const filled = v.lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0);
-  const concrete = !readOnly && filled.some((l) => isConcreteLoad(l.productName, productOf.get(l.productName.trim().toLowerCase())?.group));
+  const concrete = !readOnly && !toSklad && filled.some((l) => isConcreteLoad(l.productName, productOf.get(l.productName.trim().toLowerCase())?.group));
   const loadPlace = concrete && !options.bruNames.includes(v.loadPlace) ? "" : v.loadPlace;
   const units = [...new Set(filled.map((l) => l.unit))];
   /** Jami har birlik bo'yicha: «12 m³ · 30 dona» */
@@ -112,6 +131,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
     const { lines, ...head } = v;
     for (const [k, val] of Object.entries(head)) fd.set(k, val);
     fd.set("loadPlace", loadPlace);
+    if (options.warehouses.length > 1) fd.set("fromWarehouseId", fromWh);
     fd.set("lines", JSON.stringify(lines.filter((l) => l.productName.trim() || toNum(l.qty) > 0).map((l) => ({ ...l, qty: l.qty || "0", price: l.price || "0" }))));
     fd.set("intent", intent);
     if (token) fd.set("clientToken", token);
@@ -130,9 +150,17 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
       <datalist id="ttn-sellers">{options.sellers.map((x) => <option key={x} value={x} />)}</datalist>
 
       {/* Zayavka — majburiy (yangi TTN). Uzun ochiladigan ro'yxat o'rniga qidiruvli tanlagich: muddati o'tganlar yig'ilgan */}
-      <OrderPicker orders={options.orders} value={v.orderId} onPick={pickOrder} disabled={dis} required={!id} />
+      {options.warehouses.length > 1 && (
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Yuk kimga">
+          {[[false, "Mijozga"], [true, "Skladga"]].map(([k, label]) => (
+            <button key={String(k)} type="button" disabled={dis} aria-pressed={toSklad === k} onClick={() => setKind(k as boolean)}
+              className={cn("h-9 rounded-md px-4 text-sm font-semibold transition pointer-coarse:h-11", toSklad === k ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-900")}>{label}</button>
+          ))}
+        </div>
+      )}
+      {!toSklad && <OrderPicker orders={options.orders} value={v.orderId} onPick={pickOrder} disabled={dis} required={!id} />}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className={cn("grid gap-4", !toSklad && "xl:grid-cols-[minmax(0,1fr)_25rem]")}>
         {/* ── Chop etiladigan yuk xati ── */}
         <div className="space-y-4 rounded-(--radius-card) border border-slate-300 bg-white p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-200 pb-3">
@@ -141,7 +169,21 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
           </div>
           <div className="space-y-2">
             <Row label="Sana:"><input type="date" value={v.date} onChange={(e) => set("date", e.target.value)} disabled={dis} className={cn(cell, "w-44")} /></Row>
-            <Row label="Kimga:"><input list="ttn-customers" value={v.customerName} onChange={(e) => set("customerName", e.target.value)} disabled={dis} className={cell} /></Row>
+            <Row label="Kimga:">
+              {toSklad ? (
+                <Select value={v.toWarehouseId} onChange={(e) => pickTo(e.target.value)} disabled={dis} className={cell}>
+                  {options.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name} (sklad)</option>)}
+                </Select>
+              ) : <input list="ttn-customers" value={v.customerName} onChange={(e) => set("customerName", e.target.value)} disabled={dis} className={cell} />}
+            </Row>
+            {/* Beton skladdan chiqmaydi (BRU) — tanlov faqat dona yuk bo'lsa */}
+            {options.warehouses.length > 1 && !concrete && (
+              <Row label="Qaysi skladdan:">
+                <Select value={fromWh} onChange={(e) => set("fromWarehouseId", e.target.value)} disabled={dis} className={cell}>
+                  {options.warehouses.filter((w) => !toSklad || w.id !== v.toWarehouseId).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </Select>
+              </Row>
+            )}
             <Row label="Ortish joyi:">
               {concrete ? (
                 <Select required value={loadPlace} onChange={(e) => set("loadPlace", e.target.value)} disabled={dis} className={cell}>
@@ -216,7 +258,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
         </div>
 
         {/* ── Narxlar — chop etilmaydi, realizatsiyaga yoziladi ── */}
-        <div className="space-y-3 rounded-(--radius-card) border border-sky-200 bg-sky-50/60 p-4">
+        {!toSklad && <div className="space-y-3 rounded-(--radius-card) border border-sky-200 bg-sky-50/60 p-4">
           <div className="text-sm font-semibold text-sky-900">Narxlar — chop etilmaydi, realizatsiyaga yoziladi</div>
           <label className="block space-y-1 text-xs font-medium text-slate-600">
             To&apos;lov turi
@@ -280,12 +322,12 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
             Izoh (realizatsiyaga)
             <input value={v.note} onChange={(e) => set("note", e.target.value)} disabled={dis} className={cn(cell, "font-normal")} />
           </label>
-        </div>
+        </div>}
       </div>
 
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={submit("post")} disabled={pending}><Send size={16} /> Realizatsiyaga yozish</Button>
+          <Button onClick={submit("post")} disabled={pending}><Send size={16} /> {toSklad ? "Skladga ko'chirish" : "Realizatsiyaga yozish"}</Button>
           <Button variant="secondary" onClick={submit("save")} disabled={pending}>Qoralama saqlash</Button>
           <FormError error={state?.error} />
           <FormSuccess text={state?.ok ? state.note : undefined} />

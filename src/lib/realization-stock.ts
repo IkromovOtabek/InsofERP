@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma";
 import { lockStock, STOCK_EPS } from "@/lib/stock-lock";
-import { defaultWarehouse, pickProductWarehouse } from "@/lib/warehouse";
+import { defaultWarehouse } from "@/lib/warehouse";
 import { brigadeNames, ownerLabel, takeFromOwners } from "@/lib/brigade-products";
 import { autoBatchForSale } from "@/lib/production-batch";
 import { cancelBatchTx } from "@/lib/storno";
@@ -14,7 +14,7 @@ import { unitLabel } from "@/lib/unit";
  * «sotilgan beton ≠ ishlab chiqarilgan beton». Endi qator yozilgan/tahrirlangan/o'chirilgan tranzaksiyaning o'zida:
  *  · DONA mahsulot (plita, kolso, FBS… — m³ emas): skladdan jo'natma (SHIPMENT). Qoldiq yetmasa ham sotuv saqlanadi —
  *    ombor minusga tushadi, foydalanuvchiga ogohlantirish va direktorga xabar («ishlab chiqarilmagan yoki qayd qilinmagan»).
- *    Omborlar — `takeFromOwners` (umumiy hovli → brigadalar), sklad — qoldig'i yetadigani, bo'lmasa asosiy.
+ *    Omborlar — `takeFromOwners` (umumiy hovli → brigadalar), sklad — qatorda tanlangani, bo'lmasa asosiy.
  *  · BETON (m³): `CompanySettings.realizationAutoConsume` yoqilgan bo'lsa — retsept bo'yicha zames (xomashyo sarfi +
  *    beton kirimi, `autoBatchForSale`) va darhol jo'natma. Sukut — o'chiq: hozir xomashyo «Chiqim» bilan qo'lda chiqadi,
  *    ikkalasi bo'lsa sarf ikki marta yoziladi. Xomashyo yetmasa zames yozilmaydi — ogohlantirish.
@@ -30,7 +30,7 @@ const batchTag = (id: string) => `[rz:${id}]`;
 export type ShortSale = { product: string; unit: string; qty: number; have: number; customer: string };
 export type SaleSync = { short: ShortSale | null; warn: string | null };
 
-type EntryLike = { id: string; date: Date; productId: string | null; customerName: string; qty: Prisma.Decimal | number | string; ttn?: string | null };
+type EntryLike = { id: string; date: Date; productId: string | null; customerName: string; qty: Prisma.Decimal | number | string; ttn?: string | null; /** Tanlangan sklad; bo'sh — asosiy */ warehouseId: string | null };
 
 /** TTN solishtirish kaliti — Tahlil tushumidagi qoida (`bi/core.ts`): «N-2026-00161», «ТТН-161», «№161», «161» — bitta. */
 const ttnKey = (v: string | null | undefined) => (v ?? "").replace(/^.*-0*(?=\d)/, "").toLowerCase().replace(/[^0-9a-zа-яё]/g, "").replace(/^0+(?=\d)/, "");
@@ -68,7 +68,7 @@ export async function releaseRealizationForTrip(tx: Prisma.TransactionClient, tr
   // `tripShipped` oynasining teskarisi: reys qator sanasidan −1 … +2 kun ichida yuklangan
   const entries = await tx.realizationEntry.findMany({
     where: { cancelledAt: null, ttn: { not: null }, productId: { in: products }, date: { gt: new Date(t.loadedAt.getTime() - 2 * DAY), lte: new Date(t.loadedAt.getTime() + DAY) } },
-    select: { id: true, date: true, productId: true, customerName: true, qty: true, ttn: true },
+    select: { id: true, date: true, productId: true, customerName: true, qty: true, ttn: true, warehouseId: true },
   });
   let n = 0;
   for (const e of entries) {
@@ -93,7 +93,7 @@ export async function resyncRealizationByTtn(tx: Prisma.TransactionClient, ttns:
   const DAY = 86_400_000;
   const entries = await tx.realizationEntry.findMany({
     where: { cancelledAt: null, ttn: { not: null }, date: { gt: new Date(at.getTime() - 2 * DAY), lte: new Date(at.getTime() + DAY) } },
-    select: { id: true, date: true, productId: true, customerName: true, qty: true, ttn: true },
+    select: { id: true, date: true, productId: true, customerName: true, qty: true, ttn: true, warehouseId: true },
   });
   let n = 0;
   for (const e of entries) {
@@ -169,8 +169,8 @@ export async function syncRealizationSale(tx: Prisma.TransactionClient, id: stri
 
 /** Dona mahsulot jo'natmasi: kerakli miqdorga farq bilan yetkaziladi. */
 async function syncPieces(tx: Prisma.TransactionClient, id: string, live: Group[], want: Want | null, entry: EntryLike | null, note: string, userId: string): Promise<ShortSale | null> {
-  const keep = !!want && live.every((g) => g.productId === want.productId && sameDay(g.date, want.date));
-  // Mahsulot yoki sana o'zgardi / qator o'chdi / endi kerak emas — avvalgi chiqim to'liq qaytariladi
+  const keep = !!want && live.every((g) => g.productId === want.productId && sameDay(g.date, want.date) && (!entry?.warehouseId || g.warehouseId === entry.warehouseId));
+  // Mahsulot, sana yoki sklad o'zgardi / qator o'chdi / endi kerak emas — avvalgi chiqim to'liq qaytariladi
   if (!keep) {
     for (const g of live) {
       await tx.stockMove.create({
@@ -198,16 +198,14 @@ async function syncPieces(tx: Prisma.TransactionClient, id: string, live: Group[
     return null;
   }
 
-  // Chiqim (yoki qo'shimcha chiqim): qoldig'i yetadigan sklad, bo'lmasa asosiy sklad — minusga tushadi, ogohlantirish
-  const wh = await pickProductWarehouse(tx, want.productId, delta);
-  let warehouseId: string;
-  let short: ShortSale | null = null;
-  if ("short" in wh) {
-    const def = await defaultWarehouse(tx);
-    if (!def) return null; // sklad ochilmagan — yozib bo'lmaydi (sotuv baribir saqlanadi)
-    warehouseId = def.id;
-    short = { product: want.name, unit: want.unit, qty: delta, have: r3(wh.total), customer: entry!.customerName };
-  } else warehouseId = wh.id;
+  // Chiqim (yoki qo'shimcha chiqim): tanlangan sklad, tanlanmagan bo'lsa asosiy. Yetmasa ham boshqa skladdan o'zicha olinmaydi
+  // (2026-12-25, ikkinchi sklad ochilgach: yuk qayerdan ketganini odam biladi) — minusga tushadi, ogohlantirish
+  const chosen = entry!.warehouseId ? await tx.warehouse.findUnique({ where: { id: entry!.warehouseId }, select: { id: true, name: true } }) : null;
+  const wh = chosen ?? await defaultWarehouse(tx);
+  if (!wh) return null; // sklad ochilmagan — yozib bo'lmaydi (sotuv baribir saqlanadi)
+  const warehouseId = wh.id;
+  const have = r3(Number((await tx.stockMove.aggregate({ where: { warehouseId, productId: want.productId }, _sum: { qty: true } }))._sum.qty ?? 0));
+  const short: ShortSale | null = delta > have + STOCK_EPS ? { product: want.name, unit: want.unit, qty: delta, have, customer: entry!.customerName } : null;
   const parts = await takeFromOwners(tx, { warehouseId, productId: want.productId, qty: delta });
   const names = parts.some((x) => x.owner) ? await brigadeNames(tx) : new Map<string, string>();
   for (const part of parts) {

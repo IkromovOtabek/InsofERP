@@ -4,14 +4,14 @@ import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { dateRu, fmtNum, fmtTiyin } from "@/lib/format";
-import { WAYBILL_STATUS, waybillTotals } from "@/lib/waybill";
+import { waybillStatus, waybillTotals } from "@/lib/waybill";
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { SectionTabs } from "@/components/section-tabs";
 
 const TABS = [
   { key: "all", label: "Hammasi" },
   { key: "DRAFT", label: "Qoralama" },
-  { key: "POSTED", label: "Realizatsiyada" },
+  { key: "POSTED", label: "Yozilgan" },
   { key: "CANCELLED", label: "Bekor" },
 ] as const;
 
@@ -42,16 +42,16 @@ export default async function TtnList({ searchParams }: { searchParams: Promise<
           <tbody>
             {rows.map((w) => {
               const t = waybillTotals(w.payGroup, w.lines.map((l) => ({ qty: Number(l.qty), price: Number(l.price) })), Number(w.delivery));
-              const st = WAYBILL_STATUS[w.status]!;
+              const st = waybillStatus(w);
               return (
                 <Tr key={w.id}>
                   <Td><Link href={`/logistika/ttn/${w.id}`} className="font-semibold text-brand-700 hover:underline">№{w.no}</Link></Td>
                   <Td>{dateRu(w.date)}</Td>
-                  <Td>{w.customerName}</Td>
+                  <Td>{w.customerName}{w.toWarehouseId && <> <Badge color="blue">Sklad</Badge></>}</Td>
                   <Td className="max-w-80 truncate">{w.lines.map((l) => `${l.productName} — ${fmtNum(Number(l.qty), 3)} ${l.unit === "m3" ? "m³" : l.unit}`).join("; ")}</Td>
                   <Td>{w.vehicle ?? "—"}</Td>
                   <Td>{w.driverName ?? "—"}</Td>
-                  <Td right className="tabular-nums">{fmtTiyin(t.total)}</Td>
+                  <Td right className="tabular-nums">{w.toWarehouseId ? "—" : fmtTiyin(t.total)}</Td>
                   <Td><Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge></Td>
                 </Tr>
               );

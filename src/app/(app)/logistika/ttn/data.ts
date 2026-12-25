@@ -44,6 +44,7 @@ export async function ttnOptions(opts?: { excludeWaybillId?: string | null; keep
   return {
     customers: base.customers, products: base.products.map((p) => ({ ...p, price: catPrice.get(p.name.toLowerCase()) ?? 0 })), sellers: base.sellers,
     vehicles: base.vehicles, loadPlaces: base.loadPlaces, bruNames, destinations: base.destinations, drivers,
+    warehouses: base.warehouses,
     pays: PAY_GROUPS.map((g) => ({ key: g.key, label: g.label })),
     orders: orders.flatMap((o) => {
       const left = rest.get(o.id) ?? [];
