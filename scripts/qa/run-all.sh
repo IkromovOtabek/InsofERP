@@ -76,7 +76,7 @@ if [ "${QA_SKIP_BUILD:-0}" != "1" ] || [ ! -d "$APP/.next" ]; then
   log "repo nusxasi → $APP"
   mkdir -p "$APP"
   rsync -a --delete --exclude='.env*' --exclude='.next' --exclude='.claude' --exclude='node_modules' \
-    --exclude='uploads' --exclude='scratchpad' --exclude='.git' --exclude='tenants' --exclude='releases' "$REPO/" "$APP/"
+    --exclude='uploads' --exclude='scratchpad' --exclude='.git' --exclude='tenants' --exclude='releases' --exclude='outputs' "$REPO/" "$APP/"
   cp "$REPO/.env.test.example" "$APP/.env.test.example"
   ln -sfn "$REPO/node_modules" "$APP/node_modules"
   # Test .env: faqat namunadan; baza va port har to'plamda env orqali beriladi
