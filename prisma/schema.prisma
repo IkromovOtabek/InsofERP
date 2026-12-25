@@ -6261,3 +6261,58 @@ model RepairSettings {
   sheetSyncedAt DateTime?
   sheetError    String?
 }
+
+/// Tashqi xizmatga berilgan API ulanishi (Sozlamalar → API ulanishlar, `lib/api`). Faqat o'qish; kalitning faqat sha256 si saqlanadi.
+/// O'chirilmaydi — uziladi (`revokedAt`), jurnali qoladi.
+model ApiClient {
+  id          String    @id @default(cuid())
+  name        String
+  /// Xizmat aytgan domen (masalan rop.example.uz) — sahifada haqiqiy IP bilan solishtiriladi
+  domain      String?
+  /// Mas'ul odam, telefon — bog'lanish uchun
+  contact     String?
+  keyHash     String    @unique
+  /// Kalitning oxirgi 4 belgisi — qaysi kalit ekanini tanish uchun
+  keyHint     String
+  /// Ruxsatlar — `lib/api/scopes.ts` kalitlari. Bo'sh — hech narsa ochilmagan
+  scopes      String[]  @default([])
+  /// Ruxsat etilgan IP yoki tarmoq (CIDR). Bo'sh — istalgan IP
+  allowedIps  String[]  @default([])
+  ratePerMin  Int       @default(60)
+  expiresAt   DateTime?
+  /// Vaqtincha to'xtatilgan (false) — qayta yoqsa bo'ladi
+  active      Boolean   @default(true)
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  logs ApiRequestLog[]
+}
+
+/// API so'rovlari jurnali: kim, qachon, nimani, qaysi manzildan so'radi va necha yozuv oldi. Ma'lumotning o'zi yozilmaydi.
+model ApiRequestLog {
+  id        String   @id @default(cuid())
+  clientId  String
+  /// So'ralgan bo'lim (`lib/api/scopes.ts` RESOURCES kaliti); noma'lum manzil — null
+  resource  String?
+  path      String
+  /// Faqat ma'lum filtrlar (from, to, limit…)
+  query     String?
+  status    Int
+  /// Rad etilgan bo'lsa sababi (NO_SCOPE, BAD_IP, EXPIRED…)
+  error     String?
+  /// Qaytgan yozuvlar soni
+  rows      Int      @default(0)
+  ip        String?
+  /// Brauzerdan kelgan bo'lsa Origin/Referer domeni (serverdan serverga so'rovda bo'lmaydi)
+  origin    String?
+  userAgent String?
+  ms        Int      @default(0)
+  createdAt DateTime @default(now())
+
+  client ApiClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, createdAt])
+  @@index([createdAt])
+}

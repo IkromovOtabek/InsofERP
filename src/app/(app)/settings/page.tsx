@@ -57,7 +57,7 @@ const ENTITY_LABEL: Record<string, string> = {
   ProductDefect: "Brak", ProductGroup: "Mahsulot guruhi", ProductionPlan: "Ishlab chiqarish plani", ProductionReport: "Ishlab chiqarish hisoboti",
   SalesPlan: "Sotuv plani", SalesRegister: "Realizatsiya jurnali", ShopBanner: "Vitrina reklamasi", ShopItem: "Vitrina mahsuloti", Site: "Obyekt",
   SupplyDocument: "Ta'minot hujjati", SupplyIncident: "Ta'minot muammosi", SupplyQuote: "Tijorat taklifi", SupplyRequest: "Ta'minot zayavkasi",
-  TransportExpense: "Transport xarajati", TripIssue: "Reys muammosi",
+  ApiClient: "API ulanish", TransportExpense: "Transport xarajati", TripIssue: "Reys muammosi",
 };
 const AUDIT_PAGE = 50;
 const UNITS: [string, string][] = [["kg", "kg"], ["t", "t"], ["l", "l"], ["m3", "m³"], ["dona", "dona"]];

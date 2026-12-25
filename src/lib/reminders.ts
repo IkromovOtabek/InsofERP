@@ -18,6 +18,7 @@ import { runLeaseExpiry } from "@/lib/rent-contract";
 import { PAY_APPROVER_ROLES, PAY_SINCE, PRICER_ROLES, pendingApprovalWhere, unpricedWhere } from "@/lib/driver-trip-pay";
 import { releaseDueRequests } from "@/lib/mechanic-requests";
 import { pruneVisits } from "@/lib/visits";
+import { pruneApiLogs } from "@/lib/api/gate";
 import { isLogiRequest } from "@/lib/logistics-finance";
 import { moduleOffNow } from "@/lib/tenant";
 import { isWorkDay, workCalendar } from "@/lib/work-calendar";
@@ -333,6 +334,7 @@ async function sendDue(now: Date): Promise<number> {
   try { await runLeaseExpiry(); } catch (e) { console.error("[reminders] arenda shartnoma", e instanceof Error ? e.message : e); }
   // Tashriflar jurnali: `VISIT_KEEP_DAYS` dan eski yozuvlar (`lib/visits.ts`)
   try { await pruneVisits(now); } catch (e) { console.error("[reminders] tashriflar", e instanceof Error ? e.message : e); }
+  try { await pruneApiLogs(now); } catch (e) { console.error("[reminders] API jurnali", e instanceof Error ? e.message : e); }
   return sent;
 }
 
