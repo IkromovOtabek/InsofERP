@@ -77,9 +77,10 @@ export async function sendForReview(reportId: string, media: SentMedia[]): Promi
     `📅 ${dateRu(t.date)} · ${escapeMd(t.equipment)}`,
     `📝 ${escapeMd(t.title)}`,
     `👤 ${escapeMd(t.assignee.fullName)}`,
+    r.sender && `💬 Guruhdan yubordi: ${escapeMd(r.sender)}`,
     "",
     `${r.outcome === "DONE" ? "✅ Bajarildi" : "❌ Bajarilmadi"} — ${escapeMd(r.note)}`,
-  ].join("\n");
+  ].filter((x) => x !== null).join("\n");
   let n = 0;
   for (const u of await reviewers(t.assigneeId)) {
     try {
@@ -96,9 +97,11 @@ export async function afterDecision(taskId: string): Promise<void> {
   if (!botEnabled()) return;
   await refreshPost(taskId);
   const t = await db.repairTask.findUnique({ where: { id: taskId }, include: taskInclude });
-  const chat = t && await chatOf(t.assigneeId);
-  if (!t || !chat) return;
+  if (!t) return;
   const returned = t.status === "IN_PROGRESS";
+  // Usta ulanmagan: qaytarilgani guruhda aytiladi (tasdiq esa guruhdagi vazifa xabarining o'zida ko'rinadi)
+  const chat = (await chatOf(t.assigneeId)) ?? (returned ? t.tgChatId : null);
+  if (!chat) return;
   await sendMessage(chat, returned
     ? `↩️ *Vazifa №${t.no} qayta ishlashga qaytarildi*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}\n\nSabab: ${escapeMd(t.returnNote ?? "")}`
     : `*Vazifa №${t.no}: hisobotingiz tasdiqlandi*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}`,

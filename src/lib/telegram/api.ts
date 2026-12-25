@@ -47,7 +47,7 @@ async function call<T>(method: string, body?: unknown, token = botToken()): Prom
 /* ───────────── Update turlari (faqat kerakli maydonlar) ───────────── */
 
 export type TgChat = { id: number; type: string; title?: string };
-export type TgUser = { id: number; is_bot: boolean; first_name?: string; username?: string };
+export type TgUser = { id: number; is_bot: boolean; first_name?: string; last_name?: string; username?: string };
 export type TgVoice = { file_id: string; duration: number; mime_type?: string; file_size?: number };
 /** Foydalanuvchi "Telefon raqamimni yuborish" tugmasini bosganda keladi. */
 export type TgContact = { phone_number: string; user_id?: number; first_name?: string };
@@ -69,6 +69,7 @@ export type TgMessage = {
   /** Fayl qilib yuborilgan surat, video yoki hujjat */
   document?: { file_id: string };
   media_group_id?: string;
+  reply_to_message?: TgMessage;
   /** Guruh superguruhga aylanganda yangi chat id */
   migrate_to_chat_id?: number;
 };
@@ -97,16 +98,19 @@ function chunks(text: string, size = 3800): string[] {
 
 /**
  * Chat ostidagi tugmalar. `contact` — Telegram o'zi tasdiqlagan raqamni yuborish tugmasi
- * (hisobni ulash uchun), `remove` — ulangandan keyin tugmani olib tashlash.
+ * (hisobni ulash uchun), `remove` — ulangandan keyin tugmani olib tashlash,
+ * `reply` — guruhda matnda tilga olingan odamga javob yozish maydonini ochish.
  */
-const replyMarkup = (k: "contact" | "remove" | undefined) =>
+const replyMarkup = (k: "contact" | "remove" | "reply" | undefined) =>
   k === "contact"
     ? { keyboard: [[{ text: "Telefon raqamimni yuborish", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true }
     : k === "remove"
       ? { remove_keyboard: true }
-      : undefined;
+      : k === "reply"
+        ? { force_reply: true, selective: true }
+        : undefined;
 
-export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove"; inline?: InlineButton[][] }, token?: string) {
+export async function sendMessage(chatId: number | string, text: string, opts?: { markdown?: boolean; replyTo?: number; keyboard?: "contact" | "remove" | "reply"; inline?: InlineButton[][] }, token?: string) {
   let last: TgMessage | undefined;
   const parts = chunks(text);
   for (const [i, part] of parts.entries()) {

@@ -47,7 +47,7 @@ async function notices(now: Date) {
     // Bajarilmay qolganlar har kuni bir marta qayta chiqadi: shu kuni (Toshkent) hali yuborilmagan ochiq vazifalar
     const midnight = new Date(`${iso}T00:00:00+05:00`);
     const left = await db.repairTask.findMany({ where: { date: { lt: day }, status: { in: OPEN }, OR: [{ postedAt: null }, { postedAt: { lt: midnight } }] }, orderBy: [{ date: "asc" }, { no: "asc" }], select: { id: true, postedAt: true } });
-    if (tasks.length || left.length) await once(`ertalab:${iso}`, () => sendMessage(group, [`🔧 *Kunlik remont — ${dateRu(day)}*`, `Bugungi vazifalar: ${tasks.length} ta`, left.length ? `⚠️ Oldingi kunlardan qolgan: ${left.length} ta` : ""].filter(Boolean).join("\n")));
+    if (tasks.length || left.length) await once(`ertalab:${iso}`, () => sendMessage(group, [`🔧 *Kunlik remont — ${dateRu(day)}*`, `Bugungi vazifalar: ${tasks.length} ta`, left.length ? `⚠️ Oldingi kunlardan qolgan: ${left.length} ta` : "", "\nIsh tugagach foto yoki videoni shu vazifa xabariga *javob (reply)* qilib yuboring."].filter(Boolean).join("\n")));
     for (const t of [...tasks.map((x) => ({ id: x.id, postedAt: null })), ...left]) {
       // Telegram rad etsa (masalan daqiqalik limit) — qolganlari keyingi daqiqada, tartib buzilmaydi
       try { await postTask(t.id, group, now, t.postedAt); } catch (e) { console.error("[remont] vazifa yuborilmadi", e instanceof Error ? e.message : e); break; }

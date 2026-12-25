@@ -6224,6 +6224,8 @@ model RepairReport {
   outcome      RepairOutcome
   note         String // izoh yoki bajarilmagan sababi
   photos       String[] // uploads/remont ichidagi nomlar
+  /// Guruhdan kelgan bo'lsa — Telegram'da kim yuborgani (usta botga ulanmagan bo'lishi mumkin)
+  sender       String?
   createdAt    DateTime      @default(now())
   /// null — tekshirilmagan
   approved     Boolean?
@@ -6256,6 +6258,7 @@ model RepairChat {
 
 /// Botda yozilayotgan hisobot: server qayta ishga tushsa ham yo'qolmasin.
 model RepairDraft {
+  /// Shaxsiy chat id si; guruhda — «g:<foydalanuvchi>:<vazifa>»
   chatId    String   @id
   /// done — foto + izoh, failed — sabab, return — bosh mexanik izohi
   kind      String
@@ -6264,6 +6267,8 @@ model RepairDraft {
   photos    String[]
   /// Telegram file_id lari — bosh mexanikka qayta yuklamasdan yuborish uchun
   photoIds  String[]
+  /// Guruhdagi javobda foto bilan kelgan izoh (albomda faqat bitta faylda bo'ladi)
+  note      String?
   updatedAt DateTime @updatedAt
 }
 

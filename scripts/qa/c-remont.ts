@@ -172,6 +172,38 @@ async function main() {
   await decideReport(rv.id, chief.id, true); for (const p of rv.photos) await rm(repairMediaPath(p)!, { force: true });
   await db.repairTask.delete({ where: { id: tv.id } });
 
+  section("4b. Usta ulanmagan: hisobot guruhdan");
+  const free = await emp(`QA Ulanmagan ${tag}`), chAny = base + 6;
+  const re = (from: number, no: number, extra: Record<string, unknown>, bot = "remont_test_bot") => handleRepairUpdate({ update_id: uid++, message: { message_id: ++uid, date: 0, chat: { id: GROUP, type: "supergroup" }, from: { id: from, is_bot: false, first_name: "Ali", username: "ali_q" }, reply_to_message: { message_id: 5, date: 0, chat: { id: GROUP, type: "supergroup" }, from: { id: 222, is_bot: true, username: bot }, text: `🔧 Vazifa №${no}\n…` }, ...extra } } as TgUpdate);
+  const g1 = await mk("Guruh ishi", free.id), g2 = await mk("Guruh rad", free.id);
+  await remontTick(at(9));
+  check("ulanmagan ustaning vazifasi guruhga chiqadi", texts(take(), GROUP).filter((t) => t.includes("Guruh ishi") || t.includes("Guruh rad")).length === 2);
+  await re(chAny, g1.no, { text: "bugun qilamiz" }); await re(chAny, g1.no, photo("Z"), "boshqa_bot"); await groupSay(chAny, "oddiy gap");
+  check("oddiy suhbat va boshqa botga javobga aralashmaydi", take().filter((s) => s.method !== "getMe").length === 0 && (await db.repairReport.count({ where: { taskId: g1.id } })) === 0);
+  await re(chAny, t3.no, photo("Y"));
+  check("ulangan ustaning vazifasini guruhda boshqasi yopa olmaydi", (await db.repairReport.count({ where: { taskId: t3.id } })) === 0 && texts(take(), GROUP)[0]?.includes("ustaning o'zi"));
+  await press(chAny, `rm:p:${g1.id}`);
+  check("«Jarayonda»ni guruh a'zosi bosadi", (await db.repairTask.findUniqueOrThrow({ where: { id: g1.id } })).status === "IN_PROGRESS");
+  await press(chAny, `rm:d:${g1.id}`); take(); await press(chAny, `rm:d:${g1.id}`); out = take();
+  check("qayta bosilsa guruhga takror so'rov yozilmaydi", texts(out, GROUP).length === 0 && out.some((s) => s.body.show_alert === true));
+  await Promise.all([re(chAny, g1.no, photo("G1", { media_group_id: "g9", caption: "Boltlar qotirildi" })), re(chAny, g1.no, { video: { file_id: "V2", file_size: 1000 }, media_group_id: "g9" }), re(chAny, g1.no, photo("G3", { media_group_id: "g9" }))]);
+  out = take();
+  const gr = await db.repairReport.findMany({ where: { taskId: g1.id } });
+  check("albom bitta hisobot: 3 fayl, izoh, yuboruvchi", gr.length === 1 && gr[0].photos.length === 3 && !gr[0].photos.some((p) => p.startsWith("…")) && gr[0].note === "Boltlar qotirildi" && gr[0].sender === "Ali (@ali_q)", gr);
+  check("guruhga bitta javob, bosh mexanikka yuboruvchi ismi bilan", texts(out, GROUP).filter((t) => t.includes("ERP'ga yozildi")).length === 1 && texts(out, chChief).some((t) => t.includes("Guruhdan yubordi: Ali")), texts(out));
+  await re(chAny, g1.no, photo("K"));
+  check("yuborilgan vazifaga ikkinchi hisobot yozilmaydi", (await db.repairReport.count({ where: { taskId: g1.id } })) === 1); take();
+  await press(chChief, `rm:r:${gr[0].id}`, false); await say(chChief, "Yana bitta bolt bo'sh");
+  check("qaytarilgani guruhda aytiladi", texts(take(), GROUP).some((t) => t.includes("Yana bitta bolt")));
+  await re(chAny, g1.no, photo("L"));
+  const again = await db.repairReport.findFirstOrThrow({ where: { taskId: g1.id, approved: null } });
+  check("tugmasiz, izohsiz foto-javob ham yoziladi", again.photos.length === 1 && again.note.includes("izohsiz") && (await decideReport(again.id, chief.id, true), (await db.repairTask.findUniqueOrThrow({ where: { id: g1.id } })).status === "DONE"));
+  await press(chAny, `rm:f:${g2.id}`); await re(chAny, g2.no, { text: "Ehtiyot qism kelmadi" });
+  const gf = await db.repairReport.findFirstOrThrow({ where: { taskId: g2.id } });
+  check("«Bajarilmadi» sababi guruhdan yoziladi", gf.outcome === "FAILED" && gf.note === "Ehtiyot qism kelmadi" && (await db.repairDraft.count({ where: { chatId: { startsWith: "g:" } } })) === 0);
+  for (const p of (await db.repairReport.findMany({ where: { taskId: g1.id } })).flatMap((r) => r.photos)) await rm(repairMediaPath(p)!, { force: true });
+  await db.repairTask.deleteMany({ where: { id: { in: [g1.id, g2.id] } } }); take();
+
   section("5. «Bajarilmadi» va o'z vazifasi");
   await press(chWorker, `rm:f:${t2.id}`, false);
   await say(chWorker, "yo");

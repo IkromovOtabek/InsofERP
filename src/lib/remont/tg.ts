@@ -10,7 +10,7 @@ export const REPAIR_COMMANDS = [
   { command: "yordam", description: "Bot qanday ishlaydi" },
 ];
 
-export const sendMessage = (chatId: number | string, text: string, opts?: { inline?: tg.InlineButton[][] }) => tg.sendMessage(chatId, text, opts, repairToken());
+export const sendMessage = (chatId: number | string, text: string, opts?: { inline?: tg.InlineButton[][]; replyTo?: number; keyboard?: "reply" }) => tg.sendMessage(chatId, text, opts, repairToken());
 export const editMessage = (chatId: string, messageId: number, text: string, inline?: tg.InlineButton[][]) => tg.editMessage(chatId, messageId, text, inline, repairToken());
 export const answerCallback = (id: string, text?: string, opts?: { alert?: boolean; url?: string }) => tg.answerCallback(id, text, opts, repairToken());
 export const sendMedia = (chatId: string, files: tg.SentMedia[], caption?: string) => tg.sendMedia(chatId, files, caption, repairToken());

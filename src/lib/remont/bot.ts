@@ -3,17 +3,19 @@ import { audit } from "@/lib/audit";
 import { dateRu } from "@/lib/format";
 import { pathAllowed } from "@/lib/nav";
 import { canDo } from "@/lib/permissions";
-import { botUsername as erpBotUsername, type TgCallback, type TgMessage, type TgUpdate } from "@/lib/telegram/api";
+import { botUsername as erpBotUsername, type TgCallback, type TgMessage, type TgUpdate, type TgUser } from "@/lib/telegram/api";
 import { escapeMd } from "@/lib/telegram/notify";
 import { isRepairVideo, saveRepairMedia } from "@/lib/uploads";
-import { canDecide, decideReport, employeeByChat, isoToDate, OPEN, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
+import type { RepairTask } from "@/generated/prisma";
+import { canDecide, decideReport, employeeByChat, isLinked, isoToDate, OPEN, repairStats, startTask, submitReport, tashkentIso, taskInclude, userByChat } from "./core";
 import { afterDecision, refreshPost, sendForReview, taskButtons, taskText } from "./post";
 import { statsText } from "./report-text";
 import { answerCallback, botUsername, downloadFile, sendMessage } from "./tg";
 
 /*
  * Remont nazorati boti (ERP botidan alohida bot, `./tg.ts`).
- *   Guruh: vazifa va 3 tugma. «Jarayonda» darhol yoziladi; «Bajarildi» / «Bajarilmadi» shaxsiy chatni ochadi.
+ *   Guruh: vazifa va 3 tugma. «Jarayonda» darhol yoziladi; «Bajarildi» / «Bajarilmadi» ulangan ustaga shaxsiy chatni ochadi,
+ *   usta ulanmagan bo'lsa guruhning o'zida javob so'raydi. Vazifa xabariga javob qilingan foto/video ham hisobot bo'ladi.
  *   Shaxsiy chat: foto yoki video → izoh yoki sabab → bosh mexanikka. Yozilayotgan hisobot bazada (`RepairDraft`).
  */
 
@@ -21,6 +23,7 @@ const MAX_PHOTOS = 10;
 const MAX_MB = 20; // Telegram botga bundan katta faylni bermaydi
 const DRAFT_TTL = 12 * 3_600_000;
 const MIN_REASON = 3;
+const ALBUM_WAIT = 4_000; // albom fayllari alohida xabar bo'lib keladi — oxirgisidan keyin shuncha kutiladi
 
 export async function handleRepairUpdate(u: TgUpdate): Promise<void> {
   if (u.callback_query) { if (u.callback_query.from && !u.callback_query.from.is_bot) await callback(u.callback_query); return; }
@@ -39,7 +42,7 @@ async function group(m: TgMessage): Promise<void> {
     await db.repairSettings.update({ where: { id: "main" }, data: { groupChatId: String(m.migrate_to_chat_id) } });
     return;
   }
-  if (!/^\/remont_guruh(@\w+)?\s*$/i.test(m.text?.trim() ?? "")) return; // guruhdagi boshqa yozishmaga aralashmaydi
+  if (!/^\/remont_guruh(@\w+)?\s*$/i.test(m.text?.trim() ?? "")) return s?.groupChatId === chatId ? groupReport(m, chatId) : undefined;
   if (m.chat.type !== "group" && m.chat.type !== "supergroup") return;
   const user = m.from && !m.from.is_bot ? await userByChat(String(m.from.id)) : null;
   if (!user || !canDo(user, "remont", "manage")) {
@@ -51,6 +54,84 @@ async function group(m: TgMessage): Promise<void> {
   await db.repairSettings.upsert({ where: { id: "main" }, update: data, create: data });
   await audit(db, user.id, "UPDATE", "RepairSettings", "main", { groupChatId: s?.groupChatId ?? null }, data);
   await sendMessage(chatId, "✅ Guruh ulandi. Kunlik remont vazifalari har kuni 08:00 da shu yerga keladi.");
+}
+
+/* ───────────── Guruhdan hisobot ───────────── */
+
+const groupKey = (userId: number, taskId: string) => `g:${userId}:${taskId}`;
+const senderName = (u: TgUser) => (u.is_bot ? "Guruh admini" : [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || "Noma'lum").slice(0, 120) + (u.username && !u.is_bot ? ` (@${u.username})` : "");
+/** Guruhda kim hisobot bera oladi: ustaning o'zi; usta Telegram'ga ulanmagan bo'lsa — istalgan a'zo. */
+const mayReport = async (meId: string | undefined, assigneeId: string) => meId === assigneeId || !(await isLinked(assigneeId));
+
+/** Bot xabariga («Vazifa №12») javob: foto/video — bajarildi, «Bajarilmadi» bosilgandan keyin matn — sababi. Boshqa yozishmaga aralashmaydi. */
+async function groupReport(m: TgMessage, chatId: string): Promise<void> {
+  const src = m.reply_to_message, file = m.video?.file_id ?? m.photo?.at(-1)?.file_id;
+  if (!m.from || !src?.from?.is_bot || src.from.username !== (await botUsername())) return;
+  const no = Number(src.text?.match(/Vazifa №(\d{1,9})/)?.[1]);
+  const t = no ? await db.repairTask.findUnique({ where: { no } }) : null;
+  if (!t) return;
+  const key = groupKey(m.from.id, t.id), text = (m.text ?? m.caption ?? "").trim();
+  const reply = (s: string) => sendMessage(chatId, s, { replyTo: m.message_id });
+  let d = await db.repairDraft.findUnique({ where: { chatId: key } });
+  if (d && Date.now() - d.updatedAt.getTime() > DRAFT_TTL) { await db.repairDraft.deleteMany({ where: { chatId: key } }); d = null; }
+  if (!file && !m.document && !m.video_note && !d) return; // vazifa ostidagi oddiy suhbat
+  // Albomning har fayliga alohida ogohlantirish yozilmaydi
+  const warn = async (s: string) => {
+    if (m.media_group_id && !(await db.repairNotice.createMany({ data: [{ key: `albom:${chatId}:${m.media_group_id}` }], skipDuplicates: true })).count) return;
+    await reply(s);
+  };
+  if (!OPEN.includes(t.status)) return warn(`Vazifa №${no} bo'yicha hisobot allaqachon yuborilgan.`);
+  const me = await employeeByChat(String(m.from.id));
+  if (!(await mayReport(me?.id, t.assigneeId))) return warn(`Vazifa №${no} hisobotini mas'ul ustaning o'zi yuboradi.`);
+
+  if (!file) {
+    if (d?.kind === "failed" && text.length >= MIN_REASON) return finishGroup(m, t, key, text);
+    return warn(d?.kind === "failed" ? "Sababini matn bilan, to'liqroq yozing." : "Ish fotosi yoki videosini yuboring (fayl emas, oddiy foto yoki video).");
+  }
+  if ((m.video?.file_size ?? 0) > MAX_MB * 1024 * 1024) return warn(`Video ${MAX_MB} MB dan katta. Qisqaroq (1 daqiqagacha) video yuboring.`);
+  // Avval joy band qilinadi, keyin yuklab olinadi: albomning sekin yuklanayotgan fayli hisobotdan tushib qolmasin
+  const mark = `…${file}`;
+  await db.repairDraft.createMany({ data: [{ chatId: key, kind: "done", taskId: t.id, photos: [], photoIds: [], updatedAt: new Date() }], skipDuplicates: true });
+  const n = await db.$executeRaw`
+    UPDATE "RepairDraft" SET "photos" = array_append("photos", ${mark}), "photoIds" = array_append("photoIds", ${file}), "note" = COALESCE(${text || null}, "note"), "updatedAt" = ${new Date()}
+    WHERE "chatId" = ${key} AND cardinality("photos") < ${MAX_PHOTOS}`;
+  if (!n) return warn(`Ko'pi bilan ${MAX_PHOTOS} ta foto yoki video.`);
+  let stored: string | null = null;
+  try { stored = await saveRepairMedia((await downloadFile(file)).bytes); } catch (e) { console.error("[remont] fayl olinmadi", e instanceof Error ? e.message : e); }
+  await (stored
+    ? db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_replace("photos", ${mark}, ${stored}), "updatedAt" = ${new Date()} WHERE "chatId" = ${key}`
+    : db.$executeRaw`UPDATE "RepairDraft" SET "photos" = array_remove("photos", ${mark}), "photoIds" = array_remove("photoIds", ${file}), "updatedAt" = ${new Date()} WHERE "chatId" = ${key}`);
+  if (!stored) await warn("Fayl saqlanmadi. Uni oddiy foto yoki video qilib qayta yuboring.");
+  if (m.media_group_id) await new Promise((r) => setTimeout(r, ALBUM_WAIT));
+  const cur = await db.repairDraft.findUnique({ where: { chatId: key } });
+  if (!cur?.photos.length || cur.photos.some((p) => p.startsWith("…"))) return; // qolgan fayl yuklanmoqda — hisobotni o'sha yakunlaydi
+  if (cur.kind === "failed" && (cur.note ?? "").length < MIN_REASON) return warn("Foto olindi. Endi nega bajarilmaganini shu xabarga javob qilib yozing.");
+  await finishGroup(m, t, key, cur.note || "Guruhdan izohsiz yuborildi");
+}
+
+/** Yozuv o'chirib olinadi — albom fayllari bir vaqtda yetib kelsa ham bitta hisobot ketadi. */
+async function finishGroup(m: TgMessage, t: RepairTask, key: string, note: string) {
+  const [d] = await db.$queryRaw<{ kind: string; photos: string[]; photoIds: string[] }[]>`DELETE FROM "RepairDraft" WHERE "chatId" = ${key} RETURNING "kind", "photos", "photoIds"`;
+  if (!d || !m.from) return;
+  const r = await submitReport(t.id, t.assigneeId, { outcome: d.kind === "failed" ? "FAILED" : "DONE", note, photos: d.photos, sender: senderName(m.from) });
+  const say = (s: string) => sendMessage(String(m.chat.id), s, { replyTo: m.message_id });
+  if ("error" in r) { await say(r.error); return; }
+  await sendForReview(r.reportId, mediaOf(d));
+  await say(`✅ Hisobot ERP'ga yozildi: vazifa №${t.no}. Bosh mexanik tekshiradi.`);
+  await refreshPost(t.id);
+}
+
+/** «Bajarildi» / «Bajarilmadi» guruhda bosildi, usta ulanmagan: javob yozish maydoni shu odamga ochiladi. */
+async function askInGroup(cb: TgCallback, chatId: string, t: RepairTask, done: boolean) {
+  const key = groupKey(cb.from.id, t.id), kind = done ? "done" : "failed";
+  const old = await db.repairDraft.findUnique({ where: { chatId: key } });
+  const how = done ? "foto yoki video yuboring" : "nega bajarilmaganini yozing";
+  if (old?.kind === kind && Date.now() - old.updatedAt.getTime() < 10 * 60_000) { await answerCallback(cb.id, `Vazifa xabariga javob (reply) qilib ${how}`, { alert: true }); return; }
+  const data = { kind, taskId: t.id, reportId: null, photos: [], photoIds: [], note: null };
+  await db.repairDraft.upsert({ where: { chatId: key }, update: data, create: { chatId: key, ...data } });
+  await answerCallback(cb.id);
+  const who = (cb.from.first_name ?? "").replace(/[[\]()_*`]/g, "").trim() || "Hurmatli hamkasb";
+  await sendMessage(chatId, `[${who}](tg://user?id=${cb.from.id}), *Vazifa №${t.no}*: shu xabarga javob qilib ${how}.`, { keyboard: "reply" });
 }
 
 /* ───────────── Tugmalar ───────────── */
@@ -73,18 +154,22 @@ async function callback(cb: TgCallback): Promise<void> {
   const t = await db.repairTask.findUnique({ where: { id }, include: taskInclude });
   if (!t) { await answerCallback(cb.id, "Vazifa topilmadi", { alert: true }); return; }
   const me = await employeeByChat(chatId);
-  if (me?.id !== t.assigneeId) {
+  // Ulangan guruhda usta ulanmagan bo'lsa ham ish to'xtamaydi: hisobotni guruh a'zosi beradi, ismi hisobotda qoladi
+  const inGroup = !inPrivate && cb.message && (await db.repairSettings.count({ where: { id: "main", groupChatId: String(cb.message.chat.id) } })) > 0;
+  const viaGroup = me?.id !== t.assigneeId && inGroup && await mayReport(me?.id, t.assigneeId);
+  if (me?.id !== t.assigneeId && !viaGroup) {
     await answerCallback(cb.id, me ? `Bu vazifa sizga emas, ${t.assignee.fullName}ga biriktirilgan` : "Siz botga ulanmagansiz. Administratordan ulanish havolasini oling.", { alert: true });
     return;
   }
   if (!OPEN.includes(t.status)) { await answerCallback(cb.id, "Bu vazifa bo'yicha hisobot allaqachon yuborilgan", { alert: true }); return; }
 
   if (act === "p") {
-    const r = await startTask(id, me.id);
+    const r = await startTask(id, t.assigneeId);
     await answerCallback(cb.id, "ok" in r || t.status === "IN_PROGRESS" ? "Jarayonda deb belgilandi" : r.error);
     if ("ok" in r) await refreshPost(id);
     return;
   }
+  if (viaGroup && cb.message) { await askInGroup(cb, String(cb.message.chat.id), t, act === "d"); return; }
   if (inPrivate) { await answerCallback(cb.id); await openDraft(chatId, t.id, act === "d"); return; }
   // Guruhdan shaxsiy chatga: Telegram faqat botning o'z `?start=` havolasini ochishga ruxsat beradi
   const bot = await botUsername();
@@ -158,6 +243,8 @@ const HELP = [
   "Yozilayotgan hisobotni bekor qilish: /bekor",
 ].join("\n");
 
+const mediaOf = (d: { photos: string[]; photoIds: string[] }) => d.photoIds.map((id, i) => ({ type: isRepairVideo(d.photos[i] ?? "") ? "video" as const : "photo" as const, id }));
+
 type Draft = { kind: string; taskId: string; reportId: string | null; photos: string[]; photoIds: string[] };
 
 async function draftInput(m: TgMessage, chatId: string, d: Draft) {
@@ -205,7 +292,7 @@ async function finish(chatId: string, note: string) {
   if (!me) { await sendMessage(chatId, "Siz botga ulanmagansiz. Administratordan ulanish havolasini oling."); return; }
   const r = await submitReport(d.taskId, me.id, { outcome: d.kind === "done" ? "DONE" : "FAILED", note, photos: d.photos });
   if ("error" in r) { await sendMessage(chatId, r.error); return; }
-  const n = await sendForReview(r.reportId, d.photoIds.map((id, i) => ({ type: isRepairVideo(d.photos[i]) ? "video" : "photo", id })));
+  const n = await sendForReview(r.reportId, mediaOf(d));
   await sendMessage(chatId, n ? "✅ Hisobot bosh mexanikka tekshirishga yuborildi." : "✅ Hisobot saqlandi. Bosh mexanik botga ulanmagan, u hisobotni ERP'da ko'radi.");
   await refreshPost(d.taskId);
 }

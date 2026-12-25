@@ -42,6 +42,11 @@ export async function employeeByChat(chatId: string): Promise<{ id: string; full
   return e?.isActive ? { id: e.id, fullName: e.fullName } : null;
 }
 
+/** Usta Telegram'ga ulanganmi. Ulanmagan bo'lsa uning vazifasi bo'yicha guruhdan istalgan a'zo hisobot bera oladi. */
+export async function isLinked(employeeId: string): Promise<boolean> {
+  return (await db.employee.count({ where: { id: employeeId, OR: [{ repairContact: { chatId: { not: null } } }, { user: { isActive: true, telegram: { some: { isBlocked: false } } } }] } })) > 0;
+}
+
 /** Remont botini ochgan chatlar — faqat shularga yozish mumkin. */
 export async function startedChats(ids: string[]): Promise<Set<string>> {
   return new Set((await db.repairChat.findMany({ where: { chatId: { in: ids } }, select: { chatId: true } })).map((c) => c.chatId));
@@ -99,7 +104,7 @@ export async function startTask(taskId: string, employeeId: string): Promise<Res
   return r.count ? { ok: true } : { error: "Vazifa holati allaqachon o'zgargan" };
 }
 
-export async function submitReport(taskId: string, employeeId: string, p: { outcome: RepairOutcome; note: string; photos: string[] }): Promise<{ ok: true; reportId: string } | { error: string }> {
+export async function submitReport(taskId: string, employeeId: string, p: { outcome: RepairOutcome; note: string; photos: string[]; sender?: string }): Promise<{ ok: true; reportId: string } | { error: string }> {
   if (!p.note.trim()) return { error: p.outcome === "DONE" ? "Izoh yozilmagan" : "Sabab yozilmagan" };
   if (p.outcome === "DONE" && !p.photos.length) return { error: "Foto yoki video yuborilmagan" };
   return db.$transaction(async (tx) => {
@@ -108,7 +113,7 @@ export async function submitReport(taskId: string, employeeId: string, p: { outc
       data: { status: "REVIEW", outcome: p.outcome, decidedAt: null, decidedById: null },
     });
     if (!r.count) return { error: "Bu vazifa bo'yicha hisobot allaqachon yuborilgan yoki vazifa yopilgan" };
-    const rep = await tx.repairReport.create({ data: { taskId, outcome: p.outcome, note: p.note.trim().slice(0, 1000), photos: p.photos } });
+    const rep = await tx.repairReport.create({ data: { taskId, outcome: p.outcome, note: p.note.trim().slice(0, 1000), photos: p.photos, sender: p.sender } });
     return { ok: true as const, reportId: rep.id };
   });
 }

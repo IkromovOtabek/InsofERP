@@ -51,7 +51,7 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
           <div className="space-y-5">
             {t.reports.map((r) => (
               <div key={r.id} className="space-y-2 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2 text-sm"><Badge color={r.outcome === "DONE" ? "green" : "red"}>{OUTCOME_LABEL[r.outcome]}</Badge><span className="text-slate-500">{dateTime(r.createdAt)}</span></div>
+                <div className="flex flex-wrap items-center gap-2 text-sm"><Badge color={r.outcome === "DONE" ? "green" : "red"}>{OUTCOME_LABEL[r.outcome]}</Badge><span className="text-slate-500">{dateTime(r.createdAt)}{r.sender && `, guruhdan: ${r.sender}`}</span></div>
                 <p className="whitespace-pre-wrap text-sm text-slate-900 [overflow-wrap:anywhere]">{r.note}</p>
                 {r.photos.length > 0 && <div className="flex flex-wrap gap-2">{r.photos.map((p, i) => isRepairVideo(p) ? (
                   <video key={p} src={`/remont/surat/${p}`} controls preload="metadata" playsInline aria-label={`${i + 1}-video`} className="h-48 max-w-full rounded-lg border border-slate-200 bg-black" />

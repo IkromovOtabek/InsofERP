@@ -54,7 +54,7 @@ export default async function RepairSettingsPage() {
         </Card>
       </div>
       <Card padded={false} className="mt-5">
-        <div className="px-5 pt-5"><CardHeader title="Mas'ul xodimlar" icon={UsersRound} info="Botda hisobot berish uchun xodim ulangan bo'lishi kerak. Havola bir marta ishlaydi, uni faqat shu xodimga yuboring. ERP botiga ulangan xodimga havola shart emas, u remont botini ochib /start bosadi." /></div>
+        <div className="px-5 pt-5"><CardHeader title="Mas'ul xodimlar" icon={UsersRound} info="Ulanmagan xodimning vazifasi ham guruhga chiqadi: hisobotni guruhdagi istalgan a'zo vazifa xabariga foto yoki video bilan javob qilib beradi, yuborgan odam ismi hisobotda qoladi. Xodim ulansa, uning hisobotini faqat o'zi beradi. Havola bir marta ishlaydi, uni faqat shu xodimga yuboring. ERP botiga ulangan xodimga havola shart emas, u remont botini ochib /start bosadi." /></div>
         <Table>
           <thead><tr><Th>Xodim</Th><Th right>Ochiq vazifa</Th><Th>Bot</Th><Th /></tr></thead>
           <tbody>
