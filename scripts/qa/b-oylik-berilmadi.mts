@@ -48,7 +48,7 @@ r = await undo(kassa, F, l1); check(r.ok && refusedOf(l1) === "-" && st(F) === "
 console.log("\n2. Keyingi oyga o'tishi");
 check((await carry(E[0]!)).length === 0, "berilmagan, lekin belgilanmagan qator o'tmaydi");
 r = await refuse(kassa, F, [l1]);
-let c = await carry(E[0]!);
+const c = await carry(E[0]!);
 check(r.ok && st(F) === "PAID" && c[0]?.amount === -1_000_000, "belgilandi — keyingi oy yakuniga 1 000 000 qo'shiladi", c);
 check((await carry(E[1]!)).length === 0, "pul olgan xodimga qo'shilmaydi");
 mk(G, M2, "FINAL", "DRAFT", [E[0]!]);

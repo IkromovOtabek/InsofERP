@@ -49,7 +49,7 @@ check(nf.status === 200 && has(nf.text, "Qo'lda kiritish") && !nf.text.includes(
 // Select guruhlari (menyudagi «Xodimlar» havolasi emas — optgroup label'lari) ketma-ketligi; «Boshqa oluvchilar» guruhi
 // test bazasida oluvchi bo'lmasa chiqmaydi — bo'lsa, brigadalardan keyin va «Qo'lda kiritish» dan oldin turishi kerak
 const grp = (l: string) => nf.text.indexOf(`label="${l.replace(/'/g, "&#x27;")}"`);
-const gB = grp("Bizning brigadalar"), gD = grp("Haydovchilar"), gE = grp("Xodimlar"), gR = grp("Boshqa oluvchilar"), gN = grp("Ro'yxatda yo'q");
+const gB = grp("Brigada va komandalar"), gD = grp("Haydovchilar"), gE = grp("Xodimlar"), gR = grp("Boshqa oluvchilar"), gN = grp("Ro'yxatda yo'q");
 check(gB >= 0 && gE === -1 && gB < gN && (gR === -1 || (gB < gR && gR < gN)) && (gD === -1 || (gB < gD && gD < gN && (gR === -1 || gD < gR))),
   "2.4 «Kimga» tartibi: brigadalar → haydovchilar → boshqa oluvchilar → qo'lda kiritish (xodimlarsiz)", [gB, gD, gE, gR, gN].join(","));
 if (drv) check(gD >= 0 && nf.text.includes(`value="e:${drv}"`), "2.5 «Haydovchilar» guruhida test haydovchi bor", String(gD));
