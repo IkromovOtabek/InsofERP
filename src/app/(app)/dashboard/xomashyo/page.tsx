@@ -4,10 +4,10 @@ import { PackageMinus, PackagePlus, Warehouse } from "lucide-react";
 import { requireRoles } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
 import { nazoratPeriod } from "@/lib/sklad-logistika";
-import { materialPlaces, placeDetail, type MaterialPlace, type PlaceQty } from "@/lib/material-places";
+import { BRU_KEY, materialPlaces, placeDetail, type MaterialPlace, type PlaceQty } from "@/lib/material-places";
 import { categoriesFor } from "@/lib/material-category";
 import { dateRu, fmtNum, isoDate, opAt } from "@/lib/format";
-import { unitShort } from "@/lib/unit";
+import { unitLabel, unitShort } from "@/lib/unit";
 import { Badge, Empty, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
@@ -48,12 +48,30 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   if (sp.kim) {
     const d = await placeDetail(sp.kim, range, categoriesFor(s.role));
     if (!d) notFound();
+    const isBru = sp.kim === BRU_KEY;
+    const noRecipe = d.concrete?.filter((c) => !c.hasRecipe) ?? [];
     return (
       <div>
         <PageHeader back={{ href: href(), label: "Qayerda qancha" }} title={d.name} subtitle={`Skladdan nima berilgan · ${text}`} />
         {bar}
-        <Section title={`Nima berilgan — ${d.materials.length} xil`} info={d.isPlace && !d.tracked ? "Bu joyning sarfi tizimga yozilmaydi, shuning uchun «Hozir turibdi» — jami berilgani (bekor qilinganlari ayirilgan)." : undefined}>
-          {d.materials.length === 0 ? <Empty text="Hech narsa berilmagan" /> : (
+        <Section title={`Nima berilgan — ${d.materials.length} xil`} info={isBru ? <><p>«Betonga ketdi» — sotilgan beton (Realizatsiya va TTN) × faol retsept. Zamesi skladdan yozilgan beton bu yerda ayirilmaydi.</p><p>Plita va blok kabi dona mahsulotga BRU&apos;dan olingan beton qayd qilinmaydi, shuning uchun u ayirilmagan.</p><p>Bu hisob faqat ko&apos;rsatish uchun: sklad qoldig&apos;i va tannarx o&apos;zgarmaydi.</p></> : d.isPlace && !d.tracked ? "Bu joyning sarfi tizimga yozilmaydi, shuning uchun «Hozir turibdi» — jami berilgani (bekor qilinganlari ayirilgan)." : undefined}>
+          {d.materials.length === 0 ? <Empty text="Hech narsa berilmagan" /> : isBru ? (
+            <Table>
+              <thead><tr><Th>Nomi</Th><Th right>Hozir qoldi</Th><Th right>Davrda berildi</Th><Th right>Davrda betonga ketdi</Th><Th right>Jami berildi</Th><Th right>Jami betonga ketdi</Th></tr></thead>
+              <tbody>
+                {d.materials.map((m) => (
+                  <Tr key={m.id}>
+                    <Td className="font-medium">{m.name}{m.usedAll == null && <span className="block text-xs font-normal text-slate-500">beton retseptida yo&apos;q, sarfi noma&apos;lum</span>}</Td>
+                    <Td right className={cn("whitespace-nowrap font-semibold tabular", m.negative && "text-red-600")}>{m.now}</Td>
+                    <Td right className="whitespace-nowrap tabular">{m.period}</Td>
+                    <Td right className="whitespace-nowrap tabular">{m.usedPeriod ?? "—"}</Td>
+                    <Td right className="whitespace-nowrap tabular">{m.given}</Td>
+                    <Td right className="whitespace-nowrap tabular">{m.usedAll ?? "—"}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
             <Table>
               <thead><tr><Th>Nomi</Th><Th right>Davrda berildi</Th>{d.isPlace && <Th right>{d.tracked ? "Hozir turibdi" : "Hozir turibdi (jami berilgan)"}</Th>}</tr></thead>
               <tbody>
@@ -68,10 +86,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
             </Table>
           )}
         </Section>
+        {d.concrete && (
+          <Section title="Davrda sotilgan beton">
+            {noRecipe.length > 0 && <p className="mb-2 text-sm text-red-600">Retsepti yo&apos;q, xomashyosi ayirilmadi: {noRecipe.map((c) => `${c.name} (${fmtNum(c.qty, 2)} m³)`).join(", ")}</p>}
+            {d.concrete.length === 0 ? <Empty text="Bu davrda beton sotilmagan" /> : (
+              <Table>
+                <thead><tr><Th>Marka</Th><Th right>Hajm</Th></tr></thead>
+                <tbody>
+                  {d.concrete.map((c) => <Tr key={c.name}><Td className="font-medium">{c.name}</Td><Td right className="whitespace-nowrap tabular">{fmtNum(c.qty, 2)} {unitLabel("m3")}</Td></Tr>)}
+                  <tr className="bg-slate-50 font-semibold"><Td>Jami</Td><Td right className="whitespace-nowrap tabular">{fmtNum(d.concrete.reduce((n, c) => n + c.qty, 0), 2)} {unitLabel("m3")}</Td></tr>
+                </tbody>
+              </Table>
+            )}
+          </Section>
+        )}
         <Section title={`Chiqimlar — ${d.rows.length} ta`}>
           {d.rows.length === 0 ? <Empty text="Bu davrda chiqim yo'q" /> : (
             <Table>
-              <thead><tr><Th>Sana</Th><Th>Nomi</Th><Th right>Miqdor</Th><Th>Qayerdan</Th><Th>Izoh</Th></tr></thead>
+              <thead><tr><Th>Sana</Th><Th>Nomi</Th><Th right>Miqdor</Th>{isBru && <Th>Kimga</Th>}<Th>Qayerdan</Th><Th>Izoh</Th></tr></thead>
               <tbody>
                 {d.rows.map((r) => {
                   const state = r.kind === "storno" ? "Bekor qilish" : r.kind === "return" ? "Qaytarish" : r.cancelled ? "Bekor qilingan" : null;
@@ -80,6 +112,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                       <Td className="whitespace-nowrap">{r.createdAt ? opAt(r.date, r.createdAt, dateRu) : dateRu(r.date)}</Td>
                       <Td className="font-medium">{r.material}</Td>
                       <Td right className="whitespace-nowrap tabular">{fmtNum(r.qty, 3)} {unitShort(r.unit)}</Td>
+                      {isBru && <Td>{r.to}</Td>}
                       <Td>{r.from}</Td>
                       <Td className="text-xs text-slate-500">{state && <Badge color={r.kind === "return" ? "slate" : "red"} dot={false}>{state}</Badge>} {r.note}</Td>
                     </Tr>
@@ -106,7 +139,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         <StatCard label="Joylarga berildi" value={d.issued.text} hint="BRU, brigada, xodim va boshqalar" icon={PackageMinus} />
         <StatCard label="Davr oxirida skladda" value={d.closing.text} icon={Warehouse} tone={d.closing.negative ? "danger" : "default"} />
       </div>
-      <Section title="Kimda qancha" info={<><p>«Davr bo&apos;yicha» — davr boshidagi qoldiq va kelgani qayerga ketgani, jami shu ikkisiga teng.</p><p>«Hozir turibdi»: skladda — qoldiq, brigadada — berilgani minus ishlatgani.{untracked && " «Sarfi yozilmaydi» belgisi bor joyda — jami berilgani, chunki u yerda qancha ishlatilgani tizimga kiritilmaydi."}</p></>}>
+      <Section title="Kimda qancha" info={<><p>«Davr bo&apos;yicha» — davr boshidagi qoldiq va kelgani qayerga ketgani, jami shu ikkisiga teng.</p><p>«Hozir turibdi»: skladda — qoldiq, brigadada — berilgani minus ishlatgani, BRU&apos;da — berilgani minus sotilgan betonga retsept bo&apos;yicha ketgani.</p><p>Brigada skladdan olganidan ko&apos;p ishlatgan bo&apos;lsa, qolganini BRU&apos;dan tayyor beton qilib olgan: qoldig&apos;i 0, ortig&apos;i pastida yozilgan. U BRU qoldig&apos;idan ayirilmagan.{untracked && " «Sarfi yozilmaydi» belgisi bor joyda — jami berilgani, chunki u yerda qancha ishlatilgani tizimga kiritilmaydi."}</p></>}>
         {!d.found ? <Empty text="Skladda bunday xomashyo yo'q" /> : (
           <Table>
             <thead><tr><Th>Joy</Th><Th right>Davr bo&apos;yicha</Th><Th right>Hozir turibdi</Th><Th>Oxirgi berilgan</Th></tr></thead>
@@ -115,10 +148,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                 <Tr key={x.key}>
                   <Td>
                     {x.kind === "sklad" ? <span className="font-medium">{x.name}</span> : <Link href={href(x.key)} prefetch={false} className="font-medium text-blue-700 hover:underline">{x.name}</Link>}
-                    {" "}<Badge color={KIND[x.kind].color} dot={false}>{KIND[x.kind].label}</Badge>
+                    {" "}{x.bru ? x.bru.members.length > 1 && x.bru.members.map((b) => <span key={b.name} className="block text-xs text-slate-500">{b.name}: {b.text}</span>) : <Badge color={KIND[x.kind].color} dot={false}>{KIND[x.kind].label}</Badge>}
                   </Td>
                   <Td right className="tabular"><Qty v={x.period} dash={x.kind !== "sklad"} /></Td>
-                  <Td right className="font-semibold tabular"><Qty v={x.now} />{!x.tracked && <span className="block text-xs font-normal text-slate-500">sarfi yozilmaydi</span>}</Td>
+                  <Td right className="font-semibold tabular"><Qty v={x.now} />{!x.tracked && <span className="block text-xs font-normal text-slate-500">sarfi yozilmaydi</span>}
+                    {x.bru && <span className="block text-xs font-normal text-slate-500">berildi {x.bru.given.text}, betonga ketdi {x.bru.used.text}</span>}
+                    {x.bru && x.bru.noNorm.length > 0 && <span className="block text-xs font-normal text-slate-500">retseptda yo&apos;q: {x.bru.noNorm.join(", ")}</span>}
+                    {x.over && <span className="block text-xs font-normal text-slate-500">skladdan olganidan {x.over.text} ko&apos;p ishlatgan</span>}</Td>
                   <Td className="whitespace-nowrap text-slate-500">{x.lastAt ? dateRu(x.lastAt) : "—"}</Td>
                 </Tr>
               ))}
