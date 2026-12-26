@@ -8,7 +8,7 @@ import { getSession, requireAction } from "@/lib/auth";
 import { notSignedIn } from "@/lib/access-denied";
 import { audit } from "@/lib/audit";
 import { parseForm, type ActionState } from "@/lib/action";
-import { approveRun, calculateRun, cancelRun, editNoCashPaid, payRun, recalculateRun, returnRun, submitRun, unpayRun } from "@/lib/hr/payroll";
+import { approveRun, calculateRun, cancelRun, editNoCashPaid, payRun, recalculateRun, refuseLines, returnRun, submitRun, unpayRun, unrefuseLine } from "@/lib/hr/payroll";
 import type { PayrollKind } from "@/generated/prisma";
 
 /* Ish haqi vedomostlari — qoidalar `lib/hr/payroll.ts` da (veb va mobil bir xil). */
@@ -74,6 +74,18 @@ export async function payLineAction(id: string, lineId: string, cashAccountId: s
   if (typeof lineId !== "string" || !lineId) return { error: "Qator tanlanmagan" };
   const r = await payRun(id, { cashAccountId, bankAccountId: bankAccountId || null, lineIds: [lineId], note: null, noCash: noCash === true }, await who());
   refresh(id);
+  return asState(r);
+}
+/** «Berilmadi» — xodim oylikni olmadi (sabab bilan); qoidalar `refuseLines` da. */
+export async function refuseLinesAction(id: string, lineIds: string[], reason: string): Promise<ActionState> {
+  const ids = Array.isArray(lineIds) ? lineIds.filter((v): v is string => typeof v === "string" && !!v) : [];
+  const r = await refuseLines(String(id), ids, String(reason ?? ""), await who());
+  if (!("error" in r)) refresh(id);
+  return asState(r);
+}
+export async function unrefuseLineAction(id: string, lineId: string): Promise<ActionState> {
+  const r = await unrefuseLine(String(id), String(lineId ?? ""), await who());
+  if (!("error" in r)) refresh(id);
   return asState(r);
 }
 /** Kassasiz «berildi» qatoridagi summani tuzatish — qoidalar `editNoCashPaid` da. */

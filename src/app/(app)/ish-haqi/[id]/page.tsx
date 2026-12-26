@@ -18,7 +18,8 @@ import { SHEET_COLS, runSheet, type RunSheet } from "@/lib/hr/vedomost-sheet";
 import { tripPayByEmployee } from "@/lib/driver-pay";
 import { PayDesk, PayRowButton } from "./pay-desk";
 import { EditSum } from "../edit-sum";
-import { editNoCashPaidAction } from "../actions";
+import { editNoCashPaidAction, unrefuseLineAction } from "../actions";
+import { ConfirmButton } from "../../payments/confirm-button";
 import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
 import { DriverGivenCell, driverGivenData } from "../driver-given";
 
@@ -40,7 +41,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const canPay = canPayroll(s, "pay") && run.status === "APPROVED";
   const accounts = canPay ? await payAccounts() : [];
   // Faqat hujjat uchun qatorlar kassadan to'lanmaydi — tasdiqda o'zi kassasiz «berildi»
-  const unpaid = run.lines.filter((l) => !l.paidAt && !l.docOnly && Number(l.net) > 0);
+  const unpaid = run.lines.filter((l) => !l.paidAt && !l.refusedAt && !l.docOnly && Number(l.net) > 0);
+  const refused = run.lines.filter((l) => l.refusedAt && !l.paidAt);
+  const refusedSum = refused.reduce((x, l) => x + Number(l.net ?? 0), 0);
+  const canUnrefuse = canPayroll(s, "pay") && (run.status === "APPROVED" || run.status === "PAID");
   const docLines = run.lines.filter((l) => l.docOnly);
   const docNet = docLines.reduce((x, l) => x + Math.max(0, Number(l.net ?? 0)), 0);
   const n = (v: unknown) => Number(v ?? 0);
@@ -94,7 +98,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <StatCard label="Hisoblangan" value={money(n(run.gross))} href="#qatorlar" />
         <StatCard label="Ushlanma (soliq, jarima, avans)" value={money(n(run.deductions))} href="#qatorlar" />
         <StatCard label="Qo'lga" value={money(n(run.net))} tone="brand" href="#qatorlar" hint={docLines.length ? `shundan hujjat uchun (pul berilmaydi): ${docLines.length} xodim · ${money(docNet)}` : undefined} />
-        <StatCard label="To'langan" value={money(n(run.paid))} tone={n(run.paid) >= n(run.net) && n(run.net) > 0 ? "success" : "default"} hint={final ? `Ijtimoiy soliq (ish beruvchi): ${money(n(run.employerTax))}` : undefined} href={canPay && unpaid.length > 0 ? "#tolash" : "#qatorlar"} />
+        <StatCard label="To'langan" value={money(n(run.paid))} tone={n(run.paid) >= n(run.net) && n(run.net) > 0 ? "success" : "default"} hint={[refused.length ? `berilmadi: ${refused.length} xodim · ${money(refusedSum)}` : null, final ? `Ijtimoiy soliq (ish beruvchi): ${money(n(run.employerTax))}` : null].filter(Boolean).join(" · ") || undefined} href={canPay && unpaid.length > 0 ? "#tolash" : "#qatorlar"} />
       </div>
 
       <RunActions id={run.id} status={run.status} kind={run.kind} net={n(run.net) - n(run.paid)} paid={n(run.paid)} canCalc={canPayroll(s, "calc")} canApprove={canPayroll(s, "approve")} />
@@ -114,7 +118,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <Card>
           <div id="tolash" className="scroll-mt-20" />
           <CardHeader title="Kassadan to'lash — bir yo'la" info="Hammaga yoki belgilanganlarga bitta chiqim bilan. Bittadan berish — pastdagi jadvalda har xodim qatoridagi «Berdim». Har to'lov Kirim-Chiqimda «Ish haqi» chiqimi bo'lib yoziladi; kassa qoldig'i tekshiriladi" />
-          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} allowNoCash={canPayNoCash(s)} />
+          <PayForm id={run.id} accounts={accounts} lines={unpaid.map((l) => ({ id: l.id, fullName: l.employee.fullName, net: n(l.net), card: n(l.cardAmount) }))} allowNoCash={canPayNoCash(s)} final={final} />
         </Card>
       )}
 
@@ -171,7 +175,12 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   )}
                   <Td right className={`font-semibold ${n(l.net) < 0 ? "text-red-700" : ""}`}>{money(n(l.net))}</Td>
                   {tripPay.size > 0 && <TripPayTd t={tripPay.get(l.employee.id)} />}
-                  <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} /> : <Badge color="amber">kutmoqda</Badge>) : tripPay.has(l.employee.id) ? null : <span className="text-xs text-slate-400">—</span>}
+                  <Td>{l.paidAt ? <Badge color={l.docOnly ? "slate" : "green"}>{l.docOnly ? "hujjat uchun — berilmaydi" : `berildi${l.cashTxId ? "" : " (kassasiz)"}`} · {dateTime(l.paidAt)}</Badge> : l.refusedAt ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-slate-600"><b className="text-red-700">Berilmadi</b>{l.refuseReason ? ` — ${l.refuseReason}` : ""} · {dateTime(l.refusedAt)}</span>
+                      {canUnrefuse && <ConfirmButton action={unrefuseLineAction.bind(null, run.id, l.id)} label="Qaytarish" question="«Berilmadi» olib tashlanadi — qator yana to'lov kutadi. Davom etilsinmi?" className="text-xs" />}
+                    </div>
+                  ) : l.docOnly && n(l.net) > 0 ? <Badge color="slate">hujjat uchun — tasdiqda belgilanadi</Badge> : n(l.net) > 0 ? (canPay ? <PayRowButton lineId={l.id} fullName={l.employee.fullName} net={n(l.net)} final={final} /> : <Badge color="amber">kutmoqda</Badge>) : tripPay.has(l.employee.id) ? null : <span className="text-xs text-slate-400">—</span>}
                     {l.paidAt && !l.docOnly && !l.cashTxId && (
                       <div className="mt-1 text-sm">
                         {canEditPaid ? <EditSum value={n(l.paid)} label={l.employee.fullName} action={editNoCashPaidAction.bind(null, run.id, l.id)} /> : money(n(l.paid))}
@@ -237,7 +246,7 @@ function C2026View({ sheet }: { sheet: RunSheet }) {
             {g.rows.map((r) => (
               <SheetTr key={r.lineId}>
                 <SheetTd center muted>{++no}</SheetTd>
-                <SheetTd>{r.fullName}<div className="text-[11px] text-slate-500">{r.position}{r.paid ? " · to'langan" : ""}</div></SheetTd>
+                <SheetTd>{r.fullName}<div className="text-[11px] text-slate-500">{r.position}{r.paid ? " · to'langan" : r.refused ? " · berilmadi" : ""}</div></SheetTd>
                 {SHEET_COLS.map((c) => <SheetTd key={c.key} right strong={c.key === "net"}>{cell(r.v[c.key])}</SheetTd>)}
               </SheetTr>
             ))}

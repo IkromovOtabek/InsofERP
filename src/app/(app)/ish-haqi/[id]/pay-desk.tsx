@@ -2,10 +2,11 @@
 
 import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { HandCoins, Loader2 } from "lucide-react";
+import { Ban, HandCoins, Loader2 } from "lucide-react";
 import { money } from "@/lib/format";
 import { Field, FormError, FormSuccess, Select } from "@/components/ui";
-import { payLineAction } from "../actions";
+import { ConfirmButton } from "../../payments/confirm-button";
+import { payLineAction, refuseLinesAction } from "../actions";
 import type { PayAccount } from "../forms";
 
 /**
@@ -41,7 +42,7 @@ export function PayDesk({ runId, accounts, needBank, allowNoCash = false, childr
   );
 }
 
-export function PayRowButton({ lineId, fullName, net }: { lineId: string; fullName: string; net: number }) {
+export function PayRowButton({ lineId, fullName, net, final }: { lineId: string; fullName: string; net: number; final: boolean }) {
   const d = useContext(Ctx);
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -57,9 +58,14 @@ export function PayRowButton({ lineId, fullName, net }: { lineId: string; fullNa
     });
   };
   return (
+    <div className="flex flex-wrap items-center gap-2">
     <button type="button" onClick={click} disabled={busy}
       className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100 disabled:opacity-60">
       {busy ? <Loader2 size={13} className="animate-spin" /> : <HandCoins size={13} />} Berdim
     </button>
+    <ConfirmButton action={(why) => refuseLinesAction(d.runId, [lineId], why)} label={<><Ban size={13} /> Berilmadi</>} reason="required" okText="Belgilandi"
+      question={`${fullName} pulni olmadi — kassaga yozilmaydi, ${final ? "summa keyingi oy yakuniga qo'shiladi" : "oy yakunida ushlanmaydi"}. Sababi?`}
+      className="h-7 gap-1 rounded-md border border-slate-300 bg-white px-2 py-0 text-xs text-slate-700 hover:bg-slate-50" />
+    </div>
   );
 }

@@ -58,7 +58,7 @@ export default async function PayrollPrintPage({ params, searchParams }: { param
                 <td className="border border-black px-2">{r.fullName}</td>
                 <td className="border border-black px-2 text-right tabular-nums">{fmtNum(amountOf(r.v))}</td>
                 <td className="border border-black" />
-                <td className="border border-black px-1 text-center text-[11px]">{r.paid ? "berildi" : ""}</td>
+                <td className="border border-black px-1 text-center text-[11px]">{r.paid ? "berildi" : r.refused ? "berilmadi" : ""}</td>
               </tr>
             )),
           ])}

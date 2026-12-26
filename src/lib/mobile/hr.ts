@@ -101,7 +101,7 @@ export async function hrList(user: MobileUser, key: string, q?: string, filter?:
       rows: [...ledgerRow(led), ...lines.map((l) => ({
         id: l.run.id, title: `${monthTitle(l.run.month)} · ${PAYROLL_KIND_LABEL[l.run.kind]}`,
         subtitle: `Hisoblangan ${money(Number(l.gross))}${Number(l.incomeTax) + Number(l.penalty) + Number(l.advanceDeducted) ? ` · ushlanma ${money(Number(l.incomeTax) + Number(l.penalty) + Number(l.advanceDeducted))}` : ""}`,
-        right: money(Number(l.net)), status: l.paidAt ? "Berildi" : PAYROLL_STATUS_LABEL[l.run.status], tone: (l.paidAt ? "success" : "warning") as Tone,
+        right: money(Number(l.net)), status: l.paidAt ? "Berildi" : l.refusedAt ? "Berilmadi" : PAYROLL_STATUS_LABEL[l.run.status], tone: (l.paidAt ? "success" : "warning") as Tone,
       }))],
     };
   }
@@ -240,7 +240,7 @@ async function payslipDetail(user: MobileUser, runId: string): Promise<MobileDet
   const led = await employeeLedger(e.id);
   const fields: DetailField[] = [
     { label: "Qo'lga", value: money(n(l.net)), tone: "brand" },
-    { label: "Holat", value: l.paidAt ? `Berildi · ${dt(l.paidAt)}` : PAYROLL_STATUS_LABEL[l.run.status], tone: l.paidAt ? "success" : "warning" },
+    { label: "Holat", value: l.paidAt ? `Berildi · ${dt(l.paidAt)}` : l.refusedAt ? `Berilmadi${l.refuseReason ? ` — ${l.refuseReason}` : ""}` : PAYROLL_STATUS_LABEL[l.run.status], tone: l.paidAt ? "success" : "warning" },
     ...(b && l.run.kind === "FINAL" ? [
       { label: "Ish kunlari", value: `${b.presentDays} / ${b.normDays}${b.minutes ? ` · ${Math.round(b.minutes / 60)} soat` : ""}` },
       ...(b.paidLeaveDays ? [{ label: "Ta'til", value: `${b.paidLeaveDays} kun · ${money(n(l.leavePay))}` }] : []),
@@ -265,7 +265,7 @@ async function payslipDetail(user: MobileUser, runId: string): Promise<MobileDet
     }),
   ];
   return {
-    key: "oyligim", id: runId, title: `${monthTitle(l.run.month)} · ${PAYROLL_KIND_LABEL[l.run.kind]}`, subtitle: l.run.docNo, status: l.paidAt ? "Berildi" : PAYROLL_STATUS_LABEL[l.run.status],
+    key: "oyligim", id: runId, title: `${monthTitle(l.run.month)} · ${PAYROLL_KIND_LABEL[l.run.kind]}`, subtitle: l.run.docNo, status: l.paidAt ? "Berildi" : l.refusedAt ? "Berilmadi" : PAYROLL_STATUS_LABEL[l.run.status],
     fields, sections: detailRows.length ? [{ title: "Tafsilot", empty: "", rows: detailRows }] : [], actions: [],
   };
 }
@@ -282,7 +282,7 @@ async function runDetail(user: MobileUser, id: string): Promise<MobileDetail> {
     actions.push({ id: "payroll.approve", label: "Tasdiqlash", tone: "success", confirm: `${money(n(r.net))} ish haqini tasdiqlaysizmi? Kassa to'laydi` });
     actions.push({ id: "payroll.return", label: "Qaytarish", tone: "danger", form: [{ name: "note", label: "Nimani tuzatish kerak", type: "text", required: true }] });
   }
-  const unpaid = r.lines.filter((l) => !l.paidAt && !l.docOnly && n(l.net) > 0);
+  const unpaid = r.lines.filter((l) => !l.paidAt && !l.refusedAt && !l.docOnly && n(l.net) > 0);
   if (r.status === "APPROVED" && unpaid.length && canPayroll(user, "pay")) {
     const accounts = await payAccounts();
     const left = unpaid.reduce((s, l) => s + n(l.net), 0);
@@ -314,7 +314,7 @@ async function runDetail(user: MobileUser, id: string): Promise<MobileDetail> {
     ],
     sections: [{
       title: "Xodimlar", empty: "Qator yo'q",
-      rows: r.lines.map((l) => ({ id: l.id, title: l.employee.fullName, subtitle: `${l.employee.position} · ${l.workedDays}${l.normDays ? `/${l.normDays}` : ""} kun`, right: money(n(l.net)), tone: (l.paidAt ? "success" : n(l.net) < 0 ? "danger" : "info") as Tone })),
+      rows: r.lines.map((l) => ({ id: l.id, title: l.employee.fullName, subtitle: `${l.employee.position} · ${l.workedDays}${l.normDays ? `/${l.normDays}` : ""} kun${l.refusedAt && !l.paidAt ? " · berilmadi" : ""}`, right: money(n(l.net)), tone: (l.paidAt ? "success" : n(l.net) < 0 ? "danger" : "info") as Tone })),
     }],
     actions,
   };

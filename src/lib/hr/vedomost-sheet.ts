@@ -28,7 +28,7 @@ export const SHEET_COLS = [
   { key: "cash", label: "Naqd", excel: "Зарплата наличка" },
 ] as const;
 export type SheetColKey = (typeof SHEET_COLS)[number]["key"];
-export type SheetRow = { lineId: string; employeeId: string; fullName: string; position: string; paid: boolean; v: Record<SheetColKey, number> };
+export type SheetRow = { lineId: string; employeeId: string; fullName: string; position: string; paid: boolean; refused: boolean; v: Record<SheetColKey, number> };
 export type SheetGroup = { label: string; rows: SheetRow[]; total: Record<SheetColKey, number> };
 
 const zero = (): Record<SheetColKey, number> => Object.fromEntries(SHEET_COLS.map((c) => [c.key, 0])) as Record<SheetColKey, number>;
@@ -64,7 +64,7 @@ export function lineDeductions(breakdown: unknown): Record<DeductionKey, number>
 
 /** Vedomost qatori (bazadagi `PayrollLine` yoki hisoblangan `CalcLine`) — C2026 qatoriga aylantirish uchun. */
 export type SheetSrcLine = {
-  id: string; employeeId: string; gross: unknown; incomeTax: unknown; breakdown: unknown; advanceDeducted: unknown; net: unknown; cardAmount: unknown; paidAt?: Date | null;
+  id: string; employeeId: string; gross: unknown; incomeTax: unknown; breakdown: unknown; advanceDeducted: unknown; net: unknown; cardAmount: unknown; paidAt?: Date | null; refusedAt?: Date | null;
   employee: { fullName: string; position: string; brigadeId: string | null; teamId: string | null; brigade: { name: string } | null; team: { name: string } | null };
 };
 
@@ -81,7 +81,7 @@ export function sheetGroups(lines: SheetSrcLine[]) {
     v.cash = Math.max(0, v.net - v.card);
     const g = groupOf(l.employee);
     const cur = groups.get(g.key) ?? { label: g.label, rows: [], total: zero(), order: groupOrder(g.key) };
-    cur.rows.push({ lineId: l.id, employeeId: l.employeeId, fullName: l.employee.fullName, position: l.employee.position, paid: !!l.paidAt, v });
+    cur.rows.push({ lineId: l.id, employeeId: l.employeeId, fullName: l.employee.fullName, position: l.employee.position, paid: !!l.paidAt, refused: !!l.refusedAt && !l.paidAt, v });
     add(cur.total, v);
     groups.set(g.key, cur);
   }

@@ -65,7 +65,7 @@ export async function MyHrSection({ userId }: { userId: string }) {
                   <Td right>{money(Number(l.gross))}</Td>
                   <Td right>{ded ? money(ded) : "—"}</Td>
                   <Td right className="font-semibold">{money(Number(l.net))}</Td>
-                  <Td>{l.paidAt ? <Badge color="green">Berildi {dateTime(l.paidAt)}</Badge> : <Badge color={PAYROLL_STATUS_BADGE[l.run.status]}>{PAYROLL_STATUS_LABEL[l.run.status]}</Badge>}</Td>
+                  <Td>{l.paidAt ? <Badge color="green">Berildi {dateTime(l.paidAt)}</Badge> : l.refusedAt ? <Badge color="red">Berilmadi</Badge> : <Badge color={PAYROLL_STATUS_BADGE[l.run.status]}>{PAYROLL_STATUS_LABEL[l.run.status]}</Badge>}</Td>
                 </Tr>
               );
             })}

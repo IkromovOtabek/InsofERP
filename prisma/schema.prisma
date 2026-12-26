@@ -4806,6 +4806,10 @@ model PayrollLine {
   cardTxId        String?
   /// Hisob paytidagi `Employee.docOnly` nusxasi — faqat hujjat uchun (pul berilmaydi, PNL'da alohida qator)
   docOnly         Boolean   @default(false)
+  /// «Berilmadi» (xodim olmadi) — kassaga yozilmaydi, vedomost yopilishida «hal qilingan»; oy yakunida summasi keyingi oy yakuniga qo'shiladi
+  refusedAt       DateTime?
+  refusedById     String?
+  refuseReason    String?
   breakdown       Json?
 
   run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)

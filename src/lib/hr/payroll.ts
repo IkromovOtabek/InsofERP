@@ -453,6 +453,8 @@ const debtWarning = (net: number) => `${DEBT_WARNING} — xodim qarzi ${money(-n
 /** O'tgan oy yakunidan qarz (ushlanadi) va kam berilgan qoldiq (manfiy ushlanma — qo'lgaga qo'shiladi); C2026 «Boshqa» ustuni. */
 export const CARRY_DEBT_RULE = "O'tgan oydan qarz";
 export const CARRY_UNDER_RULE = "O'tgan oydan qoldiq";
+/** To'lov kutayotgan qator: berilmagan va «Berilmadi» deb belgilanmagan */
+const OPEN_LINE = { paidAt: null, refusedAt: null, net: { gt: 0 } } satisfies Prisma.PayrollLineWhereInput;
 type Carry = { amount: number; docNo: string; month: string; why: string };
 
 /**
@@ -525,8 +527,8 @@ export async function applyAdvanceToFinal(tx: Prisma.TransactionClient, a: { mon
       ...(line.docOnly ? (line.paidAt ? { paid: Math.max(0, net) } : {}) : line.paidAt ? {} : { cardAmount: Math.max(0, Math.min(net, r0(num(line.employee.cardAmount)))) }),
     },
   });
-  const all = await tx.payrollLine.findMany({ where: { runId: fin.id }, select: { net: true, paid: true, paidAt: true } });
-  const left = all.some((l) => !l.paidAt && num(l.net) > 0), anyPaid = all.some((l) => l.paidAt);
+  const all = await tx.payrollLine.findMany({ where: { runId: fin.id }, select: { net: true, paid: true, paidAt: true, refusedAt: true } });
+  const left = all.some((l) => !l.paidAt && !l.refusedAt && num(l.net) > 0), anyPaid = all.some((l) => l.paidAt || l.refusedAt);
   await tx.payrollRun.update({
     where: { id: fin.id },
     data: {
@@ -551,13 +553,13 @@ async function driftUsed(runId: string): Promise<string | null> {
 /**
  * Oldingi oy yakunidan o'tadigan summa (musbat — ushlanadi, manfiy — qo'shiladi): har xodimning eng so'nggi tasdiqlangan
  * oy yakuni qatori. «Qo'lga» manfiy — ushlanmay qolgan qarz; kassasiz berilgani tahrirlangan (`editNoCashPaid`) — farqi;
- * avval tuzatilib, yakunga o'tkazilmagan avans (`advanceDrift`) — uning farqi ham qo'shiladi.
+ * avval tuzatilib, yakunga o'tkazilmagan avans (`advanceDrift`) — uning farqi ham qo'shiladi. «Berilmadi» — olinmagan oylik to'liq qo'shiladi.
  */
 async function prevCarry(month: string, ids: string[]): Promise<Map<string, Carry>> {
   const prev = await db.payrollLine.findMany({
     where: { employeeId: { in: ids }, run: { kind: "FINAL", month: { lt: month }, status: { in: ["APPROVED", "PAID"] } } },
     orderBy: { run: { month: "desc" } },
-    select: { employeeId: true, net: true, paid: true, paidAt: true, docOnly: true, breakdown: true, run: { select: { docNo: true, month: true } } },
+    select: { employeeId: true, net: true, paid: true, paidAt: true, refusedAt: true, docOnly: true, breakdown: true, run: { select: { docNo: true, month: true } } },
   });
   const last = [...new Map(prev.slice().reverse().map((l) => [l.employeeId, l])).values()];
   const advOf = await advanceDrift(db, last);
@@ -568,11 +570,29 @@ async function prevCarry(month: string, ids: string[]): Promise<Map<string, Carr
     const why: string[] = [];
     let amount = 0;
     if (net < 0) { amount += r0(-net); why.push("ushlanmay qolgan"); }
+    else if (l.refusedAt && !l.paidAt && !l.docOnly && net > 0) { amount -= r0(net); why.push(`berilmagan ${money(net)}`); }
     else if (diff !== 0) { amount += diff; why.push(`hisob ${money(net)}, berilgan ${money(num(l.paid))}`); }
     if (adv) { amount += adv.diff; why.push(`avans: ushlangan ${money(adv.held)}, berilgan ${money(adv.given)}`); }
     if (amount !== 0) out.set(l.employeeId, { amount, docNo: l.run.docNo, month: l.run.month, why: why.join("; ") });
   }
   return out;
+}
+
+/** «Berilmadi» summasi keyingi yopilgan oy yakuniga qo'shilgan xodim — bo'lsa xato matni (qayta berilsa ikki marta to'lanadi). */
+async function refusedCarried(tx: Prisma.TransactionClient | typeof db, run: { docNo: string; month: string; kind: PayrollKind }, employeeIds: string[]): Promise<string | null> {
+  if (run.kind !== "FINAL" || !employeeIds.length) return null;
+  const later = await tx.payrollLine.findMany({
+    where: { employeeId: { in: employeeIds }, run: { kind: "FINAL", month: { gt: run.month }, status: { in: ["SUBMITTED", "APPROVED", "PAID"] } } },
+    select: { breakdown: true, employee: { select: { fullName: true } }, run: { select: { docNo: true } } },
+  });
+  const hit = later.find((l) => breakdownOf(l.breakdown)?.rules.some((h) => (h.rule === CARRY_UNDER_RULE || h.rule === CARRY_DEBT_RULE) && h.detail.startsWith(`${run.docNo} (`)));
+  return hit ? `${hit.employee.fullName}: berilmagan oylik ${hit.run.docNo} (keyingi oy yakuni) ga qo'shilgan — avval o'sha vedomost qoralamaga qaytarilsin` : null;
+}
+
+/** Qoralamaga qaytarish / bekor qilishdan oldin: «Berilmadi» summasi keyingi oyga o'tib bo'lganmi. */
+async function runRefusedCarried(runId: string): Promise<string | null> {
+  const run = await db.payrollRun.findUnique({ where: { id: runId }, select: { docNo: true, month: true, kind: true, lines: { where: { refusedAt: { not: null } }, select: { employeeId: true } } } });
+  return run ? refusedCarried(db, run, run.lines.map((l) => l.employeeId)) : null;
 }
 
 /** Qoralama oy yakunidagi o'tgan oy qoldig'i hozirgisiga mos emasmi (hisobdan keyin tahrirlangan) — eskirgan xodim. */
@@ -724,7 +744,7 @@ export async function submitRun(id: string, user: PayrollWho) {
     const carry = await carryStale(id, cur.month);
     if (carry) return { error: carry };
     const other = { month: cur.month, kind: { in: ["ADVANCE", "EXTRA"] as PayrollKind[] } };
-    const pending = await db.payrollLine.findFirst({ where: { paidAt: null, net: { gt: 0 }, run: { ...other, status: { in: ["SUBMITTED", "APPROVED"] } } }, select: { run: { select: { docNo: true } } } });
+    const pending = await db.payrollLine.findFirst({ where: { ...OPEN_LINE, run: { ...other, status: { in: ["SUBMITTED", "APPROVED"] } } }, select: { run: { select: { docNo: true } } } });
     if (pending) return { error: `${pending.run.docNo} (avans / alohida to'lov) hali to'lanmagan — avval to'lang yoki bekor qiling, keyin yakuniy vedomostni qayta hisoblang` };
     const late = cur.calculatedAt ? await db.payrollLine.findFirst({ where: { paidAt: { gt: cur.calculatedAt }, run: other }, select: { run: { select: { docNo: true } } } }) : null;
     if (late) return { error: `${late.run.docNo} shu vedomost hisoblangandan keyin to'langan — avval «Qayta hisoblash» ni bosing (avans ushlansin)` };
@@ -764,7 +784,7 @@ async function markDocOnlyPaid(runId: string, userId: string) {
     if (!lines.length) return;
     const now = new Date();
     for (const l of lines) await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null }, data: { paid: l.net, paidAt: now, paidById: userId, cashTxId: null, cardTxId: null } });
-    const left = await tx.payrollLine.count({ where: { runId, paidAt: null, net: { gt: 0 } } });
+    const left = await tx.payrollLine.count({ where: { runId, ...OPEN_LINE } });
     const paidSum = await tx.payrollLine.aggregate({ where: { runId }, _sum: { paid: true } });
     await tx.payrollRun.update({ where: { id: runId }, data: { paid: paidSum._sum.paid ?? 0, ...(left === 0 ? { status: "PAID" } : {}) } });
     await audit(tx, userId, "UPDATE", "PayrollRun", runId, undefined, { kassasiz: true, hujjatUchun: true, tolandi: lines.length, summa: lines.reduce((s, l) => s + num(l.net), 0), lineIds: lines.map((l) => l.id), qoldi: left });
@@ -825,11 +845,13 @@ export async function returnRun(id: string, note: string, user: PayrollWho) {
   // «Hujjat uchun» qatorlar (kassasiz, tasdiqda o'zi belgilangan) to'lov hisoblanmaydi — qaytarishda belgisi olinadi
   const realPaid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
   if (realPaid) return { error: "To'lov qilingan — avval to'lovni bekor qiling (direktor), keyin qaytaring" };
-  const used = await driftUsed(id);
+  const used = await driftUsed(id) ?? await runRefusedCarried(id);
   if (used) return { error: used };
   return wrap(async () => {
     await clearDocOnlyPaid(id);
     const r = await transition(id, ["SUBMITTED", "APPROVED"], { status: "DRAFT", rejectNote: note.trim().slice(0, 500), approvedAt: null, approvedById: null }, user.userId, "return", { paid: 0 });
+    // Qoralama qayta tasdiqlanganda «Berilmadi» belgisi eskisidan qolmasin
+    await db.payrollLine.updateMany({ where: { runId: id, refusedAt: { not: null } }, data: REFUSE_CLEAR });
     notifyAfter(() => notifyRoles(["HR", "ACCOUNTING"], { type: "PAYROLL_RETURNED", title: `${r.docNo} qaytarildi`, body: note, link: { key: "ish-haqi", id } }));
     return { ok: true as const, note: "Qoralamaga qaytarildi" };
   });
@@ -842,7 +864,7 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
   return wrap(async () => {
     const paid = await db.payrollLine.count({ where: { runId: id, paid: { gt: 0 }, docOnly: false } });
     if (paid) throw new PayrollError("To'lov qilingan vedomost bekor qilinmaydi");
-    const used = await driftUsed(id);
+    const used = await driftUsed(id) ?? await runRefusedCarried(id);
     if (used) throw new PayrollError(used);
     await clearDocOnlyPaid(id);
     await transition(id, ["DRAFT", "SUBMITTED", "APPROVED"], { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason.trim(), cancelledById: user.userId }, user.userId, "cancel");
@@ -881,7 +903,7 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
       if (locked[0]?.status !== "APPROVED") throw new PayrollError(STALE);
       const lines = await tx.payrollLine.findMany({
         // Faqat hujjat uchun qatorlar kassadan to'lanmaydi (faqat kassasiz belgi)
-        where: { runId: id, paidAt: null, net: { gt: 0 }, ...(noCash ? {} : { docOnly: false }), ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
+        where: { runId: id, ...OPEN_LINE, ...(noCash ? {} : { docOnly: false }), ...(input.lineIds?.length ? { id: { in: input.lineIds } } : {}) },
         select: { id: true, net: true, cardAmount: true, employeeId: true, employee: { select: { fullName: true } } },
       });
       if (!lines.length) throw new PayrollError("To'lanadigan qator yo'q — hammasi to'langan");
@@ -892,10 +914,10 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
       const now = new Date();
       if (noCash) {
         for (const l of lines) {
-          const n = await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null }, data: { paid: l.net, paidAt: now, paidById: user.userId, cashTxId: null, cardTxId: null } });
+          const n = await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null, refusedAt: null }, data: { paid: l.net, paidAt: now, paidById: user.userId, cashTxId: null, cardTxId: null } });
           if (n.count !== 1) throw new PayrollError(STALE);
         }
-        const left = await tx.payrollLine.count({ where: { runId: id, paidAt: null, net: { gt: 0 } } });
+        const left = await tx.payrollLine.count({ where: { runId: id, ...OPEN_LINE } });
         const paidSum = await tx.payrollLine.aggregate({ where: { runId: id }, _sum: { paid: true } });
         await tx.payrollRun.update({ where: { id }, data: { paid: paidSum._sum.paid ?? 0, ...(left === 0 ? { status: "PAID" } : {}) } });
         await audit(tx, user.userId, "UPDATE", "PayrollRun", id, undefined, { kassasiz: true, tolandi: lines.length, summa: total, lineIds: lines.map((l) => l.id), izoh: input.note?.trim() || null, qoldi: left });
@@ -920,10 +942,10 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
         const card = cardOf(l), cash = num(l.net) - card;
         // cashTxId — asosiy chiqim (naqd, u bo'lmasa plastik); cardTxId — plastik alohida chiqim bo'lsa
         const main = cash > 0 ? cashTx! : cardTx!;
-        const n = await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null }, data: { paid: l.net, paidAt: now, paidById: user.userId, cashTxId: main.id, cardTxId: cash > 0 && card > 0 ? cardTx!.id : null } });
+        const n = await tx.payrollLine.updateMany({ where: { id: l.id, paidAt: null, refusedAt: null }, data: { paid: l.net, paidAt: now, paidById: user.userId, cashTxId: main.id, cardTxId: cash > 0 && card > 0 ? cardTx!.id : null } });
         if (n.count !== 1) throw new PayrollError(STALE);
       }
-      const left = await tx.payrollLine.count({ where: { runId: id, paidAt: null, net: { gt: 0 } } });
+      const left = await tx.payrollLine.count({ where: { runId: id, ...OPEN_LINE } });
       const paidSum = await tx.payrollLine.aggregate({ where: { runId: id }, _sum: { paid: true } });
       await tx.payrollRun.update({ where: { id }, data: { paid: paidSum._sum.paid ?? 0, ...(left === 0 ? { status: "PAID" } : {}) } });
       for (const t of [cashTx, cardTx]) if (t) await audit(tx, user.userId, "CREATE", "CashTransaction", t.id, undefined, t);
@@ -933,6 +955,60 @@ export async function payRun(id: string, input: { cashAccountId: string; bankAcc
     notifyAfter(() => notifyEmployees(res.employees, { type: "PAYROLL_PAID", title: `Ish haqi berildi — ${monthTitle(run.month)}`, body: `${PAYROLL_KIND_LABEL[run.kind]} · ${run.docNo}`, link: { key: "oyligim", id: run.id }, channel: "oddiy" }));
     return { ok: true as const, note: `${res.count} xodimga ${money(res.total)} ${noCash ? "kassasiz «berildi» deb belgilandi" : "to'landi"}${res.card ? ` (naqd ${money(res.total - res.card)}, plastik ${money(res.card)})` : ""}${res.left ? ` · yana ${res.left} ta qator qoldi` : " · vedomost yopildi"}` };
   });
+}
+
+const REFUSE_CLEAR = { refusedAt: null, refusedById: null, refuseReason: null };
+
+/**
+ * «Berilmadi» (xodim oylikni olmadi), sabab bilan — avans varaqasidagi kabi (`refuseAdvance`): kassaga yozilmaydi, to'lov
+ * ro'yxatidan chiqadi; hamma qator hal bo'lsa vedomost yopiladi. Pul xodimning haqi bo'lib qoladi: oy yakunida keyingi oy
+ * yakuniga qo'shiladi (`prevCarry`), avans / alohida to'lov esa yakunda ushlanmaydi. Keyingi oy yakuni yopilgan (eski)
+ * vedomostda ham belgilanadi — unga qo'shilmaydi, natija matnida aytiladi.
+ */
+export async function refuseLines(id: string, lineIds: string[], reason: string, user: PayrollWho) {
+  if (!canPayroll(user, "pay")) return { error: "«Berilmadi» ni ish haqini to'laydigan xodim (kassir) belgilaydi" };
+  const why = reason.trim();
+  if (why.length < 3) return { error: "Nima uchun berilmaganini yozing (kamida 3 belgi)" };
+  const ids = [...new Set(lineIds)];
+  if (!ids.length) return { error: "Xodimni tanlang" };
+  return wrap(() => db.$transaction(async (tx) => {
+    // `payRun` / `unpayRun` bilan bir xil qulf
+    await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
+    const run = await tx.payrollRun.findUnique({ where: { id }, select: { docNo: true, month: true, kind: true, status: true } });
+    if (!run) throw new PayrollError("Vedomost topilmadi");
+    if (run.status !== "APPROVED") throw new PayrollError(run.status === "PAID" ? "Vedomost yopilgan" : "Vedomost hali tasdiqlanmagan");
+    const open = { ...OPEN_LINE, runId: id, docOnly: false, id: { in: ids } };
+    const lines = await tx.payrollLine.findMany({ where: open, select: { id: true, net: true, employeeId: true, employee: { select: { fullName: true } } } });
+    if (lines.length !== ids.length) throw new PayrollError(STALE);
+    const n = await tx.payrollLine.updateMany({ where: open, data: { refusedAt: new Date(), refusedById: user.userId, refuseReason: why.slice(0, 300) } });
+    if (n.count !== lines.length) throw new PayrollError(STALE);
+    const left = await tx.payrollLine.count({ where: { runId: id, ...OPEN_LINE } });
+    if (!left) await tx.payrollRun.update({ where: { id }, data: { status: "PAID" } });
+    await audit(tx, user.userId, "UPDATE", "PayrollRun", id, undefined, { berilmadi: lines.map((l) => ({ xodim: l.employee.fullName, summa: num(l.net) })), sabab: why, qoldi: left });
+    const later = run.kind === "FINAL" ? await laterFinal(tx, run.month, lines.map((l) => l.employeeId)) : null;
+    const next = run.kind !== "FINAL" ? "" : later
+      ? ` · ${later.run.docNo} (keyingi oy yakuni) yopilgan, unga qo'shilmaydi — xodim so'rasa «Qaytarish» ni bosib bering`
+      : " · keyingi oy yakuniga qo'shiladi";
+    return { ok: true as const, note: `${lines.length} xodimga berilmadi (${money(lines.reduce((s, l) => s + num(l.net), 0))})${next}${left ? ` · yana ${left} ta qoldi` : " · vedomost yopildi"}` };
+  }));
+}
+
+/** «Berilmadi» ni qaytarish: qator yana to'lov kutadi, yopilgan vedomost ochiladi. Keyingi oyga qo'shilib bo'lgan bo'lsa — rad. */
+export async function unrefuseLine(id: string, lineId: string, user: PayrollWho) {
+  if (!canPayroll(user, "pay")) return { error: "Ruxsat yo'q" };
+  return wrap(() => db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${id} FOR UPDATE`;
+    const line = await tx.payrollLine.findFirst({ where: { id: lineId, runId: id }, select: { id: true, employeeId: true, refusedAt: true, refuseReason: true, employee: { select: { fullName: true } }, run: { select: { docNo: true, month: true, kind: true, status: true } } } });
+    if (!line?.refusedAt) throw new PayrollError("Bu qator «Berilmadi» emas");
+    if (line.run.status !== "APPROVED" && line.run.status !== "PAID") throw new PayrollError(STALE);
+    const used = await refusedCarried(tx, line.run, [line.employeeId]);
+    if (used) throw new PayrollError(used);
+    const n = await tx.payrollLine.updateMany({ where: { id: line.id, refusedAt: { not: null } }, data: REFUSE_CLEAR });
+    if (n.count !== 1) throw new PayrollError(STALE);
+    await tx.payrollRun.updateMany({ where: { id, status: "PAID" }, data: { status: "APPROVED" } });
+    await audit(tx, user.userId, "UPDATE", "PayrollLine", line.id, { refusedAt: line.refusedAt, sabab: line.refuseReason }, { refusedAt: null, xodim: line.employee.fullName });
+    return { ok: true as const, note: `${line.employee.fullName}: «Berilmadi» olib tashlandi` };
+  }));
 }
 
 /**

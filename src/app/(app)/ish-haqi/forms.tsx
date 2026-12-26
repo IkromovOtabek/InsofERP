@@ -2,8 +2,9 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, Check, CheckCheck, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
-import { approveAction, calculateAction, cancelAction, payAction, recalcAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
+import { Ban, Calculator, Check, CheckCheck, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
+import { approveAction, calculateAction, cancelAction, payAction, recalcAction, refuseLinesAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
+import { ConfirmButton } from "../payments/confirm-button";
 import { Button, Card, CardHeader, Checkbox, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { money } from "@/lib/format";
 import type { ActionState } from "@/lib/action";
@@ -78,7 +79,7 @@ export type PayLine = { id: string; fullName: string; net: number; card?: number
 export type PayAccount = { id: string; name: string; type: string; balance: number };
 
 /** Kassadan to'lash: hammasi yoki belgilanganlar. */
-export function PayForm({ id, lines, accounts, allowNoCash = false }: { id: string; lines: PayLine[]; accounts: PayAccount[]; allowNoCash?: boolean }) {
+export function PayForm({ id, lines, accounts, allowNoCash = false, final = true }: { id: string; lines: PayLine[]; accounts: PayAccount[]; allowNoCash?: boolean; final?: boolean }) {
   const [state, act, pending] = useActionState(payAction.bind(null, id), undefined);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useRefresh(state);
@@ -87,6 +88,7 @@ export function PayForm({ id, lines, accounts, allowNoCash = false }: { id: stri
   const card = sel.reduce((s, l) => s + Math.min(l.net, l.card ?? 0), 0);
   if (!lines.length) return null;
   return (
+    <div className="space-y-3">
     <form action={act} className="space-y-3">
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <Field label="Qaysi kassadan / hisobdan">
@@ -132,6 +134,14 @@ export function PayForm({ id, lines, accounts, allowNoCash = false }: { id: stri
       <FormError error={state?.error} />
       <FormSuccess text={state?.ok ? state.note : undefined} />
     </form>
+    {/* Formadan tashqarida: sabab maydonida Enter bosilsa to'lov yuborilib ketmasin */}
+    {picked.size > 0 && (
+      <ConfirmButton action={async (why) => { const r = await refuseLinesAction(id, sel.map((l) => l.id), why); if (r?.ok) setPicked(new Set()); return r; }}
+        label={<><Ban size={14} /> {sel.length} xodimga berilmadi</>} reason="required" okText="Belgilandi"
+        question={`Tanlangan xodimlar pulni olmadi — kassaga yozilmaydi, ${final ? "summa keyingi oy yakuniga qo'shiladi" : "oy yakunida ushlanmaydi"}. Sababi?`}
+        className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" />
+    )}
+    </div>
   );
 }
 
