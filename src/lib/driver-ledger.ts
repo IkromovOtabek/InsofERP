@@ -3,13 +3,13 @@ import type { DriverPayType } from "@/generated/prisma";
 import { PAY_SINCE, payTrips, tripFuelNorm } from "@/lib/driver-trip-pay";
 import { date, dateTime, fmtNum, noSerial, opAt } from "@/lib/format";
 import { expenseLabel, FUEL_TYPE, isVulc } from "@/lib/logistics";
-import { fuelUse, ledgerTotals, type FuelNorm } from "@/lib/ledger-totals";
+import { fuelUse, ledgerTotals, NO_VEHICLE, type FuelNorm } from "@/lib/ledger-totals";
 import { CASH_LINK_REF, logiCategoryLabel, transportCashNames } from "@/lib/logistics-finance";
 import { EXTRA_INCOME } from "@/lib/ledger-extras";
 import { revenueTypeOf, type RevenueType } from "@/lib/ledger-revenue";
 
 // Jami va haydovchi jamlanmasi — bazasiz faylda (varaq filtrlari brauzerda qayta hisoblaydi)
-export { driverPaySums, ledgerTotals, type DriverPaySum } from "@/lib/ledger-totals";
+export { driverPaySums, ledgerTotals, NO_VEHICLE, type DriverPaySum } from "@/lib/ledger-totals";
 
 /**
  * Haydovchi tabelining «hisob varag'i» (dispetcher Excel'i ko'rinishida, mashina bo'yicha varaq): har qator —
@@ -48,11 +48,7 @@ const kindOfLog = (fuelType: string): Tracked => (fuelType === "METHANE" || fuel
 
 export type LedgerKind = "trip" | "entry" | "cost";
 
-/**
- * Mashinasi yozilmagan qo'lda qator (Realizatsiyadan tushgan yoki mashinasiz yozilgan) — alohida «Mashina yo'q» varag'ida;
- * mashina tanlanguncha «Qisman». Yoqilg'i normasi yo'q (sarf 0).
- */
-export const NO_VEHICLE = "-";
+/** `NO_VEHICLE` varag'ining nomi. */
 export const NO_VEHICLE_PLATE = "Mashina yo'q";
 
 /** Qatorga tushgan zapravka va xarajat yozuvlari (id) — tahrirda shular o'zgaradi (`lib/ledger-edit.ts`). */

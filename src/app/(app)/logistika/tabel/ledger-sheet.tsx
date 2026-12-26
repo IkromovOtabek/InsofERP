@@ -1,7 +1,8 @@
 "use client";
 import { ExcelImportOnly } from "@/components/excel-export";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { FilterX, Undo2 } from "lucide-react";
 import type { LedgerKind, LedgerRow, LedgerTotals } from "@/lib/driver-ledger";
@@ -44,6 +45,35 @@ const CELLS: Record<LedgerKind, readonly LedgerField[]> = {
   trip: ["pickup", "hours", "fuel", "pay", "repair", "parts", "vulc", "other", "note"],
   cost: ["fuel", "repair", "parts", "vulc", "other"],
 };
+
+/** Birinchi chiziladigan qatorlar va pastga aylantirganda qo'shiladigan bo'lak; qator balandligi — taxminiy (scroll uzunligi uchun). */
+const FIRST_ROWS = 60, MORE_ROWS = 100, ROW_PX = 46;
+
+/**
+ * Uzun varaq bo'laklab chiziladi: har qatorda 20+ katak va qalam bor, 600 qator birdan — 110 mingdan ortiq element. Pastga
+ * aylantirilganda keyingilari qo'shiladi, chizilgani olib tashlanmaydi (ochiq tahrir oynasi yo'qolmasin). Chop etish va
+ * brauzer qidiruvi (Ctrl/⌘+F) oldidan — hammasi. Jami, filtr va Excel doim to'liq ro'yxatdan.
+ */
+function useGrowingRows(total: number, min: number) {
+  const [limit, setLimit] = useState(FIRST_ROWS);
+  const more = useRef<HTMLTableRowElement>(null);
+  const n = Math.min(total, Math.max(limit, min));
+  useEffect(() => {
+    const el = more.current;
+    if (!el) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setLimit(n + MORE_ROWS); }, { root: el.closest("table")?.parentElement, rootMargin: "800px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, total]);
+  useEffect(() => {
+    const all = () => flushSync(() => setLimit(Infinity));
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.code === "KeyF") all(); };
+    window.addEventListener("beforeprint", all);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("beforeprint", all); window.removeEventListener("keydown", onKey); };
+  }, []);
+  return { n, more };
+}
 
 /** Excel varaq nomi: taqiqlangan belgilarsiz, 31 belgigacha. */
 const sheetName = (s: string) => s.replace(/[[\]:*?/\\]/g, " ").trim().slice(0, 31) || "Varaq";
@@ -180,6 +210,8 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
     return list.map((r, i) => ({ r, i })).sort((a, b) => dir * cmp(a.r, b.r) || a.i - b.i).map((x) => x.r);
   }, [rows, passes, sort, colOf]);
 
+  // `?tahrir=` qatori pastda bo'lsa ham chiziladi — tahrir oynasi shu qatordan ochiladi
+  const { n: drawn, more } = useGrowingRows(shown.length, openTrip ? shown.findIndex((r) => r.id === openTrip) + 1 : 0);
   const total = useMemo(() => ledgerTotals(shown), [shown]);
   const sums = useMemo(() => driverPaySums(shown), [shown]);
   const units = new Set(shown.map((r) => r.unit));
@@ -302,7 +334,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
               {rows.length ? "Filtrga mos qator yo'q" : "Bu oyda qator yo'q — reys yetkazilganda o'zi tushadi yoki qo'lda qo'shing"}
             </SheetTd></SheetTr>
           )}
-          {shown.map((r) => {
+          {shown.slice(0, drawn).map((r) => {
             const missing = r.kind === "trip" && (r.km < 1 || r.workHours == null);
             const kmNode = <span className={missing ? "text-amber-700" : undefined} title={missing ? "ECO km yoki baraban soatini bermadi" : splitTitle(r.km, r.kmGas, "km")}><N v={r.km} /></span>;
             const ed = (field: LedgerField, label: string, node: React.ReactNode, right = false) => (canEdit && CELLS[r.kind].includes(field)
@@ -365,6 +397,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
               </SheetTr>
             );
           })}
+          {drawn < shown.length && <tr ref={more} aria-hidden className="print:hidden"><td colSpan={colCount} style={{ height: (shown.length - drawn) * ROW_PX }} /></tr>}
         </tbody>
         {shown.length > 0 && (
           <SheetFoot sticky>

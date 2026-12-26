@@ -1,3 +1,4 @@
+import { PAY_TYPE_LABEL } from "@/lib/ledger-totals";
 import { db } from "@/lib/db";
 import type { DriverPayType, MechanicRequestStatus, Role } from "@/generated/prisma";
 import { audit } from "@/lib/audit";
@@ -31,7 +32,7 @@ export const PAY_APPROVER_ROLES: Role[] = ["SUPERVISOR"];
  * oylik — tasdiqdan keyin oy yakuni vedomostiga tushadi (buxgalter ko'radi).
  * Turi yo'q narxlangan reys — funksiyadan oldingi (oylikka tasdiqsiz tushadi, avvalgidek).
  */
-export const PAY_TYPE_LABEL: Record<DriverPayType, string> = { CASH: "Naqd", PAYROLL: "Oylik" };
+export { PAY_TYPE_LABEL } from "@/lib/ledger-totals";
 export const PAY_TYPES = ["PAYROLL", "CASH"] as const satisfies readonly DriverPayType[];
 /** Naqd reys haqi kassaga mexanik so'rovi bo'lib o'tadi — muammo turi shu (`lib/mechanic-requests.ts`). */
 export const TRIP_PAY_PROBLEM = "Reys haqi";

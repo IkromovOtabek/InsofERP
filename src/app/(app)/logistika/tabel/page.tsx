@@ -24,8 +24,7 @@ import { cancelEntryAction } from "../actions";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
 import { balanceOf, logiQoldiqNow } from "@/lib/logistics-balance";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
-import { DrillPanel } from "@/components/drill-panel";
-import { cardPartHref, isCardKey, LedgerRowDetail, ledgerCardDrill, PUBLIC_CARDS } from "./ledger-cards";
+import { LedgerCardPanel } from "./ledger-card-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -189,7 +188,7 @@ type SectionKey = (typeof SECTIONS)[number];
 /** Olib tashlangan tab → uning ishi hozir qayerda («Qo'lda yozuvlar» — Hisob varag'idagi «Qator qo'shish», 2026-11-26). */
 const OLD_SECTIONS: Record<string, SectionKey> = { qolda: "hisob", oy: "hisob", tasdiq: "oylik", narxsiz: "reyslar", tarif: "reyslar", ombor: "reyslar" };
 
-export default async function DriverTabelPage({ searchParams }: { searchParams: Promise<{ oy?: string; driver?: string; view?: string; bolim?: string; transport?: string; kesim?: string; tahrir?: string; davr?: string; dan?: string; gacha?: string; karta?: string; tur?: string; qator?: string; jt?: string; qisman?: string }> }) {
+export default async function DriverTabelPage({ searchParams }: { searchParams: Promise<{ oy?: string; driver?: string; view?: string; bolim?: string; transport?: string; kesim?: string; tahrir?: string; davr?: string; dan?: string; gacha?: string; qisman?: string }> }) {
   const s = await requireRoles(["LOGISTICS", "DISPATCHER", "SUPERVISOR", "ACCOUNTING"], { module: "logistika" });
   // Foyda va logistika kassasi — faqat direktor, ish boshqaruvchi, mexanik (Logistika moliya);
   // Hisob varag'ida jami xarajat va bajarilgan ish (perech. / naqd / obyekt) dispetcherga ham ko'rinadi
@@ -206,14 +205,28 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
     : OLD_SECTIONS[sp.bolim ?? ""] ?? (sp.view === "hisob" ? "hisob" : !sp.driver && canApprove && !canPrice ? "oylik" : "reyslar");
   const view = bolim === "hisob" ? "hisob" : "tabel";
   const canLedger = canDo(s, "logistika", "ledger");
-  const [openTrips, monthTrips, full, masters, vehicles, payees] = await Promise.all([
+  const cur = today().slice(0, 7);
+  // Hisob varag'i: sana filtri (ro'yxat tepasida) — tayyor davr yoki dan/gacha; bo'lmasa tanlangan oy. Oydan boshqa davr
+  // bo'lsa varaq shu davr uchun alohida hisoblanadi (gaz qoldig'i baribir mashina bo'yicha PAY_SINCE dan)
+  const ranged = view === "hisob" && !!(sp.davr || sp.dan || sp.gacha);
+  const hisobRange = parseDayRange({ davr: sp.davr, dan: sp.dan, gacha: sp.gacha, oy: month });
+  // Davr varag'ida oy hisobi faqat formadagi hozirgi yoqilg'i qoldig'i uchun kerak: o'tgan oyda — kerak emas, oy boshidan
+  // bugungacha bo'lgan davrda esa davr varag'ining o'zi yetadi (Logistika moliya kartalari shunday ochadi)
+  const rangeIsMonth = hisobRange.from.getTime() === from.getTime() && hisobRange.to.getTime() > Date.now();
+  const needMonth = !ranged || (month === cur && !rangeIsMonth);
+  // Logistika boshlig'i (`spend`): summalarsiz ham logistika kassasi qoldig'ini ko'radi va o'zi chiqim qiladi (Logistika moliya)
+  const canSpend = canDo(s, "logistika", "spend");
+  const [openTrips, monthTrips, monthLedger, rangeLedger, qoldiqNow, masters, vehicles, payees] = await Promise.all([
     // Narxsiz (Reyslar va narx) yoki tasdiq kutayotgan (Oylik hisoblash) reyslar — boshqa oylarda qolganini ko'rsatish uchun sanalari
     bolim === "reyslar" || bolim === "oylik"
       ? db.trip.findMany({ where: { ...(bolim === "reyslar" ? unpricedWhere() : pendingApprovalWhere()), ...(sp.driver ? { driverId: sp.driver } : {}) }, select: { deliveredAt: true } })
       : Promise.resolve([]),
-    payTrips({ status: "DELIVERED", deliveredAt: { gte: from, lt: to }, ...(sp.driver ? { driverId: sp.driver } : {}) }, 3000),
+    // Hisob varag'ida reyslar varaqning o'zida — bu ro'yxat faqat tanlangan haydovchi nomi uchun
+    view === "tabel" || sp.driver ? payTrips({ status: "DELIVERED", deliveredAt: { gte: from, lt: to }, ...(sp.driver ? { driverId: sp.driver } : {}) }, 3000) : Promise.resolve([]),
     // Yoqilg'i qoldig'i mashina bo'yicha — oyning hamma reysidan (haydovchi filtri qoldiqni buzmasin)
-    driverLedger(from, to),
+    needMonth ? driverLedger(from, to) : Promise.resolve(null),
+    ranged ? driverLedger(hisobRange.from, hisobRange.to) : Promise.resolve(null),
+    view === "hisob" && (showMoney || canSpend) ? logiQoldiqNow().then((x) => x.qoldiq) : Promise.resolve(null),
     // Usta puli: muddatlilari va ochiqlari hammasi, yopilganlari — oxirgi 30 kun
     db.mechanicRequest.findMany({
       where: { payee: { not: null }, tripId: null, problem: { in: [...MASTER_PROBLEMS] }, OR: [{ status: { in: ["DEFERRED", "NEW", "APPROVED"] } }, { createdAt: { gte: monthAgo } }] },
@@ -223,6 +236,8 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
     db.vehicle.findMany({ where: { isActive: true }, select: { id: true, plate: true }, orderBy: { plate: "asc" } }),
     db.mechanicRequest.findMany({ where: { payee: { not: null }, tripId: null }, distinct: ["payee"], select: { payee: true }, orderBy: { payee: "asc" }, take: 200 }),
   ]);
+
+  const full = (monthLedger ?? rangeLedger)!, hisobFull = rangeLedger ?? full;
 
   // Qo'lda yozuvlar: oy ro'yxati (bekor qilinganlari ham) — oylik uchun; tasdiq kutayotganlarining sanasi — boshqa oylar havolasi uchun
   const kesim = sp.kesim === "transport" ? "transport" : "haydovchi";
@@ -238,16 +253,6 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   const waitTrips = canApprove ? monthTrips.filter((r) => r.pricedAt && r.payType && !r.approvedAt).map((r) => r.id) : [];
   const waitEntries = canApprove ? liveEntries.filter((e) => e.pay > 0 && e.payType && !e.approvedAt).map((e) => e.id) : [];
 
-  // Hisob varag'i: sana filtri (ro'yxat tepasida) — tayyor davr yoki dan/gacha; bo'lmasa tanlangan oy. Oydan boshqa davr
-  // bo'lsa varaq shu davr uchun alohida hisoblanadi (gaz qoldig'i baribir mashina bo'yicha PAY_SINCE dan)
-  const ranged = view === "hisob" && !!(sp.davr || sp.dan || sp.gacha);
-  const hisobRange = parseDayRange({ davr: sp.davr, dan: sp.dan, gacha: sp.gacha, oy: month });
-  // Logistika boshlig'i (`spend`): summalarsiz ham logistika kassasi qoldig'ini ko'radi va o'zi chiqim qiladi (Logistika moliya)
-  const canSpend = canDo(s, "logistika", "spend");
-  const [hisobFull, qoldiqNow] = await Promise.all([
-    ranged ? driverLedger(hisobRange.from, hisobRange.to) : Promise.resolve(full),
-    view === "hisob" && (showMoney || canSpend) ? logiQoldiqNow().then((x) => x.qoldiq) : Promise.resolve(null),
-  ]);
   // Mashina varag'i (tab) — butun hisobdan filtr (qoldiq baribir mashina bo'yicha hisoblangan)
   const sheetRows = view === "hisob" ? hisobFull.rows.filter((r) => (!sp.transport || r.vehicleId === sp.transport) && (!sp.driver || r.driverId === sp.driver)) : [];
   // «Qisman» filtri (`?qisman=1`): to'ldirilmagan (mashina, haydovchi, km, haq) yoki ehtimoliy takror qatorlar — to'ldirib chiqish uchun
@@ -259,7 +264,6 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   // Qator qo'shish: hisob varag'i huquqi (logistika, dispetcher) yoki reys narxi huquqi (avvalgi «Qo'lda yozuvlar»)
   const canAddRow = canLedger || canPrice;
   const balances = fuelBalances(full.rows);
-  const cur = today().slice(0, 7);
   const ledgerOpts: LedgerOptions | null = view === "hisob" ? await ledgerOptions(canAddRow, month === cur ? balances : []) : null;
   // Tablar: faol o'z transporti va shu davrda qatori borlari (ko'chadan mashina ham)
   const sheetCount = new Map<string, number>();
@@ -335,17 +339,9 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
       {month < cur && <Link href={qs({ oy: shiftMonth(month, 1) })} scroll={false} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Keyingi oy"><ChevronRight size={16} /></Link>}
     </div>
   );
-  // Karta paneli (`?karta=`): varaqning joriy havolasi + karta/tur/qator parametrlari
+  // Karta paneli (`?karta=`) brauzerda ochiladi (`LedgerCardPanel`) — bu yerda faqat varaqning joriy havolasi
   const hisobLabel = ranged ? hisobRange.label : monthTitle(month);
-  const cardHref = (p: Record<string, string>) => {
-    const u = new URLSearchParams(qs({ bolim: "hisob" }).split("?")[1]);
-    for (const [k, v] of Object.entries(p)) u.set(k, v);
-    return `/logistika/tabel?${u}`;
-  };
-  const karta = view === "hisob" && ledger && isCardKey(sp.karta) && (showMoney || PUBLIC_CARDS.includes(sp.karta)) ? sp.karta : null;
-  const cardDrill = karta && ledger ? ledgerCardDrill(karta, sp.tur ?? null, ledger.rows, null, hisobLabel, cardHref) : null;
-  const cardBack = karta ? cardHref({ karta, ...(sp.tur ? { tur: sp.tur } : {}) }) : "";
-  const detailRow = karta && sp.qator ? ledger?.rows.find((r) => r.id === sp.qator) ?? null : null;
+  const sheetHref = `${qs({ bolim: "hisob" })}${onlyPartial ? "&qisman=1" : ""}`;
   const monthTitleText = picked ? `${picked.name} — ${monthTitle(month)}` : monthTitle(month);
 
   return (
@@ -418,11 +414,10 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
       {/* ── Hisob varag'i (dispetcher Excel'i ko'rinishida): har mashina — alohida varaq ── */}
       {bolim === "hisob" && ledger && ledgerOpts && <Section title={ranged ? `${picked ? `${picked.name} — ` : ""}${hisobRange.label}` : monthTitleText} className="mt-0" action={monthNav}>
         {/* Eng tepada — kirim va chiqim: logistika moliyasi zavod kassasidan alohida (summalar faqat `canSeeLogiMoney`) */}
-        <LedgerSummary total={ledger.total} money={showMoney} qoldiqNow={qoldiqNow} label={hisobLabel}
-          href={(k) => cardHref({ karta: k })} kassaHref="/logistika/moliya" />
-        {cardDrill && karta && <DrillPanel drill={cardDrill} closeHref={sp.tur ? cardHref({ karta }) : qs({})} partHref={cardPartHref(karta, cardHref)} />}
-        {detailRow && <LedgerRowDetail r={detailRow} closeHref={cardBack} showMoney={showMoney}
-          editHref={canLedger && detailRow.kind === "trip" ? `${qs({})}&tahrir=${detailRow.id}` : null} />}
+        <LedgerCardPanel base={sheetHref} rows={ledger.rows} period={hisobLabel} showMoney={showMoney} canEdit={canLedger}>
+          <LedgerSummary total={ledger.total} money={showMoney} qoldiqNow={qoldiqNow} label={hisobLabel}
+            href={(k) => `${sheetHref}&karta=${k}`} kassaHref="/logistika/moliya" />
+        </LedgerCardPanel>
         <DayRangeBar base="/logistika/tabel" range={hisobRange} keep={{ bolim: "hisob", transport: sp.transport, driver: sp.driver }} />
         {(partialN > 0 || onlyPartial) && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">

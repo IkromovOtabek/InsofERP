@@ -1,3 +1,4 @@
+import type { DriverPayType } from "@/generated/prisma";
 import type { LedgerRow, LedgerTotals } from "@/lib/driver-ledger";
 
 /**
@@ -6,6 +7,14 @@ import type { LedgerRow, LedgerTotals } from "@/lib/driver-ledger";
  * shu funksiyalarni qayta eksport qiladi. Qator sarfi (`fuelUse`) ham shu yerda — formalar yozilayotgan qiymat bilan
  * yoqilg'i qoldig'ini varaqdagidek ko'rsatsin.
  */
+
+/**
+ * Mashinasi yozilmagan qo'lda qator (Realizatsiyadan tushgan yoki mashinasiz yozilgan) — alohida «Mashina yo'q» varag'ida;
+ * mashina tanlanguncha «Qisman». Yoqilg'i normasi yo'q (sarf 0).
+ */
+export const NO_VEHICLE = "-";
+
+export const PAY_TYPE_LABEL: Record<DriverPayType, string> = { CASH: "Naqd", PAYROLL: "Oylik" };
 
 /** Qoldiq yuritiladigan yoqilg'i normasi: [100 km ga, baraban soatiga]; transport kartasida yozilmagan — null. */
 export type FuelNorm = [number, number] | null;
