@@ -300,7 +300,7 @@ async function capacityCard(productId: string): Promise<MobileDetail> {
 }
 
 /** Oluvchi kartasi id'si: `b~<brigada>` | `e~<xodim>` | `r~<oluvchi>` (keyingi `~n` — ro'yxat kaliti). */
-function parseOluvchi(id: string): { kind: "b" | "e" | "r"; id: string } | null {
+function parseOluvchi(id: string): { kind: "b" | "e" | "r" | "v"; id: string } | null {
   const [k, x] = id.split("~");
   return k && x && isCardKind(k) ? { kind: k, id: x } : null;
 }
@@ -319,7 +319,7 @@ async function oluvchiCard(user: MobileUser, rawId: string): Promise<MobileDetai
   if (!c) throw new ListError("NOT_FOUND", "Oluvchi topilmadi", 404);
   const seeDocs = listAllowed(user, "rasxod");
   const fields: DetailField[] = [
-    f("Turi", k.kind === "e" ? "Xodim" : "Erkin oluvchi (Kimga)"),
+    f("Turi", k.kind === "r" && c.label === "Oluvchi" ? "Erkin oluvchi (Kimga)" : c.label),
     ...(c.employee ? [f("Lavozim", c.employee.position), ...(c.employee.brigade ? [f("Brigada", c.employee.brigade)] : [])] : []),
     ...(c.recipient?.note ? [f("Izoh", c.recipient.note)] : []),
     f("Holat", c.isActive ? "Faol" : k.kind === "e" ? "Ishdan bo'shagan" : "Nofaol", c.isActive ? "success" : "warning"),

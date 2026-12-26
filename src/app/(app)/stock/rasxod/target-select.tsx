@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Select } from "@/components/ui";
 import { RecipientAddDialog } from "@/components/quick-add";
-import { NEW_RECIPIENT, brigadeLabel, driverLabel, type TargetGroups } from "@/lib/issue-target";
+import { NEW_RECIPIENT, brigadeLabel, driverLabel, isBruName, type TargetGroups } from "@/lib/issue-target";
 
 /**
  * Chiqimdagi «Kimga» — tartib: 1) bizning brigadalar (brigadir ismi bilan, "b:<id>"), 1a) haydovchilar — mashina raqami va
@@ -40,13 +40,16 @@ export function TargetSelect({ targets, value, onChange, invalid, canAdd = true,
   const drivers = targets.drivers ?? [];
   const driverIds = new Set(drivers.map((d) => d.id));
   const employees = targets.employees.filter((e) => !driverIds.has(e.id));
+  // «BRU (umumiy)» — komanda: BRU brigadalari yonida
+  const teams = recipients.filter((r) => isBruName(r.name)), others = recipients.filter((r) => !isBruName(r.name));
   return (
     <>
       <Select name={name} value={value} onChange={(e) => pick(e.target.value)} required={required} aria-invalid={invalid || undefined}>
         <option value="">{emptyLabel}</option>
-        {targets.brigades.length > 0 && (
-          <optgroup label="Bizning brigadalar">
+        {targets.brigades.length + teams.length > 0 && (
+          <optgroup label="Brigada va komandalar">
             {targets.brigades.map((b) => <option key={b.id} value={`b:${b.id}`}>{brigadeLabel(b)}</option>)}
+            {teams.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
           </optgroup>
         )}
         {drivers.length > 0 && (
@@ -59,9 +62,9 @@ export function TargetSelect({ targets, value, onChange, invalid, canAdd = true,
             {employees.map((e) => <option key={e.id} value={`e:${e.id}`}>{`${e.name} · ${e.position}`}</option>)}
           </optgroup>
         )}
-        {recipients.length > 0 && (
+        {others.length > 0 && (
           <optgroup label="Boshqa oluvchilar">
-            {recipients.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
+            {others.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}
           </optgroup>
         )}
         {canAdd && (

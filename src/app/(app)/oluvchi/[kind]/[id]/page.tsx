@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HardHat, PackageMinus, User, Users } from "lucide-react";
+import { HardHat, PackageMinus, Truck, User, Users } from "lucide-react";
 import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { canSeeRasxod } from "@/lib/stock-journal-access";
-import { CARD_KIND_LABEL, cardHref, cardKey, isCardKind, recipientCard, type RecipientCard } from "@/lib/recipient-card";
+import { cardHref, cardKey, isCardKind, recipientCard, type RecipientCard } from "@/lib/recipient-card";
 import { stockPeriod, StockPeriodBar } from "@/components/stock-period";
 import { dateRu, fmtNum, isoDate, opAt } from "@/lib/format";
 import { unitLabel, unitShort } from "@/lib/unit";
@@ -12,7 +12,7 @@ import { Badge, Card, CardHeader, LinkButton, PageHeader, StatCard, Table, Td, T
 import { cn } from "@/lib/utils";
 
 /**
- * Oluvchi kartasi — Chiqim jurnalidagi «Kimga» nomidan ochiladi: /oluvchi/b/<brigada> · /oluvchi/e/<xodim> · /oluvchi/r/<oluvchi>.
+ * Oluvchi kartasi — Chiqim jurnalidagi «Kimga» nomidan ochiladi: /oluvchi/b/<brigada> · /oluvchi/e/<xodim> · /oluvchi/r/<oluvchi> · /oluvchi/v/<transport>.
  * Nima va qancha pulga berilgan (davr va barcha vaqt), tovar bo'yicha, chiqim tarixi. Brigadada qo'shimcha: qo'lidagi xomashyo va
  * qiymati, shu xomashyo bilan qancha chiqara olishi, davrda ishlab chiqarilgani, 1 birlikka sarf (samaradorlik), brak.
  * Kim ko'radi — `lib/nav.ts` «/oluvchi»: sklad, snabjeniye, ishlab chiqarish, ish boshqaruvchi, buxgalteriya, direktor.
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
  */
 
 const money = (v: number) => `${fmtNum(v, 0)} so'm`;
-const ICON = { b: HardHat, e: User, r: Users } as const;
+const ICON = { b: HardHat, e: User, r: Users, v: Truck } as const;
 
 export default async function OluvchiPage({ params, searchParams }: {
   params: Promise<{ kind: string; id: string }>; searchParams: Promise<{ from?: string; to?: string }>;
@@ -46,10 +46,10 @@ export default async function OluvchiPage({ params, searchParams }: {
         back={back}
         title={<span className="inline-flex items-center gap-2"><Icon size={22} className="text-slate-500" />{card.name}</span>}
         subtitle={card.subtitle ?? undefined}
-        action={canIssue && card.isActive ? <LinkButton href={`/stock/rasxod/new?to=${cardKey(kind, id)}`}><PackageMinus size={16} /> Shu oluvchiga chiqim</LinkButton> : undefined}
+        action={canIssue && card.isActive && kind !== "v" ? <LinkButton href={`/stock/rasxod/new?to=${cardKey(kind, id)}`}><PackageMinus size={16} /> Shu oluvchiga chiqim</LinkButton> : undefined}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Badge color="slate" dot={false}>{CARD_KIND_LABEL[kind]}</Badge>
+        <Badge color="slate" dot={false}>{card.label}</Badge>
         {!card.isActive && <Badge color="amber" dot={false}>{kind === "e" ? "Ishdan bo'shagan" : "Nofaol"}</Badge>}
         {card.employee?.leads.map((x) => (
           <Link key={x.id} href={cardHref("b", x.id)} className="text-sm text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900">

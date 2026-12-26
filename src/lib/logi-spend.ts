@@ -1,3 +1,4 @@
+import { plateNums } from "./issue-target";
 import { db } from "@/lib/db";
 import type { FuelType, StockMoveType } from "@/generated/prisma";
 import { DISPATCH_WH_NAME, fuelOf, isAutoStock } from "@/lib/dispatcher-stock";
@@ -213,9 +214,6 @@ function partHolders(rows: (PartRow & { to: HolderRef })[]): PartHolder[] {
 
 /** Kimligi yozilmagan oluvchi: «Zavod umumiy (aniq joyi yo'q)», «shafyorlar», «Haydovchilar», «Boshqa». */
 const BLANK_NAME = /aniq joyi|zavod umumiy|^\s*(sh[ao]f[iy]?[yo]?[eo]?r(lar)?|haydovchi(lar)?|boshqa)\s*$/i;
-/** Matndagi mashina raqamlari: «Mashina 996 — HOWO» → 996, «Miksir 10 135 SBA» → 135, «10996VAA» → 996. */
-const plateNums = (s: string) =>
-  (s.toUpperCase().replace(/(\d)\s+(?=\d)/g, "$1").match(/\d+/g) ?? []).filter((x) => x.length === 3 || x.length === 5).map((x) => x.slice(-3));
 const OUT_LABEL: Partial<Record<StockMoveType, string>> = { WRITE_OFF: "Hisobdan chiqarildi (brak, yo'qotish)", PRODUCTION_CONSUME: "Ishlab chiqarishga", SHIPMENT: "Sotildi" };
 const NOT_OUT: StockMoveType[] = ["RECEIPT", "ADJUSTMENT", "TRANSFER", "OWNER_TRANSFER"];
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;

@@ -1,6 +1,8 @@
 import { db } from "./db";
 import { rasxodJournal, rasxodTotals, type RasxodRow } from "./stock-issue";
 import { brigadeStocks, type BrigadeMake, type BrigadeMaterial } from "./brigade-stock";
+import { driverVehicles } from "./driver-stock";
+import { isBruName } from "./issue-target";
 import { brigadeProducts, type BrigadeProduct } from "./brigade-products";
 
 /**
@@ -9,21 +11,22 @@ import { brigadeProducts, type BrigadeProduct } from "./brigade-products";
  *    davrda ishlab chiqarilgani, retsept bo'yicha sarflangan xomashyo qiymati, 1 birlikka sarf (samaradorlik), brak;
  *  · `e` — xodim (Employee): davrda nima va qancha pulga olgan, barcha vaqt jami;
  *  · `r` — erkin oluvchi (StockRecipient: shofyorlar, Traktor…): xuddi xodimdek.
+ *  · haydovchi (`e`) — o'zi olgani + asosiy haydovchisi bo'lgan mashinaga berilgani; `v` — transport (haydovchisi yo'q yoki alohida ko'rish).
  * Hamma raqam `rasxodJournal` bilan bir manbadan (StockMove) — jurnal va karta bir-biriga mos chiqadi.
  */
 
-export type CardKind = "b" | "e" | "r";
-export const CARD_KIND_LABEL: Record<CardKind, string> = { b: "Brigada", e: "Xodim", r: "Oluvchi" };
+export type CardKind = "b" | "e" | "r" | "v";
+export const CARD_KIND_LABEL: Record<CardKind, string> = { b: "Brigada", e: "Xodim", r: "Oluvchi", v: "Transport" };
 
 /** URL kaliti `b|e|r` ↔ jurnal filtri «Kimga» kaliti ("b:<id>"). */
 export const cardKey = (kind: CardKind, id: string) => `${kind}:${id}`;
 export const cardHref = (kind: CardKind, id: string) => `/oluvchi/${kind}/${id}`;
 /** Jurnal qatoridagi `toKey` ("b:<id>" | "e:<id>" | "r:<id>") → karta havolasi; boshqa turlar (zames, spisanie) — null. */
 export function cardHrefOf(toKey: string): string | null {
-  const m = /^([ber]):(.+)$/.exec(toKey);
+  const m = /^([berv]):(.+)$/.exec(toKey);
   return m ? cardHref(m[1] as CardKind, m[2]) : null;
 }
-export const isCardKind = (v: string): v is CardKind => v === "b" || v === "e" || v === "r";
+export const isCardKind = (v: string): v is CardKind => v === "b" || v === "e" || v === "r" || v === "v";
 
 export type CardMaterial = { materialId: string; name: string; unit: string; qty: number; sum: number; docs: number; lastAt: Date };
 export type ProducedRow = { product: string; unit: string; qty: number };
@@ -47,7 +50,7 @@ export type BrigadeBlock = {
   doneTasks: number; openTasks: number;
 };
 export type RecipientCard = {
-  kind: CardKind; id: string; name: string; subtitle: string | null; isActive: boolean;
+  kind: CardKind; /** Yorliq: «Brigada», «Haydovchi», «Komanda»… */ label: string; id: string; name: string; subtitle: string | null; isActive: boolean;
   /** Davrdagi chiqim qatorlari (jurnal bilan bir xil) va yig'indilari */
   rows: RasxodRow[]; totals: ReturnType<typeof rasxodTotals>;
   /** Davrda tovar bo'yicha: miqdor (storno / qaytish ayirilgan), summa, hujjatlar soni */
@@ -76,14 +79,20 @@ function groupProduced(list: { qty: unknown; product: { name: string; unit: stri
 export async function recipientCard(kind: CardKind, id: string, period: { from: Date; to: Date }): Promise<RecipientCard | null> {
   const key = cardKey(kind, id);
   const brig = kind === "b" ? await db.brigade.findUnique({ where: { id }, select: { id: true, name: true, phone: true, note: true, isActive: true, leader: { select: { fullName: true } }, _count: { select: { members: true } } } }) : null;
-  const emp = kind === "e" ? await db.employee.findUnique({ where: { id }, select: { id: true, fullName: true, position: true, isActive: true, brigade: { select: { name: true } }, brigades: { where: { isActive: true }, select: { id: true, name: true } } } }) : null;
+  const emp = kind === "e" ? await db.employee.findUnique({ where: { id }, select: { id: true, fullName: true, position: true, isActive: true, vehicleId: true, brigade: { select: { name: true } }, brigades: { where: { isActive: true }, select: { id: true, name: true } } } }) : null;
   const rec = kind === "r" ? await db.stockRecipient.findUnique({ where: { id }, select: { id: true, name: true, note: true, isActive: true } }) : null;
-  if (!brig && !emp && !rec) return null;
+  const cars = kind === "e" || kind === "v" ? await driverVehicles() : null;
+  const plate = kind === "v" ? cars!.plates.get(id) ?? null : null;
+  if (!brig && !emp && !rec && !plate) return null;
+  const isDriver = !!emp && cars!.isDriver(emp);
+  /** Haydovchi nomida ko'rinadigan mashinalar */
+  const carIds = emp ? [...cars!.driverOf].filter(([, d]) => d.id === id).map(([v]) => v) : [];
 
   // Barcha vaqt: shu oluvchining chiqim harakatlari (storno teskari ishorali — yig'indida o'zi ayriladi)
-  const allWhere = kind === "b" ? { type: "BRIGADE_ISSUE" as const, brigadeId: id } : kind === "e" ? { type: "ISSUE" as const, employeeId: id } : { type: "ISSUE" as const, recipientId: id };
+  const allWhere = kind === "b" ? { type: "BRIGADE_ISSUE" as const, brigadeId: id } : kind === "e" ? { type: "ISSUE" as const, OR: [{ employeeId: id, vehicleId: null }, { vehicleId: { in: carIds } }] } : kind === "v" ? { type: "ISSUE" as const, vehicleId: id } : { type: "ISSUE" as const, recipientId: id };
   const [rows, all] = await Promise.all([
-    rasxodJournal({ from: period.from, to: period.to, to_: key }),
+    Promise.all([key, ...carIds.map((v) => `v:${v}`)].map((to_) => rasxodJournal({ from: period.from, to: period.to, to_ })))
+      .then((l) => (l.length > 1 ? l.flat().sort((a, b) => a.date.getTime() - b.date.getTime()) : l[0]!)),
     db.stockMove.findMany({ where: { ...allWhere, materialId: { not: null } }, select: { qty: true, unitCost: true, refId: true, date: true } }),
   ]);
   let sum = 0; const docs = new Set<string>(); let firstAt: Date | null = null, lastAt: Date | null = null;
@@ -136,15 +145,16 @@ export async function recipientCard(kind: CardKind, id: string, period: { from: 
     };
   }
 
-  const name = brig?.name ?? emp?.fullName ?? rec?.name ?? "—";
-  const isActive = brig?.isActive ?? emp?.isActive ?? rec?.isActive ?? false;
+  const name = brig?.name ?? emp?.fullName ?? rec?.name ?? plate ?? "—";
+  const isActive = brig?.isActive ?? emp?.isActive ?? rec?.isActive ?? kind === "v";
   const subtitle = brig
     ? [brig.leader ? `Brigadir: ${brig.leader.fullName}` : "Brigadir belgilanmagan", brig.note].filter(Boolean).join(" · ")
     : emp
-      ? [emp.position, emp.brigade ? `brigada: ${emp.brigade.name}` : null].filter(Boolean).join(" · ")
-      : rec?.note ?? null;
+      ? [emp.position, isDriver ? cars!.plateOf(emp) : null, emp.brigade ? `brigada: ${emp.brigade.name}` : null].filter(Boolean).join(" · ")
+      : kind === "v" ? cars!.driverOf.get(id)?.fullName ?? "Haydovchisi biriktirilmagan" : rec?.note ?? null;
+  const label = isDriver ? "Haydovchi" : rec && isBruName(rec.name) ? "Komanda" : CARD_KIND_LABEL[kind];
   return {
-    kind, id, name, subtitle: subtitle || null, isActive,
+    kind, label, id, name, subtitle: subtitle || null, isActive,
     rows, totals, byMaterial,
     allTime: { sum: r2(sum), docs: docs.size, firstAt, lastAt },
     brigade,

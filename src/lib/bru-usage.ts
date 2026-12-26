@@ -1,3 +1,4 @@
+import { isBruName } from "./issue-target";
 import { db } from "./db";
 import { guessProductGroup, productNameKey } from "./product-name";
 import { ttnKey } from "./ttn-key";
@@ -20,7 +21,7 @@ export type BruUsage = {
 };
 
 /** Oluvchi (StockRecipient) nomi BRU ekanini bildiradimi: «BRU (umumiy)», «BRU — Xusan», «Toxir BRU». */
-export const isBruName = (name: string) => /(^|[^\p{L}])(bru|rbu|бру|рбу)([^\p{L}]|$)/iu.test(name);
+export { isBruName };
 
 const DAY = 86_400_000;
 

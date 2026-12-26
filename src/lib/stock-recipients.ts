@@ -28,15 +28,17 @@ export { brigadeLabel } from "./issue-target";
  * 1) bizning brigadalar, 2) barcha xodimlar, 3) erkin oluvchilar. Forma kaliti: "b:<id>" | "e:<id>" | "r:<id>".
  */
 export async function issueTargetOptions(): Promise<import("./issue-target").TargetGroups> {
-  const [brigades, employees, recipients] = await Promise.all([
+  const [brigades, employees, recipients, vehicles] = await Promise.all([
     db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, isBru: true, aliases: true, leader: { select: { fullName: true } } } }),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
     activeRecipients(),
+    db.vehicle.findMany({ where: { isActive: true, external: false }, orderBy: { plate: "asc" }, select: { id: true, plate: true } }),
   ]);
   return {
-    brigades: brigades.map((b) => ({ id: b.id, name: b.name, leader: b.leader?.fullName ?? null, ...(b.isBru ? { aliases: b.aliases } : {}) })),
+    brigades: brigades.map((b) => ({ id: b.id, name: b.name, leader: b.leader?.fullName ?? null, aliases: b.aliases, isBru: b.isBru })),
     employees: employees.map((e) => ({ id: e.id, name: e.fullName, position: e.position })),
     recipients,
+    vehicles: vehicles.map((v) => ({ ...v, label: v.plate })),
   };
 }
 

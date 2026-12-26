@@ -18,7 +18,7 @@ const SHOWN = 150;
 
 const day = (iso: string) => dateRu(new Date(`${iso}T00:00:00`));
 const payLabel = (p: "BANK" | "CASH" | null) => (p === "BANK" ? "P-r" : p === "CASH" ? "n-q" : "—");
-const KIND = { brigade: "Brigada", employee: "Xodim", recipient: "Oluvchi" } as const;
+const KIND = { brigade: "Brigada", employee: "Xodim", recipient: "Oluvchi", vehicle: "Transport" } as const;
 
 type Parsed = { file: string; docs: IssueJournalDoc[]; errors: JournalIssue[]; warnings: JournalIssue[]; newRecipients: string[]; unknownMaterials: string[] };
 

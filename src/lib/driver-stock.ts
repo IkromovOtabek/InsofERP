@@ -24,6 +24,25 @@ async function driverPlates() {
   return (d: { id: string; vehicleId: string | null }) => (d.vehicleId && plate.get(d.vehicleId)) || mainOf.get(d.id) || null;
 }
 
+/**
+ * Mashina ↔ haydovchi — «Kimda nima bor» va oluvchi kartasi uchun: mashinaga berilgani asosiy haydovchisi (bo'lmasa birinchi
+ * biriktirilgan) nomida ko'rinadi. Faqat o'z parkimiz.
+ */
+export async function driverVehicles() {
+  const [vehicles, drivers, plateOf] = await Promise.all([
+    db.vehicle.findMany({ where: { external: false }, orderBy: { plate: "asc" }, select: { id: true, plate: true, mainDriverId: true, drivers: { where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true } } } }),
+    driverEmployees(), driverPlates(),
+  ]);
+  const driverIds = new Set(drivers.map((d) => d.id));
+  return {
+    plates: new Map(vehicles.map((v) => [v.id, v.plate])),
+    driverOf: new Map(vehicles.flatMap((v) => { const d = mainDriverOf(v); return d ? [[v.id, d] as const] : []; })),
+    /** Lavozimi haydovchi yoki mashina biriktirilgan */
+    isDriver: (e: { id: string; vehicleId: string | null }) => driverIds.has(e.id) || !!plateOf(e),
+    plateOf,
+  };
+}
+
 const byPlate = (a: DriverOpt, b: DriverOpt) =>
   Number(!a.plate) - Number(!b.plate) || (a.plate ?? "").localeCompare(b.plate ?? "") || a.name.localeCompare(b.name);
 
