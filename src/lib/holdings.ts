@@ -61,7 +61,7 @@ export async function holdingsOverview(): Promise<Holding[]> {
   const out: Holding[] = [];
   for (const b of brigades) {
     if (b.isBru && !hand.has(b.id)) continue; // BRU — faqat unga xomashyo berilgan bo'lsa
-    out.push({ key: `b:${b.id}`, kind: "brigade", name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }), sub: null, href: cardHref("b", b.id), items: sortItems(hand.get(b.id) ?? []) });
+    out.push({ key: `b:${b.id}`, kind: "brigade", name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }), sub: b.isBru ? "jami berilgani (betonga ketgani ayirilmagan)" : null, href: cardHref("b", b.id), items: sortItems(hand.get(b.id) ?? []) });
   }
   for (const e of employees.sort((a, b) => a.fullName.localeCompare(b.fullName))) {
     const items = issuedItems(`e:${e.id}`);

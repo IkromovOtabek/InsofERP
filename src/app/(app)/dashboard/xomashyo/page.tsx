@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PackageMinus, PackagePlus, Warehouse } from "lucide-react";
+import { PackageMinus, PackagePlus, ScanLine, Warehouse } from "lucide-react";
 import { requireRoles } from "@/lib/page-guard";
 import { pathAllowed } from "@/lib/nav";
+import { canDo } from "@/lib/permissions";
 import { nazoratPeriod } from "@/lib/sklad-logistika";
 import { BRU_KEY, materialPlaces, placeDetail, type MaterialPlace, type PlaceQty } from "@/lib/material-places";
 import { categoriesFor } from "@/lib/material-category";
 import { dateRu, fmtNum, isoDate, opAt } from "@/lib/format";
 import { unitLabel, unitShort } from "@/lib/unit";
-import { Badge, Empty, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { Badge, Empty, LinkButton, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
 import { homeRange, lastDay } from "../mechanic-home";
@@ -52,12 +53,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     const noRecipe = d.concrete?.filter((c) => !c.hasRecipe) ?? [];
     return (
       <div>
-        <PageHeader back={{ href: href(), label: "Qayerda qancha" }} title={d.name} subtitle={`Skladdan nima berilgan · ${text}`} />
+        <PageHeader back={{ href: href(), label: "Qayerda qancha" }} title={d.name} subtitle={`Skladdan nima berilgan · ${text}`}
+          action={isBru && canDo(s, "stock", "adjust") ? <LinkButton href="/stock/inventarizatsiya/bru" variant="secondary"><ScanLine size={16} /> Qoldiqni sanab kiritish</LinkButton> : undefined} />
         {bar}
-        <Section title={`Nima berilgan — ${d.materials.length} xil`} info={isBru ? <><p>«Betonga ketdi» — sotilgan beton (Realizatsiya va TTN) × faol retsept. Zamesi skladdan yozilgan beton bu yerda ayirilmaydi.</p><p>Plita va blok kabi dona mahsulotga BRU&apos;dan olingan beton qayd qilinmaydi, shuning uchun u ayirilmagan.</p><p>Bu hisob faqat ko&apos;rsatish uchun: sklad qoldig&apos;i va tannarx o&apos;zgarmaydi.</p></> : d.isPlace && !d.tracked ? "Bu joyning sarfi tizimga yozilmaydi, shuning uchun «Hozir turibdi» — jami berilgani (bekor qilinganlari ayirilgan)." : undefined}>
+        <Section title={`Nima berilgan — ${d.materials.length} xil`} info={isBru ? <><p>«Hozir qoldi» — oxirgi sanoq + undan keyin berilgani − undan keyin betonga ketgani. Sanoq bo&apos;lmasa hisob eng birinchi chiqimdan boshlanadi va taxminiy bo&apos;ladi.</p><p>«Betonga ketdi» — sotilgan beton (Realizatsiya va TTN) × faol retsept. Zamesi skladdan yozilgan beton bu yerda ayirilmaydi.</p><p>Plita va blok kabi dona mahsulotga BRU&apos;dan olingan beton qayd qilinmaydi, shuning uchun u ayirilmagan.</p><p>Bu hisob faqat ko&apos;rsatish uchun: sklad qoldig&apos;i va tannarx o&apos;zgarmaydi.</p></> : d.isPlace && !d.tracked ? "Bu joyning sarfi tizimga yozilmaydi, shuning uchun «Hozir turibdi» — jami berilgani (bekor qilinganlari ayirilgan)." : undefined}>
           {d.materials.length === 0 ? <Empty text="Hech narsa berilmagan" /> : isBru ? (
             <Table>
-              <thead><tr><Th>Nomi</Th><Th right>Hozir qoldi</Th><Th right>Davrda berildi</Th><Th right>Davrda betonga ketdi</Th><Th right>Jami berildi</Th><Th right>Jami betonga ketdi</Th></tr></thead>
+              <thead><tr><Th>Nomi</Th><Th right>Hozir qoldi</Th><Th right>Davrda berildi</Th><Th right>Davrda betonga ketdi</Th><Th right>Oxirgi sanoq</Th><Th right>Sanoqdan keyin berildi</Th><Th right>Sanoqdan keyin betonga ketdi</Th></tr></thead>
               <tbody>
                 {d.materials.map((m) => (
                   <Tr key={m.id}>
@@ -65,6 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                     <Td right className={cn("whitespace-nowrap font-semibold tabular", m.negative && "text-red-600")}>{m.now}</Td>
                     <Td right className="whitespace-nowrap tabular">{m.period}</Td>
                     <Td right className="whitespace-nowrap tabular">{m.usedPeriod ?? "—"}</Td>
+                    <Td right className="whitespace-nowrap tabular">{m.counted ? <>{m.counted.text}<span className="block text-xs text-slate-500">{dateRu(m.counted.asOf)} boshida</span></> : "sanalmagan"}</Td>
                     <Td right className="whitespace-nowrap tabular">{m.given}</Td>
                     <Td right className="whitespace-nowrap tabular">{m.usedAll ?? "—"}</Td>
                   </Tr>
@@ -152,7 +155,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
                   </Td>
                   <Td right className="tabular"><Qty v={x.period} dash={x.kind !== "sklad"} /></Td>
                   <Td right className="font-semibold tabular"><Qty v={x.now} />{!x.tracked && <span className="block text-xs font-normal text-slate-500">sarfi yozilmaydi</span>}
-                    {x.bru && <span className="block text-xs font-normal text-slate-500">berildi {x.bru.given.text}, betonga ketdi {x.bru.used.text}</span>}
+                    {x.bru && <span className="block text-xs font-normal text-slate-500">{x.bru.counted && <>sanaldi {x.bru.counted.text} ({dateRu(x.bru.counted.asOf)}), keyin </>}berildi {x.bru.given.text}, betonga ketdi {x.bru.used.text}</span>}
                     {x.bru && x.bru.noNorm.length > 0 && <span className="block text-xs font-normal text-slate-500">retseptda yo&apos;q: {x.bru.noNorm.join(", ")}</span>}
                     {x.over && <span className="block text-xs font-normal text-slate-500">skladdan olganidan {x.over.text} ko&apos;p ishlatgan</span>}</Td>
                   <Td className="whitespace-nowrap text-slate-500">{x.lastAt ? dateRu(x.lastAt) : "—"}</Td>

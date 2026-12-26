@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma";
 import { db } from "./db";
 import { audit } from "./audit";
+import { nameKey } from "./hr/name-key";
 
 /**
  * «Кому» — Sklad → «Расход» oluvchilari (shafyorlar, stalbachilar, svarchiklar, 1-brigada …).
@@ -28,12 +29,12 @@ export { brigadeLabel } from "./issue-target";
  */
 export async function issueTargetOptions(): Promise<import("./issue-target").TargetGroups> {
   const [brigades, employees, recipients] = await Promise.all([
-    db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, leader: { select: { fullName: true } } } }),
+    db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, isBru: true, aliases: true, leader: { select: { fullName: true } } } }),
     db.employee.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
     activeRecipients(),
   ]);
   return {
-    brigades: brigades.map((b) => ({ id: b.id, name: b.name, leader: b.leader?.fullName ?? null })),
+    brigades: brigades.map((b) => ({ id: b.id, name: b.name, leader: b.leader?.fullName ?? null, ...(b.isBru ? { aliases: b.aliases } : {}) })),
     employees: employees.map((e) => ({ id: e.id, name: e.fullName, position: e.position })),
     recipients,
   };
@@ -70,6 +71,11 @@ export async function upsertRecipient(
     select: { name: true, isActive: true },
   });
   if (dup) return { error: `«${dup.name}» oluvchisi allaqachon bor${dup.isActive ? "" : " (nofaol — ro'yxatda uni yoqing)"}` };
+
+  // BRU — brigada: unga chiqim brigada orqali yoziladi, shu nomli alohida oluvchi ochilsa hisob ikkiga bo'linib ketadi
+  const key = nameKey(name);
+  const bru = (await db.brigade.findMany({ where: { isBru: true, isActive: true }, select: { name: true, aliases: true } })).find((b) => nameKey(b.name) === key || b.aliases.includes(key));
+  if (bru) return { error: `«${name}» — bu «${bru.name}» brigadasi. Ro'yxatdan «${bru.name}» ni tanlang` };
 
   try {
     if (input.id) {

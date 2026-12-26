@@ -91,6 +91,7 @@ model User {
   supplyIncidents        SupplyIncident[]         @relation("SupplyIncidentBy")
   supplyDocuments        SupplyDocument[]         @relation("SupplyDocBy")
   brigadeMoves           BrigadeMove[]            @relation("BrigadeMoveBy")
+  bruStockCounts         BruStockCount[]          @relation("BruStockCountBy")
   leads                  Lead[]                   @relation("LeadHandledBy")
   marketingChats         MarketingChat[]
   salesRegister          SalesRegister[]          @relation("SalesRegisterCreatedBy")
@@ -462,6 +463,7 @@ model Material {
   receiptItems  GoodsReceiptItem[]
   supplyItems   SupplyRequestItem[]
   brigadeMoves  BrigadeMove[]
+  bruCounts     BruStockCount[]
   shipmentItems SupplyShipmentItem[]
 
   @@index([groupId])
@@ -1220,6 +1222,25 @@ model StockMove {
 /// «Кому» — skladdan xomashyo beriladigan oluvchilar (Расход): shafyorlar, stalbachilar, svarchiklar va h.k.
 /// Brigadalar bu ro'yxatda emas — ularga berish BRIGADE_ISSUE (brigada qoldig'i) orqali o'tadi.
 /// O'chirilmaydi, faqat nofaol qilinadi (eski harakatlar nomi bilan qoladi).
+/// BRU qoldig'i sanog'i: `asOf` (kun boshi) paytida hamma BRU'da birga haqiqatda turgan miqdor. BRU qoldig'i shu sondan boshlanadi:
+/// sanalgani + undan keyin berilgani − undan keyin betonga ketgani (`lib/bru-usage.ts`). Sklad jurnaliga yozilmaydi
+model BruStockCount {
+  id            String    @id @default(cuid())
+  asOf          DateTime
+  materialId    String
+  qty           Decimal   @db.Decimal(18, 3)
+  note          String?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  cancelledAt   DateTime?
+  cancelledById String?
+
+  material  Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdBy User     @relation("BruStockCountBy", fields: [createdById], references: [id])
+
+  @@index([materialId, asOf])
+}
+
 model StockRecipient {
   id        String   @id @default(cuid())
   name      String   @unique

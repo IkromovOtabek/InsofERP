@@ -15,7 +15,8 @@ import { ttnKey } from "./ttn-key";
 export type BruUsage = {
   /** Retseptda bor xomashyolar — sarfi hisoblanadi; qolganlarida (retseptda yo'q) faqat berilgani ma'lum */
   normed: Set<string>;
-  sum: (from?: Date, to?: Date) => { used: Map<string, number>; concrete: { name: string; qty: number; hasRecipe: boolean }[] };
+  /** `since` — xomashyo bo'yicha boshlanish payti (BRU sanog'i): undan oldingi beton o'sha xomashyoga sanalmaydi */
+  sum: (from?: Date, to?: Date, since?: Map<string, Date>) => { used: Map<string, number>; concrete: { name: string; qty: number; hasRecipe: boolean }[] };
 };
 
 /** Oluvchi (StockRecipient) nomi BRU ekanini bildiradimi: «BRU (umumiy)», «BRU — Xusan», «Toxir BRU». */
@@ -53,16 +54,59 @@ export async function bruUsage(): Promise<BruUsage> {
   }
   return {
     normed,
-    sum: (from, to) => {
+    sum: (from, to, after) => {
       const used = new Map<string, number>(), concrete = new Map<string, { name: string; qty: number; hasRecipe: boolean }>();
       for (const r of rows) {
         if ((from && r.date < from) || (to && r.date >= to)) continue;
         const c = concrete.get(r.name) ?? { name: r.name, qty: 0, hasRecipe: r.recipe.length > 0 };
         c.qty += r.qty;
         concrete.set(r.name, c);
-        for (const i of r.recipe) if (r.date.getTime() >= (since.get(i.id) ?? Infinity)) used.set(i.id, (used.get(i.id) ?? 0) + r.qty * i.per);
+        for (const i of r.recipe) if (r.date.getTime() >= Math.max(since.get(i.id) ?? Infinity, after?.get(i.id)?.getTime() ?? 0)) used.set(i.id, (used.get(i.id) ?? 0) + r.qty * i.per);
       }
       return { used, concrete: [...concrete.values()].map((c) => ({ ...c, qty: Math.round(c.qty * 1000) / 1000 })).sort((a, b) => a.name.localeCompare(b.name, "ru", { numeric: true })) };
+    },
+  };
+}
+
+export type BruBalance = {
+  usage: BruUsage;
+  /** `given` / `used` — oxirgi sanoqdan keyin (sanoq bo'lmasa — boshidan); `now` = sanalgani + given − used */
+  of: (materialId: string) => { count: { qty: number; asOf: Date } | null; given: number; used: number; now: number };
+  /** Berilgani, sarfi yoki sanog'i bor xomashyolar */
+  ids: string[];
+};
+
+/** Hamma BRU birga: xomashyo qoldig'i. BRU — `isBru` brigadalar va nomi BRU bo'lgan oluvchilar («BRU (umumiy)»). */
+export async function bruBalance(): Promise<BruBalance> {
+  const [usage, brigades, recipients, counts] = await Promise.all([
+    bruUsage(),
+    db.brigade.findMany({ where: { isBru: true }, select: { id: true } }),
+    db.stockRecipient.findMany({ select: { id: true, name: true } }),
+    db.bruStockCount.findMany({ where: { cancelledAt: null }, orderBy: [{ asOf: "desc" }, { createdAt: "desc" }], select: { materialId: true, asOf: true, qty: true } }),
+  ]);
+  const count = new Map<string, { qty: number; asOf: Date }>();
+  for (const c of counts) if (!count.has(c.materialId)) count.set(c.materialId, { qty: Number(c.qty), asOf: c.asOf });
+  const moves = await db.stockMove.findMany({
+    where: { materialId: { not: null }, type: { in: ["ISSUE", "BRIGADE_ISSUE", "BRIGADE_RETURN"] }, OR: [{ brigadeId: { in: brigades.map((b) => b.id) } }, { recipientId: { in: recipients.filter((r) => isBruName(r.name)).map((r) => r.id) } }] },
+    select: { date: true, materialId: true, qty: true, refType: true, refId: true },
+  });
+  // Bekor qilingan chiqim / kirim asl sanasida, teskarisi bekor qilingan kunda turadi — orasiga sanoq tushsa qoldiq buzilmasin: ikkalasi ham olinmaydi
+  const refs = [...new Set(moves.flatMap((m) => (m.refType === "GoodsReceipt" && m.refId ? [m.refId] : [])))];
+  const dead = new Set<string | null>(moves.filter((m) => m.refType === "IssueStorno").map((m) => m.refId));
+  for (const r of await db.goodsReceipt.findMany({ where: { id: { in: refs }, cancelledAt: { not: null } }, select: { id: true } })) dead.add(r.id);
+  dead.delete(null);
+  const given = new Map<string, number>();
+  for (const m of moves) {
+    const id = m.materialId!, c = count.get(id);
+    if (dead.has(m.refId) || (c && m.date < c.asOf)) continue;
+    given.set(id, (given.get(id) ?? 0) - Number(m.qty));
+  }
+  const { used } = usage.sum(undefined, undefined, new Map([...count].map(([id, c]) => [id, c.asOf])));
+  return {
+    usage, ids: [...new Set([...given.keys(), ...used.keys(), ...count.keys()])],
+    of: (id) => {
+      const c = count.get(id) ?? null, g = given.get(id) ?? 0, u = used.get(id) ?? 0;
+      return { count: c, given: g, used: u, now: (c?.qty ?? 0) + g - u };
     },
   };
 }

@@ -1,3 +1,5 @@
+import { nameKey } from "@/lib/hr/name-key";
+
 /**
  * «Kimga» (chiqim oluvchisi) — klient va serverda umumiy, bazaga tegmaydigan qism.
  * Kalit: "b:<id>" — brigada, "e:<id>" — xodim, "r:<id>" — erkin oluvchi, "v:<id>" — transport
@@ -9,7 +11,7 @@
 
 export type TargetGroups = {
   /** Faol brigadalar (brigadir ismi bilan) — ro'yxatda birinchi */
-  brigades: { id: string; name: string; leader: string | null }[];
+  brigades: { id: string; name: string; leader: string | null; /** Faqat BRU: boshqa nomlari (`nameKey`) — «Toxir BRU» → BRU-2 */ aliases?: string[] }[];
   /** Ishlayotgan xodimlar — ikkinchi */
   employees: { id: string; name: string; position: string }[];
   /** Tizimda yo'q nomlar (shofyorlar, Traktor, Mexanik…) — oxirida */
@@ -59,7 +61,8 @@ export const normTargetName = (s: string) => s.toLowerCase().replace(/[‐-―�
 export function matchTarget(g: TargetGroups, name: string): { key: string; kind: "brigade" | "employee" | "recipient"; label: string } | null {
   const k = normTargetName(name);
   if (!k) return null;
-  const b = g.brigades.find((x) => normTargetName(x.name) === k || normTargetName(brigadeLabel(x)) === k || (!!x.leader && normTargetName(x.leader) === k));
+  const b = g.brigades.find((x) => normTargetName(x.name) === k || normTargetName(brigadeLabel(x)) === k || (!!x.leader && normTargetName(x.leader) === k))
+    ?? g.brigades.find((x) => x.aliases && (nameKey(x.name) === nameKey(name) || x.aliases.includes(nameKey(name))));
   if (b) return { key: `b:${b.id}`, kind: "brigade", label: brigadeLabel(b) };
   const e = g.employees.find((x) => normTargetName(x.name) === k);
   if (e) return { key: `e:${e.id}`, kind: "employee", label: e.name };

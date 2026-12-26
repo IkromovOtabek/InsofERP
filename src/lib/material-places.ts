@@ -2,7 +2,7 @@ import { db } from "./db";
 import { brigadeLabel } from "./issue-target";
 import { rasxodJournal, type RasxodRow } from "./stock-issue";
 import { baseMaterial } from "./sklad-logistika";
-import { bruUsage, isBruName } from "./bru-usage";
+import { bruBalance, isBruName } from "./bru-usage";
 import { fmtUnitTotals, type UnitRow } from "./unit";
 import type { MaterialCategory } from "@/generated/prisma";
 
@@ -30,8 +30,8 @@ export type MaterialPlace = {
   tracked: boolean; lastAt: Date | null;
   /** Brigada skladdan olganidan ko'p ishlatgani (betonni BRU'dan tayyor oladi) — qoldiq minus emas, 0 */
   over?: PlaceQty;
-  /** BRU: jami berilgani va betonga ketgani, ichida kimlarga yozilgani; `noNorm` — retseptda yo'q xomashyo (sarfi noma'lum) */
-  bru?: { given: PlaceQty; used: PlaceQty; members: { name: string; text: string }[]; noNorm: string[] };
+  /** BRU: berilgani va betonga ketgani (sanoq bo'lsa — undan keyingisi, `counted` — sanalgani), davrda qaysi BRU'ga yozilgani; `noNorm` — retseptda yo'q xomashyo (sarfi noma'lum) */
+  bru?: { counted: { text: string; asOf: Date } | null; given: PlaceQty; used: PlaceQty; members: { name: string; text: string }[]; noNorm: string[] };
 };
 export type MaterialPlaces = {
   label: string; found: boolean;
@@ -70,14 +70,14 @@ export async function materialPlaces(tur: string, p: { from: Date; to: Date }): 
     };
   };
 
-  const [moves, hand, deadReceipts, usage] = await Promise.all([
+  const [moves, hand, deadReceipts, balance] = await Promise.all([
     db.stockMove.findMany({
       where: { materialId: { in: ids } },
       select: { date: true, type: true, warehouseId: true, materialId: true, brigadeId: true, recipientId: true, employeeId: true, vehicleId: true, qty: true, refType: true, refId: true },
     }),
     db.brigadeMove.groupBy({ by: ["brigadeId", "materialId"], where: { materialId: { in: ids } }, _sum: { qty: true } }),
     db.goodsReceipt.findMany({ where: { cancelledAt: { not: null }, items: { some: { materialId: { in: ids } } } }, select: { id: true } }),
-    bruUsage(),
+    bruBalance(),
   ]);
   const dead = new Set<string | null>([...deadReceipts.map((r) => r.id), ...moves.filter((m) => m.refType === "IssueStorno").map((m) => m.refId)]);
   dead.delete(null);
@@ -129,15 +129,19 @@ export async function materialPlaces(tur: string, p: { from: Date; to: Date }): 
   // Hamma BRU — bitta joy: berilganlari yig'iladi, betonga ketgani ayiriladi
   const bruKeys = [...to.keys()].filter((k) => names.get(k)?.kind === "bru");
   let bru: MaterialPlace["bru"];
-  if (bruKeys.length) {
+  const counts = ids.flatMap((id) => { const c = balance.of(id).count; return c ? [[id, c] as const] : []; });
+  if (bruKeys.length || counts.length) {
     const all = bruKeys.map((k) => ({ k, a: to.get(k)! }));
-    const given = sumBags(all.map((x) => x.a.now)), spent = usage.sum().used;
-    const used: Bag = new Map(ids.filter((id) => spent.has(id)).map((id) => [id, spent.get(id)!]));
-    const members = all.map(({ k, a }) => ({ name: names.get(k)!.name, q: qtyOf(a.now) })).filter((x) => !x.q.zero).map((x) => ({ name: x.name, text: x.q.text }));
-    bru = { given: qtyOf(given), used: qtyOf(used), members, noNorm: ids.filter((id) => !usage.normed.has(id) && Math.abs(given.get(id) ?? 0) > EPS).map((id) => mat.get(id)!.name) };
+    const bag = (f: "given" | "used" | "now"): Bag => new Map(ids.map((id) => [id, balance.of(id)[f]]));
+    const given = bag("given");
+    const members = all.map(({ k, a }) => ({ name: names.get(k)!.name, q: qtyOf(a.period) })).filter((x) => !x.q.zero).map((x) => ({ name: x.name, text: x.q.text }));
+    bru = {
+      counted: counts.length ? { text: qtyOf(new Map(counts.map(([id, c]) => [id, c.qty]))).text, asOf: counts.map(([, c]) => c.asOf).sort((x, y) => y.getTime() - x.getTime())[0]! } : null,
+      given: qtyOf(given), used: qtyOf(bag("used")), members, noNorm: ids.filter((id) => !balance.usage.normed.has(id) && Math.abs(given.get(id) ?? 0) > EPS).map((id) => mat.get(id)!.name),
+    };
     for (const k of bruKeys) to.delete(k);
     to.set(BRU_KEY, {
-      period: sumBags(all.map((x) => x.a.period)), now: sumBags([given, new Map([...used].map(([id, q]) => [id, -q]))]),
+      period: sumBags(all.map((x) => x.a.period)), now: bag("now"),
       lastAt: all.reduce<Date | null>((m, x) => (x.a.lastAt && (!m || x.a.lastAt > m) ? x.a.lastAt : m), null),
     });
     names.set(BRU_KEY, { name: "BRU", kind: "bru" });
@@ -185,8 +189,8 @@ async function placeNames(ids: { b: string[]; e: string[]; r: string[]; v: strin
 
 export type PlaceDetail = {
   name: string; tracked: boolean; /** zames / hisobdan chiqarish — joy emas, «hozir turibdi» yo'q */ isPlace: boolean;
-  /** `usedPeriod` / `usedAll` — faqat BRU'da: betonga ketgani (null — retseptda yo'q, sarfi noma'lum) */
-  materials: { id: string; name: string; period: string; now: string; negative: boolean; given?: string; usedPeriod?: string | null; usedAll?: string | null }[];
+  /** `given`, `usedPeriod`, `usedAll`, `counted` — faqat BRU'da (`given`/`usedAll` — sanoqdan keyin, sanoq bo'lmasa boshidan): betonga ketgani (null — retseptda yo'q, sarfi noma'lum) */
+  materials: { id: string; name: string; period: string; now: string; negative: boolean; given?: string; usedPeriod?: string | null; usedAll?: string | null; counted?: { text: string; asOf: Date } | null }[];
   rows: RasxodRow[];
   /** BRU: davrda sotilgan beton markalar bo'yicha */
   concrete?: { name: string; qty: number; hasRecipe: boolean }[];
@@ -223,35 +227,33 @@ export async function placeDetail(key: string, p: { from: Date; to: Date }, cate
   };
 }
 
-/** Hamma BRU birga: berildi / betonga ketdi / qoldi va davrda sotilgan beton. */
+/** Hamma BRU birga: sanalgan / berildi / betonga ketdi / qoldi va davrda sotilgan beton. */
 async function bruDetail(p: { from: Date; to: Date }, categories: MaterialCategory[]): Promise<PlaceDetail> {
-  const [brigades, recipients, usage] = await Promise.all([
+  const [brigades, recipients, balance] = await Promise.all([
     db.brigade.findMany({ where: { isBru: true }, select: { id: true } }),
     db.stockRecipient.findMany({ select: { id: true, name: true } }),
-    bruUsage(),
+    bruBalance(),
   ]);
-  const b = brigades.map((x) => x.id), r = recipients.filter((x) => isBruName(x.name)).map((x) => x.id);
-  const [hand, issued, journals] = await Promise.all([
-    db.brigadeMove.groupBy({ by: ["materialId"], where: { brigadeId: { in: b } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["materialId"], where: { type: "ISSUE", materialId: { not: null }, recipientId: { in: r } }, _sum: { qty: true } }),
-    Promise.all([...b.map((id) => `b:${id}`), ...r.map((id) => `r:${id}`)].map((k) => rasxodJournal({ from: p.from, to: p.to, to_: k }))),
-  ]);
-  const given: Bag = new Map(), period: Bag = new Map();
-  for (const h of hand) add(given, h.materialId, Number(h._sum.qty ?? 0));
-  for (const s of issued) add(given, s.materialId!, -Number(s._sum.qty ?? 0));
-  const rows = journals.flat();
+  // Jurnal faqat davrda chiqimi borlariga so'raladi
+  const active = await db.stockMove.groupBy({
+    by: ["brigadeId", "recipientId"], _count: true,
+    where: { date: { gte: p.from, lt: p.to }, materialId: { not: null }, type: { in: ["ISSUE", "BRIGADE_ISSUE", "BRIGADE_RETURN"] }, OR: [{ brigadeId: { in: brigades.map((x) => x.id) } }, { recipientId: { in: recipients.filter((x) => isBruName(x.name)).map((x) => x.id) } }] },
+  });
+  const keys = [...new Set(active.map((x) => (x.brigadeId ? `b:${x.brigadeId}` : `r:${x.recipientId}`)))];
+  const rows = (await Promise.all(keys.map((k) => rasxodJournal({ from: p.from, to: p.to, to_: k })))).flat();
+  const period: Bag = new Map();
   for (const x of rows) add(period, x.materialId, x.qty);
-  const all = usage.sum(), inPeriod = usage.sum(p.from, p.to);
-  const mats = await db.material.findMany({ where: { id: { in: [...new Set([...given.keys(), ...period.keys(), ...all.used.keys()])] }, category: { in: categories } }, orderBy: { name: "asc" }, select: { id: true, name: true, unit: true } });
+  const inPeriod = balance.usage.sum(p.from, p.to);
+  const mats = await db.material.findMany({ where: { id: { in: [...new Set([...balance.ids, ...period.keys()])] }, category: { in: categories } }, orderBy: { name: "asc" }, select: { id: true, name: true, unit: true } });
   const seen = new Set(mats.map((x) => x.id));
   return {
     name: "BRU", tracked: true, isPlace: true,
     materials: mats.map((x) => {
       const text = (v: number) => fmtUnitTotals([unitRow(x.unit, r3(v))]);
-      const g = given.get(x.id) ?? 0, u = all.used.get(x.id) ?? 0, norm = usage.normed.has(x.id);
+      const b = balance.of(x.id), norm = balance.usage.normed.has(x.id);
       return {
-        id: x.id, name: x.name, period: text(period.get(x.id) ?? 0), given: text(g), usedPeriod: norm ? text(inPeriod.used.get(x.id) ?? 0) : null, usedAll: norm ? text(u) : null,
-        now: text(g - u), negative: g - u < -EPS,
+        id: x.id, name: x.name, period: text(period.get(x.id) ?? 0), given: text(b.given), usedPeriod: norm ? text(inPeriod.used.get(x.id) ?? 0) : null, usedAll: norm ? text(b.used) : null,
+        counted: b.count ? { text: text(b.count.qty), asOf: b.count.asOf } : null, now: text(b.now), negative: b.now < -EPS,
       };
     }),
     rows: rows.filter((x) => seen.has(x.materialId)).sort((x, y) => y.date.getTime() - x.date.getTime()),
