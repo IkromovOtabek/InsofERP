@@ -12,10 +12,18 @@
  * Miqdor, sana, narx va hujjat raqami o'zgarmaydi: sklad qoldig'i va PNL ko'chirishdan o'zgarmaydi. Faqat moy qaytishi bugungi sana
  * bilan yangi yozuv — sklad qoldig'i oshadi, bugungi oy sarfi kamayadi. Hammasi bitta tranzaksiyada, AuditLog bilan.
  */
-import { loadEnv } from "./env";
-loadEnv();
+import { join } from "node:path";
+import type * as EnvMod from "./env";
+import type * as DbMod from "@/lib/db";
+import type * as AuditMod from "@/lib/audit";
+import type * as LockMod from "@/lib/stock-lock";
+import type * as KeyMod from "@/lib/hr/name-key";
+import type * as TargetMod from "@/lib/issue-target";
 
-/** Oluvchi nomi (nameKey) → brigada nomi */
+/** Skript /tmp dan ham ishlaydi (-prod.sh): modullar joriy relizdan olinadi */
+const ROOT = process.env.INSOF_ROOT || process.cwd();
+
+/** Oluvchi nomi (nameKey) → brigada. Brigada nomi aynan shunday bo'lmasa raqami bo'yicha topiladi («BRU 3 Begzod» → BRU-3). */
 const MAP: Record<string, string> = {
   "bru 1": "BRU-1", "bru 2": "BRU-2", "bru 3": "BRU-3",
   "bru xusan": "BRU-1", "xusan bru": "BRU-1", "bru husan": "BRU-1", "husan bru": "BRU-1",
@@ -23,6 +31,8 @@ const MAP: Record<string, string> = {
   "bru begzod": "BRU-3", "begzod bru": "BRU-3", "bru bekzod": "BRU-3", "bekzod bru": "BRU-3",
   "brigadalar umumiy": "4-Brigada", "brigada umumiy": "4-Brigada",
 };
+/** Raqamsiz BRU kartasi («BEGZOD AKA JBI») — egasining ismi bo'yicha */
+const OWNER: Record<string, RegExp> = { "BRU-1": /\b[xh]usan\b/, "BRU-2": /\bto[xh]ir\b/, "BRU-3": /\bbe[gk]zod\b/ };
 const COMMON = new Set(["brigadalar umumiy", "brigada umumiy"]);
 const OIL = "beton tagiga suradigan moy";
 const arg = (n: string) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : process.argv[i + 1] ?? null; };
@@ -30,25 +40,36 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 async function main() {
   const yes = process.argv.includes("--yes");
+  const { loadEnv } = (await import(join(ROOT, "scripts/env"))) as typeof EnvMod;
+  loadEnv();
   if (!yes) {
     const u = new URL(process.env.DATABASE_URL!);
     u.searchParams.set("options", "-c default_transaction_read_only=on");
     process.env.DATABASE_URL = u.toString();
   }
-  const { db } = await import("@/lib/db");
-  const { auditMany } = await import("@/lib/audit");
-  const { lockStock } = await import("@/lib/stock-lock");
-  const { nameKey } = await import("@/lib/hr/name-key");
-  const { plateNums, vehicleByNumber } = await import("@/lib/issue-target");
+  const { db } = (await import(join(ROOT, "src/lib/db"))) as typeof DbMod;
+  const { auditMany } = (await import(join(ROOT, "src/lib/audit"))) as typeof AuditMod;
+  const { lockStock } = (await import(join(ROOT, "src/lib/stock-lock"))) as typeof LockMod;
+  const { nameKey } = (await import(join(ROOT, "src/lib/hr/name-key"))) as typeof KeyMod;
+  const { plateNums, vehicleByNumber } = (await import(join(ROOT, "src/lib/issue-target"))) as typeof TargetMod;
   type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
   type To = { kind: "b" | "v"; id: string; name: string };
 
   const collect = async (tx: Tx) => {
-    const brigades = await tx.brigade.findMany({ where: { isActive: true }, select: { id: true, name: true } });
+    const everyBrigade = await tx.brigade.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, isBru: true } });
+    const brigades = everyBrigade.filter((b) => b.isActive);
+    /** «BRU-3», «BRU 3 Begzod», «3-BRU» → "bru 3"; «4-Brigada», «Brigada 4 Ismoil» → "brigada 4" */
+    const numOf = (b: { name: string; isBru: boolean }) => {
+      const n = nameKey(b.name).match(/\d+/g) ?? [];
+      return n.length === 1 ? `${b.isBru ? "bru" : "brigada"} ${n[0]}` : null;
+    };
     const vehicles = await tx.vehicle.findMany({ where: { external: false }, select: { id: true, plate: true, drivers: { where: { isActive: true }, select: { fullName: true } } } });
     const brigade = (name: string): To => {
-      const hits = brigades.filter((b) => nameKey(b.name) === nameKey(name));
-      if (hits.length !== 1) throw new Error(`«${name}» nomli faol brigada ${hits.length} ta — bitta bo'lishi kerak`);
+      const exact = brigades.filter((b) => nameKey(b.name) === nameKey(name));
+      const want = numOf({ name, isBru: name.startsWith("BRU") });
+      const byNum = brigades.filter((b) => numOf(b) === want);
+      const hits = exact.length ? exact : byNum.length ? byNum : brigades.filter((b) => b.isBru && OWNER[name]?.test(nameKey(b.name)));
+      if (hits.length !== 1) throw new Error(`«${name}» uchun faol brigada ${hits.length} ta topildi — bitta bo'lishi kerak. Hech narsa o'zgarmadi.\nBrigadalar: ${everyBrigade.map((b) => `«${b.name}»${b.isBru ? " [BRU]" : ""}${b.isActive ? "" : " (nofaol)"}`).join(", ")}`);
       return { kind: "b", id: hits[0]!.id, name: hits[0]!.name };
     };
     const target = (name: string): To | null => {
