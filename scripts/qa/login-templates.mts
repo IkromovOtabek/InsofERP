@@ -9,7 +9,7 @@
 // @ts-expect-error — .mjs yordamchilari (tipsiz)
 import { Client, fd, check, summary, BASE } from "./client.mjs";
 // @ts-expect-error — .mjs yordamchilari (tipsiz)
-import { q1, lit } from "./db.mjs";
+import { q1, exec, lit } from "./db.mjs";
 import { catalogProblems } from "../../src/lib/perm-buttons";
 import { navFor } from "../../src/lib/nav";
 
@@ -175,5 +175,89 @@ check("6.5 yopiq modul rol sahifasida ham yopiq (Ta'minot)", denied(g.taminot), 
 const menu = navFor("PRODUCTION", p6).map((i) => i.href);
 // «Kirim» menyuda hech kimga band emas (Sklad sahifasidagi tugma orqali) — berilmagan oynalar ham chiqmaydi
 check("6.6 menyuda berilmagan oyna yo'q (Sklad, Ta'minot), Kirim menyu bandi emas", !menu.includes("/receipts") && !menu.includes("/stock") && !menu.includes("/taminot"), menu);
+
+// ───────── 7. Ruxsatli bo'lim (`Department`) va Xodimlar sahifasidagi «Yangi lavozim» ─────────
+console.log("\n7. Ruxsatli bo'lim va yangi lavozim");
+const BA = "otdel-kadr/bolim-actions";
+const saveDept = (c: typeof dir, id: string | null, form: Record<string, unknown>) =>
+  c.action(`${BA}#saveDepartment`, [id, undefined, fd(form)], id ? `/otdel-kadr/bolim/${id}` : "/otdel-kadr/bolim/new");
+const newPos = (c: typeof dir, form: Record<string, unknown>) => c.action(`${BA}#createPositionWithAccess`, [undefined, fd(form)], "/employees");
+const dName = `Laboratoriya ${T}`, dPos = `Laborant B ${T}`;
+const dForm = { name: dName, role: "WAREHOUSE", newPositions: dPos, "perm.stock": "view", "perm.orders": "none", back: "employees" };
+const same = (a: unknown, b: Record<string, unknown>) => JSON.stringify(Object.entries((a ?? {}) as object).sort()) === JSON.stringify(Object.entries(b).sort());
+r = await saveDept(kadr, null, dForm);
+check("7.1 kadr bo'lim yarata olmaydi", n(`select id from "Department" where name=${lit(dName)}`) === 0 && !/bolim|employees\?lavozim/.test(r.redirect ?? ""), [r.status, r.result, r.redirect]);
+r = await saveDept(dir, null, { ...dForm, role: "DIRECTOR" });
+check("7.2 DIRECTOR — bo'lim asosi bo'la olmaydi", /Asosiy bo'limni tanlang/.test(r.result?.error ?? ""), r.result);
+r = await saveDept(dir, null, { ...dForm, name: "Sotuv" });
+check("7.3 tizim bo'limi nomi bilan ochilmaydi", /tizim bo'limi/.test(r.result?.error ?? ""), r.result);
+r = await saveDept(dir, null, dForm);
+const dep = q1(`select id, role, perms from "Department" where name=${lit(dName)}`);
+const posOf = (name: string) => q1(`select id, "loginRole", perms, "departmentId" from "WorkPosition" where name=${lit(name)}`);
+check("7.4 bo'lim va lavozimi ochildi, lavozim rol va ruxsatni oldi, Xodimlarga qaytdi",
+  dep?.role === "WAREHOUSE" && posOf(dPos)?.departmentId === dep.id && posOf(dPos).loginRole === "WAREHOUSE" && same(posOf(dPos).perms, { stock: "view", orders: "none" }) && /\/employees\?lavozim=/.test(r.redirect ?? ""), [r.redirect, dep, posOf(dPos)]);
+r = await saveDept(dir, null, { ...dForm, name: dName.toUpperCase(), newPositions: "" });
+check("7.5 bir xil nomli bo'lim — xato", /allaqachon bor/.test(r.result?.error ?? ""), r.result);
+const l7 = `lt7${T}`.toLowerCase();
+r = await kadr.action("employees/actions#createEmployee", [undefined, fd({ fullName: `LT Yettinchi ${T}`, position: dPos, role: "WAREHOUSE", login: l7, password: PASS })], "/employees");
+let u7 = userOf(l7);
+check("7.6 lavozimga ochilgan login bo'lim roli va ruxsati bilan", r.result?.ok === true && u7?.role === "WAREHOUSE" && same(u7.perms, { stock: "view", orders: "none" }), [r.result, u7]);
+const c7 = new Client("lt7");
+await c7.login(l7, PASS);
+const g7 = { stock: await c7.get("/stock"), orders: await c7.get("/orders") };
+check("7.7 login bilan kirildi: Sklad ochiq, Zayavkalar yopiq", g7.stock.status === 200 && denied(g7.orders), [g7.stock.status, g7.stock.location, g7.orders.location]);
+// Shaxsiy sozlangan ruxsat faqat nom/izoh o'zgarganda ustidan yozilmaydi
+await dir.action("settings/actions#saveUserPerms", [u7.id, undefined, fd({ "perm.stock": "write" })], "/settings?tab=permissions");
+r = await saveDept(dir, dep.id, { ...dForm, newPositions: "", note: "yangi izoh", positionId: [posOf(dPos).id] });
+check("7.8 faqat izoh o'zgardi — loginlarga tegilmadi", r.result?.ok === true && same(userOf(l7).perms, { stock: "write" }), [r.result, userOf(l7)]);
+r = await saveDept(dir, dep.id, { ...dForm, newPositions: "", positionId: [posOf(dPos).id], "perm.stock": "none" });
+u7 = userOf(l7);
+check("7.9 bo'lim ruxsati o'zgardi — lavozim va login egasiga qo'llandi", /1 ta foydalanuvchiga/.test(r.result?.note ?? "") && same(u7.perms, { stock: "none", orders: "none" }) && same(posOf(dPos).perms, { stock: "none", orders: "none" }), [r.result, u7]);
+check("7.10 ochiq sessiyada ham yopildi (Sklad)", denied(await c7.get("/stock")));
+r = await dir.action(`${BA}#deleteDepartment`, [dep.id], "/otdel-kadr?tab=lavozimlar");
+check("7.11 lavozimi bor bo'lim o'chirilmaydi", /avval ularni bo'limdan chiqaring/.test(r.result?.error ?? ""), r.result);
+const p7a = `Oddiy B ${T}`, p7b = `Tarozibon B ${T}`, p7c = `Nazoratchi B ${T}`;
+r = await newPos(kadr, { name: p7b, access: `dept:${dep.id}` });
+check("7.12 kadr tizimga kiradigan lavozim ocholmaydi", /faqat direktor/.test(r.result?.error ?? "") && !posOf(p7b), r.result);
+r = await newPos(kadr, { name: p7a });
+check("7.13 kadr oddiy lavozim ochadi", r.result?.ok === true && posOf(p7a)?.loginRole == null, r.result);
+r = await newPos(dir, { name: p7b, access: `dept:${dep.id}` });
+check("7.14 direktor: lavozim bo'limga biriktirilib ochildi", r.result?.ok === true && posOf(p7b)?.departmentId === dep.id && same(posOf(p7b).perms, { stock: "none", orders: "none" }), [r.result, posOf(p7b)]);
+r = await newPos(dir, { name: p7c, access: "role:SALES", "perm.orders": "view" });
+check("7.15 direktor: lavozim o'z ruxsati bilan ochildi", r.result?.ok === true && posOf(p7c)?.loginRole === "SALES" && same(posOf(p7c).perms, { orders: "view" }), [r.result, posOf(p7c)]);
+r = await saveTpl(dir, posOf(p7c).id, { login: "on", departmentId: dep.id });
+check("7.16 login shabloni orqali bo'limga biriktirildi", r.result?.ok === true && posOf(p7c).departmentId === dep.id && posOf(p7c).loginRole === "WAREHOUSE", [r.result, posOf(p7c)]);
+r = await saveDept(dir, dep.id, { ...dForm, newPositions: "", "perm.stock": "none" });
+check("7.17 lavozimlar bo'limdan chiqdi, ruxsati o'zida qoldi", posOf(dPos).departmentId == null && posOf(dPos).loginRole === "WAREHOUSE" && same(userOf(l7).perms, { stock: "none", orders: "none" }), [r.result, posOf(dPos)]);
+r = await dir.action(`${BA}#deleteDepartment`, [dep.id], "/otdel-kadr?tab=lavozimlar");
+check("7.18 bo'sh bo'lim o'chirildi, audit yozildi", r.result?.ok === true && n(`select id from "AuditLog" where entity='Department' and "entityId"=${lit(dep.id)} and action in ('CREATE','DELETE')`) === 2, r.result);
+check("7.19 kadrga bo'lim sahifasi yopiq", (await kadr.get("/otdel-kadr/bolim/new")).status >= 300);
+
+// ───────── 8. «Qo'lda qator» tugmalari — alohida ruxsat ─────────
+console.log("\n8. Qo'lda qator ruxsati");
+const RA = "sales/realizatsiya/actions", LA = "logistika/actions";
+const REAL = "/sales/realizatsiya", HV = "/logistika/tabel?view=hisob";
+// Oddiy ishchi rolida (Logistika) — rol bo'yicha ikkalasi ham bor
+await dir.action("settings/actions#applyPermTemplate", [undefined, fd({ ids: [u7.id], template: "role" })], "/settings?tab=permissions");
+exec(`update "User" set role='LOGISTICS' where id=${lit(u7.id)}`);
+await c7.login(l7, PASS);
+const perms8 = async (acts: string[]) => {
+  await dir.action("settings/actions#saveUserPerms", [u7.id, undefined, fd({ "perm.logistika": "custom", "act.logistika": acts })], "/settings?tab=permissions");
+  return userOf(l7).perms?.logistika as string[];
+};
+const hasReal = async () => /Qo'lda qator<|Qo&#x27;lda qator</.test((await c7.get(REAL)).text);
+const tryReal = () => c7.action(`${RA}#createRealizationAction`, [undefined, fd({})], REAL);
+const tryLedger = () => c7.action(`${LA}#createLedgerRowAction`, [undefined, fd({})], HV);
+const refused = (x: { text: string; result?: { error?: string } }) => !x.result?.error || /ruxsat/i.test(x.result.error);
+check("8.1 rol bo'yicha: tugma bor, server qabul qiladi (forma xatosi)", await hasReal() && !refused(await tryReal()) && !refused(await tryLedger()));
+check("8.2 ruxsat saqlandi (oynasiz tugma belgisi bilan)", JSON.stringify(await perms8(["@realizatsiya", "real_manual"])) === JSON.stringify(["@realizatsiya", "real_manual"]), userOf(l7).perms);
+check("8.3 faqat tahrir ruxsati: «Qo'lda qator» yo'q, server rad etadi", !(await hasReal()) && refused(await tryReal()));
+await perms8(["@realizatsiya", "real_add"]);
+check("8.4 «Qo'lda qator» ruxsati: tugma chiqdi, server qabul qiladi", await hasReal() && !refused(await tryReal()));
+check("8.5 u boshqa Logistika oynalarini ochmaydi, Hisob varag'iga qator qo'sholmaydi", denied(await c7.get("/logistika/tabel")) && refused(await tryLedger()));
+await perms8(["@tabel", "ledger"]);
+check("8.6 Hisob varag'i: tahrir ruxsati qator qo'shishni bermaydi", refused(await tryLedger()));
+await perms8(["@tabel", "ledger_add"]);
+check("8.7 Hisob varag'i: «Qator qo'shish» ruxsati ishlaydi", !refused(await tryLedger()));
 
 summary("login-templates:");

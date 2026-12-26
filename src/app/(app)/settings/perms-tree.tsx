@@ -35,7 +35,11 @@ function setFromValue(m: PermModule, v: Val | undefined): string[] {
   if (v === "none") return [];
   if (v === "view") return windowsOf(m);
   if (v === "write") return [...windowsOf(m), ...m.actions.filter((a) => !a.explicit).map((a) => a.key)];
-  if (Array.isArray(v)) return v.some((x) => x.startsWith("@")) ? v : [...windowsOf(m), ...v]; // eski ro'yxat — hamma oyna ochiq
+  if (Array.isArray(v)) {
+    if (!v.some((x) => x.startsWith("@"))) return [...windowsOf(m), ...v]; // eski ro'yxat — hamma oyna ochiq
+    const wins = windowsOf(m);
+    return v.filter((x) => !x.startsWith("@") || wins.includes(x)); // oynasiz tugma belgisi (`@realizatsiya`) daraxtda ko'rinmaydi
+  }
   return [];
 }
 
@@ -305,7 +309,11 @@ export function PermsTree({ modules, current, onChange, footer }: {
           const base = roleSet(m);
           if (base && sameSet(s.set, base)) { level = ""; acts = []; }
           else if (s.set.length === 0) { level = "none"; acts = []; }
-          else { level = "custom"; acts = s.set; }
+          else {
+            level = "custom";
+            // Faqat oynasiz tugma amali berilgan: tugma belgisi qo'shiladi, aks holda «@»siz ro'yxat modulning hamma oynasini ochardi
+            acts = s.set.some((a) => a.startsWith("@")) ? s.set : [...m.buttons.filter((b) => !b.window && b.actions.some((a) => s.set.includes(a))).map((b) => W(b.key)), ...s.set];
+          }
         }
         return (
           <span key={m.key} hidden>

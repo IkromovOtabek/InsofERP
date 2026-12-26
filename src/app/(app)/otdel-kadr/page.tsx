@@ -7,13 +7,15 @@ import { canDo } from "@/lib/permissions";
 import { positionCatalog, workPositions } from "@/lib/positions";
 import { allowedBlocks } from "@/lib/home-blocks";
 import { parsePerms } from "@/lib/auth";
-import { TEMPLATE_ROLE_OPTIONS } from "@/lib/perm-template";
+import { TEMPLATE_ROLE_OPTIONS, templateRoleLabel } from "@/lib/perm-template";
 import { date } from "@/lib/format";
 import { Badge, Button, Callout, Card, CardHeader, Empty, InfoButton, Input, LinkButton, PageHeader, Select, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { toCyrillic } from "@/lib/translit";
 import {
   DEFAULT_SHIFT, dayUtc, isoDay, monthDays, monthOf, today, validDay, validMonth, workedMinutes,
 } from "@/lib/davomat";
+import { DeleteButton } from "@/components/delete-button";
+import { deleteDepartment } from "./bolim-actions";
 import { NewPositionForm, PositionRow, SyncPositionsButton } from "./position-forms";
 import { OrgChart, type OrgEmployee } from "./org-chart";
 import { DavomatKun, type KunOutside, type KunRow } from "./davomat-kun";
@@ -97,6 +99,7 @@ export default async function OtdelKadrPage({ searchParams }: {
   ]);
 
   const { strays } = catalog;
+  const depts = tab === "lavozimlar" ? await db.department.findMany({ orderBy: { name: "asc" }, include: { positions: { select: { name: true }, orderBy: { name: "asc" } } } }) : [];
   const active = employees.filter((e) => e.isActive);
   const withLogin = employees.filter((e) => e.userId).length;
   const monthAgo = new Date(); monthAgo.setMonth(monthAgo.getMonth() - 1);
@@ -334,6 +337,30 @@ export default async function OtdelKadrPage({ searchParams }: {
             <CardHeader title="Yangi ishchi lavozim" info={s.role === "DIRECTOR" ? "Qo'shilgani darhol Xodimlar sahifasidagi ro'yxatga tushadi. Lavozim tizimga kirsin desangiz — ro'yxatdagi «Login shabloni» orqali asosiy bo'lim va ruxsatlarni belgilang." : "Qo'shilgani darhol Xodimlar sahifasidagi ro'yxatga tushadi. Lavozimni tizimga kiradigan qilishni (login shabloni) direktor belgilaydi."} icon={BriefcaseBusiness} />
             <NewPositionForm nextOrder={(positions.at(-1)?.sortOrder ?? 0) + 10} />
           </Card>
+          {s.role === "DIRECTOR" && (
+            <Card>
+              <CardHeader
+                title="Bo'limlar"
+                info="O'zingiz yaratgan bo'limlar: qaysi tizim bo'limi asosida ishlashi va ruxsatlari. Bo'limdagi lavozimga ochilgan login shu ruxsatlar bilan kiradi; bo'lim o'zgarsa, undagi loginlarga darhol qo'llanadi."
+                icon={Building2}
+                action={<LinkButton href="/otdel-kadr/bolim/new" size="sm"><Plus size={14} /> Yangi bo&apos;lim</LinkButton>}
+              />
+              <Table>
+                <thead><tr><Th>Bo&apos;lim</Th><Th>Asosiy bo&apos;lim</Th><Th>Lavozimlar</Th><Th></Th></tr></thead>
+                <tbody>
+                  {depts.length === 0 && <Empty text="Hali bo'lim yaratilmagan" />}
+                  {depts.map((d) => (
+                    <Tr key={d.id}>
+                      <Td className="font-medium"><Link href={`/otdel-kadr/bolim/${d.id}`} className="hover:underline">{d.name}</Link>{d.note && <div className="text-xs text-slate-500">{d.note}</div>}</Td>
+                      <Td>{templateRoleLabel(d.role)}</Td>
+                      <Td>{d.positions.map((p) => p.name).join(", ") || <span className="text-slate-400">—</span>}</Td>
+                      <Td right>{d.positions.length === 0 && <DeleteButton action={deleteDepartment} id={d.id} name={d.name} title="Bo'limni o'chirish" />}</Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Card>
+          )}
           <Card>
             <CardHeader title="Lavozimlarni tartibga solish" info="Excel orqali kelgan xodimlarning lavozimini ro'yxat bilan moslaydi: bir xil ishning turli yozilishi bitta nomga keltiriladi, ro'yxatda yo'q lavozim ro'yxatga olinadi — shundan keyin lavozim Xodimlar sahifasida, filtrlarda va tuzilma diagrammasida bir xil ko'rinadi." icon={BriefcaseBusiness} />
             <SyncPositionsButton strays={strays} />
@@ -355,6 +382,7 @@ export default async function OtdelKadrPage({ searchParams }: {
                   used={countByPosition.get(p.name) ?? 0}
                   logins={loginsByPosition.get(p.name) ?? 0}
                   roles={TEMPLATE_ROLE_OPTIONS}
+                  depts={depts.map((d) => ({ id: d.id, name: d.name, role: d.role }))}
                   canTemplate={s.role === "DIRECTOR"}
                   blocks={p.loginRole ? allowedBlocks(p.loginRole, parsePerms(p.perms)).map(({ key, label, group, hint }) => ({ key, label, group, hint })) : []}
                 />

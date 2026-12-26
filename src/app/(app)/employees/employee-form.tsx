@@ -3,6 +3,7 @@
 import { Plus, Truck } from "lucide-react";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { NewPositionPanel, type AccessOpts } from "./new-position";
 import { createEmployee, grantLogin, updateEmployee } from "./actions";
 import { Button, Field, FormError, FormSuccess, Input, PasswordInput, Select, Textarea } from "@/components/ui";
 import { PAY_RATE_HINT, PAY_TYPE_LABEL } from "@/lib/hr/labels";
@@ -171,24 +172,32 @@ export function DriverFields({ vehicles, defaults, requirePlate = false }: {
  * Ro'yxatdan tanlansa mavjud xodimga login beriladi (dublikat karta ochilmaydi),
  * yangi ism yozilsa yangi xodim qo'shiladi. Lavozimlar ro'yxati Otdel kadrdagi bilan bir xil.
  */
-export function EmployeeForm({ departments, work, drivers, staff, vehicles, canGrant, templates = {} }: {
+export function EmployeeForm({ departments, work, drivers, staff, vehicles, canGrant, templates = {}, deptNames = {}, access = null, initialPosition }: {
   departments: Pos[]; work: string[]; drivers: string[]; staff: StaffOpt[]; vehicles: VehicleOpt[]; canGrant: boolean;
   /** Tizimga kiradigan ishchi lavozimlar (kichik harfda nomi → asosiy bo'lim) — direktorning login shabloni. */
   templates?: Record<string, string>;
+  /** Ruxsatli bo'limga biriktirilgan lavozimlar (kichik harfda nomi → bo'lim nomi). */
+  deptNames?: Record<string, string>;
+  /** Yangi lavozimga bo'lim va ruxsat tanlash — faqat direktorga (`null` — oddiy lavozim ochiladi). */
+  access?: AccessOpts | null;
+  /** Sahifa shu lavozim tanlangan holda ochiladi (yangi bo'lim yaratilgandan keyin). */
+  initialPosition?: string;
 }) {
   const [state, action, pending] = useActionState(createEmployee, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  const [position, setPosition] = useState(departments[0]?.label ?? "");
+  const [position, setPosition] = useState(initialPosition || (departments[0]?.label ?? ""));
   const [fullName, setFullName] = useState("");
   const [picked, setPicked] = useState<StaffOpt | null>(null);
   // Ishchi lavozimda (Laborant, Skladchi...) login qaysi bo'lim uchun ochilishi — kadr tanlaydi
-  const [loginRole, setLoginRole] = useState("");
+  const [loginRole, setLoginRole] = useState(templates[(initialPosition ?? "").trim().toLowerCase()] ?? "");
   const needsLogin = !!departments.find((p) => p.label === position)?.role;
   const isDriver = drivers.includes(position);
   // Haydovchiga login ixtiyoriy: ECO ilovasiga telefon bilan kiradi, ERP ilovasiga esa login/parol bilan
   const showLogin = needsLogin || isDriver || !!loginRole;
   const reset = () => { ref.current?.reset(); setPosition(departments[0]?.label ?? ""); setFullName(""); setPicked(null); setLoginRole(""); };
   useEffect(() => { if (state?.ok) reset(); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Yangi bo'limdan qaytganda sahifa ro'yxat o'rtasida qolmasin — forma ko'rinsin
+  useEffect(() => { if (initialPosition) ref.current?.scrollIntoView({ block: "center" }); }, [initialPosition]);
 
   // Xodim tanlanganda tanlangan lavozim o'zgarmaydi: aynan shu lavozim beriladi
   // (aks holda login beradigan bo'lim ishchi lavozimga almashib, login katagi yopilib qolardi).
@@ -197,9 +206,12 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
 
   /** Lavozim almashganda "login uchun bo'lim" tanlovi eskirmasin. */
   const tplRole = templates[position.trim().toLowerCase()] ?? "";
+  const deptName = deptNames[position.trim().toLowerCase()];
   const changePosition = (v: string) => { setPosition(v); setLoginRole(templates[v.trim().toLowerCase()] ?? ""); };
 
   return (
+    <div className="space-y-3">
+    {canGrant && <NewPositionPanel access={access} onCreated={(name, role) => { setPosition(name); setLoginRole(role); }} />}
     <form ref={ref} action={action} className="space-y-3">
       {/* Ro'yxatdan tanlangan xodim — yangi karta emas, shu kartaga login beriladi */}
       <input type="hidden" name="employeeId" value={picked?.id ?? ""} />
@@ -229,7 +241,9 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
           qaysi bo'lim huquqi bilan kirishini shu yerda tanlanadi; kadr lavozimi o'zgarmaydi */}
       {!needsLogin && !isDriver && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          <span>«{position}» o&apos;zi tizimga kirmaydi. Tizimga kirsin desangiz — qaysi bo&apos;lim huquqi bilan:</span>
+          <span>{tplRole
+            ? <>«{position}» tizimga {deptName ? <b>«{deptName}» bo&apos;limi ruxsatlari</b> : "o'z login shabloni"} bilan kiradi. Asosiy bo&apos;lim:</>
+            : <>«{position}» o&apos;zi tizimga kirmaydi. Tizimga kirsin desangiz — qaysi bo&apos;lim huquqi bilan:</>}</span>
           <Select value={loginRole} onChange={(e) => setLoginRole(e.target.value)} className="w-40 px-2 py-1 text-xs">
             <option value="">— login kerak emas —</option>
             {departments.filter((p) => p.role).map((p) => <option key={p.label} value={p.role!}>{p.label}</option>)}
@@ -238,7 +252,7 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
           </Select>
           <span className="text-slate-500">
             Kadr lavozimi «{position}» bo&apos;lib qoladi.
-            {tplRole && loginRole === tplRole && " Direktorning login shabloni: bo'lim va ruxsatlar shablondan olinadi."}
+            {tplRole && loginRole === tplRole && " Bo'lim va ruxsatlar direktor belgilaganidan olinadi."}
           </span>
         </div>
       )}
@@ -265,7 +279,7 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
             {needsLogin
               ? "Bu lavozim egasi tizimga kirib, faqat o'z bo'limi sahifalarini ko'radi."
               : loginRole
-                ? `Ixtiyoriy: login yozilsa «${departments.find((p) => p.role === loginRole)?.label ?? "Haydovchi (ilova)"}» huquqi bilan ochiladi — xodim faqat shu bo'lim sahifalarini ko'radi. Bo'sh qoldirsangiz — xodim loginsiz, shu lavozim bilan saqlanadi.`
+                ? `Ixtiyoriy: login yozilsa «${(loginRole === tplRole && deptName) || (departments.find((p) => p.role === loginRole)?.label ?? "Haydovchi (ilova)")}» huquqi bilan ochiladi — xodim faqat shu bo'lim sahifalarini ko'radi. Bo'sh qoldirsangiz — xodim loginsiz, shu lavozim bilan saqlanadi.`
                 : "Ixtiyoriy: haydovchi ERP ilovasiga shu login/parol bilan kiradi va faqat o'z reyslarini ko'radi. Bo'sh qoldirsangiz — ECO ilovasiga telefon raqami bilan kiraveradi."}
             {!canGrant && " Login berish uchun Otdel kadr yoki direktor kerak."}
           </p>
@@ -275,6 +289,7 @@ export function EmployeeForm({ departments, work, drivers, staff, vehicles, canG
       <FormSuccess text={state?.ok ? "Xodim qo'shildi" : undefined} />
       {state?.note && <p className="text-xs text-slate-600">{state.note}</p>}
     </form>
+    </div>
   );
 }
 

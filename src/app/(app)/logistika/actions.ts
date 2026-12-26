@@ -239,7 +239,7 @@ export async function createMasterPayAction(_prev: ActionState, fd: FormData): P
 
 /** Dispetcher: qo'lda yozuv — `lib/logistics-entry.ts` (haq ish boshqaruvchi tasdig'iga boradi). */
 export async function createEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("logistika", "pay");
+  const s = await requireAction("logistika", "ledger_add");
   const r = parseForm(entrySchema, fd);
   if ("error" in r) return { error: r.error };
   const res = await createLogisticsEntry(r.data, s.userId);
@@ -276,9 +276,8 @@ export async function cancelEntryAction(id: string, reason: string): Promise<Act
  * Bitta `LogisticsEntry` + zapravka (`FuelLog`) + xarajatlar (`TransportExpense`) — `lib/logistics-entry.ts`.
  */
 export async function createLedgerRowAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  // «Qator qo'shish» — hisob varag'i huquqi yoki reys narxi huquqi (avvalgi «Qo'lda yozuvlar» formasi shu bilan birlashdi)
-  const cur = await getSession();
-  const s = cur && canDo(cur, "logistika", "ledger") ? cur : await requireAction("logistika", "pay");
+  // «Qator qo'shish» — alohida ruxsat (2026-12-26 gacha `ledger` yoki `pay` egalari edi, migratsiya ularga ham bergan)
+  const s = await requireAction("logistika", "ledger_add");
   const r = parseForm(entrySchema, fd);
   if ("error" in r) return { error: r.error };
   if (!r.data.vehicleId) return { error: "Transportni tanlang" };

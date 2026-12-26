@@ -11,6 +11,7 @@ import { MODULE_ACTIONS, actionDef, canDo } from "./permissions";
  *   ikkalasi ham yo'q — oynasiz tugma: amali boshqa modul oynasida (masalan yetkazuvchi kartasidagi to'lov)
  *
  * Oynani ko'rish huquqi perms ro'yxatida `@<tugma>` bilan saqlanadi: `stock: ["@kirim", "receipt", "@chiqim"]`.
+ * Oynasiz tugma kaliti ham `@` bilan yoziladi (`logistika: ["@realizatsiya", "real_add"]`): faqat amal berilgan, modul oynalari yopiq.
  * Ro'yxatda birorta `@` bo'lsa — tugma rejimi (faqat belgilangan oynalar ochiq); bo'lmasa — eski "tanlangan amallar"
  * (modulning hamma oynasi ochiq). Amal tekshiruvi (`canDo`) o'zgarmaydi. Bu fayl klientda ham ishlatiladi.
  */
@@ -20,6 +21,8 @@ export type PermButton = {
   label: string;
   paths?: string[];
   inPage?: boolean;
+  /** Oynasiz tugma daraxtda qaysi oyna yonida tursin (amali boshqa modul oynasida) — faqat ko'rinish */
+  near?: string;
   actions: string[];
   /** Rol bo'yicha bu oynani ko'rmaydigan rollar (sahifa ichidagi oynalar uchun) */
   notRoles?: Role[];
@@ -88,9 +91,10 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "yoqilgi", label: "Yoqilg'i", paths: ["/logistika/yoqilgi"], actions: ["fuel"] },
     { key: "xarajatlar", label: "Transport xarajatlari", paths: ["/logistika/xarajatlar"], actions: ["expense"] },
     { key: "haydovchilar", label: "Haydovchilar", paths: ["/logistika/haydovchilar"], actions: ["drivers", "driver_login"] },
-    { key: "tabel", label: "Haydovchilar tabeli", paths: ["/logistika/tabel"], actions: ["pay", "pay_approve", "ledger"] },
-    // Oyna Sotuv bo'limida (`sales.realizatsiya`, 2026-11-14 ko'chdi) — amallar shu modulda qoldi (berilgan ruxsatlar saqlansin)
-    { key: "realizatsiya", label: "Realizatsiya amallari (Sotuv → Realizatsiya oynasida)", actions: ["real_auto", "real_source", "real_manual"] },
+    { key: "tabel", label: "Haydovchilar tabeli", paths: ["/logistika/tabel"], actions: ["pay", "pay_approve", "ledger_add", "ledger"] },
+    // Oyna Sotuv bo'limida (`sales.realizatsiya`, 2026-11-14 ko'chdi) — amallar shu modulda qoldi (berilgan ruxsatlar saqlansin),
+    // daraxtda esa Realizatsiya oynasi yonida ko'rinadi (`near`)
+    { key: "realizatsiya", label: "Realizatsiya: «Qo'lda qator» va tahrirlash", near: "/sales/realizatsiya", actions: ["real_add", "real_manual", "real_auto", "real_source"] },
     { key: "obyektlar", label: "Obyektlar", paths: ["/logistika/obyektlar"], actions: ["sites"] },
     { key: "monitoring", label: "GPS / Monitoring", paths: ["/logistika/monitoring"], actions: [] },
     { key: "gps_fms", label: "GPS integratsiya (FMS)", paths: ["/logistika/gps-fms"], actions: ["gps_fms"] },

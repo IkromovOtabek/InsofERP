@@ -261,10 +261,10 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
   const onlyPartial = sp.qisman === "1";
   const ledgerRows = onlyPartial ? sheetRows.filter(needsFill) : sheetRows;
   const ledger = view === "hisob" ? { rows: ledgerRows, total: ledgerTotals(ledgerRows) } : null;
-  // Qator qo'shish: hisob varag'i huquqi (logistika, dispetcher) yoki reys narxi huquqi (avvalgi «Qo'lda yozuvlar»)
-  const canAddRow = canLedger || canPrice;
+  // Qator qo'shish — alohida ruxsat (`logistika.ledger_add`)
+  const canAddRow = canDo(s, "logistika", "ledger_add");
   const balances = fuelBalances(full.rows);
-  const ledgerOpts: LedgerOptions | null = view === "hisob" ? await ledgerOptions(canAddRow, month === cur ? balances : []) : null;
+  const ledgerOpts: LedgerOptions | null = view === "hisob" ? await ledgerOptions(canAddRow || canLedger, month === cur ? balances : []) : null;
   // Tablar: faol o'z transporti va shu davrda qatori borlari (ko'chadan mashina ham)
   const sheetCount = new Map<string, number>();
   for (const r of hisobFull.rows) if (!sp.driver || r.driverId === sp.driver) sheetCount.set(r.vehicleId, (sheetCount.get(r.vehicleId) ?? 0) + 1);

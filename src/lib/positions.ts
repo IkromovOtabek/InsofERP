@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import type { Role } from "@/generated/prisma";
-import { ORG_TREE } from "./orgchart";
+import { ORG_TREE, deptByLabel } from "./orgchart";
 import { matchKey } from "./excel";
 
 /**
@@ -45,6 +45,13 @@ export const roleForPosition = (position: string): Role | null => {
   const key = position.trim().toLowerCase();
   return POSITIONS.find((p) => p.label.toLowerCase() === key)?.role ?? LEGACY[key] ?? null;
 };
+
+/** Bo'lim lavozimi bilan bir xil nom ishchi lavozimga berilmasin — aks holda login mantig'i chalkashadi. */
+export function clashesWithDepartment(name: string) {
+  // Tuzilmadagi bo'lim tuguni (masalan "Brigadir") ham — aks holda xodim diagrammada ikki joyda chiqadi
+  // roleForPosition — eski bo'lim nomlarini ham taniydi (masalan oldingi nomi), aks holda ular ishchi lavozimga o'tib ketardi
+  return POSITIONS.some((p) => p.label.toLowerCase() === name.trim().toLowerCase()) || !!roleForPosition(name) || !!deptByLabel(name);
+}
 
 
 /**

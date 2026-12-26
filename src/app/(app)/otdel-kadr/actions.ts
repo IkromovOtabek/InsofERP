@@ -7,10 +7,10 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { POSITIONS, roleForPosition, isDriverPosition } from "@/lib/positions";
+import { POSITIONS, clashesWithDepartment, isDriverPosition, roleForPosition } from "@/lib/positions";
 import { duplicateProblem, zPhone, zPinfl } from "@/lib/kadr-validate";
 import { flatName } from "@/lib/excel";
-import { ORG_TREE, deptByLabel, guessDepartment } from "@/lib/orgchart";
+import { ORG_TREE, guessDepartment } from "@/lib/orgchart";
 import { pushEmployeeSilently, pushVehicleSilently } from "@/lib/eco/people";
 import { isAssignableDept } from "@/lib/orgchart";
 import { importEmployees, type ImportEmployeeRow } from "@/lib/import-employees";
@@ -18,6 +18,7 @@ import { saveEmployeeFile, removeEmployeeFile, photoEntry } from "@/lib/uploads"
 import { parseForm, zStr, zOpt, type ActionState } from "@/lib/action";
 import { parsePerms } from "@/lib/auth";
 import { applyAccessMany, describePerms, isTemplateRole, permsFromForm } from "@/lib/perm-template";
+import { createPosition, positionHolders } from "@/lib/departments";
 import { Prisma, type Role } from "@/generated/prisma";
 import { buildSchedule, normTime, parseSchedule, scheduleProblem } from "@/lib/attendance-time";
 import { setAttendanceAnywhere } from "@/lib/self-attendance";
@@ -161,13 +162,6 @@ function refresh() {
   revalidatePath("/employees");
 }
 
-/** Bo'lim lavozimi bilan bir xil nom ishchi lavozimga berilmasin — aks holda login mantig'i chalkashadi. */
-function clashesWithDepartment(name: string) {
-  // Tuzilmadagi bo'lim tuguni (masalan "Brigadir") ham — aks holda xodim diagrammada ikki joyda chiqadi
-  // roleForPosition — eski bo'lim nomlarini ham taniydi (masalan oldingi nomi), aks holda ular ishchi lavozimga o'tib ketardi
-  return POSITIONS.some((p) => p.label.toLowerCase() === name.trim().toLowerCase()) || !!roleForPosition(name) || !!deptByLabel(name);
-}
-
 export async function saveWorkPosition(id: string | null, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await hr();
   const r = parseForm(schema, fd);
@@ -220,10 +214,14 @@ export async function savePositionTemplate(id: string, _prev: ActionState, fd: F
   const s = await hr();
   if (s.role !== "DIRECTOR") return { error: "Login shablonini faqat direktor belgilaydi" };
   const enabled = fd.get("login") === "on";
-  const wanted = String(fd.get("loginRole") ?? "");
+  // Ruxsatli bo'limga biriktirilsa — asosiy bo'lim va ruxsatlar o'sha bo'limniki
+  const deptId = enabled ? String(fd.get("departmentId") ?? "").trim() : "";
+  const dept = deptId ? await db.department.findUnique({ where: { id: deptId } }) : null;
+  if (deptId && !dept) return { error: "Bo'lim topilmadi — sahifani yangilang" };
+  const wanted = dept ? dept.role : String(fd.get("loginRole") ?? "");
   if (enabled && !isTemplateRole(wanted)) return { error: "Asosiy bo'limni tanlang" };
   const loginRole = enabled ? (wanted as Role) : null;
-  const perms = enabled ? permsFromForm(fd) : {};
+  const perms = dept ? parsePerms(dept.perms) ?? {} : enabled ? permsFromForm(fd) : {};
 
   const before = await db.workPosition.findUnique({ where: { id } });
   if (!before) return { error: "Lavozim topilmadi" };
@@ -231,24 +229,20 @@ export async function savePositionTemplate(id: string, _prev: ActionState, fd: F
     const a = await tx.workPosition.update({
       where: { id },
       data: {
-        loginRole, perms: Object.keys(perms).length ? perms : Prisma.DbNull,
+        loginRole, perms: Object.keys(perms).length ? perms : Prisma.DbNull, departmentId: dept?.id ?? null,
         // Tuzilma diagrammasida bo'lim belgilanmagan bo'lsa — asosiy bo'lim tagida turadi
         ...(loginRole && !before.department && isAssignableDept(loginRole) ? { department: loginRole } : {}),
       },
     });
     await audit(tx, s.userId, "UPDATE", "WorkPosition", id,
       { loginRole: before.loginRole, perms: before.perms ?? {}, ruxsat: describePerms(parsePerms(before.perms) ?? {}) },
-      { loginRole: a.loginRole, perms: a.perms ?? {}, ruxsat: describePerms(perms), name: a.name });
+      { loginRole: a.loginRole, perms: a.perms ?? {}, ruxsat: describePerms(perms), name: a.name, ...(dept ? { bolim: dept.name } : {}) });
     return a;
   });
 
   let note = loginRole ? `«${after.name}» shabloni saqlandi.` : `«${after.name}» endi tizimga kiradigan lavozim emas — mavjud loginlar o'zgarmadi.`;
   if (loginRole) {
-    const holders = await db.employee.findMany({
-      where: { position: after.name, isActive: true, user: { isActive: true } },
-      select: { user: { select: { id: true, fullName: true, role: true, perms: true } } },
-    });
-    const r = await applyAccessMany(s.userId, holders.flatMap((h) => (h.user ? [h.user.id] : [])), { perms, role: loginRole }, `lavozim:${after.name}`);
+    const r = await applyAccessMany(s.userId, await positionHolders([after.name]), { perms, role: loginRole }, `lavozim:${after.name}`);
     note += ` ${r.changed} ta foydalanuvchiga qo'llandi${r.same ? `, ${r.same} tasida o'zgarish yo'q edi` : ""}${r.skipped.length ? `; direktor hisobi o'tkazib yuborildi: ${r.skipped.join(", ")}` : ""}.`;
   }
   refresh();
@@ -267,26 +261,10 @@ export async function createPositionInline(input: { name: string; loginRole?: st
   const wanted = String(input?.loginRole ?? "");
   if (wanted && s.role !== "DIRECTOR") return { error: "Tizimga kiradigan lavozimni faqat direktor belgilaydi" };
   if (wanted && !isTemplateRole(wanted)) return { error: "Asosiy bo'limni tanlang" };
-  if (clashesWithDepartment(name)) return { error: `«${name}» — bo'lim lavozimi, ro'yxatdan tanlang` };
-  const dup = await db.workPosition.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { name: true, isActive: true } });
-  if (dup) return { error: `«${dup.name}» lavozimi allaqachon bor${dup.isActive ? " — ro'yxatdan tanlang" : " (yashirilgan — Ishchi lavozimlar da qaytaring)"}` };
-  const loginRole = wanted ? (wanted as Role) : null;
-  try {
-    const p = await db.$transaction(async (tx) => {
-      const last = await tx.workPosition.findFirst({ orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
-      const department = loginRole && isAssignableDept(loginRole) ? loginRole : guessDepartment(name);
-      const created = await tx.workPosition.create({
-        data: { name, loginRole, department, sortOrder: (last?.sortOrder ?? 0) + 10, note: "Excel importda ochildi" },
-      });
-      await audit(tx, s.userId, "CREATE", "WorkPosition", created.id, undefined, created);
-      return created;
-    });
-    refresh();
-    return { ok: true, name: p.name, loginRole: p.loginRole };
-  } catch (e) {
-    if (String(e).includes("Unique constraint")) return { error: "Bunday lavozim allaqachon bor" };
-    throw e;
-  }
+  const r = await createPosition(s.userId, { name, loginRole: wanted ? (wanted as Role) : null, note: "Excel importda ochildi" });
+  if ("error" in r) return { error: r.error };
+  refresh();
+  return { ok: true, name: r.position.name, loginRole: r.position.loginRole };
 }
 
 /** Lavozimni yoqish/o'chirish. O'chirilgan lavozim yangi xodimga tanlanmaydi, eskilari joyida qoladi. */

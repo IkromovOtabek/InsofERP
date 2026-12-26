@@ -52,10 +52,11 @@ function slotOf(paths: string[], list: Slot[]): Slot | undefined {
  */
 function buttonSlots(mi: number, m: (typeof MODULES)[number]) {
   const found = buttonsOf(m.key).map((b) => slotOf(b.paths ?? [], MENU));
+  const near = buttonsOf(m.key).map((b) => (b.near ? slotOf([b.near], MENU) : undefined));
   let prev = found.find(Boolean) ?? slotOf(m.prefixes, ALL);
   return found.map((f, bi) => {
-    const s = f ?? prev;
-    prev = s;
+    const s = near[bi] ?? f ?? prev;
+    if (!near[bi]) prev = s; // boshqa bo'limga qo'yilgan tugma keyingilarini ortidan ergashtirmasin
     const g = s ? NAV_GROUPS.indexOf(s.item.group) : -1;
     return { group: s?.item.group ?? "Boshqa", order: ((g < 0 ? NAV_GROUPS.length : g) * 1000 + (s?.i ?? 999)) * 1000 + mi * 20 + bi };
   });

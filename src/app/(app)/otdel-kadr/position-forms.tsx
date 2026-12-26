@@ -18,12 +18,15 @@ type Pos = {
   id: string; name: string; note: string | null; department: string | null; isDriver: boolean; sortOrder: number; isActive: boolean;
   /** Login shabloni: asosiy bo'lim (null — tizimga kirmaydi) va modul ruxsatlari. */
   loginRole: string | null; perms: Record<string, string | string[]>;
+  /** Biriktirilgan ruxsatli bo'lim — bo'lsa rol va ruxsatlar shundan. */
+  departmentId: string | null;
   /** Bosh sahifa bloklari (tartib bilan) */
   homeBlocks: string[];
 };
 /** Lavozimga ochiq blok (server ruxsat bo'yicha saralab beradi) */
 export type BlockOpt = { key: string; label: string; group: string; hint: string };
 export type RoleOpt = { value: string; label: string };
+export type DeptOpt = { id: string; name: string; role: string };
 
 /**
  * Bo'lim tanlovi — tuzilma diagrammasida lavozim shu bo'lim tagiga osiladi.
@@ -94,12 +97,13 @@ export function NewPositionForm({ nextOrder }: { nextOrder: number }) {
 }
 
 /** Mavjud lavozim qatori — joyida tahrirlanadi. Direktor ostida «Login shabloni» paneli ochiladi. */
-export function PositionRow({ p, used, logins, roles, canTemplate, blocks = [] }: { p: Pos; used: number; logins: number; roles: RoleOpt[]; canTemplate: boolean; blocks?: BlockOpt[] }) {
+export function PositionRow({ p, used, logins, roles, depts, canTemplate, blocks = [] }: { p: Pos; used: number; logins: number; roles: RoleOpt[]; depts: DeptOpt[]; canTemplate: boolean; blocks?: BlockOpt[] }) {
   const [state, action, pending] = useActionState(saveWorkPosition.bind(null, p.id), undefined);
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState(false);
   const [home, setHome] = useState(false);
   useEffect(() => { if (state?.ok) setDirty(false); }, [state]);
+  const deptName = depts.find((d) => d.id === p.departmentId)?.name;
   const roleLabel = p.loginRole ? roles.find((r) => r.value === p.loginRole)?.label ?? p.loginRole : null;
   // «Yozish tili» (`perms.til`) bo'lim emas — sanalmaydi, alohida yoziladi
   const modCount = Object.keys(p.perms).filter((k) => k !== SCRIPT_PERM && k !== EXPORT_PERM).length;
@@ -131,12 +135,12 @@ export function PositionRow({ p, used, logins, roles, canTemplate, blocks = [] }
         {roleLabel && (
           <div className="text-xs text-sky-800 sm:col-span-full">
             <KeyRound size={12} className="mr-1 inline" />
-            Tizimga kiradi (ERP va ECO): asosiy bo&apos;lim «{roleLabel}»{modCount ? `, ${modCount} ta bo'lim bo'yicha qo'shimcha ruxsat` : ", ruxsatlar rol bo'yicha"}{p.perms[SCRIPT_PERM] ? ` · yozish: ${describeWriteScripts(p.perms[SCRIPT_PERM])}` : ""} · {logins} ta login
+            Tizimga kiradi (ERP va ECO): {deptName && <>«{deptName}» bo&apos;limi ruxsatlari bilan, </>}asosiy bo&apos;lim «{roleLabel}»{modCount ? `, ${modCount} ta bo'lim bo'yicha qo'shimcha ruxsat` : ", ruxsatlar rol bo'yicha"}{p.perms[SCRIPT_PERM] ? ` · yozish: ${describeWriteScripts(p.perms[SCRIPT_PERM])}` : ""} · {logins} ta login
           </div>
         )}
         {state?.error && <div className="sm:col-span-full"><FormError error={state.error} /></div>}
       </form>
-      {canTemplate && open && <PositionTemplateForm p={p} roles={roles} logins={logins} />}
+      {canTemplate && open && <PositionTemplateForm p={p} roles={roles} depts={depts} logins={logins} />}
       {canTemplate && home && p.loginRole && <PositionHomeForm p={p} blocks={blocks} />}
     </div>
   );
@@ -146,10 +150,11 @@ export function PositionRow({ p, used, logins, roles, canTemplate, blocks = [] }
  * Lavozim login shabloni (faqat direktor): «Tizimga kiradi» + asosiy bo'lim + ruxsatlar matritsasi.
  * Saqlanganda shu lavozimdagi login egalariga qo'llanadi (server natijani aytadi).
  */
-function PositionTemplateForm({ p, roles, logins }: { p: Pos; roles: RoleOpt[]; logins: number }) {
+function PositionTemplateForm({ p, roles, depts, logins }: { p: Pos; roles: RoleOpt[]; depts: DeptOpt[]; logins: number }) {
   const [state, action, pending] = useActionState(savePositionTemplate.bind(null, p.id), undefined);
   const [enabled, setEnabled] = useState(!!p.loginRole);
   const [role, setRole] = useState(p.loginRole ?? "");
+  const [deptId, setDeptId] = useState(p.departmentId ?? "");
   const modules = useMemo(() => permModules((role || null) as Role | null), [role]);
   return (
     <form action={action} className="space-y-3 border-t border-dashed border-slate-200 bg-slate-50/60 px-3 py-3">
@@ -158,7 +163,15 @@ function PositionTemplateForm({ p, roles, logins }: { p: Pos; roles: RoleOpt[]; 
           <Checkbox name="login" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} label="Tizimga kiradi (ERP va ECO login)" />
           <InfoButton title="Tizimga kiradi">Belgilanmasa — lavozim o&apos;zi tizimga kirmaydi (login kerak bo&apos;lsa kadr bo&apos;limni qo&apos;lda tanlaydi).</InfoButton>
         </div>
-        {enabled && (
+        {enabled && depts.length > 0 && (
+          <Field label="Ruxsatlar qayerdan" hint={deptId ? "Bo'lim o'zgarsa, lavozim ham yangilanadi" : undefined}>
+            <Select name="departmentId" value={deptId} onChange={(e) => setDeptId(e.target.value)} className="w-56">
+              <option value="">Lavozimning o&apos;zida</option>
+              {depts.map((d) => <option key={d.id} value={d.id}>Bo&apos;lim: {d.name}</option>)}
+            </Select>
+          </Field>
+        )}
+        {enabled && !deptId && (
           <Field label="Asosiy bo'lim" hint="Login shu bo'lim huquqi bilan ochiladi">
             <Select name="loginRole" value={role} onChange={(e) => setRole(e.target.value)} required className="w-56">
               <option value="" disabled>Tanlang…</option>
@@ -167,7 +180,7 @@ function PositionTemplateForm({ p, roles, logins }: { p: Pos; roles: RoleOpt[]; 
           </Field>
         )}
       </div>
-      {enabled && <PermsTree modules={modules} current={p.perms} />}
+      {enabled && !deptId && <PermsTree modules={modules} current={p.perms} />}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={pending}><Check size={14} /> {pending ? "Saqlanmoqda…" : "Shablonni saqlash"}</Button>
         <InfoButton title="Shablonni saqlash">

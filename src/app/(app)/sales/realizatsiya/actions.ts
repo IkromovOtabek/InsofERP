@@ -20,7 +20,7 @@ import {
 
 /**
  * Logistika → «Realizatsiya» amallari. Qoidalar — `lib/realization-log.ts`; bu yerda ruxsat, forma va sahifani yangilash.
- * Qo'lda qator va Excel import — `logistika.real_manual`, reysdan tushgan qatorni to'ldirish — `logistika.real_auto`.
+ * Qo'lda qator qo'shish va Excel import — `logistika.real_add`, qo'lda qatorni tuzatish/o'chirish — `logistika.real_manual`, reysdan tushgan qatorni to'ldirish — `logistika.real_auto`.
  */
 
 const refresh = () => revalidatePath("/sales/realizatsiya");
@@ -29,7 +29,7 @@ const formError = (r: { error: string; field?: string }): ActionState =>
   ({ error: r.field && LABEL[r.field] && !r.error.startsWith(LABEL[r.field]) ? `${LABEL[r.field]}: ${r.error.charAt(0).toLowerCase()}${r.error.slice(1)}` : r.error, field: r.field });
 
 export async function createRealizationAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("logistika", "real_manual");
+  const s = await requireAction("logistika", "real_add");
   const r = parseForm(entrySchema, fd);
   if ("error" in r) return formError(r);
   const res = await createRealizationEntry(r.data, s.userId);
@@ -50,7 +50,7 @@ export async function updateRealizationAction(id: string, _prev: ActionState, fd
 
 /** Excel'dagi jo'natmalar → qo'lda qatorlar; tugagach reestr import qilingan davr va «Qo'lda» tabi bilan ochiladi. */
 export async function importRealizationAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const s = await requireAction("logistika", "real_manual");
+  const s = await requireAction("logistika", "real_add");
   assertExcelImport(s, "sales", "realizatsiya"); // Excel orqali qo'shish — oyna ruxsati
   let rows: unknown;
   let pay: Record<string, string> = {};

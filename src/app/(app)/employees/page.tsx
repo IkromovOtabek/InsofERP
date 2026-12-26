@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, Search, Truck } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage, requireRoles } from "@/lib/page-guard";
+import { TEMPLATE_ROLE_OPTIONS } from "@/lib/perm-template";
 import { POSITIONS, LOGIN_ROLE_OPTIONS, positionCatalog, roleForPosition } from "@/lib/positions";
 import { ROLE_LABELS } from "@/lib/nav";
 import { date, dateTime, isoDate, qty } from "@/lib/format";
@@ -15,12 +16,12 @@ import { AccessRequests } from "./access-requests";
 import { pendingAccessRequests } from "@/lib/access-request";
 import type { Prisma } from "@/generated/prisma";
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ q?: string; pos?: string; holat?: string; login?: string }> }) {
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ q?: string; pos?: string; holat?: string; login?: string; lavozim?: string }> }) {
   // Direktor modulni "yo'q" qilib qo'ygan bo'lsa — HR roli bo'lsa ham sahifa yopiq (perms)
   await requirePage("/employees");
   const s = await requireRoles(["HR"], { module: "employees" });
   const isHR = ["HR", "DIRECTOR"].includes(s.role);
-  const { q = "", pos = "", holat = "", login = "" } = await searchParams;
+  const { q = "", pos = "", holat = "", login = "", lavozim } = await searchParams;
 
   const where: Prisma.EmployeeWhereInput = {
     // Ko'chadan chaqirilgan mashina haydovchilari shtatda emas — faqat reyslarda ko'rinadi
@@ -35,10 +36,10 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       : login === "blok" ? { user: { isActive: false } } : {}),
   };
 
-  const [employees, catalog, workRows, staff, vehicles, access] = await Promise.all([
+  const [employees, catalog, workRows, staff, vehicles, access, depts] = await Promise.all([
     db.employee.findMany({ where, orderBy: [{ isActive: "desc" }, { fullName: "asc" }], include: { user: true, vehicle: true, _count: { select: { trips: true } } } }),
     positionCatalog(),
-    db.workPosition.findMany({ select: { name: true, department: true, loginRole: true, isActive: true } }),
+    db.workPosition.findMany({ select: { name: true, department: true, loginRole: true, isActive: true, dept: { select: { name: true } } } }),
     // Formadagi F.I.O. maydoni uchun: ro'yxatdagi xodimlar (Otdel kadr yoki Excel orqali kelganlar ham).
     // Nofaoli ham chiqadi — tanlansa qayta faollashtiriladi, aks holda odam topilmay qoladi.
     db.employee.findMany({ where: { external: false }, orderBy: [{ isActive: "desc" }, { fullName: "asc" }], select: { id: true, fullName: true, position: true, phone: true, userId: true, isActive: true, vehicle: true, licenseNo: true, licenseCategory: true, licenseExpiry: true } }),
@@ -46,6 +47,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     db.vehicle.findMany({ where: { external: false }, orderBy: { plate: "asc" }, select: { plate: true, type: true, capacityM3: true, drivers: { where: { isActive: true }, select: { fullName: true }, take: 1 } } }),
     // Kirish sahifasidan kelgan "Ro'yxatdan o'tish" arizalari — tasdiqlashni kadr/direktor qiladi
     isHR ? pendingAccessRequests() : Promise.resolve([]),
+    // Direktor yaratgan ruxsatli bo'limlar — «Yangi lavozim» shulardan biriga biriktiriladi
+    s.role === "DIRECTOR" ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
   ]);
   const { work: workNames, drivers, strays } = catalog;
   // Login qaysi bo'lim uchun ochilishi: bo'lim lavozimlari + haydovchi va brigadir ilovasi
@@ -54,6 +57,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   const deptOf = new Map(workRows.filter((w) => w.department).map((w) => [w.name.trim().toLowerCase(), w.department as string]));
   // Tizimga kiradigan ishchi lavozim (direktor belgilagan login shabloni) — login shu bo'lim bilan ochiladi, ruxsatlari shablondan
   const tplOf = new Map(workRows.filter((w) => w.isActive && w.loginRole && w.loginRole !== "DIRECTOR").map((w) => [w.name.trim().toLowerCase(), w.loginRole as string]));
+  // Ruxsatli bo'limga biriktirilgan lavozimlar (kichik harfda nomi → bo'lim nomi)
+  const deptNameOf = new Map(workRows.filter((w) => w.isActive && w.dept).map((w) => [w.name.trim().toLowerCase(), w.dept!.name]));
   const staffOpts = staff.map((e) => ({
     id: e.id, fullName: e.fullName, position: e.position, phone: e.phone, hasLogin: !!e.userId, isActive: e.isActive,
     plate: e.vehicle?.plate ?? null, vehicleType: e.vehicle?.type ?? null, capacityM3: e.vehicle?.capacityM3 ? String(e.vehicle.capacityM3) : null,
@@ -87,7 +92,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
 
       {isHR && (
         <Card className="mb-4">
-          <EmployeeForm departments={POSITIONS} work={[...workNames, ...strays]} drivers={drivers} staff={staffOpts} vehicles={vehicleOpts} canGrant={isHR} templates={Object.fromEntries(tplOf)} />
+          <EmployeeForm key={lavozim ?? ""} initialPosition={lavozim} deptNames={Object.fromEntries(deptNameOf)} access={s.role === "DIRECTOR" ? { depts, roles: TEMPLATE_ROLE_OPTIONS } : null} departments={POSITIONS} work={[...workNames, ...strays]} drivers={drivers} staff={staffOpts} vehicles={vehicleOpts} canGrant={isHR} templates={Object.fromEntries(tplOf)} />
         </Card>
       )}
 
@@ -159,7 +164,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                     ? (
                       <span className="flex flex-wrap items-center gap-1.5 text-sm">
                         <code className="rounded bg-slate-100 px-1.5 py-0.5">{e.user.login}</code>
-                        <span className="text-slate-500">· {ROLE_LABELS[e.user.role]}</span>
+                        <span className="text-slate-500">· {ROLE_LABELS[e.user.role]}{deptNameOf.has(e.position.trim().toLowerCase()) && ` · «${deptNameOf.get(e.position.trim().toLowerCase())}»`}</span>
                         {!e.user.isActive && <Badge color="red">bloklangan</Badge>}
                         {/* Kirishni bloklash — xodim ro'yxatda faol qoladi; nofaol qilish oxirgi ustunda, ishdan bo'shatish — kartada */}
                         {isHR && e.isActive && e.userId !== s.userId && <ToggleLoginButton employeeId={e.id} blocked={!e.user.isActive} compact />}

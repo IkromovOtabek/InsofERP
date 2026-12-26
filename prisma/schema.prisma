@@ -1129,6 +1129,20 @@ enum AttendanceStatus {
   DAYOFF // dam olish / bayram
 }
 
+/// Ruxsatli bo'lim — direktor yaratadi (masalan «Laboratoriya»): qaysi tizim bo'limi (rol) asosida ishlashi va
+/// modul ruxsatlari. Lavozimlar shunga biriktiriladi, ularga ochilgan login shu rol va ruxsat bilan kiradi.
+/// Tizim bo'limlari (Sotuv, Sklad…) bu yerda emas — ular kodda: `lib/positions.ts`.
+model Department {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  note      String?
+  role      Role
+  perms     Json?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  positions WorkPosition[]
+}
+
 /// Ishchi lavozim (login bermaydi) — otdel kadr o'zi qo'shadi/o'chiradi.
 /// Bo'lim lavozimlari (rolli) kodda: `lib/positions.ts`.
 model WorkPosition {
@@ -1141,6 +1155,10 @@ model WorkPosition {
   // kiradi (null — lavozim o'zi tizimga kirmaydi) va qanday modul ruxsatlari bilan (User.perms bilan bir xil shakl)
   loginRole  Role?
   perms      Json?
+  /// Ruxsatli bo'lim (`Department`): biriktirilgan bo'lsa loginRole va perms shu bo'limniki (nusxa) — bo'lim
+  /// saqlanganda birga yangilanadi. Bo'sh — lavozimning o'z shabloni
+  departmentId String?
+  dept       Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   /// Bosh sahifa bloklari (faqat direktor belgilaydi, tartib bilan) — `lib/home-blocks.ts` kalitlari.
   /// Bo'sh — bosh sahifa avvalgidek rol bo'yicha; ruxsati yopiq bo'lim bloki ko'rsatilmaydi
   homeBlocks String[] @default([])

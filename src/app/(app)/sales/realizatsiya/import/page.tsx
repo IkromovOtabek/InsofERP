@@ -23,12 +23,12 @@ export default async function RealizatsiyaImportPage() {
           <p>Sanasi, to&apos;lov turi yoki miqdori o&apos;qilmagan qator importni to&apos;xtatmaydi — u qo&apos;shilmaydi va sababi bilan ko&apos;rsatiladi, qolganlari qo&apos;shiladi.</p>
         </>}
       />
-      {canDo(s, "logistika", "real_manual") ? (
+      {canDo(s, "logistika", "real_add") ? (
         <Card className="max-w-6xl">
           <RealizationImport pays={PAY_GROUPS} />
         </Card>
       ) : (
-        <Callout tone="warning" title="Ruxsat yo'q">Import qo&apos;lda qator qo&apos;shadi — buning uchun «Realizatsiya: qo&apos;lda qator kiritish» ruxsati kerak.</Callout>
+        <Callout tone="warning" title="Ruxsat yo'q">Import qo&apos;lda qator qo&apos;shadi — buning uchun «Realizatsiya: Qo&apos;lda qator tugmasi» ruxsati kerak.</Callout>
       )}
     </div>
   );

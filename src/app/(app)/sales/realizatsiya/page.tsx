@@ -17,7 +17,7 @@ import type { RealCan, RealRow } from "./realization-row";
 /**
  * Sotuv → «Realizatsiya» (2026-11-14 Logistikadan ko'chdi; eski Sotuv reestri o'rniga): jo'natmalar reestri Google varag'idagi
  * ustunlar bilan. Reys (TTN) qatorlari zayavkadan o'zi tushadi — dispetcher ortilgan joy, manzil, izohni to'ldiradi
- * (`logistika.real_auto`); tizimga tushmagan jo'natma qo'lda qo'shiladi (`logistika.real_manual`). Barcha qatorlar
+ * (`logistika.real_auto`); tizimga tushmagan jo'natma qo'lda qo'shiladi (`logistika.real_add`), tuzatiladi va o'chiriladi (`logistika.real_manual`). Barcha qatorlar
  * (Naqd/Perech./Qarz) mijoz debitorkasiga «Sotib olgan» bo'lib tushadi (`lib/debt-sales.ts`); kassa va skladga ta'sir qilmaydi. Hisob — `lib/realization-log.ts`.
  */
 type SP = { from?: string; to?: string; tur?: string; guruh?: string; manba?: string; joy?: string; q?: string; import?: string };
@@ -39,6 +39,7 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
   if (from > to) [from, to] = [to, from];
 
   const canAuto = canDo(s, "logistika", "real_auto");
+  const canAdd = canDo(s, "logistika", "real_add");
   const canManual = canDo(s, "logistika", "real_manual");
   // Reysdan qatordagi tahrir zayavka/reysning o'ziga yoziladi (xaridor, sana, to'lov turi, mashina, mahsulot, miqdor, narx, dastavka)
   const canSource = canDo(s, "logistika", "real_source");
@@ -132,8 +133,8 @@ export default async function RealizatsiyaPage({ searchParams }: { searchParams:
         </> : undefined}
         action={(
           <div className="flex flex-wrap items-center gap-2">
-            {canManual && <ExcelImportOnly module="sales" win="realizatsiya"><LinkButton href="/sales/realizatsiya/import" variant="secondary"><FileSpreadsheet size={16} /> Excel&apos;dan import</LinkButton></ExcelImportOnly>}
-            {canManual && <EntryButton clientToken={randomUUID()} />}
+            {canAdd && <ExcelImportOnly module="sales" win="realizatsiya"><LinkButton href="/sales/realizatsiya/import" variant="secondary"><FileSpreadsheet size={16} /> Excel&apos;dan import</LinkButton></ExcelImportOnly>}
+            {canAdd && <EntryButton clientToken={randomUUID()} />}
           </div>
         )}
       />
