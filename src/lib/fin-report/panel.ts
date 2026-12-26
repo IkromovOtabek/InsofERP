@@ -4,6 +4,7 @@ import { loadRevenue, finishedUnitCosts } from "@/lib/bi/core";
 import { txSign, isSalesIncome } from "@/lib/cash-tx";
 import { customerBalances } from "@/lib/receivables";
 import { materialTurnover } from "@/lib/stock-turnover";
+import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
 import { loanBalances } from "./loans";
 import { pnlReport } from "./pnl";
 import { supplierPositions } from "./balance";
@@ -71,7 +72,7 @@ export async function boshqaruvPaneli(dayIn?: Date): Promise<Panel> {
     customerBalances({ asOf: next }),
     loanBalances(next),
     supplierPositions(next),
-    db.stockMove.findMany({ where: { productId: { not: null }, date: { lt: next } }, select: { productId: true, type: true, qty: true, date: true } }),
+    db.stockMove.findMany({ where: { productId: { not: null }, date: { lt: next } }, select: { productId: true, type: true, refId: true, qty: true, date: true } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, date: { gte: monthStart, lt: next } }, select: { date: true, qtyM3: true, productId: true, product: { select: { unit: true } } } }),
     materialTurnover({ from: monthStart, to: next }),
     db.recipe.findMany({ where: { isActive: true }, select: { productId: true, items: { select: { materialId: true, qtyPerM3: true } } } }),
@@ -153,7 +154,8 @@ export async function boshqaruvPaneli(dayIn?: Date): Promise<Panel> {
     else { x.valuePrice += q * unitPrice; if (!(p.price > 0)) x.priceFromSales += q; }
     if (m.date < monthStart) x.openQty += q;
     else {
-      if (m.type === "PRODUCTION_OUTPUT") { x.producedMonth += q; if (isDay(m.date)) x.producedToday += q; }
+      // Topshiriqdan chiqqani + «Tayyor mahsulot qo'shish»da brigadaga kiritilgani — Hovli «Excel ko'rinish» bilan bir qoida (`madeWhere`)
+      if (m.type === "PRODUCTION_OUTPUT" || (m.type === "ADJUSTMENT" && m.refId === MANUAL_OUTPUT_REF && q > 0)) { x.producedMonth += q; if (isDay(m.date)) x.producedToday += q; }
       if (m.type === "SHIPMENT") x.shippedMonth += -q;
     }
     pg.set(p.group, x);

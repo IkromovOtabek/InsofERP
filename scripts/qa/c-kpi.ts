@@ -26,6 +26,7 @@ import { materialUsage, stockRisk } from "@/lib/material-usage";
 import { stockStatus } from "@/lib/production-report";
 import { materialOverview, atRiskMaterials } from "@/lib/bi/stock";
 import { boshqaruvPaneli } from "@/lib/fin-report/panel";
+import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
 import { aliasesAfterRename, guessProductGroup, normalizeProductName, productNameKey } from "@/lib/product-name";
 import { releaseRealizationForTrip, syncRealizationSale } from "@/lib/realization-stock";
 import { tripLoaded, revertTripLoad, setTripTtn } from "@/lib/trips";
@@ -120,6 +121,15 @@ async function main() {
   const panel = await boshqaruvPaneli();
   const bad = panel.accounts.filter((a) => Math.abs(a.open + a.inMonth - a.outMonth + a.trInMonth - a.trOutMonth - a.balance) >= 0.01);
   check(`oy boshi + kirim − chiqim ± o'tkazma = qoldiq (${panel.accounts.length} hisob)`, bad.length === 0, bad.map((a) => a.name));
+
+  // «Ishlab chiqarish va tayyor mahsulot ombori»: topshiriqdan 2 + «Tayyor mahsulot qo'shish»da brigadaga 7 = 9; umumiy hovliga
+  // qo'lda qo'shilgani (4) ishlab chiqarish emas — faqat qoldiqda (Hovli «Excel ko'rinish» qoidasi)
+  const dona = await db.product.create({ data: { code: `QKD${tag}`, name: `QA KPI blok ${tag}`, unit: "dona" } });
+  await mv({ date: today, type: "PRODUCTION_OUTPUT", productId: dona.id, qty: 2 });
+  await mv({ date: today, type: "ADJUSTMENT", productId: dona.id, qty: 7, refType: "Manual", refId: MANUAL_OUTPUT_REF });
+  await mv({ date: today, type: "ADJUSTMENT", productId: dona.id, qty: 4, refType: "Manual" });
+  const pt = (await boshqaruvPaneli()).productionTotal, p0 = panel.productionTotal;
+  check("Ishlab chiqarish: topshiriq 2 + qo'lda 7 = 9 (bugun va oy), qoldiq +13", near(pt.producedToday - p0.producedToday, 9, 0.01) && near(pt.producedMonth - p0.producedMonth, 9, 0.01) && near(pt.qty - p0.qty, 13, 0.01), { bugun: pt.producedToday - p0.producedToday, oy: pt.producedMonth - p0.producedMonth, qoldiq: pt.qty - p0.qty });
 
   section("4. Mahsulot nomi qoidalari");
   check("«ПК 59-12-8» = «PK 59-12-8»", productNameKey("ПК 59-12-8") === productNameKey("PK 59-12-8"));
