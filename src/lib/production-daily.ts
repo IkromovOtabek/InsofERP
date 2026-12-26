@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { localRange } from "@/lib/production-day";
 import { dayUtc, isoDay } from "@/lib/davomat";
 
@@ -6,7 +7,7 @@ import { dayUtc, isoDay } from "@/lib/davomat";
  * Kunlik hisobotning direktor varag'i: brigada × mahsulot papkasi (Plita, Kolso, Stolba…) — necha dona quyildi.
  *
  * Sonlarni ishlab chiqarish xodimi hisobotning o'zida yozadi («Qayd etish» bilan `ProductionReport.data.daily` ga tushadi).
- * Hisobot hali yozilmagan kunda tizim yozuvi (brigada topshirig'i → PRODUCTION_OUTPUT) taklif sifatida ko'rinadi.
+ * Hisobot hali yozilmagan kunda tizim yozuvi (brigada topshirig'i va «Tayyor mahsulot qo'shish», `madeWhere`) taklif sifatida ko'rinadi.
  * Sklad qoldig'i bu sonlardan o'zgarmaydi — bu faqat hisobot.
  */
 export type DailyMatrix = {
@@ -36,7 +37,7 @@ export async function dailyMatrix(iso: string): Promise<DailyMatrix> {
     db.product.findMany({ where: { unit: { not: "m3" } }, select: { id: true, name: true, unit: true, groupId: true, isActive: true } }),
     db.brigade.findMany({ where: { isActive: true, isBru: false }, orderBy: { name: "asc" }, select: { id: true, name: true, leader: { select: { fullName: true } } } }),
     db.stockMove.findMany({
-      where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: monthFrom, lt: to }, product: { unit: { not: "m3" } } },
+      where: { AND: [madeWhere()], productId: { not: null }, date: { gte: monthFrom, lt: to }, product: { unit: { not: "m3" } } },
       select: { date: true, qty: true, productId: true, brigadeId: true, ownerBrigadeId: true },
     }),
     // Oyning shu kungacha bo'lgan hisobotlari (shu kun ham) — har kunning oxirgisi kerak

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { ATTENDANCE_MARKS, dayUtc, isoDay, markOf, today } from "@/lib/davomat";
 import { productionDay } from "@/lib/production-day";
 import { productionStaff, UNASSIGNED, type StaffMember } from "@/lib/production-staff";
@@ -215,7 +216,7 @@ async function defects(r: DashRange): Promise<MobileDetail> {
       where: { date: { gte: r.from, lt: r.to } }, orderBy: { date: "desc" },
       select: { id: true, date: true, qty: true, reason: true, note: true, product: { select: { name: true, unit: true } }, brigade: { select: { name: true } }, createdBy: { select: { fullName: true } } },
     }),
-    db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: r.from, lt: r.to } }, select: { qty: true, product: { select: { unit: true } } } }),
+    db.stockMove.findMany({ where: { AND: [madeWhere()], productId: { not: null }, date: { gte: r.from, lt: r.to } }, select: { qty: true, product: { select: { unit: true } } } }),
   ]);
   const rows = list.map((d) => ({ unit: d.product.unit, qty: d.qty }));
   const sumBy = (key: (d: (typeof list)[number]) => string) => {

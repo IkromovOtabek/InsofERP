@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { finishedUnitCosts } from "@/lib/bi/core";
 import { materialTurnover } from "@/lib/stock-turnover";
 import type { MonthKey } from "./period";
@@ -51,11 +52,12 @@ export type RawBalance = {
 
 export async function rawBalance(month: MonthKey): Promise<RawBalance> {
   const { from, to } = monthBounds(month);
-  const [turnover, recipes, batches, moves, mats, scrapTx] = await Promise.all([
+  const [turnover, recipes, batches, made, shipped, mats, scrapTx] = await Promise.all([
     materialTurnover({ from, to }),
     db.recipe.findMany({ where: { isActive: true }, orderBy: { version: "desc" }, select: { productId: true, items: { select: { materialId: true, qtyPerM3: true } } } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, date: { gte: from, lt: to }, product: { unit: "m3" } }, select: { productId: true, qtyM3: true } }),
-    db.stockMove.groupBy({ by: ["productId", "type"], where: { productId: { not: null }, type: { in: ["PRODUCTION_OUTPUT", "SHIPMENT"] }, date: { gte: from, lt: to }, product: { unit: { not: "m3" } } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { productId: { not: null }, AND: [madeWhere()], date: { gte: from, lt: to }, product: { unit: { not: "m3" } } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { productId: { not: null }, type: "SHIPMENT", date: { gte: from, lt: to }, product: { unit: { not: "m3" } } }, _sum: { qty: true } }),
     db.material.findMany({ select: { id: true, group: { select: { name: true } } } }),
     db.cashTransaction.findMany({ where: { cancelledAt: null, type: "INCOME", date: { gte: from, lt: to }, OR: [{ note: { contains: "metallom", mode: "insensitive" } }, { category: { contains: "metallom", mode: "insensitive" } }, { subCategory: { contains: "metallom", mode: "insensitive" } }] }, select: { amount: true } }),
   ]);
@@ -68,10 +70,10 @@ export async function rawBalance(month: MonthKey): Promise<RawBalance> {
   const sold = new Map<string, number>(), stocked = new Map<string, number>();
   for (const b of batches) sold.set(b.productId, (sold.get(b.productId) ?? 0) + Number(b.qtyM3));
   // Dona: omborda ko'paygan = ishlab chiqarilgan − jo'natilgan (manfiy — eski qoldiqdan sotilgan, norma kamayadi)
-  for (const m of moves) {
+  for (const m of made) stocked.set(m.productId!, (stocked.get(m.productId!) ?? 0) + Number(m._sum.qty ?? 0));
+  for (const m of shipped) {
     const q = Number(m._sum.qty ?? 0), pid = m.productId!;
-    if (m.type === "PRODUCTION_OUTPUT") stocked.set(pid, (stocked.get(pid) ?? 0) + q);
-    else { sold.set(pid, (sold.get(pid) ?? 0) - q); stocked.set(pid, (stocked.get(pid) ?? 0) + q); }
+    sold.set(pid, (sold.get(pid) ?? 0) - q); stocked.set(pid, (stocked.get(pid) ?? 0) + q);
   }
 
   const normSold = new Map<string, number>(), normStock = new Map<string, number>();

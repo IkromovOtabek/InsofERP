@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { type Range, type Gran, sum, safeDiv, kpi, series, addDays, startOfDay, WEEKDAYS, mean } from "./core";
 import { donePercent, fmtUnitTotals, unitTotals, type UnitRow } from "@/lib/unit";
 import { tripLine } from "@/lib/trips";
@@ -6,7 +7,7 @@ import { tripLine } from "@/lib/trips";
 /**
  * Beton (m³) va dona mahsulot bitta songa qo'shilmaydi (`lib/unit.ts`):
  *  - m³ ko'rsatkichlari — faqat beton zameslari va mikser reyslari (beton faqat mikserda tashiladi);
- *  - dona mahsulot — PRODUCTION_OUTPUT jurnalidan (zames ham, brigada ham shu yerga yozadi; storno manfiy qator bilan qaytadi).
+ *  - dona mahsulot — sklad jurnalidan (`madeWhere`: zames, brigada topshirig'i va «Tayyor mahsulot qo'shish»; storno manfiy qator bilan qaytadi).
  */
 const isMixerTrip = (t: { vehicle: { type: string } }) => t.vehicle.type === "MIXER";
 /** Reys sanasi — yetkazilgan bo'lsa `deliveredAt`, aks holda `createdAt` (`lib/vehicle-report.ts` bilan bir xil): orqaga sana bilan kiritilgan reys kiritilgan kunga tushmasin. */
@@ -24,7 +25,7 @@ export async function operationsTab(r: Range, gran: Gran) {
     db.employee.findMany({ where: { isActive: true, trips: { some: {} } }, select: { id: true, fullName: true } }),
     db.order.findMany({ where: { kind: "SALE", status: { in: ["CONFIRMED", "IN_PRODUCTION"] } }, include: { customer: true, items: { include: { product: { select: { unit: true } }, tasks: { select: { doneQty: true } } } }, batches: { where: { cancelledAt: null } }, trips: { where: { status: { not: "CANCELLED" } }, include: { vehicle: { select: { type: true } } } } }, orderBy: { deliveryDate: "asc" } }),
   ]);
-  const pieceOut = (from: Date, to: Date) => db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", product: { unit: { not: "m3" } }, date: { gte: from, lt: to } }, select: { qty: true, product: { select: { unit: true } } } });
+  const pieceOut = (from: Date, to: Date) => db.stockMove.findMany({ where: { AND: [madeWhere()], product: { unit: { not: "m3" } }, date: { gte: from, lt: to } }, select: { qty: true, product: { select: { unit: true } } } });
   const [pieces, prevPieces] = await Promise.all([pieceOut(r.from, r.to), pieceOut(r.prevFrom, r.prevTo)]);
   const piecesRows: UnitRow[] = pieces.map((m) => ({ unit: m.product!.unit, qty: m.qty }));
 

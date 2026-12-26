@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { BRIGADE_ISSUE } from "@/lib/brigade-shift";
 import { DAY_START_HOUR, hourStart, hourlyReport, minText } from "@/lib/production-hourly";
 import { productionStaff } from "@/lib/production-staff";
@@ -222,7 +223,7 @@ async function productDayDetail(iso: string, productId: string, cut: number): Pr
   const from = hourStart(iso, 0), to = new Date(Math.min(hourStart(iso, 24).getTime(), cut));
   const [act, out, def] = await Promise.all([
     activity({ from, to, iso, productId }),
-    db.stockMove.aggregate({ where: { type: "PRODUCTION_OUTPUT", productId, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    db.stockMove.aggregate({ where: { AND: [madeWhere()], productId, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.productDefect.aggregate({ where: { productId, date: { gte: from, lt: to } }, _sum: { qty: true } }),
   ]);
   const made = sum(out._sum.qty), bad = sum(def._sum.qty);

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { unitVolume } from "@/lib/volume";
 import { fmtUnitTotals } from "@/lib/unit";
 import { workDays } from "@/lib/production-day";
@@ -12,7 +13,7 @@ import { type Gran, type Range, addDays, kpi, safeDiv, series, startOfDay } from
 /**
  * Tahlil → «Ishlab chiqarish» (2026-12-07 qayta qurildi). Faqat ishlab chiqarish: reys, mikser, haydovchi — «Logistika tahlili»da.
  * Raqamlar boshqa sahifalar o'qiydigan manbalardan, qayta ixtiro qilinmaydi:
- *  · dona mahsulot — `StockMove PRODUCTION_OUTPUT` (unit ≠ m3; brigada qaydi `TaskProgress` bilan 1:1, storno manfiy qator bilan);
+ *  · dona mahsulot — `madeWhere` (unit ≠ m3; brigada topshirig'i + «Tayyor mahsulot qo'shish», storno manfiy qator bilan);
  *    turli o'lchovli mahsulot `unitVolume` orqali m³ ekvivalentda jamlanadi;
  *  · beton — `ProductionBatch.qtyM3` (bekor qilinmagan). Avtomatik zames (reys yuklanganda / reyssiz sotuvda) alohida:
  *    u jo'natilgan hajmni takrorlaydi, mustaqil ishlab chiqarish ko'rsatkichi emas;
@@ -51,8 +52,8 @@ export async function productionTab(r: Range, gran: Gran) {
   const [products, brigades, outCur, outPrev, batches, batchesPrev, defects, defectsPrev, plans, hours, tasksDue, openTasks, issues, reports, pools, matrix, stock, pf] = await Promise.all([
     db.product.findMany({ select: { id: true, code: true, name: true, unit: true, volumeM3: true, weightKg: true } }),
     db.brigade.findMany({ where: { isBru: false }, orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true, leader: { select: { fullName: true } } } }),
-    db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: r.from, lt: r.to } }, select: { productId: true, qty: true, date: true } }),
-    db.stockMove.groupBy({ by: ["productId"], where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: r.prevFrom, lt: r.prevTo } }, _sum: { qty: true } }),
+    db.stockMove.findMany({ where: { AND: [madeWhere()], productId: { not: null }, date: { gte: r.from, lt: r.to } }, select: { productId: true, qty: true, date: true, brigadeId: true, ownerBrigadeId: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: r.prevFrom, lt: r.prevTo } }, _sum: { qty: true } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, date: { gte: r.from, lt: r.to } }, select: { qtyM3: true, date: true, note: true } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, date: { gte: r.prevFrom, lt: r.prevTo } }, select: { qtyM3: true, note: true } }),
     db.productDefect.findMany({ where: { date: { gte: r.from, lt: r.to } }, select: { productId: true, brigadeId: true, qty: true, amount: true, reason: true, date: true } }),
@@ -145,16 +146,25 @@ export async function productionTab(r: Range, gran: Gran) {
   const openOf = new Map<string, number>(), lateOf = new Map<string, number>();
   for (const t of openTasks) { openOf.set(t.brigadeId, (openOf.get(t.brigadeId) ?? 0) + 1); if (t.dueDate < today) lateOf.set(t.brigadeId, (lateOf.get(t.brigadeId) ?? 0) + 1); }
 
+  // Bajargani — jami bilan bir manba (qo'lda kiritilganida brigada — ombor egasi). Sdelka fondi topshiriqdan hisoblanadi,
+  // shuning uchun 1 m³ narxi fond hisoblangan hajmga bo'linadi (aks holda qo'lda kiritilgani uni sun'iy arzonlashtirardi)
+  const madeBy = new Map<string, Map<string, number>>();
+  for (const m of outCur) {
+    const bid = m.brigadeId ?? m.ownerBrigadeId;
+    if (!bid || !isPiece(m.productId)) continue;
+    const x = madeBy.get(bid) ?? new Map<string, number>();
+    x.set(m.productId!, (x.get(m.productId!) ?? 0) + Number(m.qty)); madeBy.set(bid, x);
+  }
+  const poolM3 = (id: string) => (pools.get(id)?.units ?? []).filter((u) => u.unit !== "m3").reduce((s, u) => s + (m3Of(u.productId, u.qty) ?? 0), 0);
   const brigadeRows = brigades.map((b) => {
-    const pool = pools.get(b.id);
-    const units = pool?.units ?? [];
-    const pieces = units.filter((u) => u.unit !== "m3");
+    const pool = pools.get(b.id), paidM3 = poolM3(b.id);
+    const pieces = [...(madeBy.get(b.id) ?? [])].filter(([, q]) => Math.abs(q) > EPS).map(([productId, qty]) => ({ productId, qty: r3(qty), unit: meta.get(productId)!.unit }));
     const m3 = pieces.reduce((s, u) => s + (m3Of(u.productId, u.qty) ?? 0), 0);
     const h = hoursOf.get(b.id) ?? 0, d = brigDef.get(b.id), dd = due.get(b.id);
     return {
       id: b.id, name: b.name, leader: b.leader?.fullName ?? null, isActive: b.isActive,
       output: fmtUnitTotals(pieces.map((u) => ({ unit: u.unit, qty: u.qty }))) || "—", m3: r3(m3),
-      fund: pool?.sum ?? 0, perM3: m3 > EPS ? Math.round((pool?.sum ?? 0) / m3) : null,
+      fund: pool?.sum ?? 0, perM3: paidM3 > EPS ? Math.round((pool?.sum ?? 0) / paidM3) : null,
       hours: h, m3PerHour: h > 0 ? m3 / h : null,
       defectM3: r3(d?.m3 ?? 0), defectSum: Math.round(d?.sum ?? 0), defectPct: m3 + (d?.m3 ?? 0) > EPS ? ((d?.m3 ?? 0) / (m3 + (d?.m3 ?? 0))) * 100 : null,
       due: dd?.total ?? 0, onTimePct: dd?.total ? (dd.onTime / dd.total) * 100 : null,
@@ -200,6 +210,7 @@ export async function productionTab(r: Range, gran: Gran) {
 
   // ── 8. Pul: sdelka fondi va 1 m³ ga ish haqi ──
   const fund = brigadeRows.reduce((s, b) => s + b.fund, 0);
+  const fundM3 = brigadeRows.reduce((s, b) => s + poolM3(b.id), 0);
   const totalHours = brigadeRows.reduce((s, b) => s + b.hours, 0);
   const hoursM3 = brigadeRows.filter((b) => b.hours > 0).reduce((s, b) => s + b.m3, 0);
   const materialRisk = stock.filter((m) => m.level !== "ok" && (m.planned > 0 || m.perDay > 0));
@@ -224,7 +235,7 @@ export async function productionTab(r: Range, gran: Gran) {
       perDay: safeDiv(outM3, r.days),
       planPct: pp, planUnit: allVol ? "m³" : "birlik", planFact: r3(planFact), planTotal: r3(planTotal), hasPlan: planned.length > 0,
       concrete: kpi(r3(bsum(batches)), r3(bsum(batchesPrev))), concreteManual: r3(bsum(manual)), concreteAuto: r3(bsum(auto)),
-      fund, fundPerM3: outM3 > EPS ? Math.round(fund / outM3) : null,
+      fund, fundPerM3: fundM3 > EPS ? Math.round(fund / fundM3) : null,
       m3PerHour: totalHours > 0 ? hoursM3 / totalHours : null, hours: totalHours,
       material: { plan: pf.planSum, fact: pf.factSum, diff: pf.diffSum, pct: pf.diffPct },
       noVolume,

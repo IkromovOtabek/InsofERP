@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { avgUnitCosts } from "@/lib/stock";
 import { companyVatPayer } from "@/lib/receipt-vat";
 import { CONSUME_TYPES } from "@/lib/material-usage";
@@ -7,7 +8,7 @@ import { activeRecipes, expand, monthPrices, productInfo } from "@/lib/fin-repor
 /**
  * Ishlab chiqarish: xomashyo plan-fakt (Tahlil → Ishlab chiqarish → «Xomashyo plan-fakt»).
  *
- *  · Plan (norma) — davrda ishlab chiqarilgan miqdor (PRODUCTION_OUTPUT, storno bilan) × faol retseptdagi XOMASHYO qatorlari.
+ *  · Plan (norma) — davrda ishlab chiqarilgan miqdor (topshiriq + «Tayyor mahsulot qo'shish», `madeWhere`) × faol retseptdagi XOMASHYO qatorlari.
  *    Retseptdagi mahsulot-ingredient (FBS ichidagi beton) jamiga qo'shilmaydi — u o'z zamesida (o'z PRODUCTION_OUTPUT'ida)
  *    allaqachon hisoblangan, ikki marta sanalmasin. 1 birlik tarkibida esa to'liq yoyilgan holda ko'rsatiladi.
  *  · Fakt — davrda skladdan haqiqatda chiqqan xomashyo: zames + brigadaga berilgan + «Chiqim» (Расход) − brigadadan qaytgan
@@ -60,7 +61,7 @@ export async function materialPlanFact(from: Date, to: Date): Promise<MaterialPl
   ]);
   const [price, output, consumed, brigadeOut] = await Promise.all([
     monthPrices(from, to, vatPayer, avgAll),
-    db.stockMove.groupBy({ by: ["productId", "brigadeId"], where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId", "brigadeId", "ownerBrigadeId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.stockMove.groupBy({ by: ["materialId", "type", "brigadeId"], where: { materialId: { not: null }, type: { in: [...CONSUME_TYPES] }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.brigade.findMany({ select: { id: true, name: true } }),
   ]);
@@ -77,10 +78,12 @@ export async function materialPlanFact(from: Date, to: Date): Promise<MaterialPl
     const q = Number(o._sum.qty ?? 0);
     if (!o.productId || Math.abs(q) < EPS) continue;
     produced.set(o.productId, (produced.get(o.productId) ?? 0) + q);
-    if (o.brigadeId) {
-      const m = byBrigade.get(o.brigadeId) ?? new Map<string, number>();
+    // Qo'lda kiritilganida bajargan brigada — ombor egasi (`ownerBrigadeId`)
+    const bid = o.brigadeId ?? o.ownerBrigadeId;
+    if (bid) {
+      const m = byBrigade.get(bid) ?? new Map<string, number>();
       m.set(o.productId, (m.get(o.productId) ?? 0) + q);
-      byBrigade.set(o.brigadeId, m);
+      byBrigade.set(bid, m);
     }
   }
   /** Mahsulot 1 birligining to'g'ridan-to'g'ri xomashyo qatorlari (mahsulot-ingredientsiz) */

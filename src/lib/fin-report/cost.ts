@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { loadRevenue } from "@/lib/bi/core";
 import { avgUnitCosts } from "@/lib/stock";
 import { companyVatPayer, lineBase, lineTotal, lineVat } from "@/lib/receipt-vat";
@@ -186,7 +187,7 @@ export async function costSheet(month: MonthKey, params?: CostParams, ctxIn?: Ct
     db.stockMove.groupBy({ by: ["productId"], where: { productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.stockMove.groupBy({ by: ["materialId"], where: { materialId: { not: null }, date: { lt: from } }, _sum: { qty: true } }),
     db.stockMove.groupBy({ by: ["materialId"], where: { materialId: { not: null }, date: { lt: to } }, _sum: { qty: true } }),
-    db.stockMove.groupBy({ by: ["productId"], where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
   ]);
   const resolve = makeResolver(nodes);
 

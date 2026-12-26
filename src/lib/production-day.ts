@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { monthDays } from "@/lib/davomat";
 import { fmtUnitTotals } from "@/lib/unit";
 import { productionStaff } from "@/lib/production-staff";
@@ -8,8 +9,8 @@ import { unitVolume, type UnitVolume } from "@/lib/volume";
  * Ishlab chiqarish bosh sahifasi va direktorga kunlik hisobot — bitta kun bo'yicha hamma raqamlar.
  * Hisobot sahifasi ham, bosh sahifa ham shu funksiyadan o'qiydi: ikki joyda ikki xil son chiqmasin.
  *
- * Ishlab chiqarilgan miqdor saqlanmaydi — PRODUCTION_OUTPUT (StockMove) yig'indisi:
- * beton zames bilan, dona mahsulot (plita, ustun) brigada qaydi bilan shu jurnalga tushadi.
+ * Ishlab chiqarilgan miqdor saqlanmaydi — `madeWhere` (StockMove) yig'indisi:
+ * beton zames bilan, dona mahsulot (plita, ustun) brigada qaydi yoki «Tayyor mahsulot qo'shish» bilan shu jurnalga tushadi.
  */
 
 /** Brak sabablari — formada tayyor ro'yxat, boshqasi izohga yoziladi. */
@@ -85,7 +86,7 @@ export async function productionDay(iso: string) {
     db.taskProgress.findMany({ where: { date: { gte: monthFrom, lt: to } }, select: { qty: true, task: { select: { brigadeId: true, orderItem: { select: { product: { select: { unit: true } } } } } } } }),
     db.brigadeTask.findMany({ where: { status: { in: ["NEW", "IN_PROGRESS"] } }, select: { brigadeId: true, dueDate: true } }),
     dayLoad(from, to),
-    db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: monthFrom, lt: to } }, select: { productId: true, qty: true, date: true } }),
+    db.stockMove.findMany({ where: { AND: [madeWhere()], productId: { not: null }, date: { gte: monthFrom, lt: to } }, select: { productId: true, qty: true, date: true } }),
     db.productionPlan.findMany({ where: { year, month }, include: { product: { select: { id: true, code: true, name: true, unit: true } }, setBy: { select: { fullName: true } } } }),
     db.productDefect.findMany({
       where: { date: { gte: monthFrom, lt: to } },

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import type { Prisma } from "@/generated/prisma";
 import { productionDay } from "@/lib/production-day";
 import { productionMatrix } from "@/lib/production-matrix";
@@ -32,7 +33,7 @@ export async function productionOverview(from: Date, to: Date) {
     stockStatus(),
     db.product.findMany({ select: { id: true, code: true, name: true, unit: true, volumeM3: true, weightKg: true } }),
     db.brigade.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
-    db.stockMove.groupBy({ by: ["productId"], where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.productDefect.groupBy({ by: ["productId"], where: { date: { gte: from, lt: to } }, _sum: { qty: true, amount: true }, _count: true }),
     db.stockMove.groupBy({ by: ["materialId"], where: { type: "PRODUCTION_CONSUME", materialId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.brigadeTask.groupBy({ by: ["brigadeId"], where: OPEN, _count: true }),
@@ -43,7 +44,7 @@ export async function productionOverview(from: Date, to: Date) {
     }),
   ]);
 
-  // ── Davrdagi ishlab chiqarish mahsulot bo'yicha (PRODUCTION_OUTPUT — bosh sahifa bilan bir manba) + brak ──
+  // ── Davrdagi ishlab chiqarish mahsulot bo'yicha (`madeWhere` — bosh sahifa bilan bir manba) + brak ──
   const meta = new Map(products.map((p) => [p.id, p]));
   const out = new Map(outputs.map((o) => [o.productId!, Number(o._sum.qty ?? 0)]));
   const def = new Map(defects.map((d) => [d.productId, { qty: Number(d._sum.qty ?? 0), amount: Number(d._sum.amount ?? 0), count: d._count }]));

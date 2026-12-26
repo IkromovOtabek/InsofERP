@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { BRIGADE_ISSUE } from "@/lib/brigade-shift";
 import { fmtUnitTotals } from "@/lib/unit";
 import { dayUtc } from "@/lib/davomat";
@@ -8,7 +9,7 @@ import type { BrigadeIssueKind } from "@/generated/prisma";
  * Hisobotning soatma-soat qismi: ish kuni boshidan (08:00) "Qayd etish" bosilgan daqiqagacha
  * har soatda nima ishlab chiqarilgani, qayerda to'xtab qolgani va brigadirlar nimani belgilagani.
  *
- * Ishlab chiqarilgan miqdor — PRODUCTION_OUTPUT (StockMove): kunlik jadval bilan bir xil manba, shuning
+ * Ishlab chiqarilgan miqdor — `madeWhere` (StockMove): kunlik jadval bilan bir xil manba, shuning
  * uchun soatlar yig'indisi "Bugun" ustuniga teng chiqadi (08:00 gacha qilingani alohida qatorda).
  * To'xtash oralig'i — brigadir muammosi: boshlanishi yozilgan vaqt, oxiri — yozilgan to'xtash
  * daqiqasi, bo'lmasa hal qilingan vaqt, hali ochiq bo'lsa hisobot vaqti.
@@ -77,9 +78,9 @@ export async function hourlyReport(iso: string, cutoff = new Date()): Promise<Ho
 
   const [outputs, defects, issues, shifts, started] = await Promise.all([
     db.stockMove.findMany({
-      where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: dayFrom, lt: dayTo } },
+      where: { AND: [madeWhere()], productId: { not: null }, date: { gte: dayFrom, lt: dayTo } },
       orderBy: { date: "asc" },
-      select: { date: true, qty: true, product: { select: { name: true, unit: true } }, brigade: { select: { name: true } } },
+      select: { date: true, qty: true, product: { select: { name: true, unit: true } }, brigade: { select: { name: true } }, ownerBrigade: { select: { name: true } } },
     }),
     db.productDefect.findMany({
       where: { date: { gte: dayFrom, lt: dayTo } }, orderBy: { date: "asc" },
@@ -117,7 +118,7 @@ export async function hourlyReport(iso: string, cutoff = new Date()): Promise<Ho
   const itemsText = (rows: typeof outputs) => {
     const g = new Map<string, { name: string; unit: string; brigade: string; qty: number }>();
     for (const o of rows) {
-      const brigade = o.brigade?.name ?? "zames";
+      const brigade = (o.brigade ?? o.ownerBrigade)?.name ?? "zames";
       const k = `${o.product!.name}|${brigade}`;
       const cur = g.get(k) ?? { name: o.product!.name, unit: o.product!.unit, brigade, qty: 0 };
       cur.qty += Number(o.qty); g.set(k, cur);

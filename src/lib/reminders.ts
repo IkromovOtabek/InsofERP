@@ -10,6 +10,7 @@
  * bir vaqtda «yuborilmagan» deb ko'rib, har mas'ulga ikkitadan xabar yozardi — shuning uchun advisory lock.
  */
 import type { Role } from "@/generated/prisma";
+import { madeWhere } from "@/lib/yard-month";
 import { db } from "@/lib/db";
 import { date, dateTime } from "@/lib/format";
 import { notifyRoles, notifyUsers, type NotifyLink } from "@/lib/notify";
@@ -77,7 +78,7 @@ const RULES: Rule[] = [
           select: { brigadeId: true, brigade: { select: { name: true } } },
         }),
         db.stockMove.findMany({
-          where: { type: "PRODUCTION_OUTPUT", date: { gte: y, lt: to }, product: { unit: { not: "m3" } } },
+          where: { AND: [madeWhere()], date: { gte: y, lt: to }, product: { unit: { not: "m3" } } },
           select: { brigadeId: true, ownerBrigadeId: true },
         }),
       ]);

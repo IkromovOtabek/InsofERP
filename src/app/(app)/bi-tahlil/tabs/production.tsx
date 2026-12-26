@@ -46,7 +46,7 @@ export async function ProductionTab({ range, sp }: { range: Range; sp: SP }) {
 
       {/* ── Dinamika ── */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Panel className="xl:col-span-2" title="Ishlab chiqarish va brak dinamikasi" info="Dona mahsulot (m³ ekvivalent, PRODUCTION_OUTPUT — brigada «Bajarildi» qaydi) va brak (m³). Beton bu grafikka kirmaydi." action={<div className="flex gap-1">{(["day", "week", "month"] as const).map((g) => <Chip key={g} active={gran === g} href={tabHref(range, "operations", { gran: g })}>{{ day: "Kunlik", week: "Haftalik", month: "Oylik" }[g]}</Chip>)}</div>}>
+        <Panel className="xl:col-span-2" title="Ishlab chiqarish va brak dinamikasi" info="Dona mahsulot (m³ ekvivalent, brigada «Bajarildi» qaydi va «Tayyor mahsulot qo'shish») va brak (m³). Beton bu grafikka kirmaydi." action={<div className="flex gap-1">{(["day", "week", "month"] as const).map((g) => <Chip key={g} active={gran === g} href={tabHref(range, "operations", { gran: g })}>{{ day: "Kunlik", week: "Haftalik", month: "Oylik" }[g]}</Chip>)}</div>}>
           <LineChart labels={d.dyn.pieces.map((x) => x.label)} series={[{ name: "Ishlab chiqarildi", values: d.dyn.pieces.map((x) => x.value), color: "#ffa800" }, { name: "Brak", values: d.dyn.defects.map((x) => x.value), color: "#fa1636" }]} formatValue={(v) => m3(v)} labelEvery={Math.max(1, Math.ceil(d.dyn.pieces.length / 12))} height={200} />
         </Panel>
         <Panel title="Beton (RBU)" info="Zames hajmi. Avtomatik zames reys yuklanganda yoki reyssiz sotuvda yoziladi — jo'natilgan hajmni takrorlaydi; mustaqil ishlab chiqarish ko'rsatkichi faqat qo'lda yozilgan zames. Yetkazish — Logistika tahlilida.">
@@ -61,7 +61,7 @@ export async function ProductionTab({ range, sp }: { range: Range; sp: SP }) {
       </div>
 
       {/* ── Mahsulot × reja ── */}
-      <Panel title="Mahsulot bo'yicha: fakt, reja, brak" info="Fakt — davrdagi PRODUCTION_OUTPUT. Reja — direktor kiritgan oy rejasi × davrga tushgan ish kunlari ulushi (yakshanbasiz). Brak % — brak ÷ (fakt + brak)." padded={false}>
+      <Panel title="Mahsulot bo'yicha: fakt, reja, brak" info="Fakt — davrda ishlab chiqarilgani: brigada topshirig'i va «Tayyor mahsulot qo'shish». Reja — direktor kiritgan oy rejasi × davrga tushgan ish kunlari ulushi (yakshanbasiz). Brak % — brak ÷ (fakt + brak)." padded={false}>
         <Table className="rounded-none border-0 shadow-none">
           <thead><tr><Th>Mahsulot</Th><Th right>Fakt</Th><Th right>m³</Th><Th right>Oldingi</Th><Th right>Reja</Th><Th className="w-40">Bajarilishi</Th><Th right>Brak</Th><Th right>Brak %</Th><Th right>Brak, so&apos;m</Th></tr></thead>
           <tbody>

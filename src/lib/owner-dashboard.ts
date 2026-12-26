@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { lineTotal } from "@/lib/receipt-vat";
 import { getCompany } from "@/lib/company";
 import { monthWorkDays, workCalendar } from "@/lib/work-calendar";
@@ -154,7 +155,7 @@ export async function ownerDashboard() {
     db.goodsReceiptItem.findMany({ where: { receipt: { cancelledAt: null, date: { gte: monthStart, lt: tomorrow } } }, select: { qty: true, price: true, vatAmount: true, deliveryCost: true, receipt: { select: { supplier: { select: { name: true } } } } } }),
     db.productionPlan.findMany({ where: { year: y, month: m + 1 }, include: { product: { select: { id: true, code: true, name: true, unit: true } } } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, date: { gte: from3, lt: tomorrow } }, select: { date: true, qtyM3: true, productId: true, product: { select: { unit: true } } } }),
-    db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: monthStart, lt: tomorrow } }, select: { productId: true, qty: true, date: true } }),
+    db.stockMove.findMany({ where: { AND: [madeWhere()], productId: { not: null }, date: { gte: monthStart, lt: tomorrow } }, select: { productId: true, qty: true, date: true } }),
     db.order.findMany({
       where: { kind: "SALE", date: { gte: monthStart, lt: tomorrow }, status: { in: ["CONFIRMED", "IN_PRODUCTION", "DELIVERED", "CLOSED"] } },
       select: { id: true, orderNo: true, status: true, deliveryDate: true, customerId: true, deliveryFee: true, customer: { select: { name: true } }, items: { select: { qtyM3: true, price: true } }, invoices: { where: { status: { not: "CANCELLED" } }, select: { payments: { select: { id: true, amount: true } } } }, payments: { select: { id: true, amount: true } } },

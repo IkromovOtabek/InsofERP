@@ -26,6 +26,11 @@ import { materialUsage, stockRisk } from "@/lib/material-usage";
 import { stockStatus } from "@/lib/production-report";
 import { materialOverview, atRiskMaterials } from "@/lib/bi/stock";
 import { boshqaruvPaneli } from "@/lib/fin-report/panel";
+import { periodPlan } from "@/lib/period-stats";
+import { materialPlanFact } from "@/lib/bi/material-plan-fact";
+import { productionTab } from "@/lib/bi/production";
+import { rawBalance } from "@/lib/fin-report/sklad";
+import { hourlyReport } from "@/lib/production-hourly";
 import { MANUAL_OUTPUT_REF } from "@/lib/product-stock";
 import { aliasesAfterRename, guessProductGroup, normalizeProductName, productNameKey } from "@/lib/product-name";
 import { releaseRealizationForTrip, syncRealizationSale } from "@/lib/realization-stock";
@@ -125,11 +130,26 @@ async function main() {
   // «Ishlab chiqarish va tayyor mahsulot ombori»: topshiriqdan 2 + «Tayyor mahsulot qo'shish»da brigadaga 7 = 9; umumiy hovliga
   // qo'lda qo'shilgani (4) ishlab chiqarish emas — faqat qoldiqda (Hovli «Excel ko'rinish» qoidasi)
   const dona = await db.product.create({ data: { code: `QKD${tag}`, name: `QA KPI blok ${tag}`, unit: "dona" } });
-  await mv({ date: today, type: "PRODUCTION_OUTPUT", productId: dona.id, qty: 2 });
-  await mv({ date: today, type: "ADJUSTMENT", productId: dona.id, qty: 7, refType: "Manual", refId: MANUAL_OUTPUT_REF });
+  const brig = await db.brigade.create({ data: { name: `QA KPI brigada ${tag}` } });
+  await mv({ date: today, type: "PRODUCTION_OUTPUT", productId: dona.id, brigadeId: brig.id, ownerBrigadeId: brig.id, qty: 2 });
+  await mv({ date: today, type: "ADJUSTMENT", productId: dona.id, ownerBrigadeId: brig.id, qty: 7, refType: "Manual", refId: MANUAL_OUTPUT_REF });
   await mv({ date: today, type: "ADJUSTMENT", productId: dona.id, qty: 4, refType: "Manual" });
   const pt = (await boshqaruvPaneli()).productionTotal, p0 = panel.productionTotal;
   check("Ishlab chiqarish: topshiriq 2 + qo'lda 7 = 9 (bugun va oy), qoldiq +13", near(pt.producedToday - p0.producedToday, 9, 0.01) && near(pt.producedMonth - p0.producedMonth, 9, 0.01) && near(pt.qty - p0.qty, 13, 0.01), { bugun: pt.producedToday - p0.producedToday, oy: pt.producedMonth - p0.producedMonth, qoldiq: pt.qty - p0.qty });
+
+  // Boshqa hisobotlar ham shu qoidada: reja fakti, Tahlil → Ishlab chiqarish, xomashyo normasi (brigada bo'yicha ham), xom-ashyo balansi
+  await db.recipe.create({ data: { productId: dona.id, items: { create: [{ materialId: sem.id, qtyPerM3: 10 }] } } });
+  await db.productionPlan.create({ data: { year: today.getFullYear(), month: today.getMonth() + 1, productId: dona.id, monthQty: 100, setById: U } });
+  const d0 = new Date(today); d0.setHours(0, 0, 0, 0);
+  const d1 = new Date(d0.getTime() + 86_400_000);
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const [pp, pf, tab, bal, hourly] = await Promise.all([periodPlan(d0, d1), materialPlanFact(d0, d1), productionTab(parseRange({ from: iso, to: iso }), "day"), rawBalance(iso.slice(0, 7) as MonthKey), hourlyReport(iso, d1)]);
+  check("Reja bajarilishi fakti 9", near(pp.rows.find((x) => x.product.id === dona.id)?.fact, 9, 0.01), pp.rows.find((x) => x.product.id === dona.id)?.fact);
+  check("Xomashyo plan-fakt: ishlab chiqarilgan 9, brigada normasi 90 kg", near(pf.products.find((x) => x.id === dona.id)?.produced, 9, 0.01) && near(pf.brigades.find((b) => b.id === brig.id)?.lines.find((l) => l.materialId === sem.id)?.plan, 90, 0.01), pf.brigades.find((b) => b.id === brig.id)?.lines);
+  check("Tahlil → Ishlab chiqarish: mahsulot fakti 9", near(tab.products.find((x) => x.id === dona.id)?.qty, 9, 0.01), tab.products.find((x) => x.id === dona.id)?.qty);
+  check("Tahlil brigadalar jadvali ham 9 dona", !!tab.brigades.find((b) => b.id === brig.id)?.output.startsWith("9 "), tab.brigades.find((b) => b.id === brig.id)?.output);
+  check("Xom-ashyo balansi: omborga normasi 90 kg", near(bal.rows.find((x) => x.id === sem.id)?.normStock, 90, 0.01), bal.rows.find((x) => x.id === sem.id)?.normStock);
+  check("Soatlik hisobotda qo'lda kiritilgani brigada nomi bilan", JSON.stringify(hourly).includes(`${brig.name})`));
 
   section("4. Mahsulot nomi qoidalari");
   check("«ПК 59-12-8» = «PK 59-12-8»", productNameKey("ПК 59-12-8") === productNameKey("PK 59-12-8"));

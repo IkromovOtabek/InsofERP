@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { dayUtc, today as todayIso } from "@/lib/davomat";
 import { realizationLog } from "@/lib/realization-log";
 import { isWorkDay, workCalendar } from "@/lib/work-calendar";
@@ -11,7 +12,7 @@ import { tashkentDay } from "./checks";
  *   Kadrlar — xodimlar davomati (yuz skaneri / qo'lda) belgilanganmi;
  *   Sklad — bugungi kirim va chiqim yozilganmi;
  *   Ishlab chiqarish — bugungi ishlab chiqarish kiritilganmi: zames (partiyalar), brigadalarning dona mahsulot qaydi
- *     (PRODUCTION_OUTPUT) va sex hisoboti «Qayd etish» — hisobot qayd etilmaguncha kun yopilmagan («qisman»);
+ *     (topshiriq yoki «Tayyor mahsulot qo'shish») va sex hisoboti «Qayd etish» — hisobot qayd etilmaguncha kun yopilmagan («qisman»);
  *   Realizatsiya — bugungi jo'natmalar reestrda to'liq yozilganmi (TTN, narx, ortilgan joy, manzil);
  *   Kassa — bugungi kirim-chiqim yozilganmi va kassa yopilganmi (pul sanab solishtirildi).
  * Har birida mas'ul xodim(lar) — shu rol foydalanuvchilari. Dam olish kunida yozuv bo'lmasa — «dam olish kuni».
@@ -43,8 +44,8 @@ export async function entryStatus(now: Date = new Date()): Promise<EntryStatus[]
     db.cashCount.findMany({ where: { day }, select: { cashAccountId: true } }),
     db.cashTransaction.count({ where: { cancelledAt: null, type: { in: ["INCOME", "EXPENSE"] }, date: { gte: day, lt: next } } }),
     db.payment.count({ where: { date: { gte: day, lt: next } } }),
-    // Brigadalar qaydi: dona mahsulot chiqishi (topshiriq bajarildi → PRODUCTION_OUTPUT); zames chiqishi — partiyada
-    db.stockMove.findMany({ where: { type: "PRODUCTION_OUTPUT", date: { gte: day, lt: next }, OR: [{ refType: null }, { refType: { not: "ProductionBatch" } }], product: { unit: { not: "m3" } } }, select: { qty: true, brigadeId: true, ownerBrigadeId: true } }),
+    // Brigadalar qaydi: dona mahsulot chiqishi (topshiriq bajarildi yoki «Tayyor mahsulot qo'shish»); zames chiqishi — partiyada
+    db.stockMove.findMany({ where: { AND: [madeWhere()], date: { gte: day, lt: next }, OR: [{ refType: null }, { refType: { not: "ProductionBatch" } }], product: { unit: { not: "m3" } } }, select: { qty: true, brigadeId: true, ownerBrigadeId: true } }),
     db.productionReport.count({ where: { date: dayUtc(todayIso()) } }),
   ]);
   const workday = isWorkDay(cal, now);

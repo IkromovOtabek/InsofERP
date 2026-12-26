@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { dayUtc, today } from "@/lib/davomat";
 import { workDays } from "@/lib/production-day";
 import type { AttendanceStatus } from "@/generated/prisma";
@@ -33,14 +34,14 @@ export type PeriodPlanRow = {
 
 /**
  * Davr plani: har oy uchun kunlik plan (belgilanmagan bo'lsa oylik ÷ ish kunlari) × davrning shu oydagi
- * ish kunlari. Fakt — PRODUCTION_OUTPUT (ishlab chiqarish hisoboti bilan bir manba).
+ * ish kunlari. Fakt — `madeWhere` (ishlab chiqarish hisoboti bilan bir manba).
  */
 export async function periodPlan(from: Date, to: Date): Promise<{ rows: PeriodPlanRow[]; workDays: number; elapsed: number; avgPct: number | null }> {
   const wd = periodWorkDays(from, to);
   const months = [...wd.keys()].map((ym) => ({ year: Number(ym.slice(0, 4)), month: Number(ym.slice(5)) }));
   const [plans, outputs, defects] = await Promise.all([
     months.length ? db.productionPlan.findMany({ where: { OR: months }, include: { product: { select: { id: true, code: true, name: true, unit: true } } } }) : Promise.resolve([]),
-    db.stockMove.groupBy({ by: ["productId"], where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    db.stockMove.groupBy({ by: ["productId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.productDefect.groupBy({ by: ["productId"], where: { date: { gte: from, lt: to } }, _sum: { qty: true } }),
   ]);
   const rows = new Map<string, PeriodPlanRow>();

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { madeWhere } from "@/lib/yard-month";
 import { pnlDrill, pnlDrillRange, pnlRange, pnlReport, type PnlReport } from "@/lib/fin-report/pnl";
 import { monthKeyOf } from "@/lib/fin-report/period";
 import { expenseItems, incomeBreakdown, pnlTotals, type BreakdownLine } from "@/lib/fin-report/income-breakdown";
@@ -50,12 +51,12 @@ export async function directorMoneyCards(r: DashRange, pl: string, open: (k: str
   ];
 }
 
-/** Plita va boshqa dona mahsulot — PRODUCTION_OUTPUT (brigada qaydi) bo'yicha; papka — mahsulotning eng yuqori papkasi. */
+/** Plita va boshqa dona mahsulot — brigada qaydi va «Tayyor mahsulot qo'shish» bo'yicha (`madeWhere`); papka — mahsulotning eng yuqori papkasi. */
 async function donaOutput(from: Date, to: Date) {
   const [groups, moves] = await Promise.all([
     db.productGroup.findMany({ select: { id: true, name: true, parentId: true } }),
     db.stockMove.findMany({
-      where: { type: "PRODUCTION_OUTPUT", productId: { not: null }, date: { gte: from, lt: to }, product: { unit: { not: "m3" } } },
+      where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to }, product: { unit: { not: "m3" } } },
       orderBy: { date: "desc" },
       select: { id: true, date: true, qty: true, product: { select: { name: true, unit: true, groupId: true } }, brigade: { select: { name: true } }, ownerBrigade: { select: { name: true } } },
     }),
