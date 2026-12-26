@@ -110,7 +110,7 @@ export async function recipientCard(kind: CardKind, id: string, period: { from: 
   if (brig) {
     const bw = { brigadeId: id };
     const [stocks, products, progress, defects, consumed, done, open] = await Promise.all([
-      brigadeStocks({ includeInactive: true }),
+      brigadeStocks({ includeInactive: true, includeBru: true }),
       brigadeProducts(id),
       db.taskProgress.findMany({ where: { date: { gte: period.from, lt: period.to }, task: bw }, select: { qty: true, task: { select: { orderItem: { select: { product: { select: { name: true, unit: true } } } } } } } }),
       db.productDefect.findMany({ where: { ...bw, date: { gte: period.from, lt: period.to } }, select: { qty: true, product: { select: { name: true, unit: true } } } }),

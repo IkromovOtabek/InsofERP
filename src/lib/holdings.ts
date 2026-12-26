@@ -18,7 +18,7 @@ const EPS = 0.0005;
 
 export async function holdingsOverview(): Promise<Holding[]> {
   const [brigades, employees, recipients, brSums, issued, materials] = await Promise.all([
-    db.brigade.findMany({ where: { isActive: true, isBru: false }, orderBy: { name: "asc" }, select: { id: true, name: true, leader: { select: { fullName: true } } } }),
+    db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, isBru: true, leader: { select: { fullName: true } } } }),
     db.employee.findMany({ where: { isActive: true }, select: { id: true, fullName: true, position: true } }),
     db.stockRecipient.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
     db.brigadeMove.groupBy({ by: ["brigadeId", "materialId"], _sum: { qty: true } }),
@@ -60,6 +60,7 @@ export async function holdingsOverview(): Promise<Holding[]> {
 
   const out: Holding[] = [];
   for (const b of brigades) {
+    if (b.isBru && !hand.has(b.id)) continue; // BRU — faqat unga xomashyo berilgan bo'lsa
     out.push({ key: `b:${b.id}`, kind: "brigade", name: brigadeLabel({ name: b.name, leader: b.leader?.fullName ?? null }), sub: null, href: cardHref("b", b.id), items: sortItems(hand.get(b.id) ?? []) });
   }
   for (const e of employees.sort((a, b) => a.fullName.localeCompare(b.fullName))) {

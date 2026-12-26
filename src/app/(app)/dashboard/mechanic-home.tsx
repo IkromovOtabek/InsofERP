@@ -44,6 +44,8 @@ export type Holat = keyof typeof HOLAT;
 export const isHolat = (v?: string): v is Holat => !!v && v in HOLAT;
 export const byLoad = (o: SlOrder, k: LoadKind) => (k === "t" ? o.tons != null : o.kinds.includes(k));
 
+/** Filtr tanlanmaganda nazorat — bugun, xomashyo va transport — shu oy; tanlansa hammasi shu davr bo'yicha. */
+export const homeRange = (p: NazoratPeriod): { from: Date; to: Date } => (p.chosen ? p : { from: new Date(p.from.getFullYear(), p.from.getMonth(), 1), to: p.to });
 /** Davrning oxirgi kuni (`to` kirmaydi). */
 export const lastDay = (p: { to: Date }) => new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate() - 1);
 
@@ -82,9 +84,7 @@ export function loadHint(l: SlLoad) {
 export async function MechanicHome({ sp = {}, base = "/dashboard" }: { sp?: { date?: string; dan?: string; gacha?: string }; base?: string }) {
   const p = nazoratPeriod(sp);
   const [path, query] = base.split("?");
-  const now = new Date();
-  // Filtr tanlanmaganda nazorat — bugun, xomashyo va transport — shu oy; tanlansa hammasi shu davr bo'yicha
-  const range = p.chosen ? p : { from: new Date(now.getFullYear(), now.getMonth(), 1), to: p.to };
+  const range = homeRange(p);
   const text = rangeText(range.from, lastDay(range));
   const qs = `dan=${isoDate(range.from)}&gacha=${isoDate(lastDay(range))}`;
   return (
@@ -102,7 +102,7 @@ export async function MechanicHome({ sp = {}, base = "/dashboard" }: { sp?: { da
 async function HozirgiHolat({ range, text }: { range: { from: Date; to: Date }; text: string }) {
   const h = await mechanicStatus(range);
   return (
-    <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan, hozirgi holat — davr filtriga bog&apos;liq emas.</p><p>Xomashyo — tanlangan davrda skladga kirim qilingani (filtr tanlanmasa shu oy). Kirim odatda o&apos;sha zahoti BRU&apos;ga beriladi, shuning uchun skladdagi qoldiq 0 bo&apos;lishi mumkin.</p></>}>
+    <Section title="Hozirgi holat" className="mt-0" info={<><p>Soz va nosoz soni «Tex sozlik» varag&apos;idan, hozirgi holat — davr filtriga bog&apos;liq emas.</p><p>Xomashyo — tanlangan davrda skladga kirim qilingani (filtr tanlanmasa shu oy). Kirim odatda o&apos;sha zahoti BRU&apos;ga beriladi, shuning uchun skladdagi qoldiq 0 bo&apos;lishi mumkin. Kartani bosing — kimda qancha turgani ochiladi.</p></>}>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard label="Soz texnika" value={`${h.ok} ta`} hint={`jami ${h.ok + h.broken} ta texnika`} icon={CheckCircle2} tone="success" href="/logistika/tex-sozlik" />
         <StatCard label="Nosoz texnika" value={`${h.broken} ta`} hint={h.broken ? `${h.brokenNames.slice(0, 2).join("; ")}${h.broken > 2 ? ` va yana ${h.broken - 2} ta` : ""}` : "hammasi soz"} icon={AlertTriangle} tone={h.broken ? "danger" : "success"} href="/logistika/tex-sozlik" />
@@ -110,7 +110,7 @@ async function HozirgiHolat({ range, text }: { range: { from: Date; to: Date }; 
           <StatCard key={m.key} label={`${m.label} — ${text} keldi`} value={m.found ? m.came : "—"}
             hint={!m.found ? "skladda bunday xomashyo yo'q" : [`skladda ${m.text}`, m.last ? `oxirgi kirim ${date(m.last.date)}: ${m.last.text}` : "kirim yo'q"].filter(Boolean).join(" · ")}
             icon={Warehouse} tone={m.negative ? "danger" : "default"}
-            href={m.ids.length === 1 ? `/stock?tab=moves&material=${m.ids[0]}&period=custom&from=${isoDate(range.from)}&to=${isoDate(lastDay(range))}` : "/stock?kat=xomashyo"} />
+            href={`/dashboard/xomashyo?tur=${m.key}&dan=${isoDate(range.from)}&gacha=${isoDate(lastDay(range))}`} />
         ))}
       </div>
     </Section>

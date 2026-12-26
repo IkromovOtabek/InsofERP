@@ -32,6 +32,8 @@ const BASE_MATERIALS: { key: string; label: string; re: RegExp; optional?: boole
   { key: "klines", label: "Klines", re: /klin|klen|клин/i },
   { key: "qum", label: "Qum", re: /(^|[^a-z])qum([^a-z]|$)|pesok|песок|қум/i, optional: true },
 ];
+/** Karta kaliti (`?tur=`) bo'yicha xomashyo guruhi — «Qayerda qancha» sahifasi (`lib/material-places.ts`). */
+export const baseMaterial = (key: string) => BASE_MATERIALS.find((g) => g.key === key) ?? null;
 
 export type NazoratPeriod = { from: Date; /** kirmaydi */ to: Date; single: boolean; chosen: boolean };
 
@@ -50,7 +52,7 @@ export type MechanicStatus = {
   ok: number; broken: number; brokenNames: string[];
   /** `found: false` — skladda bunday nomli faol xomashyo yo'q (0 qoldiq bilan adashmasin) */
   /** `came` — tanlangan davrda kelgani; `text` — hozirgi qoldiq */
-  materials: { key: string; label: string; found: boolean; came: string; text: string; negative: boolean; ids: string[]; last: { date: Date; text: string } | null }[];
+  materials: { key: string; label: string; found: boolean; came: string; text: string; negative: boolean; last: { date: Date; text: string } | null }[];
 };
 
 /**
@@ -77,7 +79,7 @@ export async function mechanicStatus(p: { from: Date; to: Date }): Promise<Mecha
       const unitOf = new Map(g.rows.map((m) => [m.id, m.unit]));
       const last = lastIn.find((x) => unitOf.has(x.materialId!));
       return {
-        key: g.key, label: g.label, found: g.rows.length > 0, ids: g.rows.map((m) => m.id),
+        key: g.key, label: g.label, found: g.rows.length > 0,
         came: fmtUnitTotals(g.rows.map((m) => row(m.unit, came.get(m.id) ?? 0))),
         text: fmtUnitTotals(g.rows.map((m) => row(m.unit, m.balance))),
         negative: g.rows.some((m) => m.balance < -EPS),
