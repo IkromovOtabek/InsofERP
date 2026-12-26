@@ -8,6 +8,8 @@ import { Callout, InfoButton, Section, Select, Tabs } from "@/components/ui";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { cn } from "@/lib/utils";
 import { DrillPanel } from "@/components/drill-panel";
+import { dividendDrill, dividendReport } from "@/lib/fin-report/dividend";
+import { DividendTable, dividendSheetRows } from "./dividend-table";
 import { FinTable, finSheetRows } from "./fin-table";
 
 export const REPORT_TABS = ["pnl", "dds", "balans"] as const;
@@ -36,7 +38,8 @@ export async function FinReportView({ base, sp, keep = {}, tabs = true }: { base
   // Raqam manbasi (PNL): `drill` — qator kaliti, `m` — oy (yo'q — davr jami)
   const drillCol = isMonthKey(sp.m) && months.includes(sp.m) ? months.indexOf(sp.m) : null;
   const drillHref = (key: string, col: number | null) => q({ drill: key, ...(col !== null ? { m: months[col]! } : {}) });
-  const pnlDrillP = pnl && sp.drill ? pnlDrill(months, mode, sp.drill, drillCol) : null;
+  const div = pnl ? await dividendReport(months) : null;
+  const pnlDrillP = pnl && sp.drill ? (sp.drill.startsWith("div:") ? dividendDrill(months, sp.drill, drillCol) : pnlDrill(months, mode, sp.drill, drillCol)) : null;
   const dds = tab === "dds" ? await ddsReport(months) : null;
   const bal = tab === "balans" ? await balanceReport(months) : null;
   // Balans ustunlari — sanalar: 0 — davr boshi (oldingi oy oxiri), i — i-oy oxiri; `m` — shu oy (oxiri)
@@ -50,7 +53,7 @@ export async function FinReportView({ base, sp, keep = {}, tabs = true }: { base
   const drillPanel = drill && <DrillPanel drill={drill} closeHref={q({})} partHref={(k) => (bal ? balHref(k, balCol) : drillHref(k, drillCol))} />;
   const cols = months.map(monthLabel);
   const sheets = pnl
-    ? [{ name: mode === "cash" ? "PNL (pul asosida)" : "PNL", rows: finSheetRows(cols, pnl.rows) }]
+    ? [{ name: mode === "cash" ? "PNL (pul asosida)" : "PNL", rows: finSheetRows(cols, pnl.rows) }, ...(div?.months.length ? [{ name: "Divident", rows: dividendSheetRows(div) }] : [])]
     : dds
       ? [{ name: "Pul oqimi (DDS)", rows: finSheetRows(cols, dds.rows) }, { name: "Hisoblar", rows: finSheetRows(cols, dds.accountRows, "Davr") }]
       : bal
@@ -107,6 +110,11 @@ export async function FinReportView({ base, sp, keep = {}, tabs = true }: { base
         <>
           <FinTable months={months} rows={pnl.rows} drill={drillHref} />
           <ul className="mt-3 space-y-1 text-[13px] text-slate-500">{pnl.notes.map((t) => <li key={t}>{t}</li>)}</ul>
+          {div && div.months.length > 0 && (
+            <Section title="Divident — kimga berilgan va qaytgan" info="Sof = berilgan − qaytgan. Qaytgan pul kassada «Divident» manbasiga kirim qilib yoziladi. Son bosilsa — kassadagi yozuvlari ochiladi.">
+              <DividendTable months={months} data={div} href={drillHref} />
+            </Section>
+          )}
         </>
       )}
 

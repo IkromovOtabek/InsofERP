@@ -93,6 +93,8 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const toEmployee = staffPick.startsWith("e:");
   const transportMode = type === "EXPENSE" && !perekit && !staffMode && vehicles.length > 0 && (transportCats.includes(cat) || (!!sub && transportCats.includes(sub)));
   const unknownSale = type === "INCOME" && cat === SALES_CATEGORY && !customerId && custUnknown;
+  // «Divident» (berilgan ham, qaytgan ham) — kimga / kimdan va izohsiz saqlanmaydi (`lib/cash-entry.ts`)
+  const dividend = !!cur?.dividend;
   // Sub manba har bir kirim/chiqimda majburiy (perekitdan tashqari); sub manbasi yo'q manbada «+» bilan qo'shiladi. Qoida serverda ham (`lib/cash-entry.ts`)
   const subNeeded = !perekit && !!cur;
   // Qalam / savatcha: tanlangan haqiqiy manba / sub manbada (perekitda emas). Tizim kategoriyasida faqat savatcha —
@@ -291,7 +293,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
               </button>}
             </div>
           </Field>
-        ) : type === "EXPENSE" ? (
+        ) : dividend ? null : type === "EXPENSE" ? (
           <Field label="Yetkazuvchi" hint="Xomashyo uchun">
             <WithAdd add={canAdd && <SupplierAdd onCreated={(x) => { setAdded((a) => ({ ...a, suppliers: [...a.suppliers, { id: x.id, name: x.name }] })); setSupplierId(x.id); }} />}>
               <SearchSelect name="supplierId" value={supplierId} onChange={setSupplierId} options={supplierList} placeholder="Yetkazuvchini yozib qidiring…" ariaLabel="Yetkazuvchi"
@@ -311,7 +313,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
             <SearchSelect name="vehicleId" value={vehicles.some((v) => v.id === vehicleId) ? vehicleId : ""} onChange={setVehicleId} options={vehicles} placeholder="Davlat raqamini yozib qidiring…" ariaLabel="Mashina" />
           </Field>
         )}
-        {type === "EXPENSE" && !perekit && !staffMode && shownReceipts.length > 0 && (
+        {type === "EXPENSE" && !perekit && !staffMode && !dividend && shownReceipts.length > 0 && (
           <Field label="Kirim hujjati" className="sm:col-span-2"
             help={<InfoButton title="Kirim hujjati">Tanlansa — shu kirimga to&apos;lov (qisman ham), qolgandan oshmaydi.</InfoButton>}>
             <Select name="receiptId" defaultValue=""><option value="">— bog&apos;lanmagan —</option>{shownReceipts.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select>
@@ -333,8 +335,8 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
             {!debtOn && <p className="mt-1.5 text-xs text-slate-600">Belgilanmasa — summa shu oy yakunida oylikdan to&apos;liq ushlanadi (Ish haqi → Ushlanmalar → «Oylikdan qarz»).</p>}
           </div>
         )}
-        {!perekit && !staffMode && <Field label={type === "INCOME" ? "Kimdan" : "Kimga"}><Input name="counterparty" placeholder="Nomi / F.I.O." /></Field>}
-        <Field label={unknownSale ? "Izoh *" : "Izoh"} className="sm:col-span-3"><Input name="note" required={unknownSale} placeholder={unknownSale ? "Kimdan va nima uchun kelgan" : cur?.needs === "ASSET" ? "Qanday vosita (kartochka shu nom bilan ochiladi)" : "Nima uchun"} /></Field>
+        {!perekit && !staffMode && <Field label={`${type === "INCOME" ? "Kimdan" : "Kimga"}${dividend ? " *" : ""}`} hint={dividend && type === "INCOME" ? "qaytgan pul — berilgan dividentdan ayiriladi" : undefined}><Input name="counterparty" required={dividend} placeholder="Nomi / F.I.O." /></Field>}
+        <Field label={unknownSale || dividend ? "Izoh *" : "Izoh"} className="sm:col-span-3"><Input name="note" required={unknownSale || dividend} placeholder={unknownSale ? "Kimdan va nima uchun kelgan" : cur?.needs === "ASSET" ? "Qanday vosita (kartochka shu nom bilan ochiladi)" : "Nima uchun"} /></Field>
       </div>
       <FormActions>
         {perekit

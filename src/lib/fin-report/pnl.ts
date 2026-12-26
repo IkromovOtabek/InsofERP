@@ -9,6 +9,7 @@ import { FLOW_ONLY, isSalesIncome } from "@/lib/cash-tx";
 import { cashDayHref, finDrill, own, type Drill, type DrillItem } from "@/lib/drill";
 import type { PnlLine } from "@/generated/prisma";
 import { loadCategories, makeResolver, UNKNOWN_CATEGORY } from "./categories";
+import { dividendName } from "./dividend";
 import { activeAssets, depreciationIn } from "./assets";
 import { type MonthKey, monthStart, monthEnd, monthKeyOf, periodLabel } from "./period";
 import { type FinRow, row, pctRow, zeros, addInto, neg, plus } from "./rows";
@@ -179,7 +180,7 @@ function cashRowKey(line: PnlLine | "UNKNOWN", name: string): string {
     case "MATERIALS": return "cogs";
     case "TAX": return "tax";
     case "INTEREST": return "interest";
-    case "DIVIDEND": return "dividend";
+    case "DIVIDEND": return `dividend:${name}`;
     case "UNKNOWN": return "unknown";
     default: return line;
   }
@@ -329,9 +330,10 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
       }
     }
     // Kategoriya turiga ko'ra ishora: kirim kategoriyasida kirim (+), xarajat kategoriyasida chiqim (+)
-    const v = (r.top.type === "INCOME") === (t.type === "INCOME") ? a : -a;
+    // (dividentda manba turi qanday bo'lmasin: berilgani +, egasi qaytargani − — sof divident qoladi)
+    const v = (line !== "DIVIDEND" && r.top.type === "INCOME") === (t.type === "INCOME") ? a : -a;
     // Qator nomi — jadvaldagi atama («Xodimlar maoshlari», «Zavod xarajatlari»…), loyihada — loyiha nomi
-    const name = line === "PROJECT" ? (t.project?.name ?? "Loyiha tanlanmagan") : sheetLine(r.top.name, r.sub?.name);
+    const name = line === "PROJECT" ? (t.project?.name ?? "Loyiha tanlanmagan") : line === "DIVIDEND" ? dividendName(r) : sheetLine(r.top.name, r.sub?.name);
     put(line, name, i, v, src);
     // «Jami daromad» tarkibi uchun boshqa tushumlar haqiqiy kassa manbasi nomi bilan (jadval atamasi emas)
     if (line === "OTHER_INCOME") { const k = r.sub ? `${r.top.name} → ${r.sub.name}` : r.top.name; otherByCat.set(k, (otherByCat.get(k) ?? 0) + v); }
@@ -463,7 +465,8 @@ async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?:
     row("projects", "Loyihalar (zavod foydasiga kirmaydi)", "line", neg(projects)),
     ...subRows("PROJECT", "PROJECT"),
     row("result", "JAMI NATIJA (zavod + loyihalar)", "total", result),
-    row("dividend", "Divident (egasiga olingan pul)", "line", neg(dividend)),
+    row("dividend", "Divident (egasiga olingan pul, qaytgani ayirilgan)", "line", neg(dividend)),
+    ...subRows("DIVIDEND", "dividend"),
     row("retained", "TAQSIMLANMAGAN FOYDA", "total", retained),
   ];
   // Bo'sh ichki qatorlarni chiqarmaymiz (0 summali sub), jadvaldagi qat'iy qatorlar va asosiy qatorlar doim turadi
@@ -484,6 +487,7 @@ const CHILDREN: Record<string, (key: string) => boolean> = {
   admin: (k) => k.startsWith("admin:"),
   comm: (k) => k.startsWith("comm:"),
   projects: (k) => k.startsWith("PROJECT:"),
+  dividend: (k) => k.startsWith("dividend:"),
 };
 /** Jami qatorlar — boshqa qatorlardan qo'shiladi (jadvalda xarajat manfiy, shuning uchun hammasi qo'shiluvchi). */
 const COMPOSE: Record<string, string[]> = {

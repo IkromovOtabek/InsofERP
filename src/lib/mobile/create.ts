@@ -413,9 +413,9 @@ async function cashForm(): Promise<CreateForm> {
         options: unpaid.map((r) => ({ value: r.id, label: `${r.docNo} · ${r.supplier}`, hint: `${day(r.date)} · qolgan ${money(r.left)}`, extra: { supplierId: r.supplierId, amount: String(r.left) } })),
         hint: "Tanlansa — shu kirimga to'lov (qisman ham), qolgandan oshmaydi",
       },
-      { name: "counterparty", label: "Kimga / kimdan", type: "text", placeholder: "Nomi / F.I.O." },
+      { name: "counterparty", label: "Kimga / kimdan", type: "text", placeholder: "Nomi / F.I.O.", hint: "Divident bo'lsa — majburiy" },
       dateField(),
-      { name: "note", label: "Izoh", type: "text", placeholder: "Nima uchun" },
+      { name: "note", label: "Izoh", type: "text", placeholder: "Nima uchun", hint: "Divident bo'lsa — majburiy" },
     ],
   };
 }

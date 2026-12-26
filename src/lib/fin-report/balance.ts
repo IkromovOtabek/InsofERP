@@ -9,7 +9,7 @@ import { payablesSince, PAID_IMPORT_TOKEN } from "@/lib/receipt-payables";
 import { activeAssets, assetStateAt } from "./assets";
 import { loanBalances } from "./loans";
 import { pnlReport } from "./pnl";
-import { loadCategories, makeResolver } from "./categories";
+import { loadCategories, makeResolver, type Resolved } from "./categories";
 import { type MonthKey, monthStart, monthEnd, addMonths, monthKeyOf } from "./period";
 import { fmtNum } from "@/lib/format";
 import { finDrill, own, type Drill, type DrillItem } from "@/lib/drill";
@@ -138,6 +138,9 @@ export async function balanceReport(months: MonthKey[]): Promise<BalanceReport> 
 /** Tahlil → Balans: KPI qatori va jadval bir sahifada bir xil hisobotni so'raydi — bir marta (`cache`, n + 1 ta og'ir snapshot). Natija o'zgartirilmaydi. */
 const balanceOnce = cache((months: string) => buildBalance(months.split(",") as MonthKey[]));
 
+/** Ta'sischi kiritmasi: moliyaviy kirim, kredit/qarz emas. Qaytgan divident ham emas — u PNL'dagi sof dividentda hisobga olingan. */
+const isOwnerIn = (r: Resolved) => r?.top.flow === "FINANCING" && !r.top.needs && r.top.pnlLine !== "DIVIDEND";
+
 async function buildBalance(months: MonthKey[]): Promise<BalanceReport> {
   const n = months.length;
   const prev = addMonths(months[0]!, -1);
@@ -200,7 +203,7 @@ async function buildBalance(months: MonthKey[]): Promise<BalanceReport> {
   const ownerIn = months.map(() => 0);
   for (const t of contrib) {
     const r = resolve(t.category, t.subCategory);
-    if (r?.top.flow !== "FINANCING" || r.top.needs) continue; // kredit/qarz emas — ta'sischi kiritmasi kabi
+    if (!isOwnerIn(r)) continue;
     const i = months.indexOf(monthKeyOf(t.date));
     if (i >= 0) ownerIn[i]! += Number(t.amount);
   }
@@ -311,7 +314,7 @@ export async function balanceDrill(months: MonthKey[], key: string, col: number)
     });
     for (const t of txs) {
       const r = nodes(t.category, t.subCategory);
-      if (r?.top.flow !== "FINANCING" || r.top.needs) continue;
+      if (!isOwnerIn(r)) continue;
       items.push({ date: t.date, title: t.counterparty?.trim() || t.category, sub: [t.cashAccount.name, t.category, t.note?.trim()].filter(Boolean).join(" · "), amount: Number(t.amount) });
     }
   } else if (key.startsWith("cash:")) {

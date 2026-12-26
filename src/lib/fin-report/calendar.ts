@@ -119,7 +119,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     db.supplyRequest.findMany({ where: { status: "APPROVED" }, select: { id: true, docNo: true, needBy: true, deliveryCost: true, supplier: { select: { name: true } }, items: { select: { qty: true, price: true } } } }),
     db.supplier.findMany({ select: { id: true, name: true, paymentTermDays: true } }),
     pnlReport([prevMonth], "accrual"),
-    db.cashTransaction.findMany({ where: { type: "EXPENSE", cancelledAt: null, date: { gte: new Date(today.getFullYear(), today.getMonth() - 1, 1), lt: tomorrow } }, select: { date: true, amount: true, category: true, subCategory: true } }),
+    db.cashTransaction.findMany({ where: { type: { in: ["INCOME", "EXPENSE"] }, cancelledAt: null, date: { gte: new Date(today.getFullYear(), today.getMonth() - 1, 1), lt: tomorrow } }, select: { type: true, date: true, amount: true, category: true, subCategory: true } }),
     db.goodsReceiptItem.findMany({ where: { receipt: { cancelledAt: null, date: { gte: histFrom, lt: today } } }, select: { qty: true, price: true, vatAmount: true, deliveryCost: true } }),
     supplierPositions(tomorrow),
   ]);
@@ -234,8 +234,10 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   const limit = r2(Math.max(0, profit) * pct / 100);
   const isDiv = (t: { category: string; subCategory: string | null }) => resolve(t.category, t.subCategory)?.top.pnlLine === "DIVIDEND";
   const curStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const taken = r2(divTx.filter((t) => t.date >= curStart && isDiv(t)).reduce((s, t) => s + Number(t.amount), 0));
-  const prevTaken = r2(divTx.filter((t) => t.date >= new Date(today.getFullYear(), today.getMonth() - 1, 1) && t.date < curStart && isDiv(t)).reduce((s, t) => s + Number(t.amount), 0));
+  // Sof: egasi qaytargan pul (shu manbadagi kirim) olinganidan ayiriladi
+  const netDiv = (rows: typeof divTx) => r2(rows.filter(isDiv).reduce((s, t) => s + (t.type === "INCOME" ? -1 : 1) * Number(t.amount), 0));
+  const taken = netDiv(divTx.filter((t) => t.date >= curStart));
+  const prevTaken = netDiv(divTx.filter((t) => t.date < curStart));
   const daysLeft = daysInMonth(today.getFullYear(), today.getMonth()) - today.getDate() + 1;
   const dividendOn = (d: Date) => (d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear()
     ? Math.max(0, limit - taken) / daysLeft

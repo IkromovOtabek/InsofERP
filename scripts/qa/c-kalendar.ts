@@ -50,7 +50,8 @@ async function main() {
   await db.openingBalance.create({ data: { kind: "SUPPLIER", date: inDays(-40), supplierId: sup.id, amount: 2_500_000, activeKey: `SUPPLIER:${sup.id}`, createdById: U } });
   const acc = await db.cashAccount.create({ data: { name: `QA Kalendar ${tag}`, type: "BANK" } });
   await db.cashTransaction.create({ data: { type: "OPENING", date: inDays(-60), cashAccountId: acc.id, amount: 10_000_000, category: "Boshlang'ich qoldiq", createdById: U } });
-  await db.cashTransaction.create({ data: { type: "EXPENSE", date: new Date(today.getTime() + 60_000), cashAccountId: acc.id, amount: 1_000, category: "Divident", createdById: U } });
+  await db.cashTransaction.create({ data: { type: "EXPENSE", date: new Date(today.getTime() + 60_000), cashAccountId: acc.id, amount: 1_500, category: "Divident", createdById: U } });
+  await db.cashTransaction.create({ data: { type: "INCOME", date: new Date(today.getTime() + 60_000), cashAccountId: acc.id, amount: 500, category: "Divident", createdById: U } });
 
   const c1 = await cashCalendar();
   const item = (who: string) => c1.items.filter((i) => i.who === who);
@@ -82,7 +83,7 @@ async function main() {
   section("4. Divident limiti");
   const dv = c1.dividend;
   check("limit = max(0, o'tgan oy foydasi) × 50%", near(dv.limit, Math.round(Math.max(0, dv.profit) * 50) / 100), dv);
-  check("shu oy olingan divident +1 000, qolgan = limit − olingan", near(dv.taken - c0.dividend.taken, 1_000) && near(dv.left, dv.limit - dv.taken), dv);
+  check("shu oy olingan divident +1 000 (1 500 − qaytgan 500), qolgan = limit − olingan", near(dv.taken - c0.dividend.taken, 1_000) && near(dv.left, dv.limit - dv.taken), dv);
 
   section("5. «Bugun» ma'lumoti");
   const t = await todayData();

@@ -9,11 +9,13 @@
  */
 import { check, section, done } from "./c-lib";
 import { db } from "@/lib/db";
-import { createCashEntry } from "@/lib/cash-entry";
-import { loadCategories, makeResolver, resetCategoryCache } from "@/lib/fin-report/categories";
-import { pnlRange, pnlReport, pnlSum } from "@/lib/fin-report/pnl";
+import { cashEntrySig, createCashEntry, updateCashEntry } from "@/lib/cash-entry";
+import { importCashEntries } from "@/lib/cash-import";
+import { categoryOptions, loadCategories, makeResolver, resetCategoryCache } from "@/lib/fin-report/categories";
+import { pnlDrill, pnlRange, pnlReport, pnlSum } from "@/lib/fin-report/pnl";
 import { DEPRECIATION_LINE } from "@/lib/fin-report/sheet-lines";
 import { loadRevenue } from "@/lib/bi/core";
+import { dividendDrill, dividendKey, dividendReport } from "@/lib/fin-report/dividend";
 import { ddsReport } from "@/lib/fin-report/dds";
 import { balanceReport } from "@/lib/fin-report/balance";
 import { loanBalances } from "@/lib/fin-report/loans";
@@ -66,7 +68,7 @@ async function main() {
   const fuel = await createCashEntry({ ...base, type: "EXPENSE", date: d(6), amount: 50_000, category: "Yoqilg'i" }, U);
   const fuelRow = fuel.id ? await db.cashTransaction.findUnique({ where: { id: fuel.id } }) : null;
   check("eski nom bilan chiqim → manba «Transport», sub manba «Yoqilg'i» bo'lib saqlandi", fuelRow?.category === "Transport" && fuelRow.subCategory === "Yoqilg'i", fuel.error ?? fuelRow);
-  const bad1 = await createCashEntry({ ...base, type: "INCOME", date: d(6), amount: 10_000, category: "Divident" }, U);
+  const bad1 = await createCashEntry({ ...base, type: "INCOME", date: d(6), amount: 10_000, category: "Transport" }, U);
   check("chiqim kategoriyasi kirimga — rad etildi", !!bad1.error, bad1);
   const bad2 = await createCashEntry({ ...base, type: "EXPENSE", date: d(6), amount: 10_000, category: "Transport", subCategory: "Elektr" }, U);
   check("boshqa manbaning sub manbasi — rad etildi", !!bad2.error, bad2);
@@ -78,8 +80,29 @@ async function main() {
   check("kredit foizi: INTEREST", intrRow?.loanPart === "INTEREST", intr.error ?? intrRow);
   const proj = await createCashEntry({ ...base, type: "EXPENSE", date: d(9), amount: 70_000, category: "Loyihalar", projectId: project.id }, U);
   check("loyiha chiqimi projectId bilan", !!proj.id && (await db.cashTransaction.findUnique({ where: { id: proj.id } }))?.projectId === project.id, proj.error);
-  const div = await createCashEntry({ ...base, type: "EXPENSE", date: d(10), amount: 100_000, category: "Divident" }, U);
+  // Divident: uch narsa shart (kimniki, kimga, izoh); berilgan 130 000, qaytgan 30 000 — sof 100 000
+  const divTop = await db.cashCategory.findUniqueOrThrow({ where: { name: "Divident" } });
+  const divSub = `QA Divident ${tag}`;
+  await db.cashCategory.create({ data: { name: divSub, type: divTop.type, parentId: divTop.id, flow: divTop.flow, pnlLine: divTop.pnlLine } });
+  resetCategoryCache();
+  const dv = { ...base, date: d(10), category: "Divident", subCategory: divSub, counterparty: "QA egasi", note: "QA shaxsiy" };
+  const noSub = await createCashEntry({ ...dv, type: "EXPENSE", amount: 1_000, subCategory: null }, U);
+  const noWho = await createCashEntry({ ...dv, type: "EXPENSE", amount: 1_000, counterparty: " " }, U);
+  const noNote = await createCashEntry({ ...dv, type: "INCOME", amount: 1_000, note: null }, U);
+  check("divident: sub manbasiz, «Kimga»siz yoki izohsiz — rad etildi", !!noSub.error && /Kimga/.test(noWho.error ?? "") && /izoh/.test(noNote.error ?? ""), [noSub, noWho, noNote]);
+  const div = await createCashEntry({ ...dv, type: "EXPENSE", amount: 130_000 }, U);
   check("divident yozildi", !!div.id, div.error);
+  const divBack = await createCashEntry({ ...dv, type: "INCOME", amount: 30_000, note: "QA qaytdi" }, U);
+  check("qaytgan divident — kirim bo'lib shu manbaga yozildi", !!divBack.id, divBack.error);
+  // Tahrirda ham shu qoida; Excel importi — yangi qatorda majburiy, jurnalda bor eski qator faylni rad etmaydi
+  const divRowDb = await db.cashTransaction.findUniqueOrThrow({ where: { id: div.id! } });
+  const upd = await updateCashEntry(div.id!, { date: divRowDb.date, cashAccountId: acc.id, amount: 130_000, category: "Divident", subCategory: divSub, counterparty: "", note: "QA shaxsiy", sig: cashEntrySig(divRowDb) }, U);
+  check("divident tahriri «Kimga»siz — rad etildi", /Kimga/.test(upd.error ?? ""), upd);
+  const imp = (r: Record<string, string>) => importCashEntries([{ date: "10.03.2020", manba: "Divident", sub: divSub, ...r } as never], { defaultAccountId: acc.id, maps: {} as never }, U);
+  const i1 = await imp({ exp: "7000", note: "QA import" }), i2 = await imp({ exp: "130000" }), i3 = await imp({ inc: "30000" });
+  check("import: yangi divident «Kimga»siz rad etildi, jurnalda bor qatorlar (chiqim ham, kirim ham) o'tkazib yuborildi", "error" in i1 && /Kimga/.test(i1.error) && [i2, i3].every((x) => !("error" in x) && x.skipped === 1), [i1, i2, i3]);
+  const optIn = (await categoryOptions("INCOME")).find((c) => c.name === "Divident");
+  check("kirim ro'yxatida «Divident» bor (majburiy maydon belgisi bilan)", !!optIn?.dividend && optIn.subs.includes(divSub), optIn);
   const fa = await createCashEntry({ ...base, type: "EXPENSE", date: d(11), amount: 1_200_000, category: "Asosiy vosita xaridi" }, U);
   check("asosiy vosita xaridi yozildi", !!fa.id, fa.error);
   const asset = await db.fixedAsset.create({ data: { name: `QA stanok ${tag}`, group: "Uskuna va jihozlar", acquiredAt: d(11), cost: 1_200_000, lifeMonths: 12, cashTxId: fa.id, createdById: U } });
@@ -99,6 +122,15 @@ async function main() {
   check("kredit foizi −40 000; asosiy qarz PNL'ga kirmadi", near(dp("interest"), -40_000), dp("interest"));
   check("loyihalar −70 000 (zavod foydasidan keyin)", near(dp("projects"), -70_000) && near(dp("net"), 200_000 - 50_000 - 40_000), [dp("projects"), dp("net")]);
   check("divident −100 000; asosiy vosita xaridi PNL'ga kirmadi", near(dp("dividend"), -100_000) && near(dp("retained"), 200_000 - 50_000 - 40_000 - 70_000 - 100_000), [dp("dividend"), dp("retained")]);
+  const divRow = pnl1.rows.find((r) => r.key === `dividend:${divSub}`);
+  check("divident egasi bo'yicha ichki qator: −100 000 (qaytgani ayirilgan); boshqa tushumga qo'shilmadi", divRow?.values[0] === -100_000 && divRow.kind === "sub", divRow);
+  const rep = await dividendReport(months);
+  const repRow = rep.months.find((m) => m.month === M)?.rows.find((r) => r.name === divSub);
+  check("divident hisoboti: berilgan 130 000, qaytgan 30 000, sof 100 000", repRow?.given === 130_000 && repRow.returned === 30_000 && repRow.net === 100_000, repRow);
+  const dg = await dividendDrill(months, dividendKey("net", divSub), 0), dBack = await dividendDrill(months, dividendKey("returned", divSub), null);
+  check("divident manba paneli: sof — 2 yozuv 100 000, qaytgan — 1 yozuv 30 000", dg?.items.length === 2 && dg.value === 100_000 && dBack?.items.length === 1 && dBack.value === 30_000, [dg, dBack]);
+  const pd = await pnlDrill(months, "accrual", `dividend:${divSub}`, 0);
+  check("PNL divident qatori manbasi ham −100 000", near(pd?.value ?? 0, -100_000), pd);
   check("aprelda amortizatsiya −100 000", near(dp("prod", 1), -100_000), dp("prod", 1));
   check("«Manbasi aniqlanmagan» o'zgarmadi", near(dp("unknown"), 0), dp("unknown"));
   const projRow = pnl1.rows.find((r) => r.key === `PROJECT:QA loyiha ${tag}`);

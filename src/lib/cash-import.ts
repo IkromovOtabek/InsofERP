@@ -11,10 +11,10 @@ import { insertTransfer } from "@/lib/cash-transfer";
 import { DDS_FIXED } from "@/lib/fin-report/sheet-lines";
 import { MAX_AMOUNT } from "@/lib/action";
 import { loadPartyIndex, findParty, autoLink } from "@/lib/counterparty-link";
-import { vehicleMatcher } from "@/lib/cash-entry";
+import { dividendTextMissing, vehicleMatcher } from "@/lib/cash-entry";
 import { transportCashNames } from "@/lib/logistics-finance";
 import { matchKey, numMoney, parseDate, str, valueMapper, type ValueMaps } from "@/lib/excel";
-import { loadCategories, makeResolver, normCat, resetCategoryCache, type CatNode } from "@/lib/fin-report/categories";
+import { acceptsType, loadCategories, makeResolver, normCat, resetCategoryCache, type CatNode } from "@/lib/fin-report/categories";
 
 /**
  * Kassa / bank → «Excel orqali qo'shish»: Kassa jurnali ustunlaridagi fayl (Sana, Hisob, Kirim, Chiqim, Manba,
@@ -212,7 +212,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
     const sub = cell("sub");
     const base = resolve(manba) ?? { top: topFor(manba, type), sub: null };
     const top = base.top;
-    if (top.type !== type) return fail(`«${top.name}» — ${top.type === "INCOME" ? "kirim" : "chiqim"} manbasi, summa esa ${type === "INCOME" ? "Kirim" : "Chiqim"} ustunida`);
+    if (!acceptsType(top, type)) return fail(`«${top.name}» — ${top.type === "INCOME" ? "kirim" : "chiqim"} manbasi, summa esa ${type === "INCOME" ? "Kirim" : "Chiqim"} ustunida`);
     if (!top.isActive) return fail(`«${top.name}» manbasi o'chirilgan`);
     if (top.needs === "LOAN" || top.needs === "PROJECT") return fail(`«${top.name}» — ${top.needs === "LOAN" ? "kredit" : "loyiha"} tanlanadi: Kirim-Chiqim formasida kiriting`);
     let subName = base.sub?.name ?? null;
@@ -234,7 +234,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
       if (!v) return fail(`mashina topilmadi — «${vehRaw}» (Transport ro'yxatidagi davlat raqami bo'lsin)`);
       vehicleId = v;
     }
-    const l = emp?.sure ? { customerId: null, supplierId: null } : link(top.name, top.pnlLine === "CUSTOMER_REFUND");
+    const l = emp?.sure ? { customerId: null, supplierId: null } : top.pnlLine === "DIVIDEND" ? { customerId: null, supplierId: null } : link(top.name, top.pnlLine === "CUSTOMER_REFUND");
     parsed.push({
       no: i + 1, date, accountId: acc.id, key: rowKey(date, acc.id, sign, amount, top.name),
       data: { date, type, cashAccountId: acc.id, amount, category: top.name, subCategory: subName, counterparty: named, note, customerId: l.customerId, supplierId: l.supplierId, employeeId: emp?.sure ? emp.id : null, vehicleId },
@@ -267,13 +267,21 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
 
       const fresh: Fresh[] = [];
       const legs: Parsed[] = [];
+      const gaps: string[] = [];
       let skipped = 0;
       for (const p of parsed) {
         const hit = [p.key, ...(p.altKeys ?? [])].find((k) => (have.get(k) ?? 0) > 0);
         if (hit) { have.set(hit, have.get(hit)! - 1); skipped++; continue; }
-        if (p.data) fresh.push(p.data);
-        else legs.push(p);
+        if (p.data) {
+          fresh.push(p.data);
+          // «Divident» — kimniki, kimga va izohsiz yozilmaydi (forma bilan bir qoida); jurnalda bor eski qatorlar tekshirilmaydi
+          if (resolve(p.data.category)?.top.pnlLine === "DIVIDEND") {
+            const miss = p.data.subCategory ? dividendTextMissing(p.data) : "sub manba yo'q — divident kimniki";
+            if (miss) gaps.push(`${p.no}-qator («${p.data.category}»): ${miss}`);
+          }
+        } else legs.push(p);
       }
+      if (gaps.length) throw new CashImportError(`${gaps.slice(0, 5).join("; ")}${gaps.length > 5 ? `; yana ${gaps.length - 5} ta qatorda` : ""}. Faylni to'ldirib qayta yuklang — hech narsa yozilmadi`);
       // Perekit: bir xil summa — bir hisobdan chiqim, boshqasiga kirim (fayl tartibida). Avval o'sha kuni, keyin ±1 kun:
       // bankdan yechilgan naqd kassaga ertasi kuni kirim qilingan bo'lishi mumkin — o'tkazma sanasi chiqim kuni
       const pairs: { out: Parsed; in: Parsed }[] = [];

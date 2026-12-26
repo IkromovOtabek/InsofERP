@@ -187,7 +187,9 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
   const saveLoan = (fd: FormData) => { fd.set("date", date); return quickAddLoan(fd); };
   // Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi: shunday manbaga o'tilsa mijoz bog'lanishi olib tashlanadi
   const dropCust = (needLoan || needProject) && moved && !!entry.customerId;
-  const showCust = custBase.length > 0 && !entry.lock.type && !dropCust && (type === "INCOME" || !!entry.customerId);
+  // «Divident» — kimga / kimdan va izohsiz saqlanmaydi (`lib/cash-entry.ts`)
+  const dividend = !!cur?.dividend;
+  const showCust = custBase.length > 0 && !entry.lock.type && !dropCust && !(dividend && !entry.customerId) && (type === "INCOME" || !!entry.customerId);
   // «Savdo» kirimi mijozsiz saqlanmaydi (`lib/cash-entry.ts`); avvaldan mijozsiz yozuvda belgi yoqilgan holda ochiladi
   const sale = type === "INCOME" && category === SALES_CATEGORY && !entry.lock.type;
   const unknownSale = sale && !customer && custUnknown && !wasUnlinked;
@@ -287,7 +289,7 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
           </Field>
         )}
         {dropCust && <input type="hidden" name="customerId" value="" />}
-        <Field label={type === "INCOME" ? "Kimdan" : "Kimga"} className="sm:col-span-1"><Input name="counterparty" defaultValue={entry.counterparty} maxLength={200} autoComplete="off" /></Field>
+        <Field label={`${type === "INCOME" ? "Kimdan" : "Kimga"}${dividend ? " *" : ""}`} className="sm:col-span-1"><Input name="counterparty" required={dividend} defaultValue={entry.counterparty} maxLength={200} autoComplete="off" /></Field>
         {showCust && (
           <Field label={type === "INCOME" ? (sale && !custUnknown ? "Mijoz qarziga (to'lov) *" : "Mijoz qarziga (to'lov)") : "Mijozga qaytarilgan pul"} className="sm:col-span-2"
             hint={customer ? (type === "INCOME" ? "shu mijoz qarzidan ayiriladi — «Kimdan» boshqa mijoz bo'lishi mumkin" : "shu mijoz qarziga qo'shiladi") : sale ? undefined : "tanlanmasa — mijoz qarziga tegmaydi"}>
@@ -300,7 +302,7 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
             <SearchSelect name="vehicleId" options={vehList} value={vehicle} onChange={setVehicle} placeholder="Davlat raqami…" ariaLabel="Mashina" />
           </Field>
         )}
-        <Field label={unknownSale ? "Izoh *" : "Izoh"} className={showCust ? "sm:col-span-3" : showVeh ? "sm:col-span-1" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} required={unknownSale} /></Field>
+        <Field label={unknownSale || dividend ? "Izoh *" : "Izoh"} className={showCust ? "sm:col-span-3" : showVeh ? "sm:col-span-1" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} required={unknownSale || dividend} /></Field>
       </div>
       {dropCust && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv «{entry.customerName}» qarziga bog&apos;langan edi — {needLoan ? "kredit / qarz" : "loyiha"} manbasiga o&apos;tganda mijoz qarzidan olinadi.</p>}
       {!sameType && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv {type === "INCOME" ? "chiqimdan kirimga" : "kirimdan chiqimga"} o&apos;tkaziladi — {type === "INCOME" ? "kirim" : "chiqim"} manbasini tanlang. Hisob qoldig&apos;i shunga qarab o&apos;zgaradi.</p>}

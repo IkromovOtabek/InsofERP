@@ -6,7 +6,7 @@ import { balanceDropError, cashOutflowError } from "@/lib/payments";
 import { lockReceipt, receiptPayState } from "@/lib/receipt-payables";
 import { PEREKIT_CATEGORY, SALES_CATEGORY } from "@/lib/cash-categories";
 import { MAX_AMOUNT } from "@/lib/action";
-import { loadCategoriesFor, makeResolver } from "@/lib/fin-report/categories";
+import { acceptsType, loadCategoriesFor, makeResolver } from "@/lib/fin-report/categories";
 import { autoLink, loadPartyIndex } from "@/lib/counterparty-link";
 import { transportCashNames } from "@/lib/logistics-finance";
 
@@ -82,12 +82,12 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 async function categoryLinks(d: { type: "INCOME" | "EXPENSE"; category: string; subCategory?: string | null; projectId?: string | null; loanId?: string | null }) {
   const resolve = makeResolver(await loadCategoriesFor([d.category, d.subCategory]));
   const base = resolve(d.category);
-  if (!base) return { data: { subCategory: null, projectId: null, loanId: null, loanPart: null } };
-  if (base.top.type !== d.type) return { error: `«${base.top.name}» — ${base.top.type === "INCOME" ? "kirim" : "chiqim"} kategoriyasi` };
+  if (!base) return { dividend: false, data: { subCategory: null, projectId: null, loanId: null, loanPart: null } };
+  if (!acceptsType(base.top, d.type)) return { error: `«${base.top.name}» — ${base.top.type === "INCOME" ? "kirim" : "chiqim"} kategoriyasi` };
   // Sub manba aynan shu manbaniki bo'lsin (boshqa manbaning bolasi yozuvni jimgina boshqa manbaga o'tkazib yubormasin)
   const r = d.subCategory ? resolve(d.category, d.subCategory) : base;
   if (d.subCategory && (!r?.sub || r.top.id !== base.top.id)) return { error: `«${d.subCategory}» — «${base.top.name}» ichida bunday sub manba yo'q` };
-  if (!r) return { data: { subCategory: null, projectId: null, loanId: null, loanPart: null } };
+  if (!r) return { dividend: false, data: { subCategory: null, projectId: null, loanId: null, loanPart: null } };
   let projectId: string | null = null, loanId: string | null = null;
   if (r.top.needs === "PROJECT" && d.projectId) {
     const p = await db.project.findFirst({ where: { id: d.projectId, isActive: true }, select: { id: true } });
@@ -99,7 +99,7 @@ async function categoryLinks(d: { type: "INCOME" | "EXPENSE"; category: string; 
     if (!l) return { error: "Kredit topilmadi yoki yopilgan" };
     loanId = l.id;
   }
-  return { data: { category: r.top.name, subCategory: r.sub?.name ?? null, projectId, loanId, loanPart: loanId ? r.top.loanPart ?? "PRINCIPAL" : null } };
+  return { dividend: r.top.pnlLine === "DIVIDEND", data: { category: r.top.name, subCategory: r.sub?.name ?? null, projectId, loanId, loanPart: loanId ? r.top.loanPart ?? "PRINCIPAL" : null } };
 }
 
 /**
@@ -115,6 +115,27 @@ async function subCategoryMissing(category: string): Promise<string | null> {
   return nodes.some((n) => n.parentId === top.id && n.isActive)
     ? `Sub manba tanlanmagan — «${top.name}» ichidan tanlang`
     : `«${top.name}» manbasida sub manba yo'q — avval «+» bilan sub manba qo'shing (yoki Moliya → Kategoriyalar)`;
+}
+
+/** «Kimga / Kimdan» va izoh qoidasi — `dividendMissing` va kassa importi (`lib/cash-import.ts`) uchun. */
+export function dividendTextMissing(d: { type: string; counterparty?: string | null; note?: string | null }): string | null {
+  const back = d.type === "INCOME";
+  if ((d.counterparty?.trim().length ?? 0) < 2) return `«${back ? "Kimdan" : "Kimga"}» to'ldirilmagan — ${back ? "pulni kim qaytardi" : "pul kimga berildi"}`;
+  if ((d.note?.trim().length ?? 0) < 3) return `izoh yozilmagan — pul nima uchun ${back ? "qaytdi" : "berildi"}`;
+  return null;
+}
+
+/**
+ * «Divident» yozuvi (berilgan ham, qaytgan ham): kimniki (sub manba), «Kimga / Kimdan» va izoh to'ldirilmasdan saqlanmaydi —
+ * izohsiz yozuvni keyin kassa jurnali bilan solishtirib bo'lmaydi (2026-12). Kassa importi ham shu qoidada.
+ */
+async function dividendMissing(d: { type: string; category: string; subCategory?: string | null; counterparty?: string | null; note?: string | null }): Promise<string | null> {
+  if (!d.subCategory) {
+    const miss = await subCategoryMissing(d.category);
+    if (miss) return miss;
+  }
+  const text = dividendTextMissing(d);
+  return text && `«${d.category}»: ${text}`;
 }
 
 /** Mijoz qarziga yoziladigan yozuv: mijoz bor va ichki «Sklad» emas; yetkazuvchi bilan birga bo'lmaydi. Kontragent bo'sh bo'lsa — mijoz nomi. */
@@ -221,7 +242,8 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
   // qoida, `lib/counterparty-link.ts`): kirim mijoz qarzidan ayiriladi, chiqim yetkazuvchi haqidan (Otabek, 2026-11-17)
   if (!cust.customerId && !d.supplierId && !staff.name && !receiptId && !loanId && !projectId && cust.counterparty) {
     const cat = await db.cashCategory.findFirst({ where: { name: d.category }, select: { pnlLine: true } });
-    const a = autoLink(await loadPartyIndex(), { type: d.type, counterparty: cust.counterparty, category: d.category, refund: cat?.pnlLine === "CUSTOMER_REFUND" });
+    // Divident — egasining puli: ismi mijoz yoki yetkazuvchinikiga o'xshasa ham qarzga bog'lanmaydi
+    const a = cat?.pnlLine === "DIVIDEND" ? null : autoLink(await loadPartyIndex(), { type: d.type, counterparty: cust.counterparty, category: d.category, refund: cat?.pnlLine === "CUSTOMER_REFUND" });
     if (a?.customerId) cust.customerId = a.customerId;
     else if (a?.supplierId) d.supplierId = a.supplierId;
   }
@@ -235,6 +257,10 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
   if ("error" in links) return { error: links.error };
   if (d.requireSub && !links.data.subCategory) {
     const miss = await subCategoryMissing(d.category);
+    if (miss) return { error: miss };
+  }
+  if (links.dividend) {
+    const miss = await dividendMissing({ type: d.type, category: links.data.category ?? d.category, subCategory: links.data.subCategory, counterparty: d.counterparty, note: d.note });
     if (miss) return { error: miss };
   }
   const noCust = d.supplierId || staff.name || receiptId ? null : salesCustomerMissing({ type: d.type, category: links.data.category ?? d.category, customerId: cust.customerId, unknown: customerUnknown, note: d.note });
@@ -488,6 +514,10 @@ export async function updateCashEntry(id: string, d: CashEntryEdit, userId: stri
   if (cust.customerId && t.refType && !CALENDAR_REFS.has(t.refType)) return { error: "Hujjatga bog'langan yozuv mijoz qarziga yozilmaydi" };
   // Bir pul ikki qarzda turmasin: kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi
   if (cust.customerId && (link.loanId || link.projectId)) return { error: "Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi — «Mijoz qarziga» maydonini tozalang" };
+  if (links.dividend) {
+    const miss = await dividendMissing({ type, category: links.data.category ?? d.category, subCategory: links.data.subCategory, counterparty: cust.counterparty, note: d.note });
+    if (miss) return { error: miss };
+  }
   // Mashina: manba / tur transport chiqimidan boshqaga o'zgarsa — o'zi olinadi (eski mashina noto'g'ri qatorda qolmasin)
   const newCat = links.data.category ?? d.category;
   // Avval ham mijozsiz «Savdo» bo'lgan yozuvning boshqa maydonini tuzatish mumkin; yangi mijozsiz «Savdo» paydo bo'lmasin

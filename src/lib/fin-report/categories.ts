@@ -81,11 +81,21 @@ export function toTree(nodes: CatNode[], opts: { type?: CashTxType; activeOnly?:
     .map((n) => ({ ...n, children: nodes.filter((c) => c.parentId === n.id && ok(c)) }));
 }
 
-/** Kirim-Chiqim formasi uchun ixcham variantlar (klientga yuboriladi). */
-export type CategoryOption = { name: string; needs: CashCategoryNeeds | null; loanPart: LoanPart | null; subs: string[] };
+/**
+ * Manba shu turdagi yozuvni qabul qiladimi. «Divident» — chiqim manbasi, lekin kirim ham yoziladi: egasi qaytargan pul
+ * shu manbaning o'ziga tushib, berilgan summani kamaytiradi (alohida «qaytdi» manbasi yo'q, daromadga qo'shilmaydi).
+ */
+export const acceptsType = (top: Pick<CatNode, "type" | "pnlLine">, type: "INCOME" | "EXPENSE") =>
+  top.type === type || (type === "INCOME" && top.pnlLine === "DIVIDEND");
+
+/** Kirim-Chiqim formasi uchun ixcham variantlar (klientga yuboriladi). `dividend` — «Kimga» va izoh majburiy (`lib/cash-entry.ts`). */
+export type CategoryOption = { name: string; needs: CashCategoryNeeds | null; loanPart: LoanPart | null; subs: string[]; dividend?: boolean };
 
 export async function categoryOptions(type: "INCOME" | "EXPENSE"): Promise<CategoryOption[]> {
-  return toTree(await loadCategories(), { type, activeOnly: true }).map((t) => ({ name: t.name, needs: t.needs, loanPart: t.loanPart, subs: t.children.map((c) => c.name) }));
+  const nodes = await loadCategories();
+  const own = toTree(nodes, { type, activeOnly: true });
+  const extra = type === "INCOME" ? toTree(nodes, { type: "EXPENSE", activeOnly: true }).filter((t) => acceptsType(t, type)) : [];
+  return [...own, ...extra].map((t) => ({ name: t.name, needs: t.needs, loanPart: t.loanPart, subs: t.children.map((c) => c.name), ...(t.pnlLine === "DIVIDEND" ? { dividend: true } : {}) }));
 }
 
 /** Nom boshqa kategoriya nomi yoki alias'i bilan to'qnashmasin — aks holda yozuv qaysi biriga tushishi noaniq. */
