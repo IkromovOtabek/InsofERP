@@ -6,6 +6,7 @@ import { dateTime } from "@/lib/format";
 import { publicOrigin } from "@/lib/public-url";
 import { fmsInviteToken, syncFmsIfStale } from "@/lib/fms";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { AccountActions, DeviceVehicle, InviteLink } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -94,7 +95,7 @@ export default async function GpsFmsPage() {
               const m = ageMin(d.fixAt);
               return (
                 <Tr key={d.imei}>
-                  <Td><div className="font-medium">{d.name}</div>{d.plate && d.plate !== d.name && <div className="text-xs text-slate-500">{d.plate}</div>}</Td>
+                  <Td><div className="font-medium">{d.name}</div>{d.plate && d.plate !== d.name && <div className="text-xs text-slate-500"><PlateNo plate={d.plate} /></div>}</Td>
                   <Td className="tabular text-xs text-slate-500">{d.imei}</Td>
                   <Td><DeviceVehicle imei={d.imei} vehicleId={d.vehicleId} vehicles={vehicles} canEdit={canEdit} /></Td>
                   <Td right className="tabular">{d.speedKmh != null ? `${d.speedKmh} km/s` : "—"}</Td>

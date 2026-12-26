@@ -7,6 +7,7 @@ import { canDo } from "@/lib/permissions";
 import { ACTIVE_TRIP, dayRange, delayLevel, driverEmployees, expiryLevel, logisticsSettings, tripDelayMin } from "@/lib/logistics";
 import { date, qty, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { TripLink } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
 
@@ -75,7 +76,7 @@ export default async function DriversPage() {
                   {canLogin && <Td className="text-sm"><LoginCell id={d.id} active={d.isActive} u={d.userId ? userBy.get(d.userId) : undefined} /></Td>}
                   <Td className="text-sm">{d.licenseNo ? <>{d.licenseCategory ?? ""} <span className="text-xs text-slate-500">{d.licenseNo}</span></> : <span className="text-xs text-amber-700">kiritilmagan</span>}
                     {d.licenseExpiry && <div className={`text-xs ${lic === "crit" ? "font-medium text-red-700" : lic === "warn" ? "font-medium text-amber-700" : "text-slate-500"}`}>{date(d.licenseExpiry)} gacha</div>}</Td>
-                  <Td className="text-sm tabular">{d.vehicleId ? <Link href={`/logistika/transport/${d.vehicleId}`} className="hover:underline">{plate.get(d.vehicleId)}</Link> : <span className="text-slate-400">—</span>}</Td>
+                  <Td className="text-sm tabular">{d.vehicleId ? <Link href={`/logistika/transport/${d.vehicleId}`} className="hover:underline"><PlateNo plate={plate.get(d.vehicleId)} /></Link> : <span className="text-slate-400">—</span>}</Td>
                   <Td className="text-sm">{d.workSchedule ?? <span className="text-slate-400">—</span>}</Td>
                   <Td right className="tabular">{todayN}</Td>
                   <Td right className="tabular">{month.length}</Td>

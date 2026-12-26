@@ -6,6 +6,7 @@ import { unpricedWhere } from "@/lib/driver-trip-pay";
 import { driverLedger, fuelBalances } from "@/lib/driver-ledger";
 import { date, dateTime, fmtNum, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, InfoButton, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 
 const more = (href: string, text: string) => (
   <Link href={href} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">{text} <ArrowRight size={14} /></Link>
@@ -79,7 +80,7 @@ export async function DispatcherHome() {
             <tbody>
               {issues.map((i) => (
                 <Tr key={i.id}>
-                  <Td><Link href={`/logistika/transport/${i.trip.vehicle.id}`} className="font-medium tabular hover:underline">{i.trip.vehicle.plate}</Link></Td>
+                  <Td><Link href={`/logistika/transport/${i.trip.vehicle.id}`} className="font-medium tabular hover:underline"><PlateNo plate={i.trip.vehicle.plate} /></Link></Td>
                   <Td className="text-sm"><Badge color="red">{ISSUE_KIND[i.kind]}</Badge>{i.note && <div className="mt-0.5 text-xs text-slate-600">{i.note}</div>}</Td>
                   <Td className="text-sm">{i.trip.driver.fullName} · <Link href={`/trips/${i.trip.id}`} prefetch={false} className="tabular hover:underline">reys {dateTime(tripAt(i.trip))}</Link></Td>
                   <Td className="text-sm tabular">{dateTime(i.createdAt)}</Td>
@@ -103,7 +104,7 @@ export async function DispatcherHome() {
           <div className="mt-3 flex flex-wrap gap-2">
             {fuel.map((b) => (
               <Link key={b.vehicleId} href={`/logistika/tabel?bolim=hisob&transport=${b.vehicleId}`} className="hover:opacity-80" title="Mashina hisob varag'i">
-                <Badge color={b.closing < 0 ? "red" : "slate"} dot={false}><span className="tabular">{b.plate} · {fmtNum(b.closing, 1)} {b.unit}</span></Badge>
+                <Badge color={b.closing < 0 ? "red" : "slate"} dot={false}><span className="tabular"><PlateNo plate={b.plate} /> · {fmtNum(b.closing, 1)} {b.unit}</span></Badge>
               </Link>
             ))}
           </div>
@@ -139,7 +140,7 @@ export async function DispatcherHome() {
                 <tbody>
                   {service.map((x) => (
                     <Tr key={x.serviceId}>
-                      <Td><Link href={`/logistika/transport/${x.vehicleId}`} className="font-medium tabular hover:underline">{x.plate}</Link></Td>
+                      <Td><Link href={`/logistika/transport/${x.vehicleId}`} className="font-medium tabular hover:underline"><PlateNo plate={x.plate} /></Link></Td>
                       <Td className="text-sm">{x.text}</Td>
                       <Td>
                         <Badge color={x.level === "crit" ? "red" : "amber"}>{x.level === "crit" ? "O'tgan" : "Yaqin"}</Badge>{" "}

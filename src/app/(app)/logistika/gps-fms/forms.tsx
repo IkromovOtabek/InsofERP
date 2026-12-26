@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Copy, RefreshCw, Send, Unlink } from "lucide-react";
 import { Button, Select } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import type { ActionState } from "@/lib/action";
 import { disconnectFmsAccount, linkFmsDevice, renewFmsInvite, syncFmsNow } from "./actions";
 
@@ -69,7 +70,7 @@ export function AccountActions({ id, canEdit }: { id: string; canEdit: boolean }
 /** Qurilma → transport tanlovi. */
 export function DeviceVehicle({ imei, vehicleId, vehicles, canEdit }: { imei: string; vehicleId: string | null; vehicles: { id: string; plate: string }[]; canEdit: boolean }) {
   const { pending, msg, run } = useAct();
-  if (!canEdit) return <span>{vehicles.find((v) => v.id === vehicleId)?.plate ?? "—"}</span>;
+  if (!canEdit) return <span><PlateNo plate={vehicles.find((v) => v.id === vehicleId)?.plate ?? "—"} /></span>;
   return (
     <div className="flex items-center gap-2">
       <Select className="h-9 w-44" defaultValue={vehicleId ?? ""} disabled={pending} onChange={(e) => run(() => linkFmsDevice(imei, e.target.value))}>

@@ -5,6 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { ISSUE_KIND, tripPhase } from "@/lib/logistics";
 import { dateTime, qty, tripAt } from "@/lib/format";
 import { Badge, Card, Empty, InfoButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { PhaseBadge, periodRange, RangeForm } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
 
@@ -73,7 +74,7 @@ export default async function DeliveriesPage({ searchParams }: { searchParams: P
                 <Tr key={t.id}>
                   <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(tripAt(t))}</Link></Td>
                   <Td className="text-sm">{t.order.customer.name}</Td>
-                  <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
+                  <Td className="text-sm"><span className="tabular"><PlateNo plate={t.vehicle.plate} /></span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td right className="tabular">{qty(t.qtyM3)}</Td>
                   <Td right className={`tabular ${short ? "font-medium text-amber-700" : ""}`}>{t.acceptedQty != null ? qty(t.acceptedQty) : <span className="text-slate-400">{qty(t.qtyM3)}</span>}</Td>
                   <Td right className="tabular">{t.returnedQty ? qty(t.returnedQty) : "—"}</Td>

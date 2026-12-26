@@ -8,6 +8,7 @@ import { unitLabel, soleUnit } from "@/lib/unit";
 import { tripLine } from "@/lib/trips";
 import { VEHICLE_TYPE, capText } from "@/lib/logistics";
 import { QrScreen, QrField as Field, QrFooter, qrCard as card, qrMuted as muted, qrCaption, telHref } from "@/components/qr-screen";
+import { PlateNo } from "@/components/ui/plate";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -16,30 +17,9 @@ function maskName(name: string): string {
   return name.split(/\s+/).filter(Boolean).map((w, i) => (i === 0 ? `${w.slice(0, Math.min(4, Math.max(1, w.length - 2)))}***` : `${w[0]}***`)).join(" ");
 }
 
-/** "01A123BC" → 01 | A 123 BC, "01123ABC" → 01 | 123 ABC (yuridik shaxs). Boshqa ko'rinishda — null, raqam oddiy matn bo'ladi. */
-function plateParts(plate: string): { region: string; rest: string } | null {
-  const m = plate.replace(/\s+/g, "").toUpperCase().match(/^(\d{2})([A-Z]\d{3}[A-Z]{2}|\d{3}[A-Z]{3})$/);
-  if (!m) return null;
-  return { region: m[1], rest: m[2].replace(/^([A-Z])(\d{3})([A-Z]{2})$/, "$1 $2 $3").replace(/^(\d{3})([A-Z]{3})$/, "$1 $2") };
-}
-
 const minutes = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
 const durText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} soat ${m % 60} daqiqa` : `${m} daqiqa`);
 const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60000);
-
-function Plate({ plate }: { plate: string }) {
-  const p = plateParts(plate);
-  if (!p) return <span className="rounded-lg border-[2.5px] border-[#0f172b] px-2.5 py-1 text-[20px] font-extrabold tracking-[.06em]">{plate}</span>;
-  return (
-    <span className="flex items-stretch overflow-hidden rounded-lg border-[2.5px] border-[#0f172b] bg-[#ffffff] text-[22px] font-extrabold tracking-[.06em]">
-      <span className="border-r-[2.5px] border-[#0f172b] px-[9px] py-1">{p.region}</span>
-      <span className="px-2.5 py-1 whitespace-nowrap">{p.rest}</span>
-      <span className="flex flex-col items-center justify-center gap-0.5 px-[7px] text-[9px] tracking-[.04em]">
-        <span aria-hidden className="flex h-2.5 w-4 flex-col"><span className="flex-1 bg-[#1eb5e8]" /><span className="flex-1 bg-[#ffffff]" /><span className="flex-1 bg-[#1eb53a]" /></span>UZ
-      </span>
-    </span>
-  );
-}
 
 /** Mikser belgisi — amber plitkada yuk mashinasi */
 function TruckTile({ big = false, className = "" }: { big?: boolean; className?: string }) {
@@ -143,7 +123,7 @@ export default async function VerifyPage({ params, searchParams }: { params: Pro
                 <div className="flex items-center justify-between gap-2.5">{numberBlock}{pill("Bekor", "bg-[#fef2f2] text-[#c10007] shadow-[inset_0_0_0_1.5px_#ffc9c9]")}</div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-3.5 opacity-80">
                   <Field label="Mijoz" value={customer} /><Field label="Sana" value={day} />
-                  <Field label="Mahsulot" value={productName} /><Field label="Mashina" value={t.vehicle.plate} />
+                  <Field label="Mahsulot" value={productName} /><Field label="Mashina" value={<PlateNo plate={t.vehicle.plate} size="md" />} />
                 </div>
               </section>
               <section className={`vf-up vf-d4 flex items-start gap-3 ${card}`}>
@@ -183,7 +163,7 @@ export default async function VerifyPage({ params, searchParams }: { params: Pro
               </section>
               <section className={`vf-up vf-d4 grid grid-cols-2 gap-x-3 gap-y-3.5 ${card}`}>
                 <Field label="Mijoz" value={customer} /><Field label="Sana" value={day} />
-                <Field label="Mashina" value={t.vehicle.plate} /><Field label="Obyekt" value={site} />
+                <Field label="Mashina" value={<PlateNo plate={t.vehicle.plate} size="md" />} /><Field label="Obyekt" value={site} />
               </section>
             </>
           )}
@@ -217,7 +197,7 @@ export default async function VerifyPage({ params, searchParams }: { params: Pro
               </section>
               <section className={`vf-up vf-d4 flex flex-col gap-3.5 ${card}`}>
                 <span className={qrCaption}>MASHINA</span>
-                <div className="flex flex-wrap items-center gap-3.5"><Plate plate={t.vehicle.plate} />{vehicleKind && <span className="text-[13px] text-[#5f7088]">{vehicleKind}</span>}</div>
+                <div className="flex flex-wrap items-center gap-3.5"><PlateNo plate={t.vehicle.plate} size="lg" />{vehicleKind && <span className="text-[13px] text-[#5f7088]">{vehicleKind}</span>}</div>
                 <div className="grid grid-cols-2 gap-3"><Field label="Mijoz" value={customer} /><Field label="Sana" value={day} /></div>
               </section>
               <section className="vf-up vf-d5 flex items-start gap-3 rounded-[18px] bg-[#ecfdf5] px-[18px] py-4">
@@ -263,7 +243,7 @@ export default async function VerifyPage({ params, searchParams }: { params: Pro
                 </div>
               </section>
               <section className={`vf-up vf-d5 grid grid-cols-2 gap-x-3 gap-y-3.5 ${card}`}>
-                <Field label="Mashina" value={t.vehicle.plate} />
+                <Field label="Mashina" value={<PlateNo plate={t.vehicle.plate} size="md" />} />
                 {tripMin != null ? <Field label="Yo'lda" value={durText(tripMin)} /> : <Field label="Sana" value={day} />}
                 <Field label="Mijoz" value={customer} />
                 {(batch || t.bru) ? <Field label={batch ? "Zames №" : "BRU"} value={batch?.batchNo ?? t.bru ?? "—"} /> : <Field label="Obyekt" value={site} />}

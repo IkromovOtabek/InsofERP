@@ -3,6 +3,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { monitorRows } from "@/lib/logistics-monitor";
 import { minutesLabel } from "@/lib/logistics";
 import { Badge, Card, CardHeader, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { LiveDrivers } from "../../trips/live-drivers";
 import { DelayText, PhaseBadge, TripLink } from "../ui";
 import { db } from "@/lib/db";
@@ -38,7 +39,7 @@ export default async function MonitoringPage() {
             {rows.map((t) => (
               <Tr key={t.id}>
                 <Td><TripLink id={t.id} at={t.at} /><div className="max-w-[12rem] truncate text-xs text-slate-500">{t.customer}</div></Td>
-                <Td><div className="tabular">{t.plate}</div><div className="text-xs text-slate-500">{t.driver}</div></Td>
+                <Td><div className="tabular"><PlateNo plate={t.plate} /></div><div className="text-xs text-slate-500">{t.driver}</div></Td>
                 <Td><PhaseBadge phase={t.phase} /></Td>
                 <Td className="tabular text-sm">{hm(t.departedAt ?? t.loadedAt)}</Td>
                 <Td right className="tabular">{t.km ? `${t.km.toFixed(1)} km` : "—"}</Td>

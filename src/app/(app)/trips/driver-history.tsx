@@ -8,6 +8,7 @@ import { CustomerName } from "@/components/customer-name";
 import { licenseDaysLeft } from "@/lib/kadr";
 import { date, dateTime, qty } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { TripStatusBadge } from "./status";
 import { ecoEnabled } from "@/lib/eco/client";
 import { ecoLabel } from "@/lib/eco/labels";
@@ -74,7 +75,7 @@ export async function DriverList() {
                   )}
                 </Td>
                 <Td>{d.phone ?? "—"}</Td>
-                <Td>{d.vehicle ? <span className="inline-flex items-center gap-1"><Truck size={13} className="text-slate-400" /> {d.vehicle.plate}{d.vehicle.capacityM3 ? ` · ${qty(d.vehicle.capacityM3)} m³` : ""}</span> : <span className="text-slate-400">—</span>}</Td>
+                <Td>{d.vehicle ? <span className="inline-flex items-center gap-1"><Truck size={13} className="text-slate-400" /> <PlateNo plate={d.vehicle.plate} />{d.vehicle.capacityM3 ? ` · ${qty(d.vehicle.capacityM3)} m³` : ""}</span> : <span className="text-slate-400">—</span>}</Td>
                 <Td right>{t.all}</Td>
                 <Td right>{t.delivered}{t.cancelled > 0 && <span className="ml-1 text-xs text-red-600">({t.cancelled} bekor)</span>}</Td>
                 <Td right>{t.m3 ? qty(t.m3) : "—"}</Td>
@@ -112,7 +113,7 @@ export async function DriverTrips({ driverId }: { driverId: string }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
         <StatCard label="Haydovchi" value={<span className="text-base">{driver.fullName}</span>} hint={driver.phone ?? driver.position} icon={Phone} href={driverHref} />
-        <StatCard label="Texnikasi" value={<span className="text-base">{driver.vehicle?.plate ?? "—"}</span>} hint={driver.vehicle?.capacityM3 ? `${qty(driver.vehicle.capacityM3)} m³` : "biriktirilmagan"} icon={Truck} href={vehicleHref} />
+        <StatCard label="Texnikasi" value={<span className="text-base">{driver.vehicle?.plate ? <PlateNo plate={driver.vehicle.plate} /> : "—"}</span>} hint={driver.vehicle?.capacityM3 ? `${qty(driver.vehicle.capacityM3)} m³` : "biriktirilmagan"} icon={Truck} href={vehicleHref} />
         <StatCard label="Jami reys" value={trips.length} hint={`${delivered.length} yetkazilgan · ${trips.filter((t) => t.status === "CANCELLED").length} bekor`} icon={Route} href="#nakladnoylar" />
         <StatCard
           label="Guvohnoma"
@@ -138,7 +139,7 @@ export async function DriverTrips({ driverId }: { driverId: string }) {
               <Tr key={t.id}>
                 <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(t.createdAt)}</Link></Td>
                 <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td>
-                <Td>{t.vehicle.plate}</Td>
+                <Td><PlateNo plate={t.vehicle.plate} /></Td>
                 <Td right>{qty(t.qtyM3)}</Td>
                 <Td><TripStatusBadge status={t.status} /></Td>
                 <Td>{t.deliveredAt ? <>{dateTime(t.deliveredAt)}{t.receiverName && <div className="text-xs text-slate-500">{t.receiverName}</div>}</> : <span className="text-slate-400">—</span>}</Td>

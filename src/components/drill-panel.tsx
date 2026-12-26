@@ -4,6 +4,7 @@ import type { Drill } from "@/lib/drill";
 import { date, fmtNum } from "@/lib/format";
 import { BackLink, Table, Td, Th, Tr } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { PlateText } from "@/components/ui/plate";
 
 /** Bosiladigan son ko'rinishi (nuqtali tagchiziq) — raqam manbasiga olib boradigan havolalar uchun.
  *  `drill-link` — belgi: shu yo'l bilan ochilgan menyu sahifasida ham «Ortga» chiqadi (`ui/back-link.tsx`). */
@@ -26,7 +27,7 @@ export function DrillPanel({ drill, closeHref, partHref }: { drill: Drill; close
             {/* Ortga — oldingi qadam: ichki qatordan ota qatorga, birinchi qadamda hisobotga (tarix bo'lmasa — yopiladi) */}
             <BackLink href={closeHref} scroll={false} className="mb-3" />
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400"><Search size={13} /> Raqam manbasi · {drill.period}</div>
-            <h2 className="mt-1 text-[17px] font-bold leading-snug text-slate-900">{drill.title}</h2>
+            <h2 className="mt-1 text-[17px] font-bold leading-snug text-slate-900"><PlateText text={drill.title} size="md" /></h2>
             <div className={cn("mt-1 text-2xl font-semibold tabular", drill.value < 0 ? "text-red-600" : "text-slate-900")}>{fmt(drill.value)}{(!drill.isQty || drill.unit) && <span className="ml-1 text-base font-normal text-slate-400">{drill.isQty ? drill.unit : "so'm"}</span>}</div>
           </div>
           <Link href={closeHref} scroll={false} aria-label="Yopish" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X size={20} /></Link>
@@ -70,8 +71,8 @@ export function DrillPanel({ drill, closeHref, partHref }: { drill: Drill; close
                     <Tr key={k}>
                       <Td className="hidden whitespace-nowrap text-slate-500 sm:table-cell">{it.when ?? (it.date ? date(it.date) : "—")}</Td>
                       <Td>
-                        {it.href ? <Link href={it.href} className="drill-link font-medium text-slate-900 hover:underline">{it.title}</Link> : <span className="font-medium text-slate-900">{it.title}</span>}
-                        <div className="text-[12px] text-slate-500">{it.date && <span className="sm:hidden">{it.when ?? date(it.date)}{it.sub ? " · " : ""}</span>}{it.sub}</div>
+                        {it.href ? <Link href={it.href} className="drill-link font-medium text-slate-900 hover:underline"><PlateText text={it.title} /></Link> : <span className="font-medium text-slate-900"><PlateText text={it.title} /></span>}
+                        <div className="text-[12px] text-slate-500">{it.date && <span className="sm:hidden">{it.when ?? date(it.date)}{it.sub ? " · " : ""}</span>}<PlateText text={it.sub} /></div>
                       </Td>
                       <Td right className={cn("whitespace-nowrap font-semibold", it.amount < 0 && "text-red-600")}>{fmt(it.amount)}</Td>
                     </Tr>

@@ -15,6 +15,7 @@ import { recipientList } from "@/lib/stock-recipients";
 import { cardHrefOf } from "@/lib/recipient-card";
 import { stockPeriod, StockPeriodBar } from "@/components/stock-period";
 import { Badge, Button, Callout, Card, CardHeader, Input, LinkButton, PageHeader, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, StatCard, type SheetTone } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { cn } from "@/lib/utils";
 import { RasxodFilters } from "./rasxod-filters";
@@ -293,8 +294,8 @@ function TargetCard({ g }: { g: RasxodTarget }) {
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
           {href
-            ? <Link href={href} prefetch={false} className="block truncate font-medium text-slate-900 hover:underline" title="Oluvchi kartasini ochish">{g.name}</Link>
-            : <span className={cn("block truncate font-medium", g.kind === "prod" ? "text-blue-800" : "text-slate-900")}>{g.name}</span>}
+            ? <Link href={href} prefetch={false} className="block truncate font-medium text-slate-900 hover:underline" title="Oluvchi kartasini ochish"><PlateText text={g.name} /></Link>
+            : <span className={cn("block truncate font-medium", g.kind === "prod" ? "text-blue-800" : "text-slate-900")}><PlateText text={g.name} /></span>}
           <span className="block text-xs text-slate-500">{`${fmtNum(g.items.length)} xil mahsulot · ${fmtNum(g.rows)} qator`}</span>
         </div>
         {K && <Badge color={K.color}>{K.label}</Badge>}
@@ -334,11 +335,11 @@ function fixQuestion(list: RasxodRow[]): string {
 function KimgaName({ r }: { r: RasxodRow }) {
   const href = cardHrefOf(r.toKey);
   const cls = r.kind === "storno" ? "font-medium text-red-700" : undefined;
-  if (!href) return <span title={r.note ?? undefined} className={cls}>{r.to}</span>;
+  if (!href) return <span title={r.note ?? undefined} className={cls}><PlateText text={r.to} /></span>;
   return (
     <Link href={href} prefetch={false} title={r.note ? `${r.note} · kartasini ochish` : "Oluvchi kartasini ochish"}
       className={cn("underline decoration-slate-300 underline-offset-2 hover:text-slate-900 hover:decoration-slate-600", cls)}>
-      {r.to}
+      <PlateText text={r.to} />
     </Link>
   );
 }

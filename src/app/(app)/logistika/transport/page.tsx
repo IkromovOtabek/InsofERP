@@ -9,6 +9,7 @@ import { date, moneyShort, tripAt } from "@/lib/format";
 import { fleetPeriod, fmtLoad } from "@/lib/vehicle-report";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { Badge, Card, Empty, InfoButton, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { VehicleStatusForm } from "../../drivers/vehicle-status-form";
 import { TripLink, VehicleLiveBadge } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
@@ -109,7 +110,7 @@ export default async function TransportPage({ searchParams }: { searchParams: Pr
               return (
                 <Tr key={v.id} className={v.isActive ? "" : "opacity-60"}>
                   <Td>
-                    <Link href={withQs(`/logistika/transport/${v.id}`)} className="font-medium tabular hover:underline">{v.plate}</Link>
+                    <Link href={withQs(`/logistika/transport/${v.id}`)} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link>
                     <div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand}${v.model ? ` ${v.model}` : ""}` : ""}{v.fuelType ? ` · ${FUEL_TYPE[v.fuelType]}` : ""}</div>
                   </Td>
                   <Td><VehicleLiveBadge live={live} note={v.statusNote} />{current && <div className="text-xs text-slate-500">reys <TripLink id={current.id} at={tripAt(current)} plain={tripsClosed} /></div>}

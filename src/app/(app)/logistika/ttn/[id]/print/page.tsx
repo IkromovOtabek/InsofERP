@@ -8,6 +8,7 @@ import { waybillPublicPath } from "@/lib/waybill-qr";
 import { dateRu, fmtNum } from "@/lib/format";
 import { PrintButton } from "@/components/print-button";
 import { BackLink } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 
 const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
 
@@ -42,7 +43,7 @@ export default async function TtnPrint({ params }: { params: Promise<{ id: strin
             <span className="text-[18px] font-bold">Transport yuk xati № {w.no}</span>
           </div>
           {head.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[7rem_1fr] gap-2"><span className="font-bold">{k}</span><span className="border-b border-black/40 font-semibold">{v}</span></div>
+            <div key={k} className="grid grid-cols-[7rem_1fr] gap-2"><span className="font-bold">{k}</span><span className="border-b border-black/40 font-semibold">{k === "Avtomashina:" ? <PlateNo plate={v} /> : v}</span></div>
           ))}
         </div>
         <div className="w-[100px] shrink-0 text-center">

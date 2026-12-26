@@ -5,6 +5,7 @@ import { logisticsSheetReport, type SheetSum, type SheetTiming } from "@/lib/log
 import { fmtNum, isoDate, moneyShort, qty } from "@/lib/format";
 import { minutesLabel, VEHICLE_TYPE } from "@/lib/logistics";
 import { Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { periodRange, RangeForm } from "../ui";
 import { ExcelButton } from "../excel-button";
 import { SectionTabs } from "@/components/section-tabs";
@@ -120,7 +121,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <Card padded={false} className="mb-5">
         <div className="px-5 pt-5"><CardHeader title="Transport bo'yicha" description={idle > 0 ? `Yana ${idle} ta transportda bu davrda yozuv yo'q` : undefined} info={`Ish kuni — mashina kamida bitta qatorga ega bo'lgan kunlar (davrda ${rep.workDays} ish kuni). Band vaqt — tizimdagi reyslarda yuklashdan qaytguncha, qavsda smenaga nisbatan foizi. «Mashina yo'q» — varaqda mashinasi tanlanmagan qatorlar va mashinasiz kassa chiqimi.`} icon={Truck} /></div>
         <Grid first="Transport" rows={cars} cols={carCols} total={t} empty="Bu davrda yozuv yo'q"
-          name={(v) => <>{v.id ? <Link href={`/logistika/transport/${v.id}`} prefetch={false} className="font-medium tabular hover:underline">{v.plate}</Link> : <span className="font-medium">{v.plate}</span>}{v.type && <span className="ml-1 text-xs text-slate-500">{VEHICLE_TYPE[v.type]}</span>}</>} />
+          name={(v) => <>{v.id ? <Link href={`/logistika/transport/${v.id}`} prefetch={false} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link> : <span className="font-medium"><PlateNo plate={v.plate} /></span>}{v.type && <span className="ml-1 text-xs text-slate-500">{VEHICLE_TYPE[v.type]}</span>}</>} />
       </Card>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 [&>*]:min-w-0">

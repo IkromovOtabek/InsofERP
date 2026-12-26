@@ -5,6 +5,13 @@ import Link from "next/link";
 import { Pencil } from "lucide-react";
 import type { TechRow } from "@/lib/tech-sheet";
 import { setTechStateAction } from "./actions";
+import { PlateNo } from "@/components/ui/plate";
+
+/** «10 468 HCA Mikser» — boshidagi raqam belgi ko'rinishida; o'z ro'yxatidagi texnika nomi o'zgarmaydi. */
+function Name({ r }: { r: TechRow }) {
+  const m = r.src === "vehicle" ? /^(\d{2} (?:\d{3} [A-Z]{3}|[A-Z] \d{3} [A-Z]{2})) (.*)$/.exec(r.name) : null;
+  return m ? <><PlateNo plate={m[1]} /> {m[2]}</> : r.name;
+}
 
 /** Excel'dagi nosoz qator rangi. */
 const BROKEN_BG = "#FF6600";
@@ -23,7 +30,7 @@ export function SheetRow({ r, canEdit }: { r: TechRow; canEdit: boolean }) {
     <tr data-broken={r.broken || undefined} style={r.broken ? { backgroundColor: BROKEN_BG } : undefined}>
       <td className={`${cell} text-center`}>{r.no}</td>
       <td className={`${cell} text-center`}>{r.kindNo}</td>
-      <td className={`${cell} whitespace-nowrap`}>{href ? <Link href={href} prefetch={false} className="hover:underline">{r.name}</Link> : r.name}</td>
+      <td className={`${cell} whitespace-nowrap`}>{href ? <Link href={href} prefetch={false} className="hover:underline"><Name r={r} /></Link> : <Name r={r} />}</td>
       <td className={cell}>{r.driver}</td>
       <td className={`${cell} text-center`}>
         {canEdit ? (

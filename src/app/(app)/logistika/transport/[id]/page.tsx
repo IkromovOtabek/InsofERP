@@ -9,6 +9,7 @@ import { ACTIVE_TRIP, mainDriverOf, vehicleFormDrivers, expenseLabel, FUEL_TYPE,
 import { fuelConsumption } from "@/lib/logistics-costs";
 import { date, fmtNum, isoDate, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { vehicleReport } from "@/lib/vehicle-report";
 import { parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { VehicleActivity } from "./activity";
@@ -76,7 +77,7 @@ export default async function VehiclePage({ params, searchParams }: { params: Pr
 
   return (
     <div>
-      <PageHeader back={{ href: "/logistika/transport", label: "Transport" }} title={v.plate}
+      <PageHeader back={{ href: "/logistika/transport", label: "Transport" }} title={<PlateNo plate={v.plate} size="lg" />}
         subtitle={<>{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand} ${v.model ?? ""}` : ""}{v.year ? ` · ${v.year}` : ""} · <VehicleLiveBadge live={live} note={v.statusNote} />{current && <> · reys <TripLink id={current.id} at={tripAt(current)} plain={tripsClosed} /></>}</>} />
 
       {due.length > 0 && (

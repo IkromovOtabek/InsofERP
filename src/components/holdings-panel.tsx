@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, HardHat, Search, Truck, User, Users } from "lucide-react";
 import { Badge, InfoButton, Input } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { fmtNum } from "@/lib/format";
 import { unitShort } from "@/lib/unit";
 import { cn } from "@/lib/utils";
@@ -113,8 +114,8 @@ export function HoldingsPanel({ holdings, collapsible = false }: { holdings: Hol
                   <div key={h.key} className="rounded-lg border border-slate-200 p-3">
                     <div className="mb-1.5 flex items-start justify-between gap-2">
                       <Link href={h.href} className="min-w-0 font-medium text-slate-900 hover:underline">
-                        <span className="block truncate">{h.name}</span>
-                        {h.sub && <span className="block truncate text-xs font-normal text-slate-500">{h.sub}</span>}
+                        <span className="block truncate"><PlateText text={h.name} size="md" /></span>
+                        {h.sub && <span className="mt-1 block truncate text-xs font-normal text-slate-500"><PlateText text={h.sub} size="md" /></span>}
                       </Link>
                       <Badge color={K.color}>{K.label}</Badge>
                     </div>

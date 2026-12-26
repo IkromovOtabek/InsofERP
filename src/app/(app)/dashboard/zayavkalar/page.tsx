@@ -6,6 +6,7 @@ import { nazoratData, nazoratPeriod } from "@/lib/sklad-logistika";
 import { date, fmtNum, isoDate } from "@/lib/format";
 import type { LoadKind } from "@/lib/unit";
 import { Badge, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
 import { byLoad, HOLAT, isHolat, isLoadKind, lastDay, LOAD_CARD, LOAD_FILTER, loadHint, loadsText, sentHint, zayavkaHref, ZayavkaTable, type Holat } from "../mechanic-home";
@@ -79,7 +80,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
                   <Td className="whitespace-nowrap font-semibold tabular">{ttnHref ? <Link href={`/logistika/ttn/${w.id}`} prefetch={false} className="hover:underline">№{w.no}</Link> : `№${w.no}`}</Td>
                   <Td>{w.customer}{w.toStock && <> <Badge color="blue">Sklad</Badge></>}</Td>
                   <Td className="min-w-52">{w.cargo}</Td>
-                  <Td className="whitespace-nowrap tabular">{w.vehicle ?? "—"}</Td>
+                  <Td className="whitespace-nowrap tabular">{w.vehicle ? <PlateNo plate={w.vehicle} /> : "—"}</Td>
                   <Td>{w.driver ?? "—"}</Td>
                   <Td>{w.destination ?? "—"}</Td>
                 </Tr>

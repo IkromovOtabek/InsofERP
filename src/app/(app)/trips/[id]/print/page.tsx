@@ -6,6 +6,7 @@ import { qty, date, dateTime, money } from "@/lib/format";
 import { tripLine } from "@/lib/trips";
 import { PrintButton } from "@/components/print-button";
 import { BackLink } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { getCompany } from "@/lib/company";
 import { publicOrigin } from "@/lib/public-url";
 import { unitLabel } from "@/lib/unit";
@@ -121,7 +122,7 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
         sub={[`Olgan joyi: ${t.pickupAddress ?? company.address ?? "—"}`, [company.inn && `INN ${company.inn}`, company.phone].filter(Boolean).join(" · ")]} />
       <Party pos={L.receiver} title="Yuk oluvchi" name={<>{customer.name}{customer.inn && <span className="font-normal"> (INN {customer.inn})</span>}</>}
         sub={[[t.order.deliveryAddress, customer.phone].filter(Boolean).join(" · ") || "—"]} />
-      <Party pos={L.transport} title="Transport / haydovchi" name={<>{t.vehicle.plate}{t.vehicle.external && <span className="font-normal"> (ko&apos;chadan chaqirilgan)</span>}</>}
+      <Party pos={L.transport} title="Transport / haydovchi" name={<><PlateNo plate={t.vehicle.plate} />{t.vehicle.external && <span className="font-normal"> (ko&apos;chadan chaqirilgan)</span>}</>}
         sub={[[t.driver.fullName, t.vehicle.external && t.driver.phone].filter(Boolean).join(" · ")]} />
 
       <table className="border-collapse" style={at(L.items)}>

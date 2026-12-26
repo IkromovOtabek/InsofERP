@@ -13,6 +13,7 @@ import { licenseDaysLeft } from "@/lib/kadr";
 import { HR_DOCS, ORDER_KINDS, dismissBasis, nextOrderNo } from "@/lib/hr-docs";
 import { eco, ecoEnabled } from "@/lib/eco/client";
 import { Badge, Card, CardHeader, DL, Empty, LinkButton, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { EmployeeCardForm } from "../employee-form";
 import { AttachLoginForm, ChangeLoginForm, ChangeRoleForm, ResetPasswordForm, ToggleLoginButton } from "../login-forms";
 import { loginsWithoutCard } from "@/lib/kadr-employee";
@@ -159,7 +160,7 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
             ...(mileage ? [{ k: "Shu oyda yurgan", v: mileage.meters > 0
               ? <><span className="font-medium text-slate-900">{km(mileage.meters)}</span> <span className="text-slate-500">· {mileage.trips} reys</span></>
               : <span className="text-slate-400">GPS yozuvi yo&apos;q</span> }] : []),
-            ...(e.vehicle ? [{ k: "Texnikasi", v: <>{e.vehicle.plate}{e.vehicle.capacityM3 ? ` · ${qty(e.vehicle.capacityM3)} m³` : ""}</> }] : []),
+            ...(e.vehicle ? [{ k: "Texnikasi", v: <><PlateNo plate={e.vehicle.plate} />{e.vehicle.capacityM3 ? ` · ${qty(e.vehicle.capacityM3)} m³` : ""}</> }] : []),
             ...(e.licenseNo || e.licenseCategory ? [{ k: "Guvohnoma", v: `${e.licenseNo ?? "—"}${e.licenseCategory ? ` · ${e.licenseCategory}` : ""}` }] : []),
             ...(e.licenseExpiry ? [{ k: "Guvohnoma muddati", v: licenseDaysLeft(e.licenseExpiry) < 30 ? <span className="text-red-600">{date(e.licenseExpiry)}</span> : date(e.licenseExpiry) }] : []),
             { k: "Brigada boshlig'i", v: e._count.brigades },

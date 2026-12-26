@@ -10,6 +10,7 @@ import { dayUtc, monthDays, monthOf, monthTitle, shiftMonth, today } from "@/lib
 import { canPayNoCash, canPayroll, canSeeRuns, listRuns, payrollSettings } from "@/lib/hr/payroll";
 import { PAYROLL_KIND_LABEL, PAYROLL_STATUS_BADGE, PAYROLL_STATUS_LABEL } from "@/lib/hr/labels";
 import { Badge, Callout, Card, CardHeader, Empty, EmptyState, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { Fold } from "@/components/fold";
 import { CalculateForm, PieceRatesForm, SettingsForm } from "./forms";
 import { listDebts } from "@/lib/hr/employee-debt";
@@ -399,7 +400,7 @@ function DriverPayCard({ pay, title, href, given, month, payOpts, canUndo }: {
                 <Tr key={r.id || "jami"} className={isTotal ? "bg-slate-50 font-semibold" : undefined}>
                   <Td>{isTotal ? "Jami" : <>
                     <span className="font-medium">{r.name}</span>
-                    {(r.plate || r.outside) && <div className="text-xs text-slate-500">{r.outside ? "ro'yxatda yo'q · " : ""}{r.plate ?? ""}</div>}
+                    {(r.plate || r.outside) && <div className="text-xs text-slate-500">{r.outside ? "ro'yxatda yo'q · " : ""}<PlateNo plate={r.plate} /></div>}
                   </>}</Td>
                   <Td right className="tabular">{r.trips || <span className="text-slate-300">0</span>}</Td>
                   <Td right className="tabular">{r.manual || <span className="text-slate-300">0</span>}</Td>

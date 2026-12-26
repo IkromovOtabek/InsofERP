@@ -10,6 +10,7 @@ import { LOGIN_HINT } from "@/lib/self-account";
 import { delayLevel, ISSUE_KIND, logisticsSettings, minutesLabel, tripDelayMin, tripPhase } from "@/lib/logistics";
 import { dateTime, isoDate, qty, tripAt } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { DriverCardForm } from "../driver-card-form";
 import { DriverLoginForm } from "../driver-login-form";
 import { DelayText, PhaseBadge, TripLink } from "../../ui";
@@ -46,7 +47,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
   return (
     <div>
       <PageHeader back={{ href: "/logistika/haydovchilar", label: "Haydovchilar" }} title={d.fullName}
-        subtitle={<>{d.position}{d.phone ? ` · ${d.phone}` : ""}{d.vehicle ? <> · <Link href={`/logistika/transport/${d.vehicle.id}`} className="hover:underline">{d.vehicle.plate}</Link></> : ""}{!d.isActive && " · ishdan ketgan"}</>} />
+        subtitle={<>{d.position}{d.phone ? ` · ${d.phone}` : ""}{d.vehicle ? <> · <Link href={`/logistika/transport/${d.vehicle.id}`} className="hover:underline"><PlateNo plate={d.vehicle.plate} /></Link></> : ""}{!d.isActive && " · ishdan ketgan"}</>} />
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
         <StatCard label="Reyslar (oxirgi 60)" value={total.length} hint={`${done.length} yetkazilgan`} icon={Route} tone="brand" href="#reyslar" />
         <StatCard label="Yetkazilgan hajm" value={qty(done.reduce((a, t) => a + Number(t.qtyM3), 0))} icon={Package} tone="success" href="#reyslar" />
@@ -91,7 +92,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
                 <Tr key={t.id}>
                   <Td><TripLink id={t.id} at={tripAt(t)} plain={tripsClosed} /></Td>
                   <Td><div className="text-sm">{t.order.customer.name}</div><div className="max-w-xs truncate text-xs text-slate-500">{t.order.deliveryAddress}</div></Td>
-                  <Td className="text-sm tabular">{t.vehicle.plate}</Td>
+                  <Td className="text-sm tabular"><PlateNo plate={t.vehicle.plate} /></Td>
                   <Td right className="tabular">{qty(t.qtyM3)}</Td>
                   <Td><PhaseBadge phase={tripPhase(t)} /></Td>
                   <Td className="text-sm tabular">{t.order.deliveryTime ?? "—"}</Td>

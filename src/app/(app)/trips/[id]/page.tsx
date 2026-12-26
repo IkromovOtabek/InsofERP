@@ -11,6 +11,7 @@ import { fuelNormText, PAY_TYPE_LABEL, payTrips } from "@/lib/driver-trip-pay";
 import { PriceForm } from "../../logistika/tabel/tabel-forms";
 import { qty, date, dateTime, noSerial, opAt, tripAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, DL, LinkButton, PageHeader, StatCard } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { cancelTrip, revertLoad } from "../actions";
 import { cancelExpense, cancelFuel } from "../../logistika/actions";
 import { ConfirmButton } from "../../payments/confirm-button";
@@ -146,8 +147,8 @@ export default async function TripPage({ params, searchParams }: { params: Promi
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 [&>*]:min-w-0">
         <StatCard label="Hajm" value={tripUnit ? `${qty(t.qtyM3)} ${unitLabel(tripUnit)}` : qty(t.qtyM3)} hint={tripProduct} icon={Package} tone="brand" href={pathAllowed("/orders", s.role, s.perms) ? `/orders/${t.orderId}` : undefined} />
         {t.vehicle.external
-          ? <StatCard label={`${VEHICLE_TYPE[t.vehicle.type] ?? "Transport"} · ko'chadan`} value={<span className="tabular">{t.vehicle.plate}</span>} hint={[t.driver.fullName, t.driver.phone].filter(Boolean).join(" · ")} icon={Truck} />
-          : <StatCard label={VEHICLE_TYPE[t.vehicle.type] ?? "Transport"} value={<span className="tabular">{t.vehicle.plate}</span>} hint={t.driver.fullName} icon={Truck} href={pathAllowed("/logistika/transport", s.role, s.perms) ? `/logistika/transport/${t.vehicle.id}` : undefined} />}
+          ? <StatCard label={`${VEHICLE_TYPE[t.vehicle.type] ?? "Transport"} · ko'chadan`} value={<span className="tabular"><PlateNo plate={t.vehicle.plate} /></span>} hint={[t.driver.fullName, t.driver.phone].filter(Boolean).join(" · ")} icon={Truck} />
+          : <StatCard label={VEHICLE_TYPE[t.vehicle.type] ?? "Transport"} value={<span className="tabular"><PlateNo plate={t.vehicle.plate} /></span>} hint={t.driver.fullName} icon={Truck} href={pathAllowed("/logistika/transport", s.role, s.perms) ? `/logistika/transport/${t.vehicle.id}` : undefined} />}
         <StatCard label="Yakunlandi" value={<span className="text-base">{dt(t.deliveredAt)}</span>} hint={t.receiverName ? `qabul qildi: ${t.receiverName}` : undefined} icon={Clock} tone={t.deliveredAt ? "success" : "default"} />
       </div>
 

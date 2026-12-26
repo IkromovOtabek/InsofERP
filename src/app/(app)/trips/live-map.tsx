@@ -52,7 +52,8 @@ export function LiveMap({ trips, track, focus, onSelect }: { trips: MapTrip[]; t
       if (existing) { existing.setLatLng(pos).bindPopup(t.popup); continue; }
       const icon = L.divIcon({
         className: "",
-        html: `<div style="background:#0f172a;color:#fff;border-radius:9999px;padding:2px 7px;font:600 11px/1.6 ui-sans-serif,system-ui;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35)">${t.label}</div>`,
+        // Davlat raqami (`plateHtml`) o'z ramkasi bilan chiqadi; boshqa yozuv — qora yorliq
+        html: t.label.startsWith("<span") ? `<div style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))">${t.label}</div>` : `<div style="background:#0f172a;color:#fff;border-radius:9999px;padding:2px 7px;font:600 11px/1.6 ui-sans-serif,system-ui;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35)">${t.label}</div>`,
         iconSize: [0, 0],
         iconAnchor: [20, 10],
       });

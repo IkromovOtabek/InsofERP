@@ -10,6 +10,7 @@ import { eco, ecoEnabled, ecoUrl, normalizePhone, type EcoDriver, type EcoDelive
 import { ECO_STATUS } from "@/lib/eco/labels";
 import { qty, dateTime, noSerial } from "@/lib/format";
 import { BackLink, Badge, Callout, Card, CardHeader, Empty, InfoButton, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ApproveDriverButton, ImportDriverButton, LinkAllButton, LinkDriverButton, ResendTripsButton, SyncAllButton, SyncVehiclesButton } from "./buttons";
 import { VehicleStatusBadge, VehicleStatusForm } from "./vehicle-status-form";
 import { TripStatusBadge } from "../trips/status";
@@ -167,7 +168,7 @@ ECO_WEBHOOK_SECRET="…"`}</pre>
             <tbody>
               {vehicles.length === 0 && <Empty text="Texnika yo'q" />}
               {vehicles.map((v) => (
-                <Tr key={v.id}><Td className="font-medium">{v.plate}</Td><Td right>{v.capacityM3 ? `${qty(v.capacityM3)} m³` : "—"}</Td>
+                <Tr key={v.id}><Td className="font-medium"><PlateNo plate={v.plate} /></Td><Td right>{v.capacityM3 ? `${qty(v.capacityM3)} m³` : "—"}</Td>
                   {/* Ta'mir / bekor turish — egasi dashbordidagi Transport bloki shu holatdan o'qiydi */}
                   <Td>{canManage ? <VehicleStatusForm vehicleId={v.id} status={v.status} note={v.statusNote} /> : <VehicleStatusBadge status={v.status} note={v.statusNote} />}</Td>
                   <Td>{!enabled ? "—" : ecoPlates.has(v.plate) || v.ecoVehicleId ? <Badge color="green">Bor</Badge> : <Badge>Yo'q</Badge>}{v.ecoError && <div className="max-w-[12rem] text-xs text-red-600">{v.ecoError}</div>}</Td></Tr>

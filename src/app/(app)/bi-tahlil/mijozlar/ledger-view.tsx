@@ -12,6 +12,7 @@ import { categoryOptions } from "@/lib/fin-report/categories";
 import { DEBT_EPOCH, isDebtEpoch } from "@/lib/fin-report/debts";
 import { dateRu, dateShort, fmtJami, fmtNum, isoDate, moneyShort, time } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, Input, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { BackLink } from "@/components/ui/back-link";
 import { PrintButton } from "@/components/print-button";
 import { AktSverkaDoc } from "@/components/akt-sverka";
@@ -176,7 +177,7 @@ function SoldTable({ l, lines, canEntry }: { l: Ledger; lines: LedgerLine[]; can
               {hasDel && <Td right className="whitespace-nowrap">{items.map((i, k) => <div key={k}>{i.delivery ? fmtJami(i.delivery) : ""}</div>)}</Td>}
               {hasVat && <Td right className="whitespace-nowrap">{items.map((i, k) => <div key={k}>{i.vat ? fmtJami(i.vat) : ""}</div>)}</Td>}
               <Td right className="whitespace-nowrap font-semibold text-slate-900"><Money v={x.amount} /></Td>
-              {!sup && <Td className="min-w-40 text-[13px] text-slate-600">{[x.ttn && `TTN ${x.ttn}`, x.vehicle, x.address].filter(Boolean).join(" · ") || <span className="text-slate-300">—</span>}{x.note && <div className="text-[12px] text-slate-500">{x.note}</div>}</Td>}
+              {!sup && <Td className="min-w-40 text-[13px] text-slate-600">{x.ttn || x.vehicle || x.address ? <PlateText text={[x.ttn && `TTN ${x.ttn}`, x.vehicle, x.address].filter(Boolean).join(" · ")} /> : <span className="text-slate-300">—</span>}{x.note && <div className="text-[12px] text-slate-500">{x.note}</div>}</Td>}
               <Td className="whitespace-nowrap text-[13px] text-slate-600">{x.seller ?? x.by ?? ""}</Td>
               <Td className="whitespace-nowrap">
                 <div className="flex flex-col items-start gap-0.5">

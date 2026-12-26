@@ -4,6 +4,7 @@ import { memo } from "react";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { SheetTd, SheetTr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
 import { fmtJami, fmtNum, fmtTiyin } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -91,7 +92,7 @@ export const RealizationRow = memo(function RealizationRow({ r, can }: { r: Real
             : ttnNode
           : edit("ttn", "TTN", r.ttn ?? "", r.ttn)}
       </SheetTd>
-      <SheetTd className="whitespace-nowrap tabular">{edit("vehicle", "Mashina", r.vehicle ?? "", clip(r.vehicle, "max-w-24"), { list: "vehicles" })}</SheetTd>
+      <SheetTd className="whitespace-nowrap tabular">{edit("vehicle", "Mashina", r.vehicle ?? "", clip(r.vehicle, "max-w-32", r.vehicle ? <PlateNo plate={r.vehicle} /> : undefined), { list: "vehicles" })}</SheetTd>
       <SheetTd className="whitespace-nowrap">{edit("unit", "O'lchov", r.unitKey, r.unit, { kind: "unit" })}</SheetTd>
       <SheetTd right strong>{edit("qty", "Miqdor", String(r.qty), nq(r.qty), { kind: "number", right: true })}</SheetTd>
       <SheetTd right>{edit("price", "Narx", r.price ? String(r.price) : "", n0(r.price), { kind: "number", right: true })}</SheetTd>

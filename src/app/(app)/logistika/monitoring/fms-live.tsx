@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Satellite } from "lucide-react";
 import { Badge, Card, CardHeader } from "@/components/ui";
+import { PlateNo, plateHtml } from "@/components/ui/plate";
 import type { FmsLivePoint } from "@/lib/fms";
 import { LiveMap, type MapTrip } from "../../trips/live-map";
 
@@ -44,8 +45,8 @@ export function FmsLive({ silentMin }: { silentMin: number }) {
   const marks: MapTrip[] = useMemo(() => (points ?? []).map((p) => {
     const label = p.vehiclePlate ?? p.plate ?? p.name;
     return {
-      ref: p.imei, lat: p.lat, lng: p.lng, label: esc(label),
-      popup: `<b>${esc(label)}</b><br/>${esc(p.name)}<br/>Tezlik: ${p.speedKmh ?? "—"} km/s<br/>Signal: ${ago(ageMin(p.fixAt))}`,
+      ref: p.imei, lat: p.lat, lng: p.lng, label: plateHtml(label) ?? esc(label),
+      popup: `<b>${plateHtml(label) ?? esc(label)}</b><br/>${esc(p.name)}<br/>Tezlik: ${p.speedKmh ?? "—"} km/s<br/>Signal: ${ago(ageMin(p.fixAt))}`,
     };
   }), [points]);
 
@@ -65,7 +66,7 @@ export function FmsLive({ silentMin }: { silentMin: number }) {
                 <li key={p.imei}>
                   <button type="button" onClick={() => setFocus(p.imei)} className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-slate-50 ${focus === p.imei ? "bg-slate-50" : ""}`}>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium tabular">{p.vehiclePlate ?? p.plate ?? p.name}</span>
+                      <span className="block truncate text-sm font-medium tabular"><PlateNo plate={p.vehiclePlate ?? p.plate ?? p.name} /></span>
                       <span className="block truncate text-xs text-slate-500">{p.name} · {p.speedKmh ?? 0} km/s</span>
                     </span>
                     <Badge color={m != null && m < silentMin ? "green" : "red"}>{ago(m)}</Badge>

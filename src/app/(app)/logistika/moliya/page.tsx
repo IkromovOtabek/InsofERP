@@ -11,6 +11,7 @@ import { pathAllowed } from "@/lib/nav";
 import { db } from "@/lib/db";
 import { date, money, moneyShort, noSerial } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { AvtoView } from "@/app/(app)/bi-tahlil/logistika/avto-view";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { logiQoldiqNow } from "@/lib/logistics-balance";
@@ -161,7 +162,7 @@ export default async function LogistikaMoliyaPage({ searchParams }: { searchPara
                     <Td className="whitespace-nowrap tabular">{r.href ? <Link href={r.href} className="font-medium hover:underline">{r.when}</Link> : r.when}</Td>
                     <Td><Badge color={KIND_COLOR[r.kind]}>{KIND_LABEL[r.kind]}</Badge><div className="text-xs text-slate-500">{r.account}</div></Td>
                     <Td>{r.category}</Td>
-                    <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
+                    <Td><PlateText text={[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"} /></Td>
                     <Td right className="tabular text-emerald-700">{r.type === "INCOME" ? money(r.amount) : ""}</Td>
                     <Td right className="tabular">{r.type === "EXPENSE" ? money(r.amount) : ""}</Td>
                     <Td className="max-w-72 text-xs text-slate-500">{r.note ?? ""}</Td>
@@ -215,7 +216,7 @@ async function SpendView({ sp }: { sp: Record<string, string | undefined> }) {
                 <Tr key={r.key}>
                   <Td className="whitespace-nowrap tabular">{r.when}</Td>
                   <Td>{r.category}</Td>
-                  <Td>{[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"}</Td>
+                  <Td><PlateText text={[r.vehicle, r.who].filter(Boolean).join(" · ") || "—"} /></Td>
                   <Td right className="tabular">{money(r.amount)}</Td>
                   <Td className="max-w-72 text-xs text-slate-500">{r.note ?? ""}</Td>
                 </Tr>

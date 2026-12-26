@@ -6,6 +6,7 @@ import { CustomerName } from "@/components/customer-name";
 import { dateTime, qty } from "@/lib/format";
 import { unitLabel, soleUnit } from "@/lib/unit";
 import { BackLink, Badge, Empty, LinkButton, PageHeader, Table, Td, Th, Tr, Tabs } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ACTIVE_TRIP, tripPhase, VEHICLE_TYPE } from "@/lib/logistics";
 import { tripLine } from "@/lib/trips";
 import { PhaseBadge } from "../logistika/ui";
@@ -75,7 +76,7 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
           {trips.map((t) => (
             <Tr key={t.id}>
               <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(t.createdAt)}</Link>{t.ttn && <div className="text-xs text-slate-500 tabular">TTN {t.ttn}</div>}</Td>
-              <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td><Td className="whitespace-nowrap">{t.vehicle.plate}<div className="text-xs text-slate-500">{VEHICLE_TYPE[t.vehicle.type] ?? t.vehicle.type}</div></Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{(() => { const l = tripLine(t.order.items, t.vehicle.type, t.productId); const u = "error" in l ? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 }))) : l.unit; return u ? `${qty(t.qtyM3)} ${unitLabel(u)}` : qty(t.qtyM3); })()}</Td>
+              <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} href={`/orders/${t.orderId}`} /></Td><Td className="whitespace-nowrap"><PlateNo plate={t.vehicle.plate} /><div className="text-xs text-slate-500">{VEHICLE_TYPE[t.vehicle.type] ?? t.vehicle.type}</div></Td><Td>{t.driver.fullName}</Td><Td right className="whitespace-nowrap">{(() => { const l = tripLine(t.order.items, t.vehicle.type, t.productId); const u = "error" in l ? soleUnit(t.order.items.map((i) => ({ unit: i.product.unit, qty: i.qtyM3 }))) : l.unit; return u ? `${qty(t.qtyM3)} ${unitLabel(u)}` : qty(t.qtyM3); })()}</Td>
               <Td><PhaseBadge phase={tripPhase(t)} />{t.issues.length > 0 && <div><Badge color="red">muammo</Badge></div>}</Td>
               {canCancel && <Td>{t.status === "PLANNED" && (
                 <ConfirmButton action={cancelTrip.bind(null, t.id)} label="" title="O'chirish" icon={<Trash2 size={14} />} reason="optional" okText="O'chirildi"

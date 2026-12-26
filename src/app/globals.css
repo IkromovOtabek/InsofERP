@@ -595,6 +595,32 @@ h1, h2, h3, h4 { letter-spacing: -0.02em; }
   .ui-str { @apply hover:bg-slate-50; }
 }
 
+/* Mashina davlat raqami (components/ui/plate.tsx): oq fon, qora ramka, hudud kodi | raqam | bayroq UZ. Ranglar qat'iy —
+   haqiqiy belgi tungi rejimda ham oq. O'lchamlar em'da: `font-size` o'zgarsa butun belgi mutanosib kattalashadi. */
+.uz-plate {
+  display: inline-block; box-sizing: border-box; height: 1.72em; vertical-align: middle; overflow: hidden;
+  border: max(1.5px, 0.09em) solid #111; border-radius: 0.34em; background: #fff; color: #1f1f1f;
+  font-family: var(--font-erp-display), "Arial Narrow", sans-serif; font-size: 13px; font-weight: 700; line-height: 1.55em;
+  letter-spacing: 0.01em; font-variant-numeric: tabular-nums; font-style: normal; text-transform: none; white-space: nowrap;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.uz-plate-md { font-size: 17px; }
+.uz-plate-lg { font-size: 26px; }
+/* Katta o'lchamlarda ikki chetida mahkamlash nuqtalari */
+.uz-plate-md, .uz-plate-lg {
+  padding: 0 0.3em;
+  background: radial-gradient(circle at 0.27em 50%, #333 0.085em, transparent 0.11em), radial-gradient(circle at calc(100% - 0.27em) 50%, #333 0.085em, transparent 0.11em), #fff;
+}
+.uz-plate-region { display: inline-block; height: 100%; padding: 0 0.32em; border-right: max(1.5px, 0.09em) solid #111; vertical-align: top; }
+.uz-plate-no { display: inline-block; padding: 0 0.34em; vertical-align: top; }
+.uz-plate-no > span + span { margin-left: 0.26em; }
+/* Bayroq (ko'k, oq, yashil, qizil hoshiya) va ostida «UZ» — matnga kirmaydi */
+.uz-plate::after {
+  content: "UZ"; display: inline-block; box-sizing: border-box; margin: 0.5em 0.7em 0 0; padding-top: 1.15em; width: 1.9em; height: 2.4em;
+  vertical-align: top; text-align: center; font-size: 0.45em; line-height: 1.1em; font-weight: 700; letter-spacing: 0; color: #1f3f8f;
+  background: linear-gradient(#4a9fdc 0 31%, #ce1126 31% 36%, #fff 36% 64%, #ce1126 64% 69%, #3f9b3f 69%) center top / 1.7em 1.05em no-repeat;
+}
+
 .tabular { font-variant-numeric: tabular-nums; }
 /* Jadval va raqam maydonlarida raqamlar ustun bo'yicha tekis turadi (1 111 va 8 888 bir xil en) */
 table, input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"] { font-variant-numeric: tabular-nums; }

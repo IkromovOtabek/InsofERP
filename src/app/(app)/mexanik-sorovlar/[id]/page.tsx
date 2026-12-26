@@ -6,6 +6,7 @@ import { canLogiPay, isLogiRequest, paySources } from "@/lib/logistics-finance";
 import { VEHICLE_TYPE } from "@/lib/logistics";
 import { money, dateTime, noSerial } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, DL, LinkButton, PageHeader, StatusSteps } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { CancelPanel, DecidePanel, EditPanel, PayPanel } from "../panels";
 
 const STEPS = [
@@ -69,7 +70,7 @@ export default async function MexanikSorovPage({ params }: { params: Promise<{ i
             <DL items={[
               { k: "Summa", v: money(r.amount) },
               { k: "Turi", v: TARGET_LABEL[r.target] },
-              ...(v ? [{ k: "Mashina", v: `${v.plate} · ${VEHICLE_TYPE[v.type] ?? v.type}${v.brand || v.model ? ` · ${[v.brand, v.model].filter(Boolean).join(" ")}` : ""}` }] : []),
+              ...(v ? [{ k: "Mashina", v: <><PlateNo plate={v.plate} />{` · ${VEHICLE_TYPE[v.type] ?? v.type}${v.brand || v.model ? ` · ${[v.brand, v.model].filter(Boolean).join(" ")}` : ""}`}</> }] : []),
               ...(r.object ? [{ k: r.target === "OTHER" ? "Nima uchun" : "Obyekt", v: r.object }] : []),
               { k: "Muammo", v: r.problem },
               { k: "Tavsif", v: noSerial(r.note) || "—" },

@@ -1,5 +1,6 @@
 import { CustomerName } from "@/components/customer-name";
 import { Empty, Table, Td, Th } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { fmtNum, isoDate, money, opAt } from "@/lib/format";
 import { payKindLabel, registerSig } from "@/lib/sales-register";
 import { CashRow } from "./cash-detail";
@@ -107,7 +108,7 @@ export function RegisterTable({ rows, marks, showCustomer = true }: { rows: Regi
         {rows.map((r) => (
           <CashRow key={r.id} kind="reg" id={r.id}>
             <Td>{opAt(r.date, r.createdAt)}</Td>
-            <Td>{r.vehicleNo || dash}</Td>
+            <Td>{r.vehicleNo ? <PlateNo plate={r.vehicleNo} /> : dash}</Td>
             <Td>{r.productName}</Td>
             <Td>{r.ttn || dash}</Td>
             <Td className="text-slate-500">{r.unit}</Td>

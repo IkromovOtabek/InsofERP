@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { MapPin, Navigation, RefreshCw, Route, Satellite, TriangleAlert } from "lucide-react";
 import { Badge, Card, CardHeader } from "@/components/ui";
+import { PlateNo, plateHtml } from "@/components/ui/plate";
 import { ECO_STATUS } from "@/lib/eco/labels";
 import type { EcoLiveTrip, EcoTrack } from "@/lib/eco/client";
 import { LiveMap, type MapTrip } from "./live-map";
@@ -96,8 +97,8 @@ export function LiveDrivers({ orderRef, title, compact }: LiveDriversProps = {})
         ref: t.ref,
         lat: t.position!.lat,
         lng: t.position!.lng,
-        label: t.plate ?? "—",
-        popup: `<b>${t.plate ?? "—"}</b><br>${t.driver ?? "haydovchi yo'q"}<br>${t.customer}<br>${km(t.odometer.meters)} yurdi${
+        label: plateHtml(t.plate) ?? t.plate ?? "—",
+        popup: `<b>${plateHtml(t.plate) ?? t.plate ?? "—"}</b><br>${t.driver ?? "haydovchi yo'q"}<br>${t.customer}<br>${km(t.odometer.meters)} yurdi${
           t.position!.etaMin != null ? ` · ~${t.position!.etaMin} daq qoldi` : ""
         }`,
       })),
@@ -150,7 +151,7 @@ export function LiveDrivers({ orderRef, title, compact }: LiveDriversProps = {})
                   className={`w-full rounded-lg border px-3 py-2 text-left transition ${active ? "border-slate-400 bg-slate-50" : "border-slate-200 hover:border-slate-300"}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-slate-900">{t.plate ?? "—"}</span>
+                    <span className="font-medium text-slate-900">{t.plate ? <PlateNo plate={t.plate} /> : "—"}</span>
                     <span className="text-sm text-slate-600">{t.driver ?? "haydovchi biriktirilmagan"}</span>
                     {st && <Badge color={st.color}>{st.label}</Badge>}
                     {t.slaBreached && <Badge color="red">SLA buzildi</Badge>}

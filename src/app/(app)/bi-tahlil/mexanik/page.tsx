@@ -9,6 +9,7 @@ import { VEHICLE_TYPE } from "@/lib/logistics";
 import { mechanicCounts, mechanicList, mechSubject, MECH_STATUS_COLOR, MECH_STATUS_SHORT } from "@/lib/mechanic-requests";
 import { date, dateTime, fmtNum, money, moneyShort } from "@/lib/format";
 import { Badge, Empty, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { cn } from "@/lib/utils";
 import { DRILL_LINK, DrillPanel } from "@/components/drill-panel";
 import { MECH_DRILL_KINDS, mechDrill, type MechDrillKind } from "@/lib/mechanic-drill";
@@ -55,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <tbody>
               {r.inRepair.map((v) => (
                 <Tr key={v.id}>
-                  <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link></Td>
+                  <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link></Td>
                   <Td>{VEHICLE_TYPE[v.type] ?? v.type}</Td>
                   <Td className="text-sm">{v.note || "—"}</Td>
                   <Td className="tabular text-sm">{v.since ? <>{dateTime(v.since)} <span className="text-slate-500">· {v.days} kun</span></> : "—"}</Td>
@@ -73,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {r.byVehicle.length === 0 && <Empty text="Bu davrda texnika ta'miri, buzilish yoki texnik xizmat yo'q" icon={Wrench} />}
             {r.byVehicle.map((v) => (
               <Tr key={v.id}>
-                <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link></Td>
+                <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link></Td>
                 <Td right>{v.repair ? <DL href={dh("repair", v.id)}>{money(v.repair)}</DL> : "—"}</Td>
                 <Td right>{v.parts ? <DL href={dh("parts", v.id)}>{money(v.parts)}</DL> : "—"}</Td>
                 <Td right className="font-semibold text-slate-900">{v.total ? <DL href={dh("total", v.id)}>{money(v.total)}</DL> : money(0)}</Td>
@@ -100,7 +101,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
             {r.docs.map((d) => (
               <Link key={`${d.vehicleId}-${d.doc}`} href={`/logistika/transport/${d.vehicleId}`} className={cn("block rounded-lg border p-3 text-sm transition hover:brightness-95", DOC_CLS[d.level])}>
-                <div className="flex items-center justify-between gap-2 font-semibold"><span className="tabular">{d.plate}</span><Badge color={d.level === "crit" ? "red" : "amber"}>{d.level === "crit" ? "Muddati o'tgan" : "Yaqinlashdi"}</Badge></div>
+                <div className="flex items-center justify-between gap-2 font-semibold"><span className="tabular"><PlateNo plate={d.plate} /></span><Badge color={d.level === "crit" ? "red" : "amber"}>{d.level === "crit" ? "Muddati o'tgan" : "Yaqinlashdi"}</Badge></div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[13px] opacity-90"><FileClock size={14} /> {DOC_LABEL[d.doc]}: {date(d.until)}</div>
               </Link>
             ))}

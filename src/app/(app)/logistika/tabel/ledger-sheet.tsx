@@ -10,6 +10,7 @@ import { driverPaySums, ledgerTotals } from "@/lib/ledger-totals";
 import { date, dateTime, fmtNum } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button, ColumnFilter, InfoButton, Sheet, SheetFoot, SheetHead, SheetTd, SheetTh, SheetTr, type FilterOption, type SheetTone, type SortDir } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelEntryAction } from "../actions";
@@ -347,7 +348,7 @@ export function LedgerSheet({ rows, month, file, showDriver, showPlate, canEdit,
                   {r.kind === "trip" ? <Link href={`/trips/${r.id}`} prefetch={false} className="hover:underline">{r.when}</Link> : ed("date", "Sana", r.when)}
                   {r.kind === "entry" && <span className="block text-[10px] font-semibold text-amber-700" title={r.createdAt ? `Yozilgan: ${dateTime(r.createdAt)}` : undefined}>qo&apos;lda</span>}
                   {r.kind === "cost" && <span className="block text-[10px] font-semibold text-slate-400">reyssiz</span>}
-                  {showPlate && <div className="text-[11px] text-slate-500">{r.plate}</div>}
+                  {showPlate && <div className="text-[11px] text-slate-500"><PlateNo plate={r.plate} /></div>}
                 </SheetTd>
                 {showDriver && <SheetTd className="whitespace-nowrap">{ed("driver", "Haydovchi", r.driverId ? <Link href={`/logistika/tabel?bolim=hisob&oy=${month}&driver=${r.driverId}`} className="hover:underline">{r.driver}</Link> : <span className="text-slate-300">—</span>)}</SheetTd>}
                 <SheetTd className="max-w-40">{ed("pickup", "Yuklash joyi", <span className="block truncate" title={r.pickup}>{r.pickup}</span>)}</SheetTd>

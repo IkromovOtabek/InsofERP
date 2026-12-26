@@ -6,6 +6,7 @@ import { spendPurposes } from "@/lib/logi-spend";
 import { dispatcherStock } from "@/lib/dispatcher-stock";
 import { fmtNum, isoDate, money } from "@/lib/format";
 import { Card, CardHeader, Empty, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import type { DayRange } from "@/app/(app)/bi-tahlil/month-bar";
 
 /** Qatorlarni mashina bo'yicha yig'ish: reys, km, kirim, chiqim, foyda. */
@@ -108,7 +109,7 @@ export async function LogiOverview({ period }: { period: DayRange }) {
                 const f = fuel.get(v.id);
                 return (
                   <Tr key={v.id}>
-                    <Td><Link href={hisob(`&transport=${v.id}`)} className="font-medium tabular hover:underline">{v.plate}</Link></Td>
+                    <Td><Link href={hisob(`&transport=${v.id}`)} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link></Td>
                     <Td right>{v.trips || "—"}</Td>
                     <Td right>{v.km ? fmtNum(v.km, 0) : "—"}</Td>
                     <Td right>{v.revenue ? money(v.revenue) : "—"}</Td>

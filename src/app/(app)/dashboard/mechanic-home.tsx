@@ -11,6 +11,7 @@ import { TRIP_STEP } from "@/lib/trips";
 import { date, fmtNum, isoDate, moneyShort, opAt } from "@/lib/format";
 import { unitLabel, type LoadKind } from "@/lib/unit";
 import { Badge, Card, CardHeader, Empty, LinkButton, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
 
@@ -141,7 +142,7 @@ async function Transportlar({ period }: { period?: TechPeriod }) {
             {fleet.map(({ v, x }) => (
               <Tr key={v.id}>
                 <Td>
-                  <Link href={cardHref(v.id)} className="font-semibold tabular hover:underline">{v.plate}</Link>
+                  <Link href={cardHref(v.id)} className="font-semibold tabular hover:underline"><PlateNo plate={v.plate} /></Link>
                   <div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.brand ? ` · ${v.brand}${v.model ? ` ${v.model}` : ""}` : ""}</div>
                 </Td>
                 <Td>{v.status === "REPAIR" ? <Badge color="red">Ta&apos;mirda</Badge> : v.status === "IDLE" ? <Badge color="amber">Bekor turibdi</Badge> : <Badge color="green">Saflda</Badge>}
@@ -219,7 +220,7 @@ export async function MechanicTech({ period }: { period?: TechPeriod } = {}) {
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
             {service.map((x) => (
               <Link key={x.serviceId} href={`/logistika/transport/${x.vehicleId}`} className={cn("block rounded-lg border p-3 text-sm transition hover:brightness-95", ALERT_CLS[x.level === "crit" ? "danger" : "warning"])}>
-                <div className="flex items-center justify-between gap-2 font-semibold"><span className="tabular">{x.plate}</span><Badge color={x.level === "crit" ? "red" : "amber"}>{x.level === "crit" ? "Muddati o'tgan" : "Yaqinlashdi"}</Badge></div>
+                <div className="flex items-center justify-between gap-2 font-semibold"><span className="tabular"><PlateNo plate={x.plate} /></span><Badge color={x.level === "crit" ? "red" : "amber"}>{x.level === "crit" ? "Muddati o'tgan" : "Yaqinlashdi"}</Badge></div>
                 <div className="mt-0.5 text-[13px] opacity-90">{x.text}</div>
                 {(x.dueAt || x.dueKm != null) && <div className="mt-0.5 text-xs opacity-75">{x.dueAt ? `muddat ${date(x.dueAt)}` : ""}{x.dueAt && x.dueKm != null ? " · " : ""}{x.dueKm != null ? `${fmtNum(x.dueKm, 0)} km da` : ""}</div>}
               </Link>
@@ -430,7 +431,7 @@ export function ZayavkaTable({ orders, empty, orderHref }: { orders: SlOrder[]; 
             <Td className="whitespace-nowrap text-[13px]">{o.createdBy}</Td>
             <Td className="min-w-40 text-[13px]">
               {o.trips.length === 0 ? <span className="text-slate-400">biriktirilmagan</span> : (
-                <ul className="space-y-0.5">{o.trips.map((r, k) => <li key={k}><b className="tabular">{r.plate}</b> · {r.driver} <span className="text-slate-500">· {fmtNum(r.qty, 2)} · {TRIP_STEP[r.status] ?? r.status}</span></li>)}</ul>
+                <ul className="space-y-0.5">{o.trips.map((r, k) => <li key={k}><b className="tabular"><PlateNo plate={r.plate} /></b> · {r.driver} <span className="text-slate-500">· {fmtNum(r.qty, 2)} · {TRIP_STEP[r.status] ?? r.status}</span></li>)}</ul>
               )}
             </Td>
             <Td right className="tabular">{fmtNum(o.shipped, 2)} / {fmtNum(o.total, 2)}{o.unit ? ` ${unitLabel(o.unit)}` : ""}</Td>

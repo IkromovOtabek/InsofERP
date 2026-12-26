@@ -16,6 +16,7 @@ import { avtoReport } from "@/lib/fin-report/avto";
 import { entryRows, pendingEntryWhere, type EntryRow } from "@/lib/logistics-entry";
 import { date, dateTime, fmtNum, isoDate, money, moneyShort, noSerial, opAt } from "@/lib/format";
 import { Badge, Callout, Card, CardHeader, Empty, InfoButton, PageHeader, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ApproveButton, EntryEditButton, EntryEditProvider, MasterPayForm, PriceForm, RejectPayForm } from "./tabel-forms";
 import { LedgerSheet } from "./ledger-sheet";
 import { LedgerCell, LedgerFormsProvider, LedgerRowForm, type LedgerOptions } from "./ledger-forms";
@@ -68,7 +69,7 @@ function EntryTable({ rows, canCancel = false, approve = [], edit }: { rows: Ent
           <Tr key={e.id} className={e.cancelledAt ? "opacity-60" : undefined}>
             <Td className="text-sm whitespace-nowrap tabular">{opAt(e.date, e.createdAt)}</Td>
             <Td className="text-sm">{e.driver ?? <span className="text-slate-300">—</span>}</Td>
-            <Td className="text-sm tabular">{e.plate ?? <span className="text-slate-300">—</span>}</Td>
+            <Td className="text-sm tabular">{e.plate ? <PlateNo plate={e.plate} /> : <span className="text-slate-300">—</span>}</Td>
             <Td className="max-w-72 text-sm">{e.note}<div className="text-xs text-slate-500">{[e.trips ? `${e.trips} reys` : null, e.km != null ? `${fmtNum(e.km, 0)} km` : null, `yozdi: ${e.createdBy}`].filter(Boolean).join(" · ")}</div></Td>
             <Td right className="tabular">{e.pay ? <><span className="font-semibold">{money(e.pay)}</span>{e.payType && <div className="text-[11px] text-slate-500">{PAY_TYPE_LABEL[e.payType]}</div>}</> : <span className="text-slate-300">—</span>}</Td>
             <Td right className="tabular">{e.revenue ? money(e.revenue) : <span className="text-slate-300">—</span>}</Td>
@@ -135,7 +136,7 @@ function TripRows({ rows: trips, entries, canPrice, canEdit, bal }: { rows: PayT
       <tbody>
         {rows.map(({ t: r, e }) => (e ? (
           <Tr key={e.id}>
-            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{e.when}</span><div className="text-xs text-slate-500">{e.plate} · {e.realId ? "Realizatsiyadan" : "qo'lda"}{e.trips > 1 ? ` · ${e.trips} reys` : ""}</div></Td>
+            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{e.when}</span><div className="text-xs text-slate-500"><PlateNo plate={e.plate} /> · {e.realId ? "Realizatsiyadan" : "qo'lda"}{e.trips > 1 ? ` · ${e.trips} reys` : ""}</div></Td>
             <Td className="max-w-48 text-sm"><div className="truncate" title={e.dropoff}>{e.dropoff}</div>{e.cargo && e.cargo !== "—" && <div className="truncate text-xs text-slate-500" title={e.cargo}>{e.cargo}</div>}</Td>
             <Td right className="tabular">{cell(e, "km", "Probeg, km", e.km > 0 ? fmtNum(e.km, 0) : <span className="text-amber-700">kiritilmagan</span>)}</Td>
             <Td right>—</Td><Td right>—</Td>
@@ -147,7 +148,7 @@ function TripRows({ rows: trips, entries, canPrice, canEdit, bal }: { rows: PayT
           </Tr>
         ) : (
           <Tr key={r.id}>
-            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{dateTime(r.deliveredAt)}</span><div className="text-xs text-slate-500">{r.plate}</div></Td>
+            <Td className="text-sm"><span className="font-medium whitespace-nowrap tabular">{dateTime(r.deliveredAt)}</span><div className="text-xs text-slate-500"><PlateNo plate={r.plate} /></div></Td>
             <Td className="max-w-48 truncate text-sm">{r.customer}</Td>
             <Td right className="tabular">{fmtNum(r.km, 0)}</Td>
             <Td right className="tabular">{r.vehicleType === "MIXER" ? hours(r.waitMin) : "—"}</Td>
@@ -393,7 +394,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                       <Tr key={m.id}>
                         <Td className="text-sm whitespace-nowrap tabular">{dateTime(m.createdAt)}</Td>
                         <Td className="text-sm font-medium">{m.payee}</Td>
-                        <Td className="text-sm">{m.vehicle?.plate ?? "—"}</Td>
+                        <Td className="text-sm">{m.vehicle?.plate ? <PlateNo plate={m.vehicle.plate} /> : "—"}</Td>
                         <Td className="text-sm">{m.problem}</Td>
                         <Td right className="font-semibold tabular">{money(Number(m.amount))}</Td>
                         <Td>
@@ -430,7 +431,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
         )}
         <Tabs scroll={false} current={sp.transport ?? "all"} className="[&_a]:tabular" items={[
           { key: "all", label: "Hammasi", href: qs({ transport: null }), count: [...sheetCount.values()].reduce((a, n) => a + n, 0) },
-          ...sheetTabs.map(([id, plate]) => ({ key: id, label: plate, href: qs({ transport: id }), ...(sheetCount.get(id) ? { count: sheetCount.get(id) } : {}) })),
+          ...sheetTabs.map(([id, plate]) => ({ key: id, label: <PlateNo plate={plate} />, href: qs({ transport: id }), ...(sheetCount.get(id) ? { count: sheetCount.get(id) } : {}) })),
         ]} />
         {/* Qator qo'shish va qatorni tahrirlash oynasi ro'yxatlarni bitta joydan oladi */}
         <LedgerFormsProvider options={ledgerOpts} canPay={canPrice}>
@@ -469,7 +470,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                     <Td right className="tabular">{[d.fuelL ? `${fmtNum(d.fuelL, 0)} l` : null, d.fuelM3 ? `${fmtNum(d.fuelM3, 0)} m³` : null].filter(Boolean).join(" + ") || "—"}</Td>
                     <Td right className="tabular text-sm">
                       {(driverVehicles.get(d.id) ?? []).map((vid) => balById.get(vid)).filter((b) => !!b && b.vehicleId !== NO_VEHICLE).map((b) => b!).map((b) => (
-                        <div key={b.vehicleId} className="whitespace-nowrap"><span className="text-xs text-slate-500">{b.plate}</span> <Bal v={b.closing} unit={b.unit} /></div>
+                        <div key={b.vehicleId} className="whitespace-nowrap"><span className="text-xs text-slate-500"><PlateNo plate={b.plate} /></span> <Bal v={b.closing} unit={b.unit} /></div>
                       ))}
                     </Td>
                     <Td right>{d.unpriced ? <Badge color="amber">{d.unpriced}</Badge> : <span className="text-slate-400">0</span>}</Td>
@@ -534,7 +535,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                               <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">
                                 {r.eco == null ? <Badge color="slate" dot={false}>{outsideInfo.get(r.id) ?? "ro'yxatda yo'q"}</Badge>
                                   : r.eco ? <Badge color="green" dot={false}>ECO</Badge> : <Badge color="amber" dot={false}>ECO&apos;siz</Badge>}
-                                {r.plate && <span className="tabular">{r.plate}</span>}
+                                {r.plate && <span className="tabular"><PlateNo plate={r.plate} /></span>}
                               </div>
                             </>}
                           </Td>
@@ -574,7 +575,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                         : r.cashStatus === "PAID" ? ["green", "Kassa berdi"] as const : ["blue", "Kassa kutilmoqda"] as const;
                       return (
                         <Tr key={r.id}>
-                          <Td className="text-sm"><Link href={`/trips/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(r.deliveredAt)}</Link><div className="text-xs text-slate-500">{r.plate}</div></Td>
+                          <Td className="text-sm"><Link href={`/trips/${r.id}`} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(r.deliveredAt)}</Link><div className="text-xs text-slate-500"><PlateNo plate={r.plate} /></div></Td>
                           <Td className="max-w-56 truncate text-sm">{r.customer}</Td>
                           <Td right className="tabular">{fmtNum(r.km, 0)}</Td>
                           <Td right className="tabular">{r.pricedAt ? <span className="font-semibold">{money(r.amount ?? 0)}</span> : <span className="text-slate-400" title="Taklif">{money(r.suggested)}</span>}</Td>
@@ -646,7 +647,7 @@ export default async function DriverTabelPage({ searchParams }: { searchParams: 
                             <tr><td colSpan={10} className="bg-slate-50 px-4 py-1.5 text-xs font-medium text-slate-500">Ko&apos;chadan chaqirilgan mashinalar — shu oyda reysi bor</td></tr>
                           )}
                           <Tr className={isTotal ? "bg-slate-50 font-semibold" : undefined}>
-                            <Td>{isTotal ? "Jami" : <><Link href={`/logistika/transport/${r.id}`} className="font-medium tabular hover:underline">{r.plate}</Link><div className="text-xs text-slate-500">{[r.type, r.model].filter(Boolean).join(" · ")}</div></>}</Td>
+                            <Td>{isTotal ? "Jami" : <><Link href={`/logistika/transport/${r.id}`} className="font-medium tabular hover:underline"><PlateNo plate={r.plate} /></Link><div className="text-xs text-slate-500">{[r.type, r.model].filter(Boolean).join(" · ")}</div></>}</Td>
                             <Td right className="tabular">{r.trips || <span className="text-slate-300">0</span>}</Td>
                             <Td right className="tabular">{r.km ? fmtNum(r.km, 0) : <span className="text-slate-300">—</span>}</Td>
                             <Td right className="tabular">{r.revenue ? money(r.revenue) : <span className="text-slate-300">—</span>}{m?.rev ? <div className="text-[11px] font-normal text-slate-500">qo&apos;lda {money(m.rev)}</div> : null}</Td>

@@ -10,6 +10,7 @@ import { categoriesFor } from "@/lib/material-category";
 import { dateRu, fmtNum, isoDate, opAt } from "@/lib/format";
 import { unitLabel, unitShort } from "@/lib/unit";
 import { Badge, Empty, LinkButton, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { DateRangeBar, rangeText } from "@/components/date-range-bar";
 import { cn } from "@/lib/utils";
 import { homeRange, lastDay } from "../mechanic-home";
@@ -53,7 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     const noRecipe = d.concrete?.filter((c) => !c.hasRecipe) ?? [];
     return (
       <div>
-        <PageHeader back={{ href: href(), label: "Qayerda qancha" }} title={d.name} subtitle={`Skladdan nima berilgan · ${text}`}
+        <PageHeader back={{ href: href(), label: "Qayerda qancha" }} title={<PlateText text={d.name} size="lg" />} subtitle={`Skladdan nima berilgan · ${text}`}
           action={isBru && canDo(s, "stock", "adjust") ? <LinkButton href="/stock/inventarizatsiya/bru" variant="secondary"><ScanLine size={16} /> Qoldiqni sanab kiritish</LinkButton> : undefined} />
         {bar}
         <Section title={`Nima berilgan — ${d.materials.length} xil`} info={isBru ? <><p>«Hozir qoldi» — oxirgi sanoq + undan keyin berilgani − undan keyin betonga ketgani. Sanoq bo&apos;lmasa hisob eng birinchi chiqimdan boshlanadi va taxminiy bo&apos;ladi.</p><p>«Betonga ketdi» — sotilgan beton (Realizatsiya va TTN) × faol retsept. Zamesi skladdan yozilgan beton bu yerda ayirilmaydi.</p><p>Plita va blok kabi dona mahsulotga BRU&apos;dan olingan beton qayd qilinmaydi, shuning uchun u ayirilmagan.</p><p>Bu hisob faqat ko&apos;rsatish uchun: sklad qoldig&apos;i va tannarx o&apos;zgarmaydi.</p></> : d.isPlace && !d.tracked ? "Bu joyning sarfi tizimga yozilmaydi, shuning uchun «Hozir turibdi» — jami berilgani (bekor qilinganlari ayirilgan)." : undefined}>
@@ -150,7 +151,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
               {d.places.map((x) => (
                 <Tr key={x.key}>
                   <Td>
-                    {x.kind === "sklad" ? <span className="font-medium">{x.name}</span> : <Link href={href(x.key)} prefetch={false} className="font-medium text-blue-700 hover:underline">{x.name}</Link>}
+                    {x.kind === "sklad" ? <span className="font-medium"><PlateText text={x.name} /></span> : <Link href={href(x.key)} prefetch={false} className="font-medium text-blue-700 hover:underline"><PlateText text={x.name} /></Link>}
                     {" "}{x.bru ? x.bru.members.length > 1 && x.bru.members.map((b) => <span key={b.name} className="block text-xs text-slate-500">{b.name}: {b.text}</span>) : <Badge color={KIND[x.kind].color} dot={false}>{KIND[x.kind].label}</Badge>}
                   </Td>
                   <Td right className="tabular"><Qty v={x.period} dash={x.kind !== "sklad"} /></Td>
@@ -163,7 +164,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
               ))}
               {d.used.map((x) => (
                 <Tr key={x.key}>
-                  <Td>{x.drill ? <Link href={href(x.key)} prefetch={false} className="font-medium text-blue-700 hover:underline">{x.name}</Link> : <span className="font-medium">{x.name}</span>} <Badge color="slate" dot={false}>Ishlatilgan</Badge></Td>
+                  <Td>{x.drill ? <Link href={href(x.key)} prefetch={false} className="font-medium text-blue-700 hover:underline"><PlateText text={x.name} /></Link> : <span className="font-medium"><PlateText text={x.name} /></span>} <Badge color="slate" dot={false}>Ishlatilgan</Badge></Td>
                   <Td right className="tabular"><Qty v={x.qty} /></Td><Td right className="text-slate-400">—</Td><Td>—</Td>
                 </Tr>
               ))}

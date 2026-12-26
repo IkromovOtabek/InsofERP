@@ -12,6 +12,7 @@ import { dateTime, money, qty, fmtNum, pct, tripAt } from "@/lib/format";
 import { MODULE_OFF_MESSAGE } from "@/lib/platform-modules";
 import { unitLabel, fmtUnitTotals, soleUnit, donePercent } from "@/lib/unit";
 import { Badge, Callout, Card, Empty, LinkButton, Progress, Section, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { TripStatusBadge } from "../trips/status";
 import { OrderStatusBadge } from "../orders/status";
 import { PRODUCTION_HOME_ROLES } from "@/lib/production-day";
@@ -222,7 +223,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {mixers.map((m) => (
               <Card key={m.id} className={m.active ? "border-amber-300 ring-2 ring-amber-100" : ""}>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Truck size={15} /></div><span className="font-semibold tabular">{m.plate}</span></div>
+                  <div className="flex items-center gap-2"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600"><Truck size={15} /></div><span className="font-semibold tabular"><PlateNo plate={m.plate} /></span></div>
                   {m.active ? <TripStatusBadge status={m.active.status} /> : <Badge color="green">Bo'sh</Badge>}
                 </div>
                 {m.active ? (
@@ -250,7 +251,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {trips.map((t) => (
                 <Tr key={t.id}>
                   <Td><Link href={`/trips/${t.id}`} prefetch={false} className="whitespace-nowrap tabular hover:underline">{dateTime(tripAt(t))}</Link></Td>
-                  <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></Td><Td className="tabular">{t.vehicle.plate}</Td><Td right>{qty(t.qtyM3)}</Td><Td><TripStatusBadge status={t.status} /></Td>
+                  <Td><CustomerName name={t.order.customer.name} blacklisted={marks.black.has(t.order.customerId)} contracted={marks.contract.has(t.order.customerId)} short /></Td><Td className="tabular"><PlateNo plate={t.vehicle.plate} /></Td><Td right>{qty(t.qtyM3)}</Td><Td><TripStatusBadge status={t.status} /></Td>
                 </Tr>
               ))}
             </tbody>

@@ -6,6 +6,7 @@ import { canDo } from "@/lib/permissions";
 import { dateRu, fmtNum, fmtTiyin } from "@/lib/format";
 import { waybillStatus, waybillTotals } from "@/lib/waybill";
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { SectionTabs } from "@/components/section-tabs";
 
 const TABS = [
@@ -49,7 +50,7 @@ export default async function TtnList({ searchParams }: { searchParams: Promise<
                   <Td>{dateRu(w.date)}</Td>
                   <Td>{w.customerName}{w.toWarehouseId && <> <Badge color="blue">Sklad</Badge></>}</Td>
                   <Td className="max-w-80 truncate">{w.lines.map((l) => `${l.productName} — ${fmtNum(Number(l.qty), 3)} ${l.unit === "m3" ? "m³" : l.unit}`).join("; ")}</Td>
-                  <Td>{w.vehicle ?? "—"}</Td>
+                  <Td>{w.vehicle ? <PlateNo plate={w.vehicle} /> : "—"}</Td>
                   <Td>{w.driverName ?? "—"}</Td>
                   <Td right className="tabular-nums">{w.toWarehouseId ? "—" : fmtTiyin(t.total)}</Td>
                   <Td><Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge></Td>

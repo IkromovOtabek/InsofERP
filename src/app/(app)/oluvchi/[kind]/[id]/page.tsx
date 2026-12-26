@@ -9,6 +9,7 @@ import { stockPeriod, StockPeriodBar } from "@/components/stock-period";
 import { dateRu, fmtNum, isoDate, opAt } from "@/lib/format";
 import { unitLabel, unitShort } from "@/lib/unit";
 import { Badge, Card, CardHeader, LinkButton, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,8 +45,8 @@ export default async function OluvchiPage({ params, searchParams }: {
     <div>
       <PageHeader
         back={back}
-        title={<span className="inline-flex items-center gap-2"><Icon size={22} className="text-slate-500" />{card.name}</span>}
-        subtitle={card.subtitle ?? undefined}
+        title={<span className="inline-flex items-center gap-2"><Icon size={22} className="text-slate-500" /><PlateText text={card.name} size="lg" /></span>}
+        subtitle={card.subtitle ? <PlateText text={card.subtitle} size="md" /> : undefined}
         action={canIssue && card.isActive && kind !== "v" ? <LinkButton href={`/stock/rasxod/new?to=${cardKey(kind, id)}`}><PackageMinus size={16} /> Shu oluvchiga chiqim</LinkButton> : undefined}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">

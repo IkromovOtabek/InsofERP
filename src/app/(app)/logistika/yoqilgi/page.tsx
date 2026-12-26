@@ -6,6 +6,7 @@ import { fuelConsumption, lastFuelPrice } from "@/lib/logistics-costs";
 import { FUEL_TYPE } from "@/lib/logistics";
 import { date, dateTime, fmtNum, money, moneyShort, noSerial, opAt, tripAt } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo, PlateText } from "@/components/ui/plate";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelNote, cancellerNames } from "@/lib/cancelled";
 import { FuelForm } from "../cost-forms";
@@ -77,7 +78,7 @@ export default async function FuelPage({ searchParams }: { searchParams: Promise
                 const per = fuelConsumption(x.logs).per100;
                 return (
                   <Tr key={id}>
-                    <Td><Link href={`/logistika/transport/${x.vehicleId}`} className="font-medium tabular hover:underline">{x.plate}</Link></Td>
+                    <Td><Link href={`/logistika/transport/${x.vehicleId}`} className="font-medium tabular hover:underline"><PlateText text={x.plate} /></Link></Td>
                     <Td right className="tabular">{fmtNum(x.liters, 0)}</Td>
                     {m && <Td right className="tabular">{moneyShort(x.sum)}</Td>}
                     <Td right className={`tabular ${per != null && x.norm && per > x.norm * 1.1 ? "font-medium text-red-700" : ""}`}>{per != null ? fmtNum(per, 1) : "—"}{x.norm ? <span className="text-xs text-slate-400"> / {fmtNum(x.norm, 1)}</span> : null}</Td>
@@ -96,7 +97,7 @@ export default async function FuelPage({ searchParams }: { searchParams: Promise
               {logs.map((f) => (
                 <Tr key={f.id} className={f.cancelledAt ? "bg-slate-50/60 text-slate-400" : undefined}>
                   <Td className="text-sm tabular"><span className="whitespace-nowrap">{opAt(f.date, f.createdAt)}</span><div className="text-xs text-slate-500">{FUEL_TYPE[f.fuelType]}{f.station ? ` · ${f.station}` : ""}</div>{f.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(f, names))}</div></div>}</Td>
-                  <Td className="text-sm"><span className="tabular">{f.vehicle.plate}</span><div className="text-xs text-slate-500">{f.driver?.fullName ?? ""}{f.trip ? <> · <Link href={`/trips/${f.trip.id}`} prefetch={false} className="hover:underline">reys {dateTime(tripAt(f.trip))}</Link></> : null}</div></Td>
+                  <Td className="text-sm"><span className="tabular"><PlateNo plate={f.vehicle.plate} /></span><div className="text-xs text-slate-500">{f.driver?.fullName ?? ""}{f.trip ? <> · <Link href={`/trips/${f.trip.id}`} prefetch={false} className="hover:underline">reys {dateTime(tripAt(f.trip))}</Link></> : null}</div></Td>
                   <Td right className="tabular">{fmtNum(Number(f.liters), 1)}</Td>
                   <Td right className="tabular">{fmtNum(Number(f.pricePerL), 0)}</Td>
                   <Td right className={`tabular ${f.cancelledAt ? "line-through" : ""}`}>{money(Number(f.amount))}</Td>

@@ -8,6 +8,7 @@ import { ROLE_LABELS } from "@/lib/nav";
 import { date, dateTime, isoDate, qty } from "@/lib/format";
 import { licenseDaysLeft } from "@/lib/kadr";
 import { Badge, Button, Card, Empty, Input, PageHeader, Select, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { EmployeeForm, GrantLoginForm } from "./employee-form";
 import { ToggleLoginButton } from "./login-forms";
 import { toggleEmployee } from "./actions";
@@ -150,7 +151,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                 </Td>
                 <Td>
                   {e.position}
-                  {e.vehicle && <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><Truck size={12} /> {e.vehicle.plate}{e.vehicle.capacityM3 ? ` · ${qty(e.vehicle.capacityM3)} m³` : ""}</div>}
+                  {e.vehicle && <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"><Truck size={12} /> <PlateNo plate={e.vehicle.plate} />{e.vehicle.capacityM3 ? ` · ${qty(e.vehicle.capacityM3)} m³` : ""}</div>}
                   {e.licenseExpiry && licenseDaysLeft(e.licenseExpiry) < 30 && (
                     <div className="mt-0.5 flex items-center gap-1 text-xs text-red-600">
                       <AlertTriangle size={12} /> Guvohnoma {licenseDaysLeft(e.licenseExpiry) < 0 ? "muddati o'tgan" : `${licenseDaysLeft(e.licenseExpiry)} kundan keyin tugaydi`}

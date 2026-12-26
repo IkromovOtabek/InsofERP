@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, MapPinned, Satellite, TriangleAlert } from "lucide-react";
 import { Badge, Card, CardHeader } from "@/components/ui";
+import { PlateNo, plateHtml } from "@/components/ui/plate";
 import type { EcoLiveTrip, EcoTrack } from "@/lib/eco/client";
 import { LiveMap, type MapTrip } from "../trips/live-map";
 
@@ -108,8 +109,8 @@ export function FleetMap({ trips, isToday, gpsError }: { trips: FleetTrip[]; isT
       const p = pos.get(t.noteNo);
       if (!p) return [];
       return [{
-        ref: t.noteNo, lat: p.lat, lng: p.lng, label: t.plate,
-        popup: `<b>${t.plate}</b><br>${t.driver}<br>${t.customer}<br>${t.phase.label}${p.etaMin != null && t.onRoad ? ` · ~${p.etaMin} daq qoldi` : ""}`,
+        ref: t.noteNo, lat: p.lat, lng: p.lng, label: plateHtml(t.plate) ?? t.plate,
+        popup: `<b>${plateHtml(t.plate) ?? t.plate}</b><br>${t.driver}<br>${t.customer}<br>${t.phase.label}${p.etaMin != null && t.onRoad ? ` · ~${p.etaMin} daq qoldi` : ""}`,
       }];
     }), [trips, pos]);
 
@@ -171,7 +172,7 @@ export function FleetMap({ trips, isToday, gpsError }: { trips: FleetTrip[]; isT
                     aria-pressed={active}
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold tabular text-slate-900">{t.plate}</div>
+                      <div className="font-semibold tabular text-slate-900"><PlateNo plate={t.plate} /></div>
                       <div className="truncate text-xs text-slate-500">{t.driver}</div>
                       <Link href={`/trips/${t.id}`} prefetch={false} onClick={(e) => e.stopPropagation()} className="text-xs tabular text-slate-500 hover:text-slate-900 hover:underline">{t.when}</Link>
                     </div>
@@ -200,8 +201,8 @@ export function FleetMap({ trips, isToday, gpsError }: { trips: FleetTrip[]; isT
           {selectedTrip && (
             <div className="border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
               {pos.get(selectedTrip.noteNo)
-                ? <>Xaritada: <b>{selectedTrip.plate}</b>{track && track.points.length >= 2 ? " · yurgan izi chizildi" : ""}{pos.get(selectedTrip.noteNo)!.speedKmh != null ? ` · ${Math.round(pos.get(selectedTrip.noteNo)!.speedKmh!)} km/soat` : ""}</>
-                : <><b>{selectedTrip.plate}</b> — GPS yo&apos;q, xaritada ko&apos;rsatib bo&apos;lmaydi. {selectedTrip.driverPhone && <a href={`tel:${selectedTrip.driverPhone}`} className="underline">{selectedTrip.driverPhone}</a>}</>}
+                ? <>Xaritada: <b><PlateNo plate={selectedTrip.plate} /></b>{track && track.points.length >= 2 ? " · yurgan izi chizildi" : ""}{pos.get(selectedTrip.noteNo)!.speedKmh != null ? ` · ${Math.round(pos.get(selectedTrip.noteNo)!.speedKmh!)} km/soat` : ""}</>
+                : <><b><PlateNo plate={selectedTrip.plate} /></b> — GPS yo&apos;q, xaritada ko&apos;rsatib bo&apos;lmaydi. {selectedTrip.driverPhone && <a href={`tel:${selectedTrip.driverPhone}`} className="underline">{selectedTrip.driverPhone}</a>}</>}
             </div>
           )}
         </div>

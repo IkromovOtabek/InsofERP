@@ -7,6 +7,7 @@ import { NO_VEHICLE, PAY_TYPE_LABEL } from "@/lib/ledger-totals";
 import type { LedgerExtra } from "@/lib/ledger-extras";
 import { date, dateTime, fmtNum, money, opAt, opMoment } from "@/lib/format";
 import { Badge } from "@/components/ui";
+import { PlateNo, PlateText } from "@/components/ui/plate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -140,7 +141,7 @@ function Modal({ title, sub, closeHref, children, actions }: { title: string; su
       <Link href={closeHref} scroll={false} aria-label="Yopish" className="absolute inset-0 bg-black/40" />
       <div className="relative flex max-h-[90vh] w-[min(40rem,100%)] flex-col rounded-(--radius-card) bg-white shadow-(--shadow-pop) animate-fade-up">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="min-w-0"><h2 className="text-[17px] font-bold text-slate-900">{title}</h2>{sub && <div className="mt-0.5 text-sm text-slate-500">{sub}</div>}</div>
+          <div className="min-w-0"><h2 className="text-[17px] font-bold text-slate-900">{title}</h2>{sub && <div className="mt-0.5 text-sm text-slate-500"><PlateText text={sub} size="md" /></div>}</div>
           <Link href={closeHref} scroll={false} aria-label="Yopish" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X size={20} /></Link>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
@@ -217,7 +218,7 @@ export function ExtraDetail({ x, closeHref }: { x: LedgerExtra; closeHref: strin
         <Row label="Toifa">{x.category}</Row>
         <Row label="Summa" strong tone={x.type === "INCOME" ? "green" : undefined}>{money(x.amount)}</Row>
         <Row label="Hisob">{x.account}</Row>
-        {x.vehicle && <Row label="Mashina">{x.vehicle}</Row>}
+        {x.vehicle && <Row label="Mashina"><PlateNo plate={x.vehicle} /></Row>}
         {x.who && <Row label={x.type === "INCOME" ? "Kimdan" : "Kimga"}>{x.who}</Row>}
         {x.note && <Row label="Izoh">{x.note}</Row>}
         <Row label="Kim yozdi">{x.createdBy}</Row>

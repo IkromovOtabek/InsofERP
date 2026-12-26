@@ -6,6 +6,7 @@ import { transportCosts } from "@/lib/logistics-costs";
 import { expenseLabel } from "@/lib/logistics";
 import { date, dateTime, money, moneyShort, noSerial, opAt, qty, tripAt } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelNote, cancellerNames } from "@/lib/cancelled";
 import { ExpenseForm } from "../cost-forms";
@@ -84,7 +85,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                 {costs.byVehicle.size === 0 && <Empty text="Ma'lumot yo'q" />}
                 {[...costs.byVehicle.entries()].sort((a, b) => (b[1].fuel + b[1].other) - (a[1].fuel + a[1].other)).map(([id, x]) => {
                   const vol = volByV.get(id) ?? 0;
-                  return <Tr key={id}><Td><Link href={`/logistika/transport/${id}`} className="font-medium tabular hover:underline">{plate.get(id)}</Link></Td><Td right className="tabular">{moneyShort(x.fuel)}</Td><Td right className="tabular">{moneyShort(x.other)}</Td><Td right className="tabular">{vol ? moneyShort((x.fuel + x.other) / vol) : "—"}</Td></Tr>;
+                  return <Tr key={id}><Td><Link href={`/logistika/transport/${id}`} className="font-medium tabular hover:underline"><PlateNo plate={plate.get(id)} /></Link></Td><Td right className="tabular">{moneyShort(x.fuel)}</Td><Td right className="tabular">{moneyShort(x.other)}</Td><Td right className="tabular">{vol ? moneyShort((x.fuel + x.other) / vol) : "—"}</Td></Tr>;
                 })}
               </tbody>
             </Table>
@@ -100,7 +101,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                 <Tr key={e.id} className={e.cancelledAt ? "bg-slate-50/60 text-slate-400" : undefined}>
                   <Td className="whitespace-nowrap text-sm tabular">{opAt(e.date, e.createdAt)}</Td>
                   <Td className="text-sm">{expenseLabel(e)}{noSerial(e.note) && <div className="text-xs text-slate-500">{noSerial(e.note)}</div>}{e.cancelledAt && <div className="mt-1"><Badge color="red">Bekor qilingan</Badge><div className="mt-0.5 text-xs text-slate-500">{noSerial(cancelNote(e, names))}</div></div>}</Td>
-                  <Td className="text-sm">{e.vehicle?.plate ?? ""}{e.driver && <span className="text-slate-500"> · {e.driver.fullName}</span>}{e.trip && <> · <Link href={`/trips/${e.trip.id}`} prefetch={false} className="hover:underline">reys {dateTime(tripAt(e.trip))}</Link></>}</Td>
+                  <Td className="text-sm"><PlateNo plate={e.vehicle?.plate} />{e.driver && <span className="text-slate-500"> · {e.driver.fullName}</span>}{e.trip && <> · <Link href={`/trips/${e.trip.id}`} prefetch={false} className="hover:underline">reys {dateTime(tripAt(e.trip))}</Link></>}</Td>
                   <Td right className={`tabular ${e.cancelledAt ? "line-through" : ""}`}>{money(Number(e.amount))}</Td>
                   <Td>{!e.cancelledAt && canCancel && <ConfirmButton action={cancelExpense.bind(null, e.id)} reason="required" label="" title="Bekor qilish" icon={<Undo2 size={14} />} question={`${expenseLabel(e)} ${date(e.date)} (${money(Number(e.amount))}) bekor qilinsinmi?`} okText="Bekor qilindi" className="h-7 px-1.5" />}</Td>
                 </Tr>

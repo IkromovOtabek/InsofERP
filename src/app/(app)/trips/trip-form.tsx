@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Package, Trash2, Truck } from "lucide-react";
 import { createTrip, hideExternalVehicle, updateTrip } from "./actions";
 import { Button, Callout, Card, CardHeader, Checkbox, Field, FormActions, FormError, InfoButton, Input, LinkButton, Select, Textarea } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 
 /** Zayavka qatori (mahsulot birligida): jami, tayyor, jo'natilgan, hozir reysga mumkin. mixer — beton qatori (mikserda ketadi). */
 type Line = { productId: string; name: string; unit: string; qty: number; ready: number; shipped: number; available: number; inProduction: number; mixer: boolean };
@@ -263,7 +264,7 @@ export function TripForm({ orders, waiting = [], vehicles, drivers, bruNames, ex
                       <option value="">— Yangi mashina —</option>
                       {saved.map((x) => (
                         <option key={x.id} value={x.id}>
-                          {x.plate} · {TYPE_LABEL[x.type]}{x.capacity ? ` ${x.capacity} ${x.type === "MIXER" ? "m³" : "t"}` : ""}{x.driverName ? ` · ${x.driverName}` : ""}
+                          <PlateNo plate={x.plate} /> · {TYPE_LABEL[x.type]}{x.capacity ? ` ${x.capacity} ${x.type === "MIXER" ? "m³" : "t"}` : ""}{x.driverName ? ` · ${x.driverName}` : ""}
                         </option>
                       ))}
                     </Select>

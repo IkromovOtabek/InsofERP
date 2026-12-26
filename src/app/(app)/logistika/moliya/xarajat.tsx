@@ -10,6 +10,7 @@ import type { Drill } from "@/lib/drill";
 import { fmtNum, money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Card, CardHeader, Empty, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateText } from "@/components/ui/plate";
 import { DRILL_LINK, DrillPanel } from "@/components/drill-panel";
 import type { DayRange } from "@/app/(app)/bi-tahlil/month-bar";
 
@@ -161,8 +162,8 @@ export async function SpendBreakdown({ base, period, sp, can }: {
                 return (
                   <Tr key={key}>
                     <Td>
-                      <Link href={href({ kim: key })} scroll={false} className={cn(DRILL_LINK, "font-medium")}>{h.name}</Link>
-                      {h.blank ? <div className="text-xs text-amber-700">kimga berilgani yozilmagan</div> : who(h.key) && <div className="text-xs text-slate-500">{who(h.key)}</div>}
+                      <Link href={href({ kim: key })} scroll={false} className={cn(DRILL_LINK, "font-medium")}><PlateText text={h.name} /></Link>
+                      {h.blank ? <div className="text-xs text-amber-700">kimga berilgani yozilmagan</div> : who(h.key) && <div className="text-xs text-slate-500"><PlateText text={who(h.key)} /></div>}
                     </Td>
                     <Td>{FUEL_TYPE[h.kind]}</Td>
                     <Amount q={h.opening} price={p} unit={u} />
@@ -201,8 +202,8 @@ export async function SpendBreakdown({ base, period, sp, can }: {
                 {s.parts.holders.map((h) => (
                   <Tr key={h.key}>
                     <Td>
-                      <Link href={href({ mol: h.key })} scroll={false} className={cn(DRILL_LINK, "font-medium")}>{h.name}</Link>
-                      {h.blank ? <div className="text-xs text-amber-700">kimga berilgani yozilmagan</div> : who(h.key) && <div className="text-xs text-slate-500">{who(h.key)}</div>}
+                      <Link href={href({ mol: h.key })} scroll={false} className={cn(DRILL_LINK, "font-medium")}><PlateText text={h.name} /></Link>
+                      {h.blank ? <div className="text-xs text-amber-700">kimga berilgani yozilmagan</div> : who(h.key) && <div className="text-xs text-slate-500"><PlateText text={who(h.key)} /></div>}
                     </Td>
                     <Td className="text-sm text-slate-600">{h.items.slice(0, 3).map((i) => `${i.name} ${fmtNum(i.q, 1)} ${unitShort(i.unit)}`).join(", ")}{h.items.length > 3 ? ` va yana ${h.items.length - 3} xil` : ""}</Td>
                     <Td right className="tabular font-medium">{n(h.sum)}</Td>

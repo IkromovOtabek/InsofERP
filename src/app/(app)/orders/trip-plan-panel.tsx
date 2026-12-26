@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Boxes, Clock, Container, Gauge, Route, Truck, Weight } from "lucide-react";
 import { Badge, Button, Callout, Card, CardHeader, StatCard, Table, Td, Th, Tr, type BadgeColor } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { fmtNum, isoDate, date as fmtDate } from "@/lib/format";
 import { concretePlan, piecePlan, PLAN, type DayFleet, type PieceFit, type PlanWarn, type VehicleUse } from "@/lib/trip-plan";
 import { loadDayFleet } from "./plan-actions";
@@ -165,7 +166,7 @@ function VehicleTable({ rows, unit, hired, days, empty }: {
           {rows.length === 0 && !hired && <tr><Td colSpan={4} className="text-center text-slate-400">{empty}</Td></tr>}
           {rows.map((v) => (
             <Tr key={v.id}>
-              <Td><span className="font-semibold">{v.plate}</span> <span className="text-xs font-normal text-slate-500">{v.cap}</span></Td>
+              <Td><span className="font-semibold"><PlateNo plate={v.plate} /></span> <span className="text-xs font-normal text-slate-500">{v.cap}</span></Td>
               <Td><div className="flex flex-wrap items-center gap-1.5"><Badge color={STATE[v.state].c}>{STATE[v.state].l}</Badge><span className="text-xs text-slate-500">{v.note}</span></div></Td>
               <Td right>{v.trips ? v.trips * days : "—"}</Td>
               <Td right>{v.amount ? `${n1(v.amount * days)} ${unit}` : "—"}</Td>
@@ -231,7 +232,7 @@ function Loads({ loads }: { loads: { plate: string; hired: boolean; kg: number; 
         {shown.map((l, i) => (
           <li key={i} className="rounded-lg border border-slate-100 px-3 py-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-800">{i + 1}-reys · {l.plate}</span>
+              <span className="font-semibold text-slate-800">{i + 1}-reys · <PlateNo plate={l.plate} /></span>
               <span className="tabular text-slate-500">{n1(l.kg / 1000)} / {n1(l.capKg / 1000)} t</span>
             </div>
             <div className="mt-1 text-slate-600">{l.lines.map((x) => `${x.name} — ${fmtNum(x.qty)} ${x.unit}`).join("; ")}</div>

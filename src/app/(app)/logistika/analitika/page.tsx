@@ -6,6 +6,7 @@ import { avgMin, cost, logisticsReport, onTimePct } from "@/lib/logistics-report
 import { delayLevel, ISSUE_KIND, minutesLabel, tripDelayMin, VEHICLE_TYPE } from "@/lib/logistics";
 import { money, moneyShort, qty } from "@/lib/format";
 import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { periodRange, RangeForm } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
@@ -84,7 +85,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <Card>
           <div id="foydalanish" className="scroll-mt-20" />
           <CardHeader title="Transportdan foydalanish" info="Band vaqt / ish vaqti" icon={Gauge} />
-          <Bars rows={util.slice().sort((a, b) => b.utilization - a.utilization).map((v) => ({ label: <Link href={`/logistika/transport/${v.id}`} className="tabular hover:underline">{v.plate} <span className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}</span></Link>, value: v.utilization, hint: `${v.trips} reys, ${qty(v.m3)} m³` }))} fmt={(n) => `${n}%`} />
+          <Bars rows={util.slice().sort((a, b) => b.utilization - a.utilization).map((v) => ({ label: <Link href={`/logistika/transport/${v.id}`} className="tabular hover:underline"><PlateNo plate={v.plate} /> <span className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}</span></Link>, value: v.utilization, hint: `${v.trips} reys, ${qty(v.m3)} m³` }))} fmt={(n) => `${n}%`} />
         </Card>
         <Card>
           <CardHeader title="Haydovchilar reytingi" info="O'z vaqtida (60%) + hajm (30%) + muammosizlik (10%)" icon={Truck} />
@@ -93,7 +94,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {m && <Card>
           <div id="xarajat-m3" className="scroll-mt-20" />
           <CardHeader title="Transport bo'yicha xarajat, 1 m³ ga" icon={Coins} />
-          <Bars rows={rep.byVehicle.filter((v) => v.m3 > 0 && cost(v) > 0).map((v) => ({ label: v.plate, value: Math.round(cost(v) / v.m3), hint: moneyShort(cost(v)) })).sort((a, b) => b.value - a.value)} fmt={(n) => moneyShort(n)} tone="bg-amber-500" />
+          <Bars rows={rep.byVehicle.filter((v) => v.m3 > 0 && cost(v) > 0).map((v) => ({ label: <PlateNo plate={v.plate} />, value: Math.round(cost(v) / v.m3), hint: moneyShort(cost(v)) })).sort((a, b) => b.value - a.value)} fmt={(n) => moneyShort(n)} tone="bg-amber-500" />
         </Card>}
         <Card>
           <CardHeader title="Obyektlar: eng ko'p yetkazilgan" icon={Truck} />

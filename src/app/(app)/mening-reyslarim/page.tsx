@@ -5,6 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { qty as q, dateTime, deliveryAt } from "@/lib/format";
 import { ecoLabel } from "@/lib/eco/labels";
 import { Card, CardHeader, Empty, EmptyState, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { TripStatusBadge } from "../trips/status";
 import { fmtUnitTotals, soleUnit, unitLabel } from "@/lib/unit";
 import { tripLine } from "@/lib/trips";
@@ -61,7 +62,7 @@ export default async function MyTripsPage() {
   return (
     <div>
       <PageHeader title="Mening reyslarim"
-        subtitle={`${me.fullName}${me.vehicle ? ` · ${me.vehicle.plate}` : " · mashina biriktirilmagan"}`}
+        subtitle={<>{me.fullName} · {me.vehicle ? <PlateNo plate={me.vehicle.plate} size="md" /> : "mashina biriktirilmagan"}</>}
         info={<>
           <p>Reys holatini yo&apos;lda <b>Insof ECO</b> ilovasida belgilaysiz — bu sahifa shu ma&apos;lumotni ko&apos;rsatadi.</p>
           <p>Savol bo&apos;lsa logistika bo&apos;limiga murojaat qiling. <Link href="/qollanma" className="underline">Qo&apos;llanma</Link></p>
@@ -70,7 +71,7 @@ export default async function MyTripsPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4 [&>*]:min-w-0">
         <StatCard label="Ochiq reyslar" value={`${open.length} ta`} icon={Bus} tone={open.length ? "brand" : "success"} href="#bajarilishi-kerak" />
         <StatCard label="Bugun yetkazdim" value={fmtUnitTotals(todayAgg.map((t) => ({ unit: tripUnit(t) ?? "m3", qty: String(t.qtyM3) })))} hint={`${todayAgg.length} reys`} icon={CheckCheck} tone="success" href="#tarix" />
-        <StatCard label="Mashina" value={me.vehicle?.plate ?? "—"} hint={me.vehicle?.capacityM3 ? `${q(me.vehicle.capacityM3)} m³` : undefined} icon={Truck} />
+        <StatCard label="Mashina" value={me.vehicle ? <PlateNo plate={me.vehicle.plate} size="lg" /> : "—"} hint={me.vehicle?.capacityM3 ? `${q(me.vehicle.capacityM3)} m³` : undefined} icon={Truck} />
         <StatCard label="Telefon" value={me.phone ?? "—"} hint="ilovaga kirish kaliti" icon={Phone} />
       </div>
 

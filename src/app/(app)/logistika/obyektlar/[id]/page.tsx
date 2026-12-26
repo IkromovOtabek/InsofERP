@@ -7,6 +7,7 @@ import { geoSearchEnabled } from "@/lib/geo";
 import { minutesLabel, orderLogistics, tripPhase } from "@/lib/logistics";
 import { deliveryAt, qty, tripAt } from "@/lib/format";
 import { Card, CardHeader, Empty, PageHeader, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { SiteForm } from "../site-form";
 import { OrderLogiBadge, PhaseBadge, TripLink } from "../../ui";
 
@@ -70,7 +71,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
             {trips.map((t) => (
               <Tr key={t.id}>
                 <Td><TripLink id={t.id} at={tripAt(t)} /></Td>
-                <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
+                <Td className="text-sm"><span className="tabular"><PlateNo plate={t.vehicle.plate} /></span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                 <Td right className="tabular">{qty(t.qtyM3)}</Td>
                 <Td right className="tabular">{t.acceptedQty != null ? qty(t.acceptedQty) : "—"}</Td>
                 <Td><PhaseBadge phase={tripPhase(t)} /></Td>

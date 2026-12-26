@@ -5,6 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { ACTIVE_TRIP, dayRange, orderLogistics, orderPlannedAt, parseDay, tripPhase, tripPlannedAt, VEHICLE_TYPE } from "@/lib/logistics";
 import { date, isoDate, qty } from "@/lib/format";
 import { Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { unitShort } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -143,7 +144,7 @@ export default async function DispatchCalendar({ searchParams }: { searchParams:
             <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-slate-400">Transport</div>
             {busy.map(({ v, spans }) => (
               <div key={v.id} className="mt-1 flex items-center">
-                <div className="w-40 shrink-0 truncate pr-2 text-xs"><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link> <span className="text-slate-500">{VEHICLE_TYPE[v.type]}{v.status === "REPAIR" ? " · ta'mirda" : ""}</span></div>
+                <div className="w-40 shrink-0 truncate pr-2 text-xs"><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link> <span className="text-slate-500">{VEHICLE_TYPE[v.type]}{v.status === "REPAIR" ? " · ta'mirda" : ""}</span></div>
                 <div className={`relative h-6 flex-1 rounded ${v.status === "REPAIR" ? "bg-red-50" : "bg-slate-50"}`}>
                   {spans.map((sp) => (
                     <Link key={sp.id} href={`/trips/${sp.id}`} prefetch={false} title={sp.label}

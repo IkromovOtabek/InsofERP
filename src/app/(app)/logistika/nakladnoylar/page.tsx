@@ -5,6 +5,7 @@ import { requireRoles } from "@/lib/page-guard";
 import { tripPhase } from "@/lib/logistics";
 import { dateTime, qty } from "@/lib/format";
 import { Badge, Card, Empty, PageHeader, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { PhaseBadge, RangeForm, periodRange, unitShort } from "../ui";
 import { SectionTabs } from "@/components/section-tabs";
 
@@ -49,7 +50,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                 <Tr key={t.id} className={t.status === "CANCELLED" ? "opacity-50" : ""}>
                   <Td><Link href={`/trips/${t.id}`} prefetch={false} className="font-medium whitespace-nowrap tabular hover:underline">{dateTime(t.createdAt)}</Link>{t.ttn && <div className="text-xs text-slate-500 tabular">TTN {t.ttn}</div>}</Td>
                   <Td><div className="text-sm">{t.order.customer.name}</div><div className="max-w-[14rem] truncate text-xs text-slate-500">{t.order.deliveryAddress}</div></Td>
-                  <Td className="text-sm"><span className="tabular">{t.vehicle.plate}</span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
+                  <Td className="text-sm"><span className="tabular"><PlateNo plate={t.vehicle.plate} /></span><div className="text-xs text-slate-500">{t.driver.fullName}</div></Td>
                   <Td className="text-sm">{p?.name ?? "—"}</Td>
                   <Td right className="tabular">{qty(t.qtyM3)} {unitShort(p?.unit ?? "m3")}</Td>
                   <Td className="text-sm">{t.receiverName ?? "—"}</Td>

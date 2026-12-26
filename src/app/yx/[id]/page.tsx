@@ -6,26 +6,11 @@ import { getCompany } from "@/lib/company";
 import { dateRu, dateTime, fmtNum } from "@/lib/format";
 import { waybillPublicPath, waybillQrValid } from "@/lib/waybill-qr";
 import { QrScreen, QrField as Field, QrFooter, qrCard as card, qrCaption, qrMuted as muted, telHref } from "@/components/qr-screen";
+import { PlateNo } from "@/components/ui/plate";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const unitShort = (u: string) => (u === "m3" ? "m³" : u === "m2" ? "m²" : u);
-
-/** "01A123BC" → 01 | A 123 BC, "01123ABC" → 01 | 123 ABC. Boshqa ko'rinishda — oddiy matn. */
-function Plate({ plate }: { plate: string }) {
-  const m = plate.replace(/\s+/g, "").toUpperCase().match(/^(\d{2})([A-Z]\d{3}[A-Z]{2}|\d{3}[A-Z]{3})$/);
-  if (!m) return <span className="rounded-lg border-[2.5px] border-[#0f172b] px-2.5 py-1 text-[18px] font-extrabold tracking-[.06em]">{plate}</span>;
-  const rest = m[2]!.replace(/^([A-Z])(\d{3})([A-Z]{2})$/, "$1 $2 $3").replace(/^(\d{3})([A-Z]{3})$/, "$1 $2");
-  return (
-    <span className="flex items-stretch overflow-hidden rounded-lg border-[2.5px] border-[#0f172b] bg-[#ffffff] text-[20px] font-extrabold tracking-[.06em]">
-      <span className="border-r-[2.5px] border-[#0f172b] px-[9px] py-1">{m[1]}</span>
-      <span className="whitespace-nowrap px-2.5 py-1">{rest}</span>
-      <span className="flex flex-col items-center justify-center gap-0.5 px-[7px] text-[9px] tracking-[.04em]">
-        <span aria-hidden className="flex h-2.5 w-4 flex-col"><span className="flex-1 bg-[#1eb5e8]" /><span className="flex-1 bg-[#ffffff]" /><span className="flex-1 bg-[#1eb53a]" /></span>UZ
-      </span>
-    </span>
-  );
-}
 
 /**
  * Ommaviy sahifa — TTN (transport yuk xati) qog'ozidagi QR skanerlanganda ochiladi (login yo'q). Kim skanerlasa ham
@@ -102,7 +87,7 @@ export default async function PublicWaybillPage({ params, searchParams }: { para
       {(w.vehicle || w.driverName) && (
         <section className={`vf-up vf-d4 flex flex-col gap-3.5 ${card}`}>
           <span className={qrCaption}>MASHINA</span>
-          {w.vehicle && <div className="flex flex-wrap items-center gap-3.5"><Plate plate={w.vehicle} /></div>}
+          {w.vehicle && <div className="flex flex-wrap items-center gap-3.5"><PlateNo plate={w.vehicle} size="lg" /></div>}
           {w.driverName && (
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#eff6ff] text-[#155dfc]"><UserRound size={20} aria-hidden /></span>

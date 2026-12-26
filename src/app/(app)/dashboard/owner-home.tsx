@@ -6,6 +6,7 @@ import { PAYROLL_KIND_LABEL } from "@/lib/hr/labels";
 import { monthTitle } from "@/lib/davomat";
 import { unitLabel } from "@/lib/unit";
 import { Badge, Card, Progress, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { Panel } from "../bi-tahlil/ui";
 import { HBarList, LineChart } from "@/components/ui/charts";
 import { cn } from "@/lib/utils";
@@ -392,7 +393,7 @@ export async function OwnerHome() {
           </div>
           {(d.transport.repair.length > 0 || d.transport.idle.length > 0) && (
             <ul className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
-              {[...d.transport.repair, ...d.transport.idle].map((v) => <li key={v.id} className="flex flex-wrap justify-between gap-2"><span className="min-w-0"><Truck size={13} className="mr-1 inline text-slate-400" /><b>{v.plate}</b> <span className="text-slate-500">· {v.statusNote ?? "sabab yozilmagan"}</span></span><Badge color={v.status === "REPAIR" ? "red" : "amber"}>{v.status === "REPAIR" ? "Ta'mirda" : "Bekor"}{v.statusSince ? ` · ${dateTime(v.statusSince)} dan` : ""}</Badge></li>)}
+              {[...d.transport.repair, ...d.transport.idle].map((v) => <li key={v.id} className="flex flex-wrap justify-between gap-2"><span className="min-w-0"><Truck size={13} className="mr-1 inline text-slate-400" /><b><PlateNo plate={v.plate} /></b> <span className="text-slate-500">· {v.statusNote ?? "sabab yozilmagan"}</span></span><Badge color={v.status === "REPAIR" ? "red" : "amber"}>{v.status === "REPAIR" ? "Ta'mirda" : "Bekor"}{v.statusSince ? ` · ${dateTime(v.statusSince)} dan` : ""}</Badge></li>)}
             </ul>
           )}
         </Panel>

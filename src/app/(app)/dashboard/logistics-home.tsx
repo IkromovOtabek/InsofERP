@@ -6,6 +6,7 @@ import { logisticsDashboard, type DashOrder } from "@/lib/logistics-dashboard";
 import { VEHICLE_TYPE } from "@/lib/logistics";
 import { date, dateTime, fmtNum, isoDate, money, moneyShort, qty } from "@/lib/format";
 import { Badge, Card, CardHeader, Empty, LinkButton, Progress, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo, PlateText } from "@/components/ui/plate";
 import { LevelDot, OrderLogiBadge, TripLink, unitShort, VehicleLiveBadge } from "../logistika/ui";
 
 /**
@@ -127,7 +128,7 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
               {d.alerts.slice(0, 30).map((a, i) => (
                 <li key={i}>
                   <Link href={a.href} className={`block rounded-lg border px-3 py-2 text-sm hover:shadow-sm ${a.level === "crit" ? "border-red-200 bg-red-50" : a.level === "warn" ? "border-amber-200 bg-amber-50" : "border-slate-200"}`}>
-                    <div className="flex items-center gap-2 font-medium text-slate-900"><LevelDot level={a.level} />{a.title}</div>
+                    <div className="flex items-center gap-2 font-medium text-slate-900"><LevelDot level={a.level} /><PlateText text={a.title} /></div>
                     <div className="mt-0.5 text-xs text-slate-600">{a.text}</div>
                   </Link>
                 </li>
@@ -154,7 +155,7 @@ export async function LogisticsHome({ day, money: showMoney = false }: { day?: D
                 const shift = (d.settings.shiftEndHour - d.settings.shiftStartHour) * 60;
                 return (
                   <Tr key={v.id}>
-                    <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline">{v.plate}</Link><div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.capacity ? ` · ${v.capacity} m³` : ""}{v.docs === "crit" ? " · hujjat o'tgan" : ""}</div></Td>
+                    <Td><Link href={`/logistika/transport/${v.id}`} className="font-medium tabular hover:underline"><PlateNo plate={v.plate} /></Link><div className="text-xs text-slate-500">{VEHICLE_TYPE[v.type]}{v.capacity ? ` · ${v.capacity} m³` : ""}{v.docs === "crit" ? " · hujjat o'tgan" : ""}</div></Td>
                     <Td><VehicleLiveBadge live={v.live} note={v.statusNote} />{v.trip && <div className="text-xs text-slate-500">reys <TripLink id={v.trip.id} at={v.trip.at} /></div>}</Td>
                     <Td className="text-sm">{v.driver ?? <span className="text-slate-400">—</span>}</Td>
                     <Td right className="tabular">{v.todayTrips}</Td>

@@ -13,6 +13,7 @@ import { fmtNum } from "@/lib/format";
 import { LEDGER_REVENUE_LABEL, LEDGER_REVENUE_TYPES } from "@/lib/ledger-revenue";
 import { fuelUse, type FuelNorm } from "@/lib/ledger-totals";
 import { Button, Field, FormError, FormSuccess, IconButton, InfoButton, Input, Select } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -82,7 +83,7 @@ export function FuelBalances({ vehicles, current, onPick }: { vehicles: LedgerVe
         </InfoButton>
       </span>
       {list.map((v) => {
-        const text = <>{v.plate} <b className={cn("font-semibold", v.bal! < 0 ? "text-red-600" : "text-slate-900")}>{fmtNum(v.bal!, 1)} {v.unit}</b></>;
+        const text = <><PlateNo plate={v.plate} /> <b className={cn("font-semibold", v.bal! < 0 ? "text-red-600" : "text-slate-900")}>{fmtNum(v.bal!, 1)} {v.unit}</b></>;
         return onPick
           ? <button key={v.id} type="button" onClick={() => onPick(v.id)} aria-pressed={v.id === current}
               className={cn(chip, "transition", v.id === current ? "border-brand-500 bg-brand-50 text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50")}>{text}</button>
@@ -351,7 +352,7 @@ function CellPopover({ kind, id, field, label, at, onClose }: { kind: LedgerKind
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[13px] font-semibold">{label}</div>
-            {data && <div className="truncate text-[11px] text-slate-500">{KIND_LABEL[kind]} · {data.dateText} · {data.plate}</div>}
+            {data && <div className="truncate text-[11px] text-slate-500">{KIND_LABEL[kind]} · {data.dateText} · <PlateNo plate={data.plate} /></div>}
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={15} /></button>
         </div>
@@ -501,7 +502,7 @@ function LedgerEditDialog({ kind, id, onClose, intro }: { kind: LedgerKind; id: 
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold tracking-tight">{data ? data.dateText : KIND_LABEL[kind]} — tahrirlash</h2>
-            {data && <p className="text-xs text-slate-500">{KIND_LABEL[kind]} · {data.plate}{data.driver ? ` · ${data.driver}` : ""}</p>}
+            {data && <p className="text-xs text-slate-500">{KIND_LABEL[kind]} · <PlateNo plate={data.plate} />{data.driver ? ` · ${data.driver}` : ""}</p>}
             {intro && <p className="mt-1 text-sm font-medium text-emerald-700">{intro}</p>}
           </div>
           <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900" aria-label="Yopish"><X size={18} /></button>
@@ -563,7 +564,7 @@ function LedgerEditForm({ x, onClose }: { x: LedgerEditData; onClose: () => void
               {vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}
             </Select>
           </Field>
-        ) : <ReadOnly label="Transport" value={x.plate} />}
+        ) : <Field label="Transport"><div className="flex h-10 items-center"><PlateNo plate={x.plate} size="md" /></div></Field>}
         {!cost && (entry ? (
           <Field label="Haydovchi" className="col-span-2">
             <Select name="driverId" defaultValue={x.driverId ?? ""}><option value="">—</option>{drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>

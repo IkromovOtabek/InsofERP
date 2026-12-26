@@ -9,6 +9,7 @@ import { MATERIAL_CATEGORY_LABEL } from "@/lib/material-category";
 import { dateTime, fmtNum, money, moneyShort } from "@/lib/format";
 import { unitLabel } from "@/lib/unit";
 import { Badge, Callout, Card, CardHeader, Empty, PageHeader, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { PlateNo } from "@/components/ui/plate";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
 import { ConfirmButton } from "../../payments/confirm-button";
 import { cancelIssueAction } from "./actions";
@@ -139,7 +140,7 @@ export default async function DispatcherStockPage({ searchParams }: { searchPara
                   <Td>{m.material}</Td>
                   <Td right>{fmtNum(m.qty, 3)} {unitLabel(m.unit)}</Td>
                   <Td right>{m.sum != null ? money(m.sum) : "—"}</Td>
-                  <Td className="whitespace-nowrap">{m.plate ? <span className="font-medium tabular">{m.plate}</span> : m.warehouse ?? "—"}{m.who && <div className="text-xs text-slate-500">{m.who}</div>}</Td>
+                  <Td className="whitespace-nowrap">{m.plate ? <span className="font-medium tabular"><PlateNo plate={m.plate} /></span> : m.warehouse ?? "—"}{m.who && <div className="text-xs text-slate-500">{m.who}</div>}</Td>
                   <Td className="text-sm text-slate-600">{m.by}</Td>
                   <Td className="max-w-64 truncate text-xs text-slate-500">{m.note ?? ""}</Td>
                   {can && <Td>{m.cancelRef && (
