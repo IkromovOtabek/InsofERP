@@ -31,7 +31,8 @@ const schema = z.object({
   crmStatus: zOpt,
   link: zOpt,
   crmNote: zOpt,
-  force: zOpt,
+  // Band telefon bilan saqlash sababi — faqat direktor (`saveCustomerLib`)
+  phoneReason: zOpt,
 });
 
 /** Formadagi STIR / telefon yozilganda — mavjud mijozlar (CRM_SPEC 3.1: ogohlantirish va «Shu mijozni ochish»). */
@@ -62,14 +63,10 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
   if (!opts.some((o) => o.id === d.sourceId && o.kind === "SOURCE")) return { error: T.form.sourceRequired, field: "sourceId" };
   if (d.clientTypeId && !opts.some((o) => o.id === d.clientTypeId && o.kind === "CLIENT_TYPE")) return { error: "Mijoz turi noto'g'ri", field: "clientTypeId" };
 
-  // Dublikat: STIR yoki telefon bo'yicha. Telefon mos kelsa — tasdiq bilan baribir saqlash mumkin; STIR unikal
-  const innChanged = !cur || (d.inn ?? "") !== (cur.inn ?? "");
-  const phoneChanged = !cur || (phone ?? "") !== (normalizePhone(cur.phone) ?? "");
-  if (innChanged || phoneChanged) {
-    const dups = await findDuplicates({ inn: innChanged ? d.inn : null, phone: phoneChanged ? phone : null, excludeId: id });
-    const byInn = dups.find((x) => x.by === "inn");
+  // Dublikat STIR — shu yerda; band telefon — `saveCustomerLib` da (bitta raqam bitta mijoz, istisno faqat direktorda)
+  if (d.inn && (!cur || d.inn !== (cur.inn ?? ""))) {
+    const byInn = (await findDuplicates({ inn: d.inn, excludeId: id })).find((x) => x.by === "inn");
     if (byInn) return { error: `Bu STIR bilan mijoz bor: ${byInn.name}`, field: "inn" };
-    if (dups.length && d.force !== "1") return { error: `${T.form.dupTitle}: ${dups.map((x) => x.name).join(", ")}`, field: "dup" };
   }
 
   // Faqat o'z mijozlarini ko'radigan xodim mas'ulsiz lidni saqlasa — o'ziga biriktiriladi
@@ -89,8 +86,8 @@ export async function saveClient(id: string | null, _prev: ActionState, fd: Form
     name: d.name, inn: d.inn, phone, contactPerson: d.contactPerson,
     address: cur?.address ?? null, isActive: cur?.isActive ?? true,
     creditLimit: cur ? Number(cur.creditLimit) : await defaultCreditLimit(),
-  }, { userId: s.userId, role: s.role }, cur ? String(cur.creditLimit) : null);
-  if (!core.ok) return { error: core.error };
+  }, { userId: s.userId, role: s.role }, cur ? String(cur.creditLimit) : null, d.phoneReason);
+  if (!core.ok) return { error: core.error, field: core.phoneTaken ? "dup" : undefined };
 
   const crm = {
     region: d.region, district: d.district, objectType: d.objectType,

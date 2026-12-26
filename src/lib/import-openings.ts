@@ -8,6 +8,8 @@ import { INN_ERROR, parseInn } from "./inn";
 import { customerBalances } from "./receivables";
 import { supplierPositions } from "./fin-report/balance";
 import { createOpeningTx, cancelOpeningTx, updateOpeningTx, activeKeyOf, lockOpening, openingDay, OpeningError, type OpeningInput } from "./opening-balances";
+import { PHONE_SELECT, phoneFields, phonesOf } from "@/lib/customer-phone";
+import { phonesInText } from "@/lib/phone";
 
 /**
  * Boshlang'ich qoldiqlarni Excel'dan yuklash:
@@ -136,13 +138,16 @@ export async function importDebtBalances(kind: "CUSTOMER" | "SUPPLIER", rows: Op
   const errors: string[] = [];
   const today = isoDate(new Date());
   const party: { id: string; name: string; inn: string | null; aliases?: string[] }[] = isCust
-    ? await db.customer.findMany({ where: { isInternal: false }, select: { id: true, name: true, inn: true, aliases: true } })
+    ? await db.customer.findMany({ where: { isInternal: false }, select: { ...PHONE_SELECT, inn: true }, orderBy: [{ isActive: "desc" }, { createdAt: "asc" }] })
     : await db.supplier.findMany({ select: { id: true, name: true, inn: true } });
   const byInn = new Map(party.filter((p) => p.inn).map((p) => [p.inn!.replace(/\D+/g, ""), p]));
   const byName = nameIndex(party);
   // Yozuvi boshqacha bir xil nom: «Rahmatillo» = «Raxmatillo», «Ҳонгхинг» = «Xongxing»
   const byKey = new Map<string, (typeof party)[number]>();
   for (const p of party) for (const n of [p.name, ...(p.aliases ?? [])]) { const k = matchKey(n); if (k && !byKey.has(k)) byKey.set(k, p); }
+  // Nom ichidagi telefon mijozniki bo'lsa — o'sha karta (takror ochilmasin, `lib/customer-phone.ts`)
+  const byPhone = new Map<string, (typeof party)[number]>();
+  if (isCust) for (const p of party) for (const n of phonesOf({ phone: null, ...p })) if (!byPhone.has(n)) byPhone.set(n, p);
   // Birlik so'mdan katta bo'lsa «6.888» — kasr (mln), so'mda esa «450.000» — minglik nuqta
   const parse = opts.scale === 1 ? numMoney : num;
   const sign = opts.flip ? -1 : 1;
@@ -176,7 +181,7 @@ export async function importDebtBalances(kind: "CUSTOMER" | "SUPPLIER", rows: Op
     const innR = parseInn(str(x.inn));
     if (innR.error !== undefined) { errors.push(`${no}-qator (${name}): ${INN_ERROR} — «${str(x.inn)}»`); continue; }
     const inn = innR.inn;
-    const found = (inn ? byInn.get(inn) : undefined) ?? byName.get(flatName(name)) ?? byKey.get(matchKey(name));
+    const found = (inn ? byInn.get(inn) : undefined) ?? byName.get(flatName(name)) ?? byKey.get(matchKey(name)) ?? phonesInText(name).map((p) => byPhone.get(p)).find(Boolean);
     const k = found ? found.id : `new:${inn ?? (matchKey(name) || flatName(name))}`;
     let g = groups.get(k);
     if (!g) { g = { label: found?.name ?? name, id: found?.id ?? null, create: found ? null : { name, inn }, days: new Map() }; groups.set(k, g); }
@@ -250,7 +255,7 @@ export async function importDebtBalances(kind: "CUSTOMER" | "SUPPLIER", rows: Op
       // Yangi mijoz/yetkazuvchi — import davomida ochiladi (faqat nomi va INN; qolganini keyin kartadan)
       if (g.create) {
         const c = isCust
-          ? await tx.customer.create({ data: { name: g.create.name, inn: g.create.inn, creditLimit: defLimit } })
+          ? await tx.customer.create({ data: { name: g.create.name, ...phoneFields(g.create.name, null), inn: g.create.inn, creditLimit: defLimit } })
           : await tx.supplier.create({ data: { name: g.create.name, inn: g.create.inn } });
         await audit(tx, userId, "CREATE", isCust ? "Customer" : "Supplier", c.id, undefined, { ...c, via: "opening-import" });
         g.id = c.id;

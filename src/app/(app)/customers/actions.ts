@@ -9,6 +9,7 @@ import { parseForm, zDec, zStr, zOpt, type ActionState } from "@/lib/action";
 import { syncCustomerLater, syncCustomersLater } from "@/lib/eco/customers";
 import { importParties, type PartyRow } from "@/lib/import-parties";
 import { saveCustomerLib } from "@/lib/customer-admin";
+import { similarCustomers } from "@/lib/customer-phone";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { Prisma } from "@/generated/prisma";
@@ -31,9 +32,14 @@ export async function saveCustomer(id: string | null, _prev: ActionState, fd: Fo
   const s = await requireAction("customers", "edit");
   const r = parseForm(schema, fd);
   if ("error" in r) return { error: r.error };
+  // Yangi karta: o'xshash nomli / telefonli mijoz bo'lsa — forma ko'rsatadi, «baribir yangi mijoz» belgilanmaguncha ochilmaydi
+  if (!id && fd.get("similarCheck") === "1" && fd.get("similarOk") !== "1") {
+    const like = await similarCustomers({ name: r.data.name, phone: r.data.phone });
+    if (like.length) return { error: `O'xshash mijoz bor: ${like.map((x) => `«${x.name}»`).join(", ")}. Boshqa mijoz bo'lsa — «Bu boshqa, yangi mijoz»ni belgilang`, field: "similar" };
+  }
   // Qoida (INN, limit to'qnashuvi, kim limitni o'zgartiradi, audit) — `lib/customer-admin.ts`; mobil ham shuni chaqiradi
-  const res = await saveCustomerLib(id, r.data, { userId: s.userId, role: s.role }, String(fd.get("creditLimitWas") ?? ""));
-  if (!res.ok) return { error: res.error };
+  const res = await saveCustomerLib(id, r.data, { userId: s.userId, role: s.role }, String(fd.get("creditLimitWas") ?? ""), String(fd.get("phoneReason") ?? ""));
+  if (!res.ok) return { error: res.error, field: res.phoneTaken ? "phoneTaken" : undefined };
   // Ilovaga ham yetsin (nom/telefon/limit) — telefoni ilovada bo'lsa hisobi o'sha yerda ulanadi
   syncCustomerLater(res.id);
   revalidatePath("/customers");
@@ -137,6 +143,7 @@ export async function importCustomersFromExcel(_prev: ActionState, fd: FormData)
     note: [
       `${res.created} ta yangi mijoz qo'shildi, ${res.updated} tasi yangilandi`,
       res.skipped ? `${res.skipped} tasi bazada bor — o'tkazib yuborildi${res.samples.length ? ` (${res.samples.join("; ")})` : ""}` : "",
+      res.phoneBusy.length ? `${res.phoneBusy.length} qatorning telefoni boshqa mijozda band — raqami yozilmadi (${res.phoneBusy.slice(0, 5).join("; ")})` : "",
       res.dupInFile ? `faylda ${res.dupInFile} ta takroriy qator bitta kartaga birlashdi` : "",
     ].filter(Boolean).join(" · "),
   };

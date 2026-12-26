@@ -259,6 +259,7 @@ export async function payCalendarItemAction(_p: ActionState, fd: FormData): Prom
   const date = new Date(d.date);
   if (date.getTime() > Date.now() + 86_400_000) return { error: "To'lov sanasi kelajakda bo'lmasin — pul bugun yoki oldin chiqadi" };
   let type: "INCOME" | "EXPENSE" = "EXPENSE", who = "", what = "";
+  let customerId: string | null = null; // mijoz qarzidan rejalashtirilgan tushum — o'sha mijoz qarzidan ayiriladi
   if (d.refType === "RecurringPayment") {
     const m = /^([^:]+):(\d{4}-(0[1-9]|1[0-2]))$/.exec(d.refId);
     if (!m) return { error: "Doimiy to'lov oyi noto'g'ri" };
@@ -266,13 +267,16 @@ export async function payCalendarItemAction(_p: ActionState, fd: FormData): Prom
     if (!rec) return { error: "Doimiy to'lov topilmadi yoki bekor qilingan" };
     who = rec.name; what = `${m[2]} oyi uchun`;
   } else {
-    const p = await db.plannedFlow.findFirst({ where: { id: d.refId, status: "PLANNED" }, select: { type: true, counterparty: true, note: true } });
+    const p = await db.plannedFlow.findFirst({ where: { id: d.refId, status: "PLANNED" }, select: { type: true, counterparty: true, note: true, customerId: true } });
     if (!p) return { error: "Reja topilmadi yoki allaqachon yopilgan" };
     type = p.type === "INCOME" ? "INCOME" : "EXPENSE"; who = p.counterparty; what = p.note ?? "";
+    if (type === "INCOME") customerId = p.customerId;
   }
   const res = await createCashEntry({
     type, date, cashAccountId: d.cashAccountId, amount: d.amount, category: d.category, subCategory: d.subCategory,
-    counterparty: who, note: [d.note, what && `To'lov kalendari: ${what}`].filter(Boolean).join(" · ") || null,
+    // Mijozi ko'rsatilmagan «Savdo» rejasi yozilaveradi — Kassa / bank → «Bog'lanmagan to'lovlar»da bog'lanadi
+    customerId, customerUnknown: true,
+    counterparty: who, note: [d.note, `To'lov kalendari: ${what || who}`].filter(Boolean).join(" · ") || null,
     requireSub: true, calendarRef: { refType: d.refType, refId: d.refId },
   }, s.userId);
   if (res.error) return { error: res.error };

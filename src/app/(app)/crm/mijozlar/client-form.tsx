@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
-import { Button, Callout, Checkbox, Field, FormActions, FormError, Input, LinkButton, Select, Textarea } from "@/components/ui";
+import { Button, Callout, Field, FormActions, FormError, Input, LinkButton, Select, Textarea } from "@/components/ui";
 import type { ActionState } from "@/lib/action";
 import type { CrmOptionRow, DupMatch } from "@/lib/crm/clients";
 import { CRM_STATUSES, STATUS_LABEL, T } from "@/lib/crm/labels";
@@ -41,7 +41,6 @@ export function ClientForm({ id, values, sources, clientTypes, users, manager, c
     const phone = (f.elements.namedItem("phone") as HTMLInputElement | null)?.value ?? "";
     startCheck(async () => setDups(await checkDuplicates(inn, phone, id)));
   };
-  const phoneDup = dups.some((x) => x.by === "phone");
 
   return (
     // onSubmit + preventDefault: `action={…}` xato qaytganda ham formani tozalab yuboradi (React 19) — operator yozgani yo'qolmasin
@@ -128,7 +127,7 @@ export function ClientForm({ id, values, sources, clientTypes, users, manager, c
         </div>
       </details>
 
-      {(phoneDup || state?.field === "dup") && <Checkbox name="force" value="1" label={T.form.dupForce} />}
+      {state?.field === "dup" && <Field label={T.form.dupReason} hint={T.form.dupReasonHint}><Input name="phoneReason" maxLength={300} /></Field>}
       <FormError error={INLINE.includes(state?.field ?? "") ? undefined : state?.error} />
       <FormActions>
         <Button type="submit" disabled={pending} className="min-h-11 flex-1 sm:flex-none">{pending ? "…" : T.form.save}</Button>

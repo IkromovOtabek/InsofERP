@@ -5,12 +5,12 @@ import { audit } from "./audit";
 import { formatPhone, normalizePhone } from "./phone";
 import { botEnabled, sendMessage } from "./telegram/api";
 import { unitLabel } from "./unit";
-import { phoneTail, samePhone } from "./phone-lookup";
 import { syncCustomerLater } from "./eco/customers";
 import { defaultCreditLimit } from "./finance";
 import { notifyAfter, notifyRoles } from "@/lib/notify";
 import { pushLeadLater } from "./amocrm/sync";
 import { moduleOffNow } from "./tenant";
+import { phoneFields, phoneOwnerFor } from "@/lib/customer-phone";
 
 /**
  * Saytdan tushgan ariza (`Lead`). Qoida shu yerda — server action ham,
@@ -160,20 +160,15 @@ export async function convertLead(leadId: string, input: { name: string; inn?: s
   const byInn = inn ? await db.customer.findUnique({ where: { inn } }) : null;
   if (byInn && byInn.name !== name) return { ok: false, error: `Bu INN allaqachon "${byInn.name}" mijozida` };
 
-  // Telefon bazada erkin ko'rinishda — normallashtirib solishtiriladi (qaytgan mijoz dublikat bo'lmasin)
-  const candidates = byInn ? [] : await db.customer.findMany({
-    where: { isInternal: false, phone: { contains: phoneTail(lead.phone) } },
-    orderBy: { createdAt: "asc" },
-  });
-  const byPhone = candidates.find((c) => samePhone(c.phone, lead.phone)) ?? null;
-
   const res = await db.$transaction(async (tx) => {
     // Ikki marta bosilsa ikkinchisi hech narsa qilmaydi
     const claimed = await tx.lead.updateMany({ where: { id: leadId, status: { not: "CONVERTED" } }, data: { status: "CONVERTED", handledById: userId, handledAt: new Date() } });
     if (claimed.count !== 1) return null;
-    const existing = byInn ?? byPhone;
+    // Qaytgan mijoz takror bo'lmasin: raqam kartaning telefonida, qo'shimcha raqamida yoki nomida bo'lishi mumkin
+    const owner = byInn ? null : await phoneOwnerFor(tx, name, lead.phone);
+    const existing = byInn ?? (owner ? await tx.customer.findUniqueOrThrow({ where: { id: owner.id } }) : null);
     // Yangi mijozga standart kredit limiti (Sozlamalar → Limitlar)
-    const customer = existing ?? await tx.customer.create({ data: { name, phone: lead.phone, inn, address: lead.address, creditLimit: await defaultCreditLimit(tx) } });
+    const customer = existing ?? await tx.customer.create({ data: { name, ...phoneFields(name, lead.phone), inn, address: lead.address, creditLimit: await defaultCreditLimit(tx) } });
     const after = await tx.lead.update({ where: { id: leadId }, data: { customerId: customer.id } });
     await audit(tx, userId, "STATUS_CHANGE", "Lead", leadId, lead, after);
     if (!existing) await audit(tx, userId, "CREATE", "Customer", customer.id, undefined, customer);

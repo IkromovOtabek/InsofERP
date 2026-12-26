@@ -7,6 +7,8 @@ import { Prisma, type Customer } from "@/generated/prisma";
 import { syncCustomerLater, customerAppStatus } from "@/lib/eco/customers";
 import { eco, ecoEnabled } from "@/lib/eco/client";
 import { notifyAfter } from "@/lib/notify";
+import { normalizePhone } from "@/lib/phone";
+import { refreshClient } from "@/lib/crm/contacts";
 
 /**
  * Takror mijozlarni birlashtirish: «manba» kartasidagi hamma narsa «maqsad» kartasiga ko'chadi, manba o'chiriladi.
@@ -15,7 +17,9 @@ import { notifyAfter } from "@/lib/notify";
  * Ko'chadigan bog'lanishlar — `Customer` modelining HAMMA aloqasi (prisma/schema.prisma):
  *   zayavkalar, obyektlar, schyotlar, to'lovlar, bosh to'lov so'rovlari, sotuv reyestri, realizatsiya qatorlari,
  *   boshlang'ich qoldiqlar, sayt arizalari, tijorat takliflari, amoCRM kelishuvlari, kassa yozuvlari (mijoz qarziga),
- *   qarz o'tkazmalari (ikki karta orasidagisi bekor qilinadi). Agent (`agentId`) va bo'sh maydonlar
+ *   qarz o'tkazmalari (ikki karta orasidagisi bekor qilinadi), to'lov va'dalari; Sotuv CRM: aloqalar, qo'ng'iroqlar,
+ *   vazifalar, izohlar, sdelkalar, teglar va qo'shimcha telefonlar (manbaning boshqa asosiy telefoni ham shu yerga).
+ *   Yangi aloqa qo'shilsa — shu yerga ham: `scripts/qa/mijoz-takror.mts` sxemadagi ro'yxat bilan solishtiradi. Agent (`agentId`) va bo'sh maydonlar
  *   (INN, telefon, manzil, mas'ul shaxs) maqsadda bo'sh bo'lsa manbadan olinadi; kredit limiti — maqsadniki.
  * Manba nomi va boshqa nomlari maqsadning boshqa nomlariga qo'shiladi (`cleanAliases`) — importlar eski nomni ham taniydi.
  *
@@ -30,6 +34,8 @@ export type MergeCounts = {
   realizations: number; openings: number; leads: number; offers: number; amoDeals: number;
   /** Kassa kirim-chiqimi (mijoz qarziga bog'langan) va «Qarzni boshqa mijoz to'ladi» hujjatlari (qarzdor yoki to'lovchi) */
   cashTx: number; transfers: number;
+  /** Sotuv CRM va to'lov va'dalari */
+  crmContacts: number; crmCalls: number; crmTasks: number; crmNotes: number; crmDeals: number; crmTags: number; extraPhones: number; promises: number;
 };
 
 const COUNT_LABELS: [keyof MergeCounts, string][] = [
@@ -37,6 +43,8 @@ const COUNT_LABELS: [keyof MergeCounts, string][] = [
   ["register", "sotuv reyestri qatori"], ["realizations", "realizatsiya qatori"], ["openings", "boshlang'ich qoldiq"],
   ["leads", "sayt arizasi"], ["offers", "tijorat taklifi"], ["amoDeals", "amoCRM kelishuvi"],
   ["cashTx", "kassa yozuvi"], ["transfers", "qarz o'tkazmasi"],
+  ["promises", "to'lov va'dasi"], ["crmContacts", "CRM aloqasi"], ["crmCalls", "qo'ng'iroq"], ["crmTasks", "CRM vazifasi"], ["crmNotes", "CRM izohi"],
+  ["crmDeals", "sdelka"], ["crmTags", "teg"], ["extraPhones", "qo'shimcha telefon"],
 ];
 
 /** «12 zayavka · 3 schyot · 1 obyekt» — faqat bori. */
@@ -49,14 +57,20 @@ type Client = Prisma.TransactionClient | typeof db;
 
 async function countsOf(client: Client, customerId: string): Promise<MergeCounts> {
   const where = { customerId };
-  const [orders, sites, invoices, payments, payRequests, register, realizations, openings, leads, offers, amoDeals, cashTx, transfers] = await Promise.all([
+  const [orders, sites, invoices, payments, payRequests, register, realizations, openings, leads, offers, amoDeals, cashTx, transfers,
+    promises, crmContacts, crmCalls, crmTasks, crmNotes, crmDeals, crmTags, extraPhones] = await Promise.all([
     client.order.count({ where }), client.site.count({ where }), client.invoice.count({ where }), client.payment.count({ where }),
     client.paymentRequest.count({ where }), client.salesRegister.count({ where }), client.realizationEntry.count({ where }),
     client.openingBalance.count({ where }), client.lead.count({ where }), client.commercialOffer.count({ where }), client.amoDeal.count({ where }),
     client.cashTransaction.count({ where }),
     client.customerDebtTransfer.count({ where: { OR: [{ debtorId: customerId }, { payerId: customerId }] } }),
+    client.plannedFlow.count({ where }), client.crmContact.count({ where }), client.crmCall.count({ where }), client.crmTask.count({ where }),
+    client.crmNote.count({ where }), client.crmDeal.count({ where }), client.crmClientTag.count({ where }), client.customerPhone.count({ where }),
   ]);
-  return { orders, sites, invoices, payments, payRequests, register, realizations, openings, leads, offers, amoDeals, cashTx, transfers };
+  return {
+    orders, sites, invoices, payments, payRequests, register, realizations, openings, leads, offers, amoDeals, cashTx, transfers,
+    promises, crmContacts, crmCalls, crmTasks, crmNotes, crmDeals, crmTags, extraPhones,
+  };
 }
 
 /** Boshlang'ich qoldiq kaliti manbadan maqsadga: "CUSTOMER:<id>" yoki "CUSTOMER:<id>:<kun>" (`lib/opening-balances.ts`). */
@@ -133,6 +147,47 @@ async function sourceHasApp(customerId: string): Promise<boolean> {
 
 class MergeError extends Error {}
 
+/**
+ * Manbaning telefonlari maqsadning qo'shimcha raqamlariga: qo'shimcha kontaktlari va asosiy telefoni (maqsadniki boshqa bo'lsa).
+ * Maqsadda bor raqam takrorlanmaydi. Nechta raqam qo'shilgani qaytadi.
+ */
+async function movePhones(tx: Prisma.TransactionClient, source: Customer, target: Customer): Promise<number> {
+  const [src, own] = await Promise.all([
+    tx.customerPhone.findMany({ where: { customerId: source.id }, orderBy: { sort: "asc" } }),
+    tx.customerPhone.findMany({ where: { customerId: target.id }, select: { phone: true, sort: true } }),
+  ]);
+  const key = (p: string) => normalizePhone(p) ?? p.replace(/\D+/g, "");
+  const seen = new Set(own.map((p) => key(p.phone)));
+  // Maqsad telefonsiz bo'lsa manbaniki asosiy telefon bo'ladi (`fill`) — qo'shimchaga takror yozilmaydi
+  const main = target.phone ?? source.phone;
+  if (main) seen.add(key(main));
+  const list = [
+    ...(source.phone ? [{ name: source.contactPerson ?? source.name, phone: source.phone }] : []),
+    ...src.map((p) => ({ name: p.name, phone: p.phone })),
+  ].filter((p) => { const k = key(p.phone); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  const from = own.reduce((m, p) => Math.max(m, p.sort + 1), 0);
+  if (list.length) await tx.customerPhone.createMany({ data: list.map((p, i) => ({ customerId: target.id, name: p.name.slice(0, 120), phone: p.phone, phoneNorm: normalizePhone(p.phone), sort: from + i })) });
+  return list.length;
+}
+
+/** CRM maydonlari: maqsadda bo'sh bo'lgani manbadan; eski karta nomi va telefoni CRM izohida ham qoladi. Blok (qo'ng'iroq qilinmaydi) saqlanadi. */
+function crmFill(source: Customer, target: Customer): Prisma.CustomerUncheckedUpdateInput {
+  const out: Record<string, unknown> = {};
+  for (const k of ["region", "district", "objectType", "foremanName", "foremanPhone", "clientTypeId", "sourceId", "ownerId", "link"] as const) {
+    if (!target[k] && source[k]) out[k] = source[k];
+  }
+  if (source.crmAt && (!target.crmAt || source.crmAt < target.crmAt)) out.crmAt = source.crmAt;
+  if (source.crmStatus && (!target.crmStatus || (source.crmStatusManual && !target.crmStatusManual))) {
+    out.crmStatus = source.crmStatus; out.crmStatusManual = source.crmStatusManual;
+  }
+  if (source.crmBlockedAt && !target.crmBlockedAt) {
+    out.crmBlockedAt = source.crmBlockedAt; out.crmBlockReason = source.crmBlockReason; out.crmBlockedById = source.crmBlockedById;
+  }
+  const old = `Birlashtirilgan karta: «${source.name}»${source.phone ? `, tel ${source.phone}` : ""}`;
+  out.crmNote = [target.crmNote, source.crmNote, old].filter(Boolean).join("\n");
+  return out as Prisma.CustomerUncheckedUpdateInput;
+}
+
 export type MergeResult = { ok: true; note: string; targetId: string; appLinked: boolean } | { ok: false; error: string };
 
 export async function mergeCustomers(sourceId: string, targetId: string, reason: string, userId: string): Promise<MergeResult> {
@@ -174,7 +229,21 @@ export async function mergeCustomers(sourceId: string, targetId: string, reason:
         cashTx: (await tx.cashTransaction.updateMany({ where, data })).count,
         transfers: 0,
         openings: 0,
+        promises: (await tx.plannedFlow.updateMany({ where, data })).count,
+        crmContacts: (await tx.crmContact.updateMany({ where, data })).count,
+        crmCalls: (await tx.crmCall.updateMany({ where, data })).count,
+        crmTasks: (await tx.crmTask.updateMany({ where, data })).count,
+        crmNotes: (await tx.crmNote.updateMany({ where, data })).count,
+        crmDeals: (await tx.crmDeal.updateMany({ where, data })).count,
+        crmTags: 0,
+        extraPhones: 0,
       };
+      // Teglar: maqsadda bori takrorlanmaydi (kalit — mijoz + teg)
+      const tags = await tx.crmClientTag.findMany({ where, select: { optionId: true } });
+      if (tags.length) {
+        moved.crmTags = (await tx.crmClientTag.createMany({ data: tags.map((t) => ({ customerId: target.id, optionId: t.optionId })), skipDuplicates: true })).count;
+      }
+      moved.extraPhones = await movePhones(tx, source, target);
       // Qarz o'tkazmalari: ikki karta orasidagisi birlashgach bitta mijozning o'ziga o'tkazmasi bo'lib qoladi (qarzga ta'siri
       // nol) — bekor qilinadi; boshqalari maqsad kartaga ko'chadi
       const pair = { OR: [{ debtorId: source.id, payerId: target.id }, { debtorId: target.id, payerId: source.id }] };
@@ -197,16 +266,22 @@ export async function mergeCustomers(sourceId: string, targetId: string, reason:
 
       // ── Manba o'chadi (INN unique — maqsadga o'tkazishdan oldin bo'shasin) ──
       await tx.customer.delete({ where: { id: source.id } });
-      const fill: Prisma.CustomerUpdateInput = {
+      const fill: Prisma.CustomerUncheckedUpdateInput = {
         aliases: cleanAliases([...target.aliases, source.name, ...source.aliases], target.name),
         ...(!target.inn && source.inn ? { inn: source.inn } : {}),
-        ...(!target.phone && source.phone ? { phone: source.phone } : {}),
+        ...(!target.phone && source.phone ? { phone: source.phone, phoneNorm: normalizePhone(source.phone) } : {}),
         ...(!target.address && source.address ? { address: source.address } : {}),
         ...(!target.contactPerson && source.contactPerson ? { contactPerson: source.contactPerson } : {}),
-        ...(!target.agentId && source.agentId ? { agent: { connect: { id: source.agentId } } } : {}),
+        ...(!target.agentId && source.agentId ? { agentId: source.agentId } : {}),
         ...(!target.payKind && source.payKind ? { payKind: source.payKind } : {}),
+        ...crmFill(source, target),
       };
-      const after = await tx.customer.update({ where: { id: target.id }, data: fill });
+      let after = await tx.customer.update({ where: { id: target.id }, data: fill });
+      // CRM keshi (oxirgi / keyingi aloqa, avto-holat) ko'chgan aloqalar bilan qayta hisoblanadi; oddiy ERP mijozi CRM'ga kirmaydi
+      if (after.crmAt) {
+        await refreshClient(tx, target.id, userId);
+        after = await tx.customer.findUniqueOrThrow({ where: { id: target.id } });
+      }
       const from = { id: source.id, name: source.name, inn: source.inn, phone: source.phone, creditLimit: Number(source.creditLimit), agentId: source.agentId };
       await audit(tx, userId, "UPDATE", "Customer", target.id, target, { ...after, mergedFrom: from, moved, reason: why, via: "customer-merge" });
       await audit(tx, userId, "DELETE", "Customer", source.id, source, { mergedInto: { id: target.id, name: target.name }, moved, reason: why, via: "customer-merge" });

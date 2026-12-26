@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { isoDate, money } from "@/lib/format";
 import { balanceDropError, cashOutflowError } from "@/lib/payments";
 import { lockReceipt, receiptPayState } from "@/lib/receipt-payables";
-import { PEREKIT_CATEGORY } from "@/lib/cash-categories";
+import { PEREKIT_CATEGORY, SALES_CATEGORY } from "@/lib/cash-categories";
 import { MAX_AMOUNT } from "@/lib/action";
 import { loadCategoriesFor, makeResolver } from "@/lib/fin-report/categories";
 import { autoLink, loadPartyIndex } from "@/lib/counterparty-link";
@@ -23,6 +23,8 @@ import { transportCashNames } from "@/lib/logistics-finance";
  *    berilishi odatiy); ikki marta bosishdan veb formada tugma `pending` paytida o'chiriladi.
  */
 export type CashEntryInput = {
+  /** «Mijozi aniqlanmagan» — «Savdo» kirimi mijozsiz (izoh shart, `salesCustomerMissing`) */
+  customerUnknown?: boolean;
   type: "INCOME" | "EXPENSE";
   date: Date;
   cashAccountId: string;
@@ -192,8 +194,19 @@ export async function cashVehicleOptions(): Promise<{ vehicles: { id: string; na
   return { vehicles: vehicles.map((v) => ({ id: v.id, name: [v.plate, [v.brand, v.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ") })), transportCats };
 }
 
+/**
+ * «Savdo» kirimi — mijoz to'lovi: mijozsiz yozilsa qarz kamaymay qoladi (Sarvar topshirig'i, 2026-12-26). Kimligi hali noma'lum
+ * bo'lsa — «Mijozi aniqlanmagan» belgisi va izoh bilan: yozuv Kassa / bank → «Bog'lanmagan to'lovlar»da turadi (`lib/unlinked-payments.ts`).
+ */
+export const SALES_CUSTOMER_ERROR = "«Savdo» kirimi mijozsiz saqlanmaydi: mijozni tanlang yoki «Mijozi aniqlanmagan» ni belgilang";
+function salesCustomerMissing(d: { type: string; category: string; customerId: string | null; unknown?: boolean; note?: string | null }): string | null {
+  if (d.type !== "INCOME" || d.category !== SALES_CATEGORY || d.customerId) return null;
+  if (!d.unknown) return SALES_CUSTOMER_ERROR;
+  return (d.note?.trim().length ?? 0) < 3 ? "Mijozi aniqlanmagan to'lov: izohga kimdan va nima uchun kelganini yozing" : null;
+}
+
 export async function createCashEntry(input: CashEntryInput, userId: string): Promise<{ id?: string; error?: string }> {
-  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, vehicleId, debt, calendarRef, ...d } = { ...input, amount: r2(input.amount) };
+  const { receiptId, subCategory, projectId, loanId, customerId, employeeId, brigadeId, teamId, vehicleId, debt, calendarRef, customerUnknown, ...d } = { ...input, amount: r2(input.amount) };
   if (calendarRef && receiptId) return { error: "Kalendar to'lovi kirim hujjatiga bog'lanmaydi" };
   if (!(d.amount > 0)) return { error: "Summa 0 dan katta bo'lsin" };
   const staff = await staffLink({ type: d.type, employeeId, brigadeId, teamId, supplierId: d.supplierId, customerId, debt });
@@ -224,6 +237,8 @@ export async function createCashEntry(input: CashEntryInput, userId: string): Pr
     const miss = await subCategoryMissing(d.category);
     if (miss) return { error: miss };
   }
+  const noCust = d.supplierId || staff.name || receiptId ? null : salesCustomerMissing({ type: d.type, category: links.data.category ?? d.category, customerId: cust.customerId, unknown: customerUnknown, note: d.note });
+  if (noCust) return { error: noCust };
   const veh = await cashVehicleLink({ type: d.type, category: links.data.category ?? d.category, subCategory: links.data.subCategory, vehicleId });
   if ("error" in veh) return { error: veh.error };
   return db.$transaction(async (tx) => {
@@ -416,6 +431,8 @@ export type CashEntryEdit = {
    */
   loanId?: string | null;
   projectId?: string | null;
+  /** «Mijozi aniqlanmagan» — «Savdo» kirimi mijozsiz (izoh shart) */
+  customerUnknown?: boolean;
   /** Kassa / bank tahriri: sub manba majburiy (`subCategoryMissing`) */
   requireSub?: boolean;
   /** Transport chiqimining mashinasi (`cashVehicleLink`); berilmasa (undefined) — o'zgarmaydi, null — olinadi */
@@ -468,11 +485,15 @@ export async function updateCashEntry(id: string, d: CashEntryEdit, userId: stri
   }
   const cust = await customerLink(d.customerId === undefined ? t.customerId : d.customerId, t.supplierId, d.counterparty);
   if ("error" in cust) return { error: cust.error };
-  if (cust.customerId && t.refType) return { error: "Hujjatga bog'langan yozuv mijoz qarziga yozilmaydi" };
+  if (cust.customerId && t.refType && !CALENDAR_REFS.has(t.refType)) return { error: "Hujjatga bog'langan yozuv mijoz qarziga yozilmaydi" };
   // Bir pul ikki qarzda turmasin: kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi
   if (cust.customerId && (link.loanId || link.projectId)) return { error: "Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi — «Mijoz qarziga» maydonini tozalang" };
   // Mashina: manba / tur transport chiqimidan boshqaga o'zgarsa — o'zi olinadi (eski mashina noto'g'ri qatorda qolmasin)
   const newCat = links.data.category ?? d.category;
+  // Avval ham mijozsiz «Savdo» bo'lgan yozuvning boshqa maydonini tuzatish mumkin; yangi mijozsiz «Savdo» paydo bo'lmasin
+  const wasUnlinked = t.type === "INCOME" && t.category === SALES_CATEGORY && !t.customerId;
+  const noCust = wasUnlinked || t.supplierId ? null : salesCustomerMissing({ type, category: newCat, customerId: cust.customerId, unknown: d.customerUnknown, note: d.note });
+  if (noCust) return { error: noCust };
   if (d.vehicleId && t.refType) return { error: "Hujjatga bog'langan yozuvga mashina yozilmaydi — mashina hujjatning o'zida" };
   const wantVeh = d.vehicleId === undefined ? t.vehicleId : d.vehicleId;
   let veh = await cashVehicleLink({ type, category: newCat, subCategory: links.data.subCategory, vehicleId: wantVeh });

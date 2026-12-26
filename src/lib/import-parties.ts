@@ -4,6 +4,8 @@ import { flatName, numMoney, str } from "./excel";
 import { normalizePhone } from "./phone";
 import { defaultCreditLimit } from "./finance";
 import { INN_ERROR, parseInn } from "./inn";
+import { phonesOf } from "@/lib/customer-phone";
+import { customerNameKey } from "@/lib/customer-name";
 
 /**
  * Excel'dan mijozlar / yetkazuvchilar ro'yxati (real korxona ma'lumotini ko'chirish).
@@ -16,7 +18,7 @@ import { INN_ERROR, parseInn } from "./inn";
 export type PartyRow = { name?: unknown; inn?: unknown; phone?: unknown; address?: unknown; contactPerson?: unknown; creditLimit?: unknown };
 export type PartyKind = "customer" | "supplier";
 /** `ids` — yangi ochilgan va yangilangan kartalar (ECO'ga yuborish uchun). */
-export type ImportPartiesResult = { created: number; updated: number; skipped: number; dupInFile: number; samples: string[]; ids: string[] };
+export type ImportPartiesResult = { created: number; updated: number; skipped: number; dupInFile: number; samples: string[]; phoneBusy: string[]; ids: string[] };
 
 type Prepared = { no: number; name: string; inn: string | null; phone: string | null; address: string | null; contactPerson: string | null; creditLimit: number | null };
 
@@ -61,20 +63,25 @@ export async function importParties(kind: PartyKind, rows: PartyRow[], opts: { u
   return db.$transaction(async (tx) => {
     // Standart limit (Sozlamalar → Limitlar) bir marta o'qiladi — limitsiz yoki huquqsiz qatordagi yangi mijozga
     const defLimit = kind === "customer" ? await defaultCreditLimit(tx) : 0;
-    type Found = { id: string; name: string; inn: string | null; phone: string | null; aliases?: string[] };
+    // Telefoni boshqa INN li mijozda band qatorlar: karta ochiladi / yangilanadi, raqam yozilmaydi (bitta raqam — bitta mijoz)
+    const phoneBusy: string[] = [];
+    const nk = kind === "customer" ? customerNameKey : flatName; // mijozda kirill/lotin yozuvi ham bitta nom
+    type Found = { id: string; name: string; inn: string | null; phone: string | null; aliases?: string[]; extraPhones?: { phone: string }[] };
     const all: Found[] = kind === "customer"
-      ? await tx.customer.findMany({ where: { isInternal: false }, select: { id: true, name: true, inn: true, phone: true, aliases: true } })
+      ? await tx.customer.findMany({ where: { isInternal: false }, select: { id: true, name: true, inn: true, phone: true, aliases: true, extraPhones: { select: { phone: true } } }, orderBy: [{ isActive: "desc" }, { createdAt: "asc" }] })
       : await tx.supplier.findMany({ select: { id: true, name: true, inn: true, phone: true } });
     const byInn = new Map<string, Found>(), byPhone = new Map<string, Found>(), byName = new Map<string, Found>();
     const index = (f: Found) => {
       if (f.inn) byInn.set(f.inn.replace(/\D+/g, ""), f);
       const p = f.phone ? normalizePhone(f.phone) ?? f.phone : null;
-      if (p) byPhone.set(p, f);
-      if (!byName.has(flatName(f.name))) byName.set(flatName(f.name), f);
+      if (p && (kind === "supplier" || !byPhone.has(p))) byPhone.set(p, f);
+      // Mijozning qo'shimcha raqamlari va nomi ichidagi raqam ham (`lib/customer-phone.ts`)
+      if (kind === "customer") for (const n of phonesOf(f)) if (!byPhone.has(n)) byPhone.set(n, f);
+      if (!byName.has(nk(f.name))) byName.set(nk(f.name), f);
     };
     all.forEach(index);
     // Mijozning boshqa nomlari — asosiy nomlardan keyin, ularni egallamaydi
-    for (const f of all) for (const a of f.aliases ?? []) if (!byName.has(flatName(a))) byName.set(flatName(a), f);
+    for (const f of all) for (const a of f.aliases ?? []) if (!byName.has(nk(a))) byName.set(nk(a), f);
 
     let created = 0, updated = 0, skipped = 0, dupInFile = 0;
     const touched = new Set<string>();
@@ -83,16 +90,19 @@ export async function importParties(kind: PartyKind, rows: PartyRow[], opts: { u
     for (const r of list) {
       // INN bor bo'lsa — faqat INN bo'yicha (boshqa INN li namesake — boshqa korxona); aks holda telefon, keyin nom
       const cur = r.inn
-        ? byInn.get(r.inn) ?? (() => { const n = byName.get(flatName(r.name)); return n && !n.inn ? n : undefined; })()
-        : (r.phone ? byPhone.get(r.phone) : undefined) ?? byName.get(flatName(r.name));
+        ? byInn.get(r.inn) ?? (() => { const n = byName.get(nk(r.name)); const t = kind === "customer" && r.phone ? byPhone.get(r.phone) : undefined; return n && !n.inn ? n : t && !t.inn ? t : undefined; })()
+        : (r.phone ? byPhone.get(r.phone) : undefined) ?? byName.get(nk(r.name));
       if (cur) {
         if (touched.has(cur.id)) dupInFile++;
         if (!opts.updateExisting) { skipped++; if (samples.length < 5) samples.push(`${r.no}-qator «${r.name}» → bazada «${cur.name}»`); continue; }
         // INN boshqa kartada band bo'lsa yozilmaydi (unique)
         const innFree = !r.inn || !byInn.has(r.inn) || byInn.get(r.inn)!.id === cur.id;
+        const holder = kind === "customer" && r.phone ? byPhone.get(r.phone) : undefined;
+        const phoneFree = !holder || holder.id === cur.id;
+        if (!phoneFree) phoneBusy.push(`${r.no}-qator «${r.name}» — ${r.phone} «${holder.name}»da`);
         const patch = {
           ...(r.inn && innFree ? { inn: r.inn } : {}),
-          ...(r.phone ? { phone: r.phone } : {}),
+          ...(r.phone && phoneFree ? { phone: r.phone, ...(kind === "customer" ? { phoneNorm: normalizePhone(r.phone) } : {}) } : {}),
           ...(r.address ? { address: r.address } : {}),
           ...(r.contactPerson ? { contactPerson: r.contactPerson } : {}),
           ...(kind === "customer" && r.creditLimit != null && opts.canSetLimit ? { creditLimit: r.creditLimit } : {}),
@@ -113,9 +123,11 @@ export async function importParties(kind: PartyKind, rows: PartyRow[], opts: { u
         continue;
       }
       const base = { name: r.name, inn: r.inn, phone: r.phone, address: r.address, contactPerson: r.contactPerson };
+      const holder = kind === "customer" && r.phone ? byPhone.get(r.phone) : undefined;
+      if (holder) { phoneBusy.push(`${r.no}-qator «${r.name}» — ${r.phone} «${holder.name}»da`); base.phone = null; }
       const c = kind === "customer"
         // Limitni faqat buxgalteriya/finance/direktor belgilaydi — boshqalar uchun standart limit
-        ? await tx.customer.create({ data: { ...base, creditLimit: opts.canSetLimit && r.creditLimit != null ? r.creditLimit : defLimit } })
+        ? await tx.customer.create({ data: { ...base, phoneNorm: normalizePhone(base.phone), creditLimit: opts.canSetLimit && r.creditLimit != null ? r.creditLimit : defLimit } })
         : await tx.supplier.create({ data: base });
       await audit(tx, userId, "CREATE", entity, c.id, undefined, { ...c, via: "excel" });
       created++;
@@ -123,6 +135,6 @@ export async function importParties(kind: PartyKind, rows: PartyRow[], opts: { u
       ids.add(c.id);
       index({ id: c.id, name: c.name, inn: c.inn, phone: c.phone });
     }
-    return { created, updated, skipped, dupInFile, samples, ids: [...ids] };
+    return { created, updated, skipped, dupInFile, samples, phoneBusy, ids: [...ids] };
   }, { timeout: 120_000, maxWait: 20_000 });
 }

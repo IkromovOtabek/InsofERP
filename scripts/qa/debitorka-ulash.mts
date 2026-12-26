@@ -52,8 +52,10 @@ check("D5 kassa kirimi (kimdan: B) A qarzidan ayirildi", !!c1.id && eq2(await ba
 const auto = await createCashEntry({ type: "INCOME", date: new Date(iso(5)), cashAccountId: kassa.id, amount: 1_000_000, category: "Savdo", counterparty: A.name }, buhU.id);
 const autoTx = auto.id ? await db.cashTransaction.findUnique({ where: { id: auto.id }, select: { customerId: true } }) : null;
 check("D6 mijoz tanlanmagan, Kimdan = A nomi → o'zi bog'landi, qarzdan ayirildi", autoTx?.customerId === A.id && eq2(await bal(A.id), 4_300_000), auto);
-const chak = await createCashEntry({ type: "INCOME", date: new Date(iso(5)), cashAccountId: kassa.id, amount: 111_000, category: "Savdo", counterparty: `Noma'lum ${T}` }, buhU.id);
-check("D6b nomi hech kimga mos kelmagan kirim qarzga tegmaydi", !!chak.id && eq2(await bal(A.id), 4_300_000), chak);
+const noCust = await createCashEntry({ type: "INCOME", date: new Date(iso(5)), cashAccountId: kassa.id, amount: 111_000, category: "Savdo", counterparty: `Noma'lum ${T}` }, buhU.id);
+check("D6a mijozsiz «Savdo» kirimi saqlanmaydi", /mijozsiz saqlanmaydi/.test(noCust.error ?? "") && !noCust.id, noCust);
+const chak = await createCashEntry({ type: "INCOME", date: new Date(iso(5)), cashAccountId: kassa.id, amount: 111_000, category: "Savdo", counterparty: `Noma'lum ${T}`, customerUnknown: true, note: "QA kimdan noma'lum" }, buhU.id);
+check("D6b «Mijozi aniqlanmagan» + izoh bilan saqlanadi, qarzga tegmaydi", !!chak.id && eq2(await bal(A.id), 4_300_000), chak);
 const QA_ = "bi-tahlil/mijozlar/actions";
 r = await sotuv.action(`${QA_}#createDebtTransferAction`, [undefined, fd({ date: iso(2), debtorId: A.id, payerId: B.id, amount: "300000" })], "/bi-tahlil/mijozlar/xaridorlar");
 check("D7 sotuv qarz o'tkazmasi yozolmaydi", !r.result?.ok, r.status);

@@ -7,6 +7,7 @@ import { findSameNameCustomer, lockCustomerName } from "@/lib/customer-name";
 import { refreshClient } from "../contacts";
 import { isoToDb } from "../dates";
 import { optionIndex, type ImportReport, type Plan, type PlanClient } from "./plan";
+import { phoneOwnerFor } from "@/lib/customer-phone";
 
 /**
  * Rejani bazaga yozish (`dryRun` — faqat hisobot). Mavjud mijozda faqat bo'sh CRM maydonlari to'ldiriladi —
@@ -122,6 +123,13 @@ export async function createClient(c: PlanClient, crm: Record<string, unknown>, 
       return await db.$transaction(async (tx) => {
         await lockCustomerName(tx, name);
         if (await findSameNameCustomer(name, null, tx)) throw new Error("NAME_TAKEN");
+        // Raqam ro'yxatdagi mijozniki bo'lib chiqsa (nomi ichida yoki qo'shimcha raqamida) — ikkinchi karta ochilmaydi, CRM'ga o'sha karta olinadi
+        const owner = await phoneOwnerFor(tx, name, c.phone ?? c.rawPhone);
+        if (owner) {
+          await tx.customer.updateMany({ where: { id: owner.id, crmAt: null }, data: { crmAt: new Date(), crmStatus: "NEW", ...crm } });
+          await audit(tx, userId, "UPDATE", "CustomerCrm", owner.id, undefined, { via: "crm-import", telefon: owner.phone, faylda: c.name });
+          return owner.id;
+        }
         const row = await tx.customer.create({
           data: {
             name, inn: c.inn, phone: c.phone ?? c.rawPhone, phoneNorm: c.phone, contactPerson: c.contactPerson,

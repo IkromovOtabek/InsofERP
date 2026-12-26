@@ -31,6 +31,17 @@ export function normalizePhone(raw: string | null | undefined): string | null {
   return `+998${local}`;
 }
 
+/**
+ * Matn ichidagi to'liq raqamlar (`+998XXXXXXXXX`): «Yangiyo'l(90 123 45 67)», «Boka 901234567» — mijoz nomiga yoki kassadagi
+ * «Kimdan»ga yozib qo'yilgan telefon. Faqat O'zbekiston mobil kodlari: INN (30…) yoki hujjat raqami telefon deb olinmasin.
+ */
+export function phonesInText(raw: string | null | undefined): string[] {
+  const out = new Set<string>();
+  const re = /(?<!\d)(?:\+?998[\s\-()]*)?\(?(33|50|55|77|87|88|9[0-9])\)?[\s\-.]*(\d{3})[\s\-.]*(\d{2})[\s\-.]*(\d{2})(?!\d)/g;
+  for (const m of (raw ?? "").matchAll(re)) out.add(`+998${m[1]}${m[2]}${m[3]}${m[4]}`);
+  return [...out];
+}
+
 /** Ekranda/jurnalda ko'rsatish uchun: `+998 90 123 45 67`. */
 export function formatPhone(phone: string): string {
   const d = digits(phone);

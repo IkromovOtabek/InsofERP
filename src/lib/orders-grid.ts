@@ -4,6 +4,7 @@ import { flatName, nameIndex } from "./excel";
 import { withNds, ndsOf } from "./nds";
 import { blockKey, blockName } from "./site-blocks";
 import { notifyAfter, notifyRoles } from "./notify";
+import { normalizePhone } from "@/lib/phone";
 
 /**
  * Yangi zayavka — «Excel ko'rinish»: logistika/sotuv xodimi kunlik «Zayavka realizatsiya» varag'ini to'ldiradi.
@@ -182,7 +183,7 @@ export async function createGridOrders(
     try {
       const res = await createOrder(
         {
-          ...(customerId ? { customerId } : { newCustomer: { name: g.customer, phone: fresh?.phone?.trim() || phone, inn: fresh?.inn ?? null, address: fresh?.address?.trim() || null } }),
+          ...(customerId ? { customerId } : { newCustomer: { name: g.customer, phone: fresh?.phone?.trim() || normalizePhone(phone), inn: fresh?.inn ?? null, address: fresh?.address?.trim() || null } }),
           // Tizim formasidagi kabi: «YYYY-MM-DD» → UTC yarim kechasi (taqvim va hisobotlar shu bilan ishlaydi)
           deliveryDate: new Date(g.date),
           dateUnknown: g.dateUnknown,

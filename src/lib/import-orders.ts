@@ -3,6 +3,8 @@ import { audit } from "./audit";
 import { defaultCreditLimit } from "./finance";
 import { createOrder } from "./orders";
 import { flatName, nameIndex, num, str } from "./excel";
+import { findSameNameCustomer, lockCustomerName } from "@/lib/customer-name";
+import { phoneFields, phoneOwnerFor } from "@/lib/customer-phone";
 
 /**
  * Excel'dan zayavkalar: bitta qator — bitta mijoz × mahsulot × miqdor.
@@ -78,13 +80,18 @@ export async function importOrders(input: ImportOrdersInput, userId: string): Pr
   // Yangi mijozga standart limit (Sozlamalar → Limitlar) — sikldan oldin bir marta
   const defLimit = unknownCustomers.length ? await defaultCreditLimit() : 0;
   for (const name of unknownCustomers) {
+    let isNew = true;
     const c = await db.$transaction(async (tx) => {
-      const created = await tx.customer.create({ data: { name, creditLimit: defLimit }, select: { id: true, name: true, address: true, aliases: true } });
+      // Nomi (kirill/lotin, nofaol karta ham) yoki nom ichidagi telefoni ro'yxatda bo'lsa — o'sha mijoz, takror ochilmaydi
+      await lockCustomerName(tx, name);
+      const have = (await findSameNameCustomer(name, null, tx)) ?? (await phoneOwnerFor(tx, name));
+      if (have) { isNew = false; return tx.customer.findUniqueOrThrow({ where: { id: have.id }, select: { id: true, name: true, address: true, aliases: true } }); }
+      const created = await tx.customer.create({ data: { name, ...phoneFields(name, null), creditLimit: defLimit }, select: { id: true, name: true, address: true, aliases: true } });
       await audit(tx, userId, "CREATE", "Customer", created.id, undefined, { ...created, via: "excel-import" });
       return created;
     });
     byCustomer.set(flatName(name), c);
-    createdCustomers.push(c.name);
+    if (isNew) createdCustomers.push(c.name);
   }
 
   // ── Guruhlash: mijoz + yetkazish sanasi = bitta zayavka; bir mahsulot takrorlansa miqdor qo'shiladi

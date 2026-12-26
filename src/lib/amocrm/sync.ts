@@ -14,7 +14,6 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { parseInn } from "@/lib/inn";
 import { normalizePhone } from "@/lib/phone";
-import { phoneTail, samePhone } from "@/lib/phone-lookup";
 import { defaultCreditLimit } from "@/lib/finance";
 import { syncCustomerLater } from "@/lib/eco/customers";
 import { date, fmtNum, money } from "@/lib/format";
@@ -28,6 +27,7 @@ import { AmoError } from "./client";
 import { amoSystemUserId, getConnection, isReady } from "./store";
 import { webhookFieldByName, type WebhookLead } from "./webhook";
 import { orderTotal } from "@/lib/order-total";
+import { phoneFields, phoneOwnerFor } from "@/lib/customer-phone";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 
@@ -164,12 +164,9 @@ async function ensureCustomer(tx: Prisma.TransactionClient, d: { name: string; p
     const byInn = await tx.customer.findUnique({ where: { inn: d.inn }, select: { id: true } });
     if (byInn) return { id: byInn.id, created: false };
   }
-  if (d.phone) {
-    const candidates = await tx.customer.findMany({ where: { isInternal: false, phone: { contains: phoneTail(d.phone) } }, orderBy: { createdAt: "asc" }, select: { id: true, phone: true } });
-    const byPhone = candidates.find((x) => samePhone(x.phone, d.phone));
-    if (byPhone) return { id: byPhone.id, created: false };
-  }
-  const c = await tx.customer.create({ data: { name: d.name.slice(0, 200), phone: d.phone, inn: d.inn, address: d.address, creditLimit: await defaultCreditLimit(tx) } });
+  const owner = await phoneOwnerFor(tx, d.name, d.phone);
+  if (owner) return { id: owner.id, created: false };
+  const c = await tx.customer.create({ data: { name: d.name.slice(0, 200), ...phoneFields(d.name, d.phone), inn: d.inn, address: d.address, creditLimit: await defaultCreditLimit(tx) } });
   await audit(tx, actorId, "CREATE", "Customer", c.id, undefined, { ...c, via: "amocrm" });
   return { id: c.id, created: true };
 }

@@ -23,6 +23,7 @@ import { syncOrderDeliveryTx } from "@/lib/logistics-finance";
 import { syncRealizationLedgerTx } from "@/lib/logistics-entry";
 import { ttnKey } from "@/lib/ttn-key";
 import { nameKey } from "@/lib/hr/name-key";
+import { phoneFields, phoneOwnerFor } from "@/lib/customer-phone";
 
 /**
  * Logistika → «Realizatsiya» (dispetcher): jo'natmalar reestri — Google varag'idagi ustunlar bilan
@@ -945,7 +946,10 @@ async function addMissingCustomers(
   const limit = await defaultCreditLimit(tx);
   for (const [key, name] of want) {
     if (idOf.has(key)) continue;
-    const c = await tx.customer.create({ data: { name, creditLimit: limit } });
+    // Nomi yangi, lekin ichidagi telefon ro'yxatdagi mijozniki («Yangiyo'l(90 123 45 67)») — o'sha karta, takror ochilmaydi
+    const owner = await phoneOwnerFor(tx, name);
+    if (owner) { idOf.set(key, owner.id); continue; }
+    const c = await tx.customer.create({ data: { name, ...phoneFields(name, null), creditLimit: limit } });
     await audit(tx, userId, "CREATE", "Customer", c.id, undefined, { ...c, via: "realization-import" });
     idOf.set(key, c.id);
     created.push(c.name);

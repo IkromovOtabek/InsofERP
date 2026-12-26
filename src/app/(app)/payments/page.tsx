@@ -1,10 +1,11 @@
 import { ExcelImportOnly } from "@/components/excel-export";
-import { CalendarCheck, FileSpreadsheet } from "lucide-react";
+import { CalendarCheck, FileSpreadsheet, Link2Off } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/page-guard";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { AccountMatrix, KassaDateBar, KassaJurnalTab, kassaRange } from "./kassa-jurnal";
 import { canDo } from "@/lib/permissions";
+import { UNLINKED_WHERE } from "@/lib/unlinked-payments";
 
 /**
  * Kassa / bank — tepada sana, ostida hisoblar matritsasi (shu davr boshidagi qoldiq, kirim/chiqim, davr oxiridagi
@@ -25,14 +26,19 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   // Tahrirda kredit / qarz tanlovi yonida «+» — `quickAddLoan` qoidasi
   const canAddLoan = !!s && (canDo(s, "cashflow", "create") || canDo(s, "moliya", "loans"));
 
-  const accounts = await db.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } });
+  const [accounts, unlinked] = await Promise.all([
+    db.cashAccount.findMany({ where: { isActive: true }, orderBy: [{ type: "asc" }, { name: "asc" }], select: { id: true, name: true, type: true } }),
+    // Mijozi bog'lanmagan savdo to'lovlari — bo'lsa tugma chiqadi
+    db.cashTransaction.count({ where: UNLINKED_WHERE }),
+  ]);
 
   return (
     <div>
       <PageHeader
         title="Kassa / bank"
-        action={canImport || canBalance ? (
+        action={canImport || canBalance || unlinked > 0 ? (
           <div className="flex flex-wrap gap-2">
+            {unlinked > 0 && <LinkButton href="/payments/boglanmagan" variant="secondary"><Link2Off size={15} /> Bog&apos;lanmagan to&apos;lovlar ({unlinked})</LinkButton>}
             {canBalance && <LinkButton href="/payments/qoldiq" variant="secondary"><CalendarCheck size={15} /> Oy oxiri qoldiqlari</LinkButton>}
             {canImport && <ExcelImportOnly module="payments" win="kassa"><LinkButton href="/payments/import" variant="secondary"><FileSpreadsheet size={15} /> Excel orqali qo&apos;shish</LinkButton></ExcelImportOnly>}
           </div>

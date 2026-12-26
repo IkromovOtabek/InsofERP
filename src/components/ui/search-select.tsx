@@ -20,7 +20,7 @@ const norm = (s: string) => toLatin(s).toLowerCase().replace(/[‘’`ʻʼ]/g, "
  * yashirin maydonda `id` ketadi; ro'yxatda yo'q matn yozib qoldirilsa tanlov o'zgarmaydi, matn bo'shatilsa — tanlov olinadi.
  * Klaviatura: ↑ / ↓ — yurish, Enter — tanlash (forma yuborilmaydi), Esc — yopish.
  */
-export function SearchSelect({ name, options, value, onChange, placeholder = "Yozib qidiring…", required, disabled, className, ariaLabel }: {
+export function SearchSelect({ name, options, value, onChange, placeholder = "Yozib qidiring…", required, disabled, className, ariaLabel, float }: {
   name: string;
   options: Opt[];
   value: string;
@@ -30,6 +30,8 @@ export function SearchSelect({ name, options, value, onChange, placeholder = "Yo
   disabled?: boolean;
   className?: string;
   ariaLabel?: string;
+  /** Jadval ichida: ro'yxat ekranga nisbatan joylashadi — jadvalning aylanuvchi chegarasi uni kesib qo'ymasin; pastda joy bo'lmasa tepaga ochiladi */
+  float?: boolean;
 }) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -46,6 +48,21 @@ export function SearchSelect({ name, options, value, onChange, placeholder = "Yo
     const r = listRef.current?.getBoundingClientRect();
     if (r && r.right > window.innerWidth - 8) setAlignRight(true);
   }, [open]);
+
+  const [pos, setPos] = useState<React.CSSProperties>();
+  useLayoutEffect(() => {
+    if (!open || !float) return;
+    const place = () => {
+      const f = inputRef.current?.getBoundingClientRect();
+      if (!f) return;
+      const up = window.innerHeight - f.bottom < 300 && f.top > window.innerHeight - f.bottom;
+      setPos({ position: "fixed", left: f.left, right: "auto", minWidth: f.width, margin: 0, ...(up ? { bottom: window.innerHeight - f.top + 4 } : { top: f.bottom + 4 }) });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [open, float]);
 
   const found = useMemo(() => {
     const t = q == null ? "" : norm(q);
@@ -122,7 +139,7 @@ export function SearchSelect({ name, options, value, onChange, placeholder = "Yo
         <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
       )}
       {open && (
-        <div ref={listRef} id={listId} role="listbox" className={cn("absolute z-30 mt-1 max-h-72 w-max min-w-full max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto", alignRight ? "right-0" : "left-0",
+        <div ref={listRef} id={listId} role="listbox" style={float ? pos : undefined} className={cn("absolute z-30 mt-1 max-h-72 w-max min-w-full max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto", alignRight ? "right-0" : "left-0",
           "rounded-lg border border-slate-200 bg-white py-1 shadow-lg")}>
           {shown.length === 0 && <div className="px-3 py-2 text-sm text-slate-500">Topilmadi</div>}
           {shown.map((o, i) => (

@@ -9,6 +9,7 @@ import { requirePage, assertExcelImport } from "@/lib/page-guard";
 import { addPayment, linkPaymentToInvoice, reversePayment, updatePaymentEntry } from "@/lib/payments";
 import { cancelTransfer, deleteTransfer, updateTransfer } from "@/lib/cash-transfer";
 import { cancelCashEntry, deleteCashEntry } from "@/lib/cash-entry";
+import { linkUnlinkedPayment } from "@/lib/unlinked-payments";
 import type { ValueMaps } from "@/lib/excel";
 import { isoDate } from "@/lib/format";
 import { importCashEntries, type CashImportRow } from "@/lib/cash-import";
@@ -203,7 +204,7 @@ export async function importCashJournalFromExcel(_prev: ActionState, fd: FormDat
   if (!res.added && !res.transfers) return { error: `Yangi qator yo'q: faylning ${res.skipped} ta qatori Kassa jurnalida allaqachon bor` };
 
   revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/"); revalidatePath("/moliya", "layout"); revalidatePath("/bi-tahlil/mijozlar", "layout");
-  redirect(`/payments?tab=kassa&from=${isoDate(res.from)}&to=${isoDate(res.to)}&import=${res.added}-${res.skipped}-${res.transfers}-${res.newSubs.length}-${res.newTops.length}-${res.linked}`);
+  redirect(`/payments?tab=kassa&from=${isoDate(res.from)}&to=${isoDate(res.to)}&import=${res.added}-${res.skipped}-${res.transfers}-${res.newSubs.length}-${res.newTops.length}-${res.linked}-${res.unlinked}`);
 }
 
 /**
@@ -256,4 +257,16 @@ export async function deleteImportBatch(batch: string): Promise<ActionState> {
   if (!r.rows) return { error: "Partiya topilmadi yoki allaqachon qaytarilgan" };
   revalidatePath("/payments"); revalidatePath("/cashflow"); revalidatePath("/customers"); revalidatePath("/");
   return { ok: true, note: `Qaytarildi: ${r.rows} qator, ${r.payments} kirim` };
+}
+
+/** «Bog'lanmagan to'lovlar» → «Bog'lash»: mijozsiz «Savdo» kirimi tanlangan mijoz qarziga (`lib/unlinked-payments.ts`). Ruxsat — yozuvni tahrirlash. */
+export async function linkUnlinkedAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
+  const s = await requireAction("cashflow", "edit");
+  const customerId = String(fd.get("customerId") ?? "").trim();
+  if (!customerId) return { error: "Mijozni tanlang" };
+  const res = await linkUnlinkedPayment(id, customerId, s.userId);
+  if (res.error) return { error: res.error };
+  for (const p of ["/payments", "/payments/boglanmagan", "/cashflow"]) revalidatePath(p);
+  revalidatePath("/bi-tahlil/mijozlar", "layout");
+  return { ok: true };
 }

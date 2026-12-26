@@ -14,7 +14,8 @@ import { createCashEntry } from "@/lib/cash-entry";
 import { createTransfer } from "@/lib/cash-transfer";
 import { TRANSFER_REF } from "@/lib/cash-tx";
 import { categoryOptions } from "@/lib/fin-report/categories";
-import { isSalaryHoldSub, isStaffSettle, isStaffSettleCategory } from "@/lib/cash-categories";
+import { isSalaryHoldSub, isStaffSettle, isStaffSettleCategory, SALES_CATEGORY } from "@/lib/cash-categories";
+import { saveCustomerLib } from "@/lib/customer-admin";
 import { unpaidReceipts } from "@/lib/receipt-payables";
 import { MAX_AMOUNT } from "@/lib/action";
 import { date as day } from "@/lib/format";
@@ -29,7 +30,6 @@ import type { DayCell, FormField, FormOption } from "./detail";
 import { ListError } from "./list";
 import { MATERIAL_UNITS, unitLabel, unitShort } from "@/lib/unit";
 import { codeFromName } from "@/lib/excel";
-import { findSameNameCustomer, sameNameError } from "@/lib/customer-name";
 import { canDo } from "@/lib/permissions";
 import { dateRu, fmtNum } from "@/lib/format";
 import { createGoodsReceipt, receiptNote, receiptTokenOf } from "@/lib/receipts";
@@ -365,7 +365,7 @@ async function paymentForm(): Promise<CreateForm> {
 
 /** Kirim / chiqim — veb `/cashflow` formasi: kategoriya, yetkazuvchi va to'lanmagan kirim hujjatiga bog'lash. */
 async function cashForm(): Promise<CreateForm> {
-  const [acc, suppliers, unpaid, inTree, outTree, emps, brigades, teams] = await Promise.all([
+  const [acc, suppliers, unpaid, inTree, outTree, emps, brigades, teams, customers] = await Promise.all([
     cashAccountOptions(),
     db.supplier.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     unpaidReceipts(),
@@ -376,6 +376,7 @@ async function cashForm(): Promise<CreateForm> {
     db.employee.findMany({ where: { isActive: true, firedAt: null }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } }),
     db.brigade.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.team.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.customer.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const inCats = inTree.map((x) => x.name), outCats = outTree.map((x) => x.name);
   const subOpts = (tree: typeof inTree, field: string) => tree.flatMap((c) => c.subs.map((sub) => ({ value: sub, label: sub, extra: { [field]: c.name } })));
@@ -403,6 +404,9 @@ async function cashForm(): Promise<CreateForm> {
         ],
         hint: "«Hodimlar bilan hisob-kitob» yoki «Oylik hisobidan avans/qarz» bo'lsa — majburiy. Xodimga berilgani Ish haqi → Ushlanmalar → «Oylikdan qarz» ga tushadi",
       },
+      // «Savdo» kirimi mijozsiz saqlanmaydi (`lib/cash-entry.ts`); boshqa kirimda server e'tiborsiz qoldiradi
+      { name: "customerId", label: "Mijoz (qarz to'lovi)", type: "select", options: customers.map((c) => ({ value: c.id, label: c.name })), showIf: income, showWhen: [{ field: "categoryIncome", in: [SALES_CATEGORY] }], hint: "Savdo kirimida majburiy — shu mijoz qarzidan ayiriladi" },
+      { name: "customerUnknown", label: "Mijozi aniqlanmagan", type: "switch", value: "false", showIf: income, showWhen: [{ field: "categoryIncome", in: [SALES_CATEGORY] }], hint: "Belgilansa izohda kimdan kelganini yozing" },
       { name: "supplierId", label: "Yetkazuvchi", type: "select", options: suppliers.map((s) => ({ value: s.id, label: s.name })), showIf: expense, hint: "Xomashyo uchun to'lov bo'lsa" },
       {
         name: "receiptId", label: "Kirim hujjati (ixtiyoriy)", type: "select", dependsOn: "supplierId", showIf: expense,
@@ -900,6 +904,8 @@ const CashBody = z.object({
   subIncome: z.string().trim().optional(),
   // «Kimga — xodim»: "e:<xodim>" | "b:<brigada>" | "t:<komanda>"
   staff: z.string().trim().optional(),
+  customerId: z.string().trim().optional(),
+  customerUnknown: z.union([z.boolean(), z.string()]).optional().transform((v) => v === true || v === "true" || v === "1"),
   supplierId: z.string().trim().optional(),
   receiptId: z.string().trim().optional(),
   counterparty: z.string().trim().max(200).optional(),
@@ -1233,15 +1239,15 @@ export async function mobileCreate(user: MobileUser, key: string, payload: unkno
       const p = CustomerBody.safeParse(payload);
       if (!p.success) throw new Error(p.error.issues[0]?.message ?? "Ma'lumot to'liq emas");
       const d = p.data;
-      if (d.inn && (await db.customer.findUnique({ where: { inn: d.inn } }))) throw new Error("Bu INN bilan mijoz allaqachon bor");
-      // Bir xil nomli mijoz qo'shilmaydi (veb forma bilan bir qoida — `lib/customer-admin.ts`)
-      const same = await findSameNameCustomer(d.name);
-      if (same) throw new Error(sameNameError(same, d.name));
-      // Mobil formada limit maydoni yo'q — yangi mijozga standart limit (Sozlamalar → Limitlar)
-      const c = await db.customer.create({ data: { name: d.name, phone: d.phone || null, inn: d.inn || null, address: d.address || null, creditLimit: await defaultCreditLimit() } });
-      await audit(db, user.id, "CREATE", "Customer", c.id, undefined, c);
+      // Veb forma bilan bir qoida — `lib/customer-admin.ts`: bir xil nom, band telefon, INN. Limit maydoni mobil formada yo'q —
+      // yangi mijozga standart limit (Sozlamalar → Limitlar)
+      const c = await saveCustomerLib(null, {
+        name: d.name, phone: d.phone || null, inn: d.inn || null, address: d.address || null, contactPerson: null,
+        creditLimit: await defaultCreditLimit(), isActive: true,
+      }, { userId: user.id, role: user.role }, null);
+      if (!c.ok) throw new Error(c.error);
       syncCustomerLater(c.id);
-      return { key: "customers", id: c.id, message: `${c.name} qo'shildi` };
+      return { key: "customers", id: c.id, message: `${d.name} qo'shildi` };
     }
     if (key === "suppliers") {
       const p = SupplierBody.safeParse(payload);
@@ -1329,6 +1335,7 @@ export async function mobileCreate(user: MobileUser, key: string, payload: unkno
         counterparty: d.counterparty || null,
         supplierId: expense && !settle ? d.supplierId || null : null,
         receiptId: expense && !settle ? d.receiptId || null : null,
+        customerId: !expense && category === SALES_CATEGORY ? d.customerId || null : null, customerUnknown: d.customerUnknown,
         note: d.note || null,
         ...who,
       }, user.id);

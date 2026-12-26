@@ -8,6 +8,7 @@ import { createOrder } from "./actions";
 import { customerDefaults, type CustomerDefaults } from "./customer-defaults-action";
 import { TripPlanPanel } from "./trip-plan-panel";
 import { lookupAppByPhone } from "../customers/app-actions";
+import { SimilarCustomers, useSimilarCustomers } from "@/components/similar-customers";
 import { Badge, Button, Callout, Field, FormError, InfoButton, Input, LinkButton, Textarea, FormActions } from "@/components/ui";
 import { ProductPicker, type CatalogGroup, type CatalogProduct } from "@/components/product-picker";
 import type { ProductCreate } from "@/lib/catalog";
@@ -228,6 +229,12 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
     if (phone.replace(/\D/g, "").length < 9) return;
     void lookupAppByPhone(phone).then((r) => setAppHint(r && r.registered ? r : null)).catch(() => setAppHint(null));
   };
+  // Yangi mijoz yozilayotganda o'xshash kartalar — bosilsa «Mavjud mijoz»ga o'tib, o'shani tanlaydi
+  const { list: similar, check: checkSimilar } = useSimilarCustomers();
+  const onNewBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    const fd = e.currentTarget.form ? new FormData(e.currentTarget.form) : null;
+    checkSimilar(String(fd?.get("newName") ?? ""), String(fd?.get("newPhone") ?? ""));
+  };
   const [customer, setCustomer] = useState<CustomerOpt | null>(customers.find((c) => c.id === preselectCustomer) ?? null);
   // Mijoz tanlanganda — har mahsulotga shu mijozning oxirgi narxi (QQS'siz, oxirgi zayavkadan). Narx katagiga tushadi
   // (spravochnik narxi o'zgartirilmagan bo'lsa); katak tepasida spravochnik (katalog) narxi, ostida — oxirgi narx qayerdan
@@ -423,6 +430,15 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
   const cols = (showVat ? 8 : 6) + (showBlocks ? 1 : 0) + (showSource ? 1 : 0);
   const lbl = "text-right font-serif text-[13px] font-bold italic text-slate-900";
 
+  const pickCustomer = (c: CustomerOpt | null) => {
+    setCustomer(c);
+    const d = c && c.id !== customer?.id ? defaultSite(c) : null;
+    if (d) { setSite(d); setSiteKey((k) => k + 1); }
+    // Boshqa mijozning obyekti — eski obyekt bloklari qatorlarda qolmasin
+    if (c?.id !== customer?.id) setRows((rs) => rs.map((r) => ({ ...r, block: "" })));
+    // Kredit limiti yo'q mijoz: to'lov turi darhol "naqd" va bosh to'lov ochiq — sotuvchi summani kiritadi
+    if (c?.blacklisted) { if (kind === "credit") pickPayment("cash"); setHasDeposit(true); }
+  };
   return (
     // Katakda Enter formani yubormasin: soni yozib Enter bosilsa zayavka chala holda saqlanib, sahifa yopilardi
     <form onSubmit={submitKeepingState(action)} onKeyDown={blockEnterSubmit} className="space-y-4">
@@ -458,17 +474,9 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
                 <button type="button" onClick={() => setMode("new")} className={cn("inline-flex items-center gap-1", mode === "new" ? "text-slate-900 underline" : "text-slate-500 hover:text-slate-800")}><UserPlus size={12} /> Yangi mijoz</button>
               </div>
               {mode === "existing" ? (
-                <CustomerPicker customers={customers} value={customer} onChange={(c) => {
-                  setCustomer(c);
-                  const d = c && c.id !== customer?.id ? defaultSite(c) : null;
-                  if (d) { setSite(d); setSiteKey((k) => k + 1); }
-                  // Boshqa mijozning obyekti — eski obyekt bloklari qatorlarda qolmasin
-                  if (c?.id !== customer?.id) setRows((rs) => rs.map((r) => ({ ...r, block: "" })));
-                  // Kredit limiti yo'q mijoz: to'lov turi darhol "naqd" va bosh to'lov ochiq — sotuvchi summani kiritadi
-                  if (c?.blacklisted) { if (kind === "credit") pickPayment("cash"); setHasDeposit(true); }
-                }} />
+                <CustomerPicker customers={customers} value={customer} onChange={pickCustomer} />
               ) : (
-                <Input name="newName" placeholder={kind === "cash" ? "Mijoz nomi" : "Firma nomi"} required aria-label="Yangi mijoz nomi" />
+                <Input name="newName" placeholder={kind === "cash" ? "Mijoz nomi" : "Firma nomi"} required aria-label="Yangi mijoz nomi" onBlur={onNewBlur} />
               )}
             </div>
 
@@ -481,7 +489,12 @@ export function OrderForm({ customers, products, groups, canCreateProduct, stock
             <span className={lbl}>Telefon:</span>
             {mode === "existing"
               ? <span className="border-b border-slate-300 px-1 py-1 text-center font-serif italic text-slate-900">{customer?.phone || "—"}</span>
-              : <Input name="newPhone" placeholder="+998 __ ___ __ __" onBlur={(e) => checkApp(e.target.value)} aria-label="Telefon" />}
+              : <Input name="newPhone" placeholder="+998 __ ___ __ __" onBlur={(e) => { checkApp(e.target.value); onNewBlur(e); }} aria-label="Telefon" />}
+            {mode === "new" && similar.length > 0 && (
+              <div className="sm:col-span-2">
+                <SimilarCustomers list={similar} onPick={(id) => { const c = customers.find((x) => x.id === id); if (c) { setMode("existing"); pickCustomer(c); } }} />
+              </div>
+            )}
 
             {mode === "new" && (<>
               <span className={lbl}>INN:</span>

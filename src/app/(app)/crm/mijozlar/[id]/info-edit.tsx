@@ -36,16 +36,18 @@ function Row({ customerId, it, canEdit }: { customerId: string; it: InfoItem; ca
   const [edit, setEdit] = useState(false);
   const [val, setVal] = useState(it.value ?? "");
   const [err, setErr] = useState<string | null>(null);
+  // Band telefon: direktor sababini yozib saqlaydi
   const [dup, setDup] = useState(false);
+  const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
   const empty = !(it.value ?? "").trim();
 
-  const open = () => { setVal(it.value ?? ""); setErr(null); setDup(false); setEdit(true); };
-  const save = (force = false) => {
+  const open = () => { setVal(it.value ?? ""); setErr(null); setDup(false); setReason(""); setEdit(true); };
+  const save = () => {
     if (!it.field) return;
     if (val.trim() === (it.value ?? "").trim()) { setEdit(false); return; }
     start(async () => {
-      const r = await updateClientFieldAction(customerId, it.field!, val, force);
+      const r = await updateClientFieldAction(customerId, it.field!, val, dup ? reason : "");
       if (r?.error) { setErr(r.error); setDup(!!r.dup); return; }
       setEdit(false);
     });
@@ -80,9 +82,9 @@ function Row({ customerId, it, canEdit }: { customerId: string; it: InfoItem; ca
         {err && (
           <p className="mt-1 text-[12px] text-red-600">
             {err}
-            {dup && <button type="button" onClick={() => save(true)} className="ml-2 font-medium underline">Baribir saqlash</button>}
           </p>
         )}
+        {dup && <Input value={reason} onChange={(e) => setReason(e.target.value)} onKeyDown={keys} disabled={pending} maxLength={300} aria-label="Sababi" placeholder="Shu telefon bilan saqlash sababi" className="mt-1.5 h-9" />}
       </div>
     );
   }

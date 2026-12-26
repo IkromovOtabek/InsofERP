@@ -213,9 +213,9 @@ export type InlineField = (typeof CORE_FIELDS)[number] | (typeof CRM_FIELDS)[num
 /**
  * Mijoz kartasidagi bitta maydonni joyida saqlash (ustiga bosib to'ldirish). Asosiy maydonlar (telefon, ism, STIR) —
  * ERP mijoz kartasi qoidasi bilan (`saveCustomerLib`: STIR tekshiruvi, audit); qolganlari CRM maydoni sifatida auditga yoziladi.
- * Telefon boshqa mijozda bo'lsa — `force` bilan tasdiqlanmaguncha saqlanmaydi.
+ * Telefon boshqa mijozda bo'lsa — saqlanmaydi; direktor sababini (`reason`) yozib saqlaydi (`dup` — sabab so'raladi).
  */
-export async function updateClientFieldAction(customerId: string, field: InlineField, raw: string, force = false): Promise<ActionState & { dup?: boolean }> {
+export async function updateClientFieldAction(customerId: string, field: InlineField, raw: string, reason = ""): Promise<ActionState & { dup?: boolean }> {
   const s = await requireAction("crm", "client");
   const { normalizePhone } = await import("@/lib/phone");
   const { findDuplicates } = await import("@/lib/crm/clients");
@@ -229,10 +229,6 @@ export async function updateClientFieldAction(customerId: string, field: InlineF
     if (field === "phone") {
       phone = value ? normalizePhone(value) : null;
       if (value && !phone) return { error: "Telefon raqami noto'g'ri — +998 XX XXX XX XX" };
-      if (phone && !force) {
-        const dups = await findDuplicates({ phone, excludeId: customerId });
-        if (dups.length) return { error: `Bu raqam boshqa mijozda bor: ${dups.map((x) => x.name).join(", ")}`, dup: true };
-      }
     } else if (field === "inn") {
       inn = value ? value.replace(/\D/g, "") : null;
       if (inn) {
@@ -243,8 +239,8 @@ export async function updateClientFieldAction(customerId: string, field: InlineF
     const { saveCustomerLib } = await import("@/lib/customer-admin");
     const r = await saveCustomerLib(customerId, {
       name: cur.name, inn, phone, contactPerson, address: cur.address, isActive: cur.isActive, creditLimit: Number(cur.creditLimit),
-    }, { userId: s.userId, role: s.role }, String(cur.creditLimit));
-    if (!r.ok) return { error: r.error };
+    }, { userId: s.userId, role: s.role }, String(cur.creditLimit), reason);
+    if (!r.ok) return { error: r.error, dup: r.phoneTaken };
     if (!cur.crmAt) await db.customer.update({ where: { id: customerId }, data: { crmAt: new Date() } });
   } else if ((CRM_FIELDS as readonly string[]).includes(field)) {
     if (field === "link" && value && !/^https?:\/\//i.test(value)) return { error: "Havola http:// yoki https:// bilan boshlansin" };

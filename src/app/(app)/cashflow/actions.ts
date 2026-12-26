@@ -18,6 +18,8 @@ const schema = z.object({
   supplierId: zOpt,
   // Mijoz qarziga: kirim — qarz to'lovi, chiqim — mijozga qaytarilgan pul (`lib/receivables.ts`); kontragent boshqa bo'lishi mumkin
   customerId: zOpt,
+  // «Savdo» kirimi mijozsiz: «Mijozi aniqlanmagan» belgisi (izoh shart)
+  customerUnknown: z.string().optional().transform((v) => v === "1"),
   // Chiqim qaysi kirim hujjati (yetkazuvchidan olingan mol) uchun — bog'lansa kirim "to'langan" summasiga qo'shiladi
   receiptId: zOpt,
   note: zOpt,
@@ -90,6 +92,7 @@ const editSchema = z.object({
   counterparty: zOpt,
   // Maydon yuborilmasa — mijoz bog'lanishi o'zgarmaydi; bo'sh — qarzdan olinadi
   customerId: z.string().trim().optional().transform((v) => (v === undefined ? undefined : v || null)),
+  customerUnknown: z.string().optional().transform((v) => v === "1"),
   // Kredit / loyiha manbasida — qaysi qarz / loyiha (boshqa manbadan shunday manbaga o'tilsa shart)
   loanId: zOpt,
   projectId: zOpt,

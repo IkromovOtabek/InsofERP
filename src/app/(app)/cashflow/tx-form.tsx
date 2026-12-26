@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, Banknote, Landmark, Plus, UserRound } from "lucide-react";
 import { isoDate } from "@/lib/format";
 import { createCashTx } from "./actions";
-import { Button, Callout, Field, FormError, FormSuccess, InfoButton, Input, Select, FormActions } from "@/components/ui";
+import { Button, Callout, Checkbox, Field, FormError, FormSuccess, InfoButton, Input, Select, FormActions } from "@/components/ui";
 import { MoneyInput } from "@/components/money-input";
 import { SearchSelect } from "@/components/ui/search-select";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,8 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const [formKey, setFormKey] = useState(0);
   const [supplierId, setSupplierId] = useState("");
   const [customerId, setCustomerId] = useState("");
+  // «Savdo» kirimi mijozsiz saqlanmaydi — kimdan kelgani noma'lum bo'lsa shu belgi va izoh (`lib/cash-entry.ts`)
+  const [custUnknown, setCustUnknown] = useState(false);
   const [category, setCategory] = useState("");
   const [sub, setSub] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -72,7 +74,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
   const [fromId, setFromId] = useState(accounts[0]?.id ?? "");
   // Perekit uchun bir martalik kalit: ikki marta bosilgan «Saqlash» ikkinchi o'tkazma ochmaydi; saqlangach yangilanadi
   const [token, setToken] = useState(clientToken);
-  useEffect(() => { if (state?.ok) { setFormKey((k) => k + 1); setCatNote(""); setSupplierId(""); setCustomerId(""); setCategory(""); setSub(""); setProjectId(""); setLoanId(""); setStaffPick(""); setGroupMode(false); setDebtOn(false); setVehicleId(""); setToken(crypto.randomUUID()); } }, [state]);
+  useEffect(() => { if (state?.ok) { setFormKey((k) => k + 1); setCatNote(""); setSupplierId(""); setCustomerId(""); setCustUnknown(false); setCategory(""); setSub(""); setProjectId(""); setLoanId(""); setStaffPick(""); setGroupMode(false); setDebtOn(false); setVehicleId(""); setToken(crypto.randomUUID()); } }, [state]);
   const perekitOpt: CategoryOption = { name: PEREKIT_CATEGORY, needs: null, loanPart: null, subs: [] };
   const typeCats = merge(type === "INCOME" ? incomeCats : expenseCats, added.cats.filter((c) => c.type === type), (c) => c.name).map(fixCat).filter((c) => live(c.name));
   const cats = type === "EXPENSE" && canPerekit && accounts.length >= 2 ? [...typeCats, perekitOpt] : typeCats;
@@ -90,6 +92,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
     : staff.employees.map((e) => ({ id: `e:${e.id}`, name: e.name }));
   const toEmployee = staffPick.startsWith("e:");
   const transportMode = type === "EXPENSE" && !perekit && !staffMode && vehicles.length > 0 && (transportCats.includes(cat) || (!!sub && transportCats.includes(sub)));
+  const unknownSale = type === "INCOME" && cat === SALES_CATEGORY && !customerId && custUnknown;
   // Sub manba har bir kirim/chiqimda majburiy (perekitdan tashqari); sub manbasi yo'q manbada «+» bilan qo'shiladi. Qoida serverda ham (`lib/cash-entry.ts`)
   const subNeeded = !perekit && !!cur;
   // Qalam / savatcha: tanlangan haqiqiy manba / sub manbada (perekitda emas). Tizim kategoriyasida faqat savatcha —
@@ -161,7 +164,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
         <Field label={perekit ? "Qayerdan (hisob) *" : "Kassa / hisob *"}><Select name="cashAccountId" value={accId} onChange={(e) => setFromId(e.target.value)} required>{shownAccounts.map((a) => <option key={a.id} value={a.id}>{perekit ? accLabel(a) : a.name}</option>)}</Select></Field>
         <Field label="Summa *"><MoneyInput name="amount" required /></Field>
         <div>
-          <Field label="Manba (kategoriya) *" hint={type === "INCOME" && cat === SALES_CATEGORY ? (customerId ? "Qarz to'lovi — mijoz qarzidan ayiriladi" : "Mijoz tanlanmasa — chakana savdo, qarzga tegmaydi") : undefined}>
+          <Field label="Manba (kategoriya) *" hint={type === "INCOME" && cat === SALES_CATEGORY ? "Mijoz to'lovi — tanlangan mijoz qarzidan ayiriladi" : undefined}>
             <WithAdd add={canAdd && (
               <QuickAdd label="Yangi manba qo'shish" title={`Yangi ${type === "INCOME" ? "kirim" : "chiqim"} manbasi`} save={quickAddCashCategory}
                 onCreated={(x: QuickAdded) => { setEdits((e) => ({ ...e, removed: e.removed.filter((n) => n !== x.name) })); setAdded((a) => ({ ...a, cats: [...a.cats, { name: x.name, needs: null, loanPart: null, subs: [], type }] })); pickCategory(x.name); }}>
@@ -295,10 +298,13 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
                 className={cn("min-w-0 flex-1", canAdd && "[&_input]:rounded-r-none")} />
             </WithAdd>
           </Field>
-        ) : customers.length > 0 ? (
-          <Field label="Mijoz qarziga (to'lov)" hint={customerId ? "shu mijoz qarzidan ayiriladi — «Kimdan» boshqa mijoz bo'lishi mumkin" : "tanlanmasa — mijoz qarziga tegmaydi"}>
-            <SearchSelect name="customerId" value={customerId} onChange={setCustomerId} options={customers} placeholder="Mijozni yozib qidiring…" ariaLabel="Mijoz qarziga" />
-          </Field>
+        ) : customers.length > 0 || cat === SALES_CATEGORY ? (
+          <div>
+            <Field label={cat === SALES_CATEGORY && !custUnknown ? "Mijoz qarziga (to'lov) *" : "Mijoz qarziga (to'lov)"} hint={customerId ? "shu mijoz qarzidan ayiriladi — «Kimdan» boshqa mijoz bo'lishi mumkin" : cat === SALES_CATEGORY ? undefined : "tanlanmasa — mijoz qarziga tegmaydi"}>
+              <SearchSelect name="customerId" value={customerId} onChange={(id) => { setCustomerId(id); if (id) setCustUnknown(false); }} options={customers} placeholder="Mijozni yozib qidiring…" ariaLabel="Mijoz qarziga" />
+            </Field>
+            {cat === SALES_CATEGORY && !customerId && <div className="mt-1.5"><Checkbox name="customerUnknown" value="1" checked={custUnknown} onChange={(e) => setCustUnknown(e.target.checked)} label="Mijozi aniqlanmagan" /></div>}
+          </div>
         ) : null}
         {transportMode && (
           <Field label="Mashina" hint={vehicleId ? "Hisob varag'ida shu mashina qatoriga yoziladi" : "tanlanmasa — «Mashina yo'q» qatorida"}>
@@ -328,7 +334,7 @@ export function TxForm({ accounts, suppliers, customers = [], receipts = [], inc
           </div>
         )}
         {!perekit && !staffMode && <Field label={type === "INCOME" ? "Kimdan" : "Kimga"}><Input name="counterparty" placeholder="Nomi / F.I.O." /></Field>}
-        <Field label="Izoh" className="sm:col-span-3"><Input name="note" placeholder={cur?.needs === "ASSET" ? "Qanday vosita (kartochka shu nom bilan ochiladi)" : "Nima uchun"} /></Field>
+        <Field label={unknownSale ? "Izoh *" : "Izoh"} className="sm:col-span-3"><Input name="note" required={unknownSale} placeholder={unknownSale ? "Kimdan va nima uchun kelgan" : cur?.needs === "ASSET" ? "Qanday vosita (kartochka shu nom bilan ochiladi)" : "Nima uchun"} /></Field>
       </div>
       <FormActions>
         {perekit

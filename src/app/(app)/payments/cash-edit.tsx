@@ -5,12 +5,12 @@ import { createPortal } from "react-dom";
 import { Pencil, X } from "lucide-react";
 import { updateCashTx } from "../cashflow/actions";
 import { updatePaymentRow, updateTransferRow } from "./actions";
-import { Button, Field, FormError, Input, Select } from "@/components/ui";
+import { Button, Checkbox, Field, FormError, Input, Select } from "@/components/ui";
 import { MoneyInput } from "@/components/money-input";
 import { SearchSelect } from "@/components/ui/search-select";
 import { QuickAdd, WithAdd, type QuickAdded } from "@/components/quick-add";
 import { quickAddCashCategory, quickAddLoan, quickAddProject } from "@/lib/quick-add-actions";
-import { isLentCategory } from "@/lib/cash-categories";
+import { isLentCategory, SALES_CATEGORY } from "@/lib/cash-categories";
 import type { CategoryOption } from "@/lib/fin-report/categories";
 import type { ActionState } from "@/lib/action";
 
@@ -154,6 +154,8 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
   const action = useCallback<Act>((p, fd) => updateCashTx(entry.id, p, fd), [entry.id]);
   // Mijoz qarziga bog'lash: ro'yxat berilgan bo'lsa (cashflow.edit) — kirimda (qarz to'lovi) yoki allaqachon bog'langan yozuvda
   const [customer, setCustomer] = useState(entry.customerId);
+  const wasUnlinked = entry.type === "INCOME" && entry.category === SALES_CATEGORY && !entry.customerId;
+  const [custUnknown, setCustUnknown] = useState(wasUnlinked);
   const custBase = o.customers ?? [];
   const custList = entry.customerId && !custBase.some((c) => c.id === entry.customerId) ? [{ id: entry.customerId, name: entry.customerName }, ...custBase] : custBase;
 
@@ -186,6 +188,9 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
   // Kredit / loyiha yozuvi mijoz qarziga bog'lanmaydi: shunday manbaga o'tilsa mijoz bog'lanishi olib tashlanadi
   const dropCust = (needLoan || needProject) && moved && !!entry.customerId;
   const showCust = custBase.length > 0 && !entry.lock.type && !dropCust && (type === "INCOME" || !!entry.customerId);
+  // «Savdo» kirimi mijozsiz saqlanmaydi (`lib/cash-entry.ts`); avvaldan mijozsiz yozuvda belgi yoqilgan holda ochiladi
+  const sale = type === "INCOME" && category === SALES_CATEGORY && !entry.lock.type;
+  const unknownSale = sale && !customer && custUnknown && !wasUnlinked;
   // Transport chiqimi — mashina (Hisob varag'ida shu mashina qatori); boshqa manbaga o'tilsa server mashinani o'zi oladi
   const [vehicle, setVehicle] = useState(entry.vehicleId ?? "");
   const tCats = o.transportCats ?? [];
@@ -284,17 +289,18 @@ function TxDialog({ entry, onClose }: { entry: Extract<CashEditEntry, { kind: "t
         {dropCust && <input type="hidden" name="customerId" value="" />}
         <Field label={type === "INCOME" ? "Kimdan" : "Kimga"} className="sm:col-span-1"><Input name="counterparty" defaultValue={entry.counterparty} maxLength={200} autoComplete="off" /></Field>
         {showCust && (
-          <Field label={type === "INCOME" ? "Mijoz qarziga (to'lov)" : "Mijozga qaytarilgan pul"} className="sm:col-span-2"
-            hint={customer ? (type === "INCOME" ? "shu mijoz qarzidan ayiriladi — «Kimdan» boshqa mijoz bo'lishi mumkin" : "shu mijoz qarziga qo'shiladi") : "tanlanmasa — mijoz qarziga tegmaydi (chakana, naqd sotuv)"}>
+          <Field label={type === "INCOME" ? (sale && !custUnknown ? "Mijoz qarziga (to'lov) *" : "Mijoz qarziga (to'lov)") : "Mijozga qaytarilgan pul"} className="sm:col-span-2"
+            hint={customer ? (type === "INCOME" ? "shu mijoz qarzidan ayiriladi — «Kimdan» boshqa mijoz bo'lishi mumkin" : "shu mijoz qarziga qo'shiladi") : sale ? undefined : "tanlanmasa — mijoz qarziga tegmaydi"}>
             <SearchSelect name="customerId" options={custList} value={customer} onChange={setCustomer} placeholder="Mijozni yozib qidiring…" ariaLabel="Mijoz qarziga" />
           </Field>
         )}
+        {sale && !customer && <div className="sm:col-span-3"><Checkbox name="customerUnknown" value="1" checked={custUnknown} onChange={(e) => setCustUnknown(e.target.checked)} label="Mijozi aniqlanmagan" /></div>}
         {showVeh && (
           <Field label="Mashina" hint={vehicle ? "Hisob varag'ida shu mashina qatoriga" : "tanlanmasa — «Mashina yo'q» qatorida"}>
             <SearchSelect name="vehicleId" options={vehList} value={vehicle} onChange={setVehicle} placeholder="Davlat raqami…" ariaLabel="Mashina" />
           </Field>
         )}
-        <Field label="Izoh" className={showCust ? "sm:col-span-3" : showVeh ? "sm:col-span-1" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} /></Field>
+        <Field label={unknownSale ? "Izoh *" : "Izoh"} className={showCust ? "sm:col-span-3" : showVeh ? "sm:col-span-1" : "sm:col-span-2"}><Input name="note" defaultValue={entry.note} maxLength={500} required={unknownSale} /></Field>
       </div>
       {dropCust && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv «{entry.customerName}» qarziga bog&apos;langan edi — {needLoan ? "kredit / qarz" : "loyiha"} manbasiga o&apos;tganda mijoz qarzidan olinadi.</p>}
       {!sameType && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Yozuv {type === "INCOME" ? "chiqimdan kirimga" : "kirimdan chiqimga"} o&apos;tkaziladi — {type === "INCOME" ? "kirim" : "chiqim"} manbasini tanlang. Hisob qoldig&apos;i shunga qarab o&apos;zgaradi.</p>}

@@ -44,7 +44,7 @@ export async function crmUsers(keep?: string | null): Promise<{ id: string; full
 
 export type DupMatch = { id: string; name: string; inCrm: boolean; by: "inn" | "phone" };
 
-/** STIR yoki telefon (oxirgi 9 raqam, yozilishidan qat'iy nazar) bo'yicha mavjud mijozlar. */
+/** STIR yoki telefon (oxirgi 9 raqam, yozilishidan qat'iy nazar; nom ichiga yozilgani ham) bo'yicha mavjud mijozlar. */
 export async function findDuplicates(input: { inn?: string | null; phone?: string | null; excludeId?: string | null }): Promise<DupMatch[]> {
   const inn = digits(input.inn ?? "");
   const norm = normalizePhone(input.phone);
@@ -56,7 +56,8 @@ export async function findDuplicates(input: { inn?: string | null; phone?: strin
     WHERE "isInternal" = false AND id <> ${input.excludeId ?? ""}
       AND ((${inn} <> '' AND inn = ${inn})
         OR (${local} <> '' AND right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = ${local})
-        OR (${local} <> '' AND EXISTS (SELECT 1 FROM "CustomerPhone" p WHERE p."customerId" = "Customer".id AND right(p."phoneNorm", 9) = ${local})))
+        OR (${local} <> '' AND EXISTS (SELECT 1 FROM "CustomerPhone" p WHERE p."customerId" = "Customer".id AND right(p."phoneNorm", 9) = ${local}))
+        OR (${local} <> '' AND EXISTS (SELECT 1 FROM unnest(aliases || name) n WHERE position(${local} in regexp_replace(n, '\\D', '', 'g')) > 0)))
     ORDER BY "crmAt" IS NULL, name
     LIMIT 5`;
   return rows.map((r) => ({ id: r.id, name: r.name, inCrm: !!r.crmAt, by: r.byInn ? "inn" : "phone" }));

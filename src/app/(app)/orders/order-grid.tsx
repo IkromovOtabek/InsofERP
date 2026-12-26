@@ -24,6 +24,8 @@ import { customerDefaults, type CustomerDefaults } from "./customer-defaults-act
 import type { BrigadeStockMap } from "@/lib/brigade-stock-source";
 import { BrigadeSourceCell, BrigadeSourceToggle, SplitLauncher, type SplitPart } from "./brigade-source";
 import type { BruOpt } from "./bru-select";
+import { SimilarCustomers, useSimilarCustomers } from "@/components/similar-customers";
+import { normalizePhone } from "@/lib/phone";
 
 /** Mijoz obyekti va uning bloklari (A blok, B blok…) */
 export type GridSite = SavedPlace & { blocks: string[] };
@@ -1186,6 +1188,8 @@ function NewCustomerDialog({ initial, geoSearch, exists, onClose, onSave }: {
 }) {
   const [v, setV] = useState(initial);
   const [err, setErr] = useState("");
+  const { list: similar, check } = useSimilarCustomers();
+  const checkSimilar = () => check(v.name, v.phone);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -1201,6 +1205,7 @@ function NewCustomerDialog({ initial, geoSearch, exists, onClose, onSave }: {
     if (!name) return setErr("Mijoz nomini yozing");
     const ex = exists(name);
     if (ex) return setErr(`«${ex.name}» ro'yxatda bor — uni «Kimga» ro'yxatidan tanlang`);
+    if (v.phone.trim() && !normalizePhone(v.phone)) return setErr("Telefon noto'g'ri — +998 va 9 ta raqam, masalan +998 90 123 45 67");
     const inn = parseInn(v.inn);
     if (inn.error !== undefined) return setErr(inn.error);
     onSave({ name, phone: v.phone.trim(), inn: inn.inn ?? "", address: v.address.trim(), lat: v.address.trim() ? v.lat : null, lng: v.address.trim() ? v.lng : null });
@@ -1219,13 +1224,14 @@ function NewCustomerDialog({ initial, geoSearch, exists, onClose, onSave }: {
           </div>
           <button type="button" onClick={onClose} aria-label="Yopish" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X size={16} /></button>
         </div>
-        <FormField label="Mijoz yoki firma nomi *"><Input value={v.name} onChange={set("name")} autoFocus maxLength={200} placeholder="Masalan: Yakasaroy 8172" /></FormField>
+        <FormField label="Mijoz yoki firma nomi *"><Input value={v.name} onChange={set("name")} onBlur={checkSimilar} autoFocus maxLength={200} placeholder="Masalan: Yakasaroy 8172" /></FormField>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Telefon"><Input value={v.phone} onChange={set("phone")} inputMode="tel" maxLength={40} placeholder="+998 __ ___ __ __" /></FormField>
+          <FormField label="Telefon"><Input value={v.phone} onChange={set("phone")} onBlur={checkSimilar} inputMode="tel" maxLength={40} placeholder="+998 __ ___ __ __" /></FormField>
           <FormField label="INN" hint="9 yoki 14 raqam, bo'lmasa bo'sh"><Input value={v.inn} onChange={set("inn")} inputMode="numeric" maxLength={20} /></FormField>
         </div>
         <AddressPicker className="" label="Manzil (obyekt)" name="ncAddress" latName="ncLat" lngName="ncLng" searchEnabled={geoSearch}
           defaultAddress={initial.address} defaultLat={initial.lat} defaultLng={initial.lng} onAddress={onAddress} onPoint={onPoint} />
+        <SimilarCustomers list={similar} />
         {err && <p role="alert" className="text-xs font-medium text-red-600">{err}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" variant="secondary" onClick={onClose}>Bekor</Button>

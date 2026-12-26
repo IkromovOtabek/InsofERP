@@ -4,7 +4,7 @@ import { Prisma, type CashTransaction, type CashTransfer } from "@/generated/pri
 import { audit, auditMany } from "@/lib/audit";
 import { isoDate, money } from "@/lib/format";
 import { accountBalances, balanceDropError } from "@/lib/payments";
-import { JOURNAL_ONLY, TRANSFER_REF, isTransfer, txSign } from "@/lib/cash-tx";
+import { JOURNAL_ONLY, TRANSFER_REF, isTransfer, txSign, isSalesIncome } from "@/lib/cash-tx";
 import { PEREKIT_CATEGORY, SALES_CATEGORY, isStaffSettle } from "@/lib/cash-categories";
 import { loadEmployeeIndex, matchEmployee } from "@/lib/hr/employee-match";
 import { insertTransfer } from "@/lib/cash-transfer";
@@ -43,7 +43,7 @@ export const CASH_IMPORT_MAX = 2000;
 
 /** Fayldagi bitta qator — kalitlar import sahifasidagi maydonlar bilan bir xil. */
 export type CashImportRow = Record<string, unknown>;
-export type CashImportResult = { error: string } | { ok: true; added: number; skipped: number; transfers: number; newSubs: string[]; newTops: string[]; linked: number; from: Date; to: Date; batchId?: string };
+export type CashImportResult = { error: string } | { ok: true; added: number; skipped: number; transfers: number; newSubs: string[]; newTops: string[]; linked: number; /** Mijozi topilmagan «Savdo» kirimlari — «Bog'lanmagan to'lovlar»ga */ unlinked: number; from: Date; to: Date; batchId?: string };
 
 type Fresh = {
   date: Date; type: "INCOME" | "EXPENSE"; cashAccountId: string; amount: number;
@@ -197,7 +197,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
       return { customerId: a?.customerId ?? null, supplierId: a?.supplierId ?? null };
     };
     const named = who ?? cust?.name ?? sup?.name ?? null;
-    // Mijoz to'lovi: To'lovlarda bo'lsa o'tkaziladi, bo'lmasa «Savdo» kirimi (mijoz bog'lanmasa — qarzga tegmaydi)
+    // Mijoz to'lovi: To'lovlarda bo'lsa o'tkaziladi, bo'lmasa «Savdo» kirimi (mijoz topilmasa — «Bog'lanmagan to'lovlar»da ko'rinadi)
     if (normCat(manba) === normCat(SALES_MANBA)) {
       if (type !== "INCOME") return fail(`«${SALES_MANBA}» — kirim, summa esa Chiqim ustunida`);
       if (sup) return fail(`«${SALES_MANBA}» — mijoz to'lovi, Yetkazuvchi ustuni to'ldirilmaydi`);
@@ -289,7 +289,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
       if (lonely.length) {
         throw new CashImportError(`${lonely.slice(0, 5).map((l) => `${l.no}-qator`).join(", ")}${lonely.length > 5 ? ` va yana ${lonely.length - 5} ta` : ""}: perekitning jufti yo'q — shu summa bilan (o'sha kuni yoki ±1 kun) boshqa hisobga kirim (yoki boshqa hisobdan chiqim) qatori bo'lishi kerak. Faylni tuzating yoki o'tkazmani Kirim-Chiqim → «Kassa ⇄ bank» orqali kiriting. Hech narsa yozilmadi`);
       }
-      if (!fresh.length && !pairs.length) return { added: 0, skipped, transfers: 0, newSubs: [], newTops: [], linked: 0 };
+      if (!fresh.length && !pairs.length) return { added: 0, skipped, transfers: 0, newSubs: [], newTops: [], linked: 0, unlinked: 0 };
 
       // Import tugagach hisob minusga tushmasin (naqd kassa — har doim, bank — overdraft ruxsati bo'lmasa)
       const balances = await accountBalances(tx, accIds);
@@ -333,7 +333,7 @@ export async function importCashEntries(rows: CashImportRow[], opts: { defaultAc
         docs.push({ t, legs: [outTx.id, inTx.id] });
       }
       const linked = created.filter((t) => t.customerId || t.supplierId || t.employeeId).length;
-      const out = { added: created.length, skipped, transfers: pairs.length, newSubs: subs.map((n) => n.name), newTops: tops.map((t) => t.name), linked };
+      const out = { added: created.length, skipped, transfers: pairs.length, newSubs: subs.map((n) => n.name), newTops: tops.map((t) => t.name), linked, unlinked: created.filter((t) => isSalesIncome(t) && !t.customerId).length };
       // Partiya belgisi — butun importni qaytarish uchun (`rollbackCashImport`): nima yozildi va qanday holatda
       const batchId = randomUUID();
       const batch: BatchAfter = {

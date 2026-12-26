@@ -6,6 +6,7 @@ import { parseInn } from "@/lib/inn";
 import { money } from "@/lib/format";
 import { normalizePhone } from "@/lib/phone";
 import { flatName } from "@/lib/excel";
+import { lockPhones, PHONE_FORMAT_ERROR, phoneFields, PhoneTaken, phoneTakenError, takenPhones } from "@/lib/customer-phone";
 import { customerNameKey, findSameNameCustomer, lockCustomerName, NameTaken, sameNameError } from "@/lib/customer-name";
 
 /**
@@ -42,13 +43,14 @@ export function cleanAliases(list: string[], name: string): string[] {
   return out.slice(0, 200);
 }
 
-export type SaveCustomerResult = { ok: true; id: string } | { ok: false; error: string };
+export type SaveCustomerResult = { ok: true; id: string } | { ok: false; error: string; /** Telefon boshqa kartada band va direktor sabab yozib o'tkaza oladi */ phoneTaken?: boolean };
 
 /**
+ * `phoneReason` — band telefon bilan saqlash sababi: faqat direktor (lib/customer-phone.ts), AuditLog'da `CustomerPhoneException`.
  * `creditLimitWas` — forma ochilgandagi limit. Xodim limitga tegmagan bo'lsa, u umuman yozilmaydi: shu orada direktor
  * (Sozlamalar → Limitlar) yoki buxgalteriya o'zgartirgan limit eski forma bilan orqaga qaytib ketmasin.
  */
-export async function saveCustomerLib(id: string | null, input: CustomerInput, who: { userId: string; role: Role }, creditLimitWas: string | null): Promise<SaveCustomerResult> {
+export async function saveCustomerLib(id: string | null, input: CustomerInput, who: { userId: string; role: Role }, creditLimitWas: string | null, phoneReason?: string | null): Promise<SaveCustomerResult> {
   // Telefonning +998XXXXXXXXX shakli — CRM dublikat tekshiruvi va qidiruvi uchun (yaroqsiz raqamda bo'sh)
   const d = { ...input, phoneNorm: normalizePhone(input.phone) };
   if (d.aliases) d.aliases = cleanAliases(d.aliases, d.name);
@@ -62,6 +64,14 @@ export async function saveCustomerLib(id: string | null, input: CustomerInput, w
     const same = await findSameNameCustomer(d.name, id);
     if (same) return { ok: false, error: sameNameError(same, d.name, !!id) };
   }
+
+  // Telefon: +998 va 9 raqam, boshqa mijozda band bo'lmasin. Tahrirda tegilmagan raqam qayta tekshirilmaydi (eski takrorlar tuzatilishi mumkin)
+  if (!cur) Object.assign(d, phoneFields(d.name, d.phone));
+  if (d.phone && !d.phoneNorm && d.phone !== cur?.phone) return { ok: false, error: PHONE_FORMAT_ERROR };
+  const reason = who.role === "DIRECTOR" ? phoneReason?.trim().slice(0, 300) || null : null;
+  const phoneNext = { name: d.name, phone: d.phone };
+  const owners = await takenPhones(phoneNext, cur);
+  if (owners.length && !reason) return { ok: false, error: phoneTakenError(owners, who.role === "DIRECTOR"), phoneTaken: who.role === "DIRECTOR" };
 
   // INN: 9 (STIR) yoki 14 (JSHSHIR) raqam. Tahrirda o'zgartirilmagan eski qiymat qayta tekshirilmaydi
   if (!(cur && d.inn === cur.inn)) {
@@ -97,6 +107,9 @@ export async function saveCustomerLib(id: string | null, input: CustomerInput, w
         const same = await findSameNameCustomer(d.name, id, tx);
         if (same) throw new NameTaken(sameNameError(same, d.name, !!id));
       }
+      await lockPhones(tx, phoneNext);
+      const busy = await takenPhones(phoneNext, cur, tx);
+      if (busy.length && !reason) throw new PhoneTaken(phoneTakenError(busy, who.role === "DIRECTOR"));
       if (id) {
         // Limit o'zgarsa — zayavka qabul qilish va Limitlar jadvali bilan bir xil `credit:` navbati; limitga tegilmagan bo'lsa
         // uni yozmaymiz (o'qish va yozish orasida boshqa joyda o'zgargan limit saqlanib qolsin)
@@ -118,9 +131,13 @@ export async function saveCustomerLib(id: string | null, input: CustomerInput, w
         await attachOrphanCalls(tx, c.id);
         savedId = c.id;
       }
+      if (busy.length) {
+        await audit(tx, who.userId, "UPDATE", "CustomerPhoneException", savedId!, undefined, { phone: busy[0]!.phone, reason, owners: busy.map((o) => ({ id: o.id, name: o.name })) });
+      }
     });
   } catch (e) {
     if (e instanceof NameTaken) return { ok: false, error: e.message };
+    if (e instanceof PhoneTaken) return { ok: false, error: e.message, phoneTaken: who.role === "DIRECTOR" };
     if (String(e).includes("Unique constraint")) return { ok: false, error: "Bu INN bilan mijoz allaqachon bor" };
     if (String(e).includes("LIMIT_CONFLICT")) return { ok: false, error: "Kredit limiti shu orada boshqa joyda o'zgartirilgan. Sahifani yangilab, qayta kiriting" };
     throw e;
@@ -136,13 +153,16 @@ export async function saveCustomerLib(id: string | null, input: CustomerInput, w
 export async function updateCustomerNameKind(id: string, input: { name: string; payKind: PayMethod | null }, userId: string): Promise<{ ok: true; note: string } | { ok: false; error: string }> {
   const name = input.name.replace(/\s+/g, " ").trim().slice(0, 200);
   if (!customerNameKey(name)) return { ok: false, error: "Nomi to'ldirilishi shart" };
-  const cur = await db.customer.findUnique({ where: { id }, select: { name: true, isInternal: true } });
+  const cur = await db.customer.findUnique({ where: { id }, select: { id: true, name: true, phone: true, isInternal: true } });
   if (!cur || cur.isInternal) return { ok: false, error: "Mijoz topilmadi" };
   const nameChanged = customerNameKey(cur.name) !== customerNameKey(name);
   if (nameChanged) {
     const same = await findSameNameCustomer(name, id);
     if (same) return { ok: false, error: sameNameError(same, name, true) };
   }
+  // Nomga yozilgan yangi raqam boshqa mijozniki bo'lmasin
+  const owners = await takenPhones({ name, phone: cur.phone }, cur);
+  if (owners.length) return { ok: false, error: phoneTakenError(owners) };
   try {
     const note = await db.$transaction(async (tx) => {
       if (nameChanged) {

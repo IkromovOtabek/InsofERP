@@ -18,6 +18,7 @@ import { cancelPaymentRequestTx, createPaymentRequestTx, notifyNewPaymentRequest
 import { MAX_AMOUNT } from "@/lib/action";
 import { parseInn } from "@/lib/inn";
 import { findSameNameCustomer, lockCustomerName, sameNameError } from "@/lib/customer-name";
+import { lockPhones, PHONE_FORMAT_ERROR, phoneFields, phoneTakenError, takenPhones } from "@/lib/customer-phone";
 import { linkOrderTx, syncDealLater } from "@/lib/amocrm/sync";
 import { orderTotal } from "@/lib/order-total";
 import { purgeOrderTx } from "@/lib/purge-cancelled";
@@ -541,7 +542,12 @@ export async function createOrder(
     // Bir xil nomli mijoz qo'shilmaydi — mavjudini ro'yxatdan tanlash kerak (tranzaksiyada qulf ostida qayta tekshiriladi)
     const same = await findSameNameCustomer(input.newCustomer.name);
     if (same) throw new Error(sameNameError(same, input.newCustomer.name.trim()));
-    input = { ...input, newCustomer: { ...input.newCustomer, inn: innR.inn } };
+    // Telefon: +998 va 9 raqam, boshqa mijozda band bo'lmasin (`lib/customer-phone.ts`)
+    const tel = phoneFields(input.newCustomer.name, input.newCustomer.phone);
+    if (tel.phone && !tel.phoneNorm) throw new Error(PHONE_FORMAT_ERROR);
+    const owners = await takenPhones({ name: input.newCustomer.name, phone: tel.phone }, null);
+    if (owners.length) throw new Error(phoneTakenError(owners));
+    input = { ...input, newCustomer: { ...input.newCustomer, phone: tel.phone, inn: innR.inn } };
     if (input.newCustomer?.inn) {
       const dup = await db.customer.findUnique({ where: { inn: input.newCustomer.inn } });
       if (dup) throw new Error(`Bu INN bilan mijoz allaqachon bor: ${dup.name}. Uni ro'yxatdan tanlang.`);
@@ -563,8 +569,12 @@ export async function createOrder(
       await lockCustomerName(tx, input.newCustomer.name);
       const same = await findSameNameCustomer(input.newCustomer.name, null, tx);
       if (same) throw new Error(sameNameError(same, input.newCustomer.name.trim()));
+      const tel = { name: input.newCustomer.name, phone: input.newCustomer.phone ?? null };
+      await lockPhones(tx, tel);
+      const owners = await takenPhones(tel, null, tx);
+      if (owners.length) throw new Error(phoneTakenError(owners));
       const c = await tx.customer.create({
-        data: { name: input.newCustomer.name, phone: input.newCustomer.phone ?? undefined, inn: input.newCustomer.inn ?? undefined, address: input.newCustomer.address ?? undefined, creditLimit: await defaultCreditLimit(tx) },
+        data: { name: input.newCustomer.name, ...phoneFields(tel.name, tel.phone), inn: input.newCustomer.inn ?? undefined, address: input.newCustomer.address ?? undefined, creditLimit: await defaultCreditLimit(tx) },
       });
       await audit(tx, userId, "CREATE", "Customer", c.id, undefined, { ...c, via: "order-form" });
       customerId = c.id;
