@@ -170,6 +170,9 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
   vazifalar: [
     { key: "vazifalar", label: "Vazifalar", paths: ["/vazifalar"], actions: ["assign", "view_all"] },
   ],
+  farqlar: [
+    { key: "farqlar", label: "Farqlar", paths: ["/farqlar"], actions: ["answer", "view_all"] },
+  ],
   "bi-tahlil": [
     { key: "sotuvlar", label: "Sotuvlar", paths: ["/bi-tahlil/sotuvlar"], actions: [] },
     { key: "moliya", label: "Moliya hisobotlari", paths: ["/bi-tahlil/moliya"], actions: [] },

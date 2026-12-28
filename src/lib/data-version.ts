@@ -19,6 +19,7 @@ const NOISE = [
   "CameraAgent", // kamera dasturining «aloqada» belgisi — Kameralar sahifasi holatni o'zi so'raydi
   "ApiClient", "ApiRequestLog", // tashqi API jurnali — har so'rovda yoziladi
   "FmsAccount", "FmsDevice", // GPS qurilmalar joyi har 30 soniyada — xaritaning o'z so'rovi bor
+  "DataIssue", "DataIssueRun", // nazorat agenti tungi yozuvlari — «Farqlar» sahifasi amaldan keyin o'zi yangilanadi
   "PasswordResetCode", "SmsLog", "SmmVideoJob", "CompanySettings", "_prisma_migrations",
   "OneCConfig", // har 5 daqiqalik solishtirish belgisi (`syncedAt`)
   "StaffRating", // har soatlik xodimlar bahosi — hamma sahifani yangilamasin (Xodimlar sahifasi o'zi yangilanadi)

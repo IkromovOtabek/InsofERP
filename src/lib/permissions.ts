@@ -234,6 +234,11 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
     { key: "teams", label: "Komanda va brigadalar (komanda tuzish)", roles: ["HR"], hint: "Komanda (svarshiklar va h.k.) ochish, tarkibi va brigadiri" },
     { key: "attendance", label: "Barcha xodimlarni davomatdan o'tkazish (skaner)", roles: ["HR", "SUPERVISOR"], hint: "Davomat sahifasi va ECO skaneri — sexdan tashqari xodimlar ham; yuzni ro'yxatga olish baribir faqat otdel kadrda" },
   ],
+  // Nazorat agenti (`/farqlar`, `lib/data-issues`)
+  farqlar: [
+    { key: "answer",   label: "Farq bo'yicha savolga javob berish", roles: ["LOGISTICS", "WAREHOUSE", "CASHIER", "ACCOUNTING", "SUPERVISOR", "DISPATCHER"] },
+    { key: "view_all", label: "Barcha xodimlarning farqlari",       roles: [], hint: "Odatda direktor; boshqalar faqat o'ziga tegishlisini ko'radi" },
+  ],
   // Umumiy vazifalar (`/vazifalar`, `lib/hr/tasks.ts`): o'ziga — har kim; boshqaga berish — rahbarlar
   vazifalar: [
     { key: "assign",   label: "Boshqa xodimga vazifa berish",    roles: ["HR", "SUPERVISOR", "PRODUCTION", "LOGISTICS", "SALES", "WAREHOUSE", "PROCUREMENT", "ACCOUNTING", "FINANCE"] },
