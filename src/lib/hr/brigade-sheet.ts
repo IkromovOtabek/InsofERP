@@ -51,7 +51,7 @@ function linesOf(v: Prisma.JsonValue | null | undefined): SheetLine[] {
     const o = x as Record<string, unknown>;
     const name = typeof o.name === "string" ? o.name.trim() : "";
     const rate = Number(o.rate);
-    return name ? [{ name, rate: Number.isFinite(rate) ? rate : 0, productId: typeof o.productId === "string" ? o.productId : null }] : [];
+    return name ? [{ name, rate: Number.isFinite(rate) ? rate : 0, productId: typeof o.productId === "string" ? o.productId : null, ...(o.pin === true ? { pin: true } : {}) }] : [];
   });
 }
 
@@ -99,7 +99,13 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
   // Soni bor, lekin qatorlar ro'yxatida yo'q qator (masalan, nomi o'zgargan) — yo'qolmasin
   for (const name of Object.keys(qty)) if (!lines.some((l) => l.name === name)) lines.push({ name, rate: 0, productId: null });
   const merged = mergeAutoOutput(lines, qty, autoOut.get(brigadeId) ?? []);
-  lines = withCatalog(merged.lines, await catalogLines());
+  const catalog = await catalogLines();
+  lines = withCatalog(merged.lines, catalog);
+  if (brigade.isBru) {
+    // BRU faqat beton (m³) chiqaradi — dona mahsulotlar taklif qilinmaydi; soni yozilgan yoki qo'lda qo'shilgani qoladi
+    const piece = new Set(catalog.filter((c) => c.unit !== "m3").map((c) => c.productId));
+    lines = lines.filter((l) => l.pin || !l.productId || !piece.has(l.productId) || qty[l.name] || merged.autoQty[l.name]);
+  }
   const ids = new Set(emps.map((e) => e.id));
   const addable = await db.employee.findMany({ where: { AND: [employeesInWindow(from, to), { id: { notIn: [...ids] } }, { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }] }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } });
   return {
@@ -253,9 +259,9 @@ export function mergeAutoOutput(lines: SheetLine[], manual: Record<string, Recor
 }
 
 /** Faol mahsulotlar katalogi — brigada varag'i qatorlari uchun (narxi: mahsulot sdelka narxi, bo'lmasa yaqin ota papkaniki). */
-async function catalogLines(): Promise<SheetLine[]> {
+async function catalogLines(): Promise<(SheetLine & { unit: string })[]> {
   const [products, groups] = await Promise.all([
-    db.product.findMany({ where: { isActive: true }, select: { id: true, name: true, pieceRate: true, groupId: true } }),
+    db.product.findMany({ where: { isActive: true }, select: { id: true, name: true, unit: true, pieceRate: true, groupId: true } }),
     db.productGroup.findMany({ select: { id: true, parentId: true, pieceRate: true } }),
   ]);
   const gOf = new Map(groups.map((g) => [g.id, g]));
@@ -263,18 +269,18 @@ async function catalogLines(): Promise<SheetLine[]> {
     for (let g = id ? gOf.get(id) : undefined, n = 0; g && n < 50; g = g.parentId ? gOf.get(g.parentId) : undefined, n++) if (g.pieceRate != null) return Number(g.pieceRate);
     return 0;
   };
-  return products.map((p) => ({ name: p.name.trim().slice(0, 80), rate: p.pieceRate != null ? Number(p.pieceRate) : groupRate(p.groupId), productId: p.id }));
+  return products.map((p) => ({ name: p.name.trim().slice(0, 80), rate: p.pieceRate != null ? Number(p.pieceRate) : groupRate(p.groupId), productId: p.id, unit: p.unit }));
 }
 
 /**
  * Hamma brigadada bir xil mahsulot ro'yxati: varaqdagi qatorlar (narxi, soni o'sha) + katalogdagi qolgan faol mahsulotlar.
  * Tartib hamma brigadada bir xil — mahsulot nomi bo'yicha; katalogda yo'q (qo'lda yozilgan) qatorlar oxirida.
  */
-function withCatalog(lines: SheetLine[], catalog: SheetLine[]): SheetLine[] {
+function withCatalog(lines: SheetLine[], catalog: (SheetLine & { unit: string })[]): SheetLine[] {
   const out = [...lines];
   for (const c of catalog) {
     if (out.some((l) => l.productId === c.productId || lineKey(l.name) === lineKey(c.name))) continue;
-    out.push(c);
+    out.push({ name: c.name, rate: c.rate, productId: c.productId });
   }
   const known = new Set(catalog.map((c) => c.productId));
   const cmp = (a: SheetLine, b: SheetLine) => a.name.localeCompare(b.name, "ru", { numeric: true });
@@ -370,10 +376,10 @@ export async function saveBrigadeOutput(who: Who, month: string, brigadeId: stri
 }
 
 /** Oy qatorlari (nomi, narxi) va qo'lda brak summasi. Qator nomi o'zgarsa — shu oydagi soni ham yangi nomga o'tadi. */
-export async function saveBrigadeMonth(who: Who, month: string, brigadeId: string, input: { lines: { name: string; rate: number; productId?: string | null; was?: string }[]; brak: number | null }) {
+export async function saveBrigadeMonth(who: Who, month: string, brigadeId: string, input: { lines: { name: string; rate: number; productId?: string | null; pin?: boolean; was?: string }[]; brak: number | null }) {
   if (!MONTH_RE.test(month)) return { error: "Oy noto'g'ri" };
   // Narx Excel aniqligida (79 545,454…) — 6 xonagacha, aks holda 10 000 ga yaxlitlashda chegarada farq chiqishi mumkin
-  const lines = input.lines.map((l) => ({ name: String(l.name ?? "").trim().slice(0, 80), rate: Math.round(Number(l.rate) * 1e6) / 1e6, productId: l.productId ?? null, was: l.was?.trim() }));
+  const lines = input.lines.map((l) => ({ name: String(l.name ?? "").trim().slice(0, 80), rate: Math.round(Number(l.rate) * 1e6) / 1e6, productId: l.productId ?? null, pin: l.pin === true, was: l.was?.trim() }));
   if (lines.some((l) => !l.name)) return { error: "Qator nomini yozing" };
   if (lines.some((l) => !Number.isFinite(l.rate) || l.rate < 0)) return { error: "Narx noto'g'ri" };
   if (new Set(lines.map((l) => l.name.toLowerCase())).size !== lines.length) return { error: "Bir xil nomli ikki qator bo'lmasin" };
@@ -391,7 +397,7 @@ export async function saveBrigadeMonth(who: Who, month: string, brigadeId: strin
       const used = await tx.brigadeOutput.count({ where: { brigadeId, line: { in: removed.map((r) => r.name) }, date: { gte: from, lte: to } } });
       if (used) return { error: `«${removed.map((r) => r.name).join("», «")}» qatorida shu oy soni bor — avval sonlarini tozalang` };
     }
-    const data = { lines: lines.map(({ name, rate, productId }) => ({ name, rate, productId })) as Prisma.InputJsonValue, brak: input.brak };
+    const data = { lines: lines.map(({ name, rate, productId, pin }) => ({ name, rate, productId, ...(pin ? { pin } : {}) })) as Prisma.InputJsonValue, brak: input.brak };
     await tx.brigadeMonth.upsert({ where: { brigadeId_month: { brigadeId, month } }, create: { brigadeId, month, ...data }, update: data });
     await audit(tx, who.userId, before ? "UPDATE" : "CREATE", "BrigadeMonth", `${brigadeId}:${month}`, before ? { lines: before.lines, brak: before.brak } : undefined, { lines: data.lines, brak: input.brak });
     return { ok: true as const };

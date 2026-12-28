@@ -96,8 +96,8 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
     const next = all.filter((l) => { const k = l.name.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
     const b = brak.trim() ? Number(numText(brak)) : null;
     if (b != null && !Number.isFinite(b)) { setMsg({ tone: "error", text: "Brak summasi noto'g'ri" }); return; }
-    const r = await run(() => saveBrigadeMonthAction(data.month, data.brigade.id, { lines: next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null, was: l.was })), brak: b }));
-    if (r && !r.error) { setLines(next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null }))); setMsg(null); return true; }
+    const r = await run(() => saveBrigadeMonthAction(data.month, data.brigade.id, { lines: next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null, pin: l.pin, was: l.was })), brak: b }));
+    if (r && !r.error) { setLines(next.map((l) => ({ name: l.name, rate: l.rate, productId: l.productId ?? null, pin: l.pin }))); setMsg(null); return true; }
     return false;
   };
 
@@ -173,25 +173,44 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
     const has = (m?: Record<number, number>) => !!m && Object.values(m).some((q) => q > 0);
     return new Set(data.lines.filter((l) => has(data.qty[l.name]) || has(data.autoQty[l.name])).map((l) => l.name));
   }, [data]);
-  const shown = showAll ? lines : lines.filter((l) => produced.has(l.name) || keep.has(lineKey(l.name)));
+  const shown = showAll ? lines : lines.filter((l) => l.pin || produced.has(l.name) || keep.has(lineKey(l.name)));
   const touch = (name: string) => { const k = lineKey(name); if (keep.has(k)) return; setKeep((p) => new Set(p).add(k)); };
+  /** Bir xil mahsulot turli narxda — alohida qator: son qator nomi bo'yicha saqlanadi, shuning uchun ikkinchisi «Nomi (2)» */
+  const freeName = (name: string, others: SheetLine[]) => {
+    const used = new Set(others.map((l) => lineKey(l.name)));
+    let out = name.slice(0, 80);
+    for (let n = 2; used.has(lineKey(out)); n++) out = `${name.slice(0, 74)} (${n})`;
+    return out;
+  };
   /**
-   * Yangi qator: ro'yxatda (katalogda) shu nomli mahsulot bo'lsa — yangisi ochilmaydi, o'sha qator ko'rsatiladi (narx yozilgan
-   * bo'lsa — yangilanadi); aks holda qo'shiladi. Avval bir xil nom serverda rad etilib, qator «qo'shilmay» qolardi (yashirin edi).
+   * Yangi qator. Shu mahsulot jadvalda bor va narxi boshqa — yana bitta qator ochiladi («Nomi (2)»), narxi bir xil (yoki narx
+   * yozilmagan) — bori ko'rsatiladi. Jadvalda hali ko'rinmagan yoki narxsiz katalog qatori — shu narx bilan ochiladi.
    */
   const addLine = async () => {
     const nm = newLine.name.trim().replace(/\s+/g, " ");
     if (!nm) return;
     const rate = newLine.rate.trim() ? Number(numText(newLine.rate)) : null;
     if (rate != null && (!Number.isFinite(rate) || rate < 0)) { setMsg({ tone: "error", text: "Narx noto'g'ri" }); return; }
-    const same = lines.find((l) => lineKey(l.name) === lineKey(nm));
-    setKeep((p) => new Set(p).add(lineKey(nm)));
+    const base = lines.find((l) => lineKey(l.name) === lineKey(nm));
+    const twins = base ? lines.filter((l) => l === base || (lineKey(l.name).startsWith(`${lineKey(base.name)} (`) && l.productId === base.productId)) : [];
+    const same = !base ? undefined
+      : rate == null ? base
+      : twins.find((l) => l.rate === rate) ?? (!base.rate || !shown.includes(base) ? base : undefined);
     if (same) {
-      const ok = rate == null || rate === same.rate || await saveMonth(lines.map((x) => (x === same ? { ...x, rate } : x)), brakTxt);
-      if (ok) { setNewLine({ name: "", rate: "" }); setMsg({ tone: "warn", text: `«${same.name}» qatori ro'yxatda bor — jadvalda ko'rsatildi, sonini kunlarga yozing` }); }
+      const had = shown.includes(same) && (rate == null || rate === same.rate);
+      if (!(await saveMonth(lines.map((x) => (x === same ? { ...x, rate: rate ?? x.rate, pin: true } : x)), brakTxt))) return;
+      setNewLine({ name: "", rate: "" });
+      if (had) setMsg({ tone: "warn", text: `«${same.name}» shu narxda jadvalda bor — sonini kunlarga yozing. Boshqa narxda bo'lsa, narxini yozib qo'shing` });
       return;
     }
-    if (await saveMonth([...lines, { name: nm, rate: rate ?? 0, productId: null }], brakTxt)) setNewLine({ name: "", rate: "" });
+    if (await saveMonth([...lines, { name: freeName(base?.name ?? nm, lines), rate: rate ?? 0, productId: base?.productId ?? null, pin: true }], brakTxt)) setNewLine({ name: "", rate: "" });
+  };
+  /** Adashib qo'shilgan (soni yo'q) qatorni olish: katalogdagisi yashiriladi, qo'lda ochilgani o'chadi */
+  const hasQty = (name: string) => data.days.some((d) => (qv[`${name}${SEP}${d.day}`] ?? "").trim() !== "" || data.autoQty[name]?.[d.day] != null);
+  const dropLine = async (l: SheetLine) => {
+    const extraLine = !l.productId || lines.some((x) => x.name !== l.name && x.productId === l.productId && lineKey(l.name).startsWith(`${lineKey(x.name)} (`));
+    if (await saveMonth(extraLine ? lines.filter((x) => x.name !== l.name) : lines.map((x) => (x.name === l.name ? { ...x, pin: false } : x)), brakTxt))
+      setKeep((p) => { const n = new Set(p); n.delete(lineKey(l.name)); return n; });
   };
   const [addEmp, setAddEmp] = useState("");
   const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE");
@@ -335,12 +354,16 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               const total = Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1) ?? 0).reduce((s, x) => s + x, 0);
               return (
                 <tr key={l.name}>
-                  <td className="sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1">
+                  <td className={cn("sticky left-0 z-10 border-r border-b border-slate-200 bg-white px-1", editable && l.pin && "pr-5")}>
+                    {editable && l.pin && !hasQty(l.name) && (
+                      <button type="button" onClick={() => void dropLine(l)} title="Qatorni olish" aria-label={`${l.name} — qatorni olish`}
+                        className="absolute top-1/2 right-0.5 -translate-y-1/2 rounded p-0.5 text-slate-300 hover:bg-red-50 hover:text-red-600"><X size={12} /></button>
+                    )}
                     <input defaultValue={l.name} disabled={!editable} aria-label="Qator nomi" className="h-8 w-full bg-transparent px-1 font-medium text-slate-900 outline-none focus:bg-brand-50"
-                      onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== l.name) { setKeep((p) => new Set(p).add(lineKey(v))); void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, name: v, was: x.name } : x)), brakTxt); } else e.target.value = l.name; }} />
+                      onBlur={(e) => { const t = e.target.value.trim(); const v = t && t !== l.name ? freeName(t, lines.filter((x) => x.name !== l.name)) : t; if (v && v !== l.name) { setKeep((p) => new Set(p).add(lineKey(v))); void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, name: v, was: x.name } : x)), brakTxt); } else e.target.value = l.name; }} />
                   </td>
                   <td className="border-r border-b border-slate-200 p-0">
-                    <input defaultValue={l.rate ? String(l.rate) : ""} disabled={!editable} inputMode="decimal" aria-label={`${l.name} narxi`} className="h-8 w-full bg-transparent px-1 text-right outline-none focus:bg-brand-50"
+                    <input key={l.rate} defaultValue={l.rate ? String(l.rate) : ""} disabled={!editable} inputMode="decimal" aria-label={`${l.name} narxi`} className="h-8 w-full bg-transparent px-1 text-right outline-none focus:bg-brand-50"
                       onBlur={(e) => { const r = Number(numText(e.target.value)) || 0; if (r !== l.rate) void saveMonth(lines.map((x) => (x.name === l.name ? { ...x, rate: r } : x)), brakTxt); }} />
                   </td>
                   {data.days.map((d) => {
@@ -387,7 +410,8 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       </div>
       {editable && (
         <div className="flex flex-wrap items-end gap-2">
-          <Input value={newLine.name} onChange={(e) => setNewLine((x) => ({ ...x, name: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addLine(); } }} placeholder="Yangi qator: mahsulot nomi" className="h-9 w-64" />
+          <Input value={newLine.name} onChange={(e) => setNewLine((x) => ({ ...x, name: e.target.value }))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addLine(); } }} list="brigade-sheet-products" placeholder={data.brigade.isBru ? "Yangi qator: beton markasi" : "Yangi qator: mahsulot nomi"} className="h-9 w-64" />
+          <datalist id="brigade-sheet-products">{lines.filter((l) => l.productId && !/ \(\d+\)$/.test(l.name)).map((l) => <option key={l.name} value={l.name} />)}</datalist>
           <Input value={newLine.rate} onChange={(e) => setNewLine((x) => ({ ...x, rate: e.target.value }))} placeholder="Narx (1 dona/m³)" inputMode="decimal" className="h-9 w-40" />
           <Button type="button" variant="secondary" size="sm" disabled={!newLine.name.trim()} onClick={() => void addLine()}><Plus size={14} /> Qator qo&apos;shish</Button>
           <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">

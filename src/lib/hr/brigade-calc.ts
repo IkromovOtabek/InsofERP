@@ -16,7 +16,8 @@ import { roundHalfAway } from "@/lib/format";
  * Brak ham a'zolarga teng.
  */
 
-export type SheetLine = { name: string; rate: number; productId?: string | null };
+/** `pin` — «Qator qo'shish» bilan qo'shilgan: soni hali yozilmagan bo'lsa ham varaqda ko'rinib turadi */
+export type SheetLine = { name: string; rate: number; productId?: string | null; pin?: boolean };
 export type SheetCalcInput = {
   days: number;
   /** xodim id → kunlar (0-indeks) bo'yicha soat */

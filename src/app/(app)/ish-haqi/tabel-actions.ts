@@ -133,10 +133,12 @@ export async function saveBrigadeOutputAction(month: string, brigadeId: string, 
 }
 
 /** Oy qatorlari (mahsulot, narx) va qo'lda brak. */
-export async function saveBrigadeMonthAction(month: string, brigadeId: string, input: { lines: { name: string; rate: number; productId?: string | null; was?: string }[]; brak: number | null }): Promise<{ error?: string; ok?: boolean }> {
+export async function saveBrigadeMonthAction(month: string, brigadeId: string, input: { lines: { name: string; rate: number; productId?: string | null; pin?: boolean; was?: string }[]; brak: number | null }): Promise<{ error?: string; ok?: boolean }> {
   const s = await requireAction("payroll", "tabel");
   if (!MONTH_RE.test(month) || typeof brigadeId !== "string" || !input || !Array.isArray(input.lines)) return { error: "So'rov noto'g'ri" };
-  const r = await saveBrigadeMonth(s, month, brigadeId, { lines: input.lines.slice(0, 50), brak: typeof input.brak === "number" ? input.brak : null });
+  // Ro'yxatda butun katalog bor — ortig'ini jimgina kesib tashlamaymiz (avval 50 tadan keyingi qator va narx yo'qolardi)
+  if (input.lines.length > 5000) return { error: "Qatorlar juda ko'p (5000 tadan oshmasin)" };
+  const r = await saveBrigadeMonth(s, month, brigadeId, { lines: input.lines, brak: typeof input.brak === "number" ? input.brak : null });
   if ("error" in r && r.error) return { error: r.error };
   revalidatePath("/ish-haqi");
   return { ok: true };
