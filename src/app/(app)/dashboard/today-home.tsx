@@ -2,14 +2,28 @@ import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, CircleAlert, CircleCheck, HandCoins, Landmark, Receipt, Scale, ShoppingCart, TrendingUp, Wallet } from "lucide-react";
 import { todayData, type TodayData } from "@/lib/fin-report/today";
 import { boshqaruvPaneli, type Panel } from "@/lib/fin-report/panel";
+import { payableDrill, payablePartOpen } from "@/lib/fin-report/panel-drill";
 import { CAL_KIND_LABEL } from "@/lib/fin-report/calendar";
 import { getCompany } from "@/lib/company";
 import { date, dateTime, fmtNum, moneyShort, pct } from "@/lib/format";
 import { Badge, Card, CardHeader, Input, StatCard } from "@/components/ui";
+import { DrillPanel } from "@/components/drill-panel";
 import { cn } from "@/lib/utils";
 import { FoydaZararBlock, IshlabChiqarishBlock, KunlikBlock, KunlikChart, PulQoldiqlari, QarzlarBlock, SotuvBlock, XomAshyoBlock } from "./boshqaruv-paneli";
 
 const pickDay = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : undefined);
+
+/** Bosh sahifa havolasi: tanlangan kun saqlanadi, `drill` — ochiladigan raqam manbasi. */
+const homeHref = (date?: string, drill?: string) => {
+  const q = new URLSearchParams({ ...(date ? { date } : {}), ...(drill ? { drill } : {}) }).toString();
+  return q ? `/dashboard?${q}` : "/dashboard";
+};
+
+/** «Bizning qarzimiz» kartasi bosilganda ochiladigan panel: tarkibi, keyin kimga qancha. */
+async function PayablePanel({ p, date, drill, allow }: { p: Panel; date?: string; drill?: string; allow?: (href: string) => boolean }) {
+  const d = await payableDrill(p, drill, allow);
+  return d && <DrillPanel drill={d} closeHref={homeHref(date, drill === "payable" ? undefined : "payable")} partHref={(k) => (payablePartOpen(k, allow) ? homeHref(date, k) : null)} />;
+}
 
 /** Sarlavha: «<KORXONA> — BOSHQARUV PANELI», sana / oy boshi / oxirgi yozuv va boshqa kunni tanlash (`?date=`). */
 function PanelHeader({ p, company }: { p: Panel; company: string }) {
@@ -37,7 +51,7 @@ function PanelHeader({ p, company }: { p: Panel; company: string }) {
  * 8 ta asosiy raqam. `allow` berilsa karta havolasi — ro'yxatdagi birinchi ochiq sahifa, ochig'i bo'lmasa havolasiz
  * (ish boshqaruvchida Tahlil'dan faqat «Moliya» sahifalari ochiq). `d` — faqat direktorning bugungi ko'rinishida.
  */
-function PanelKpis({ p, d, allow }: { p: Panel; d: TodayData | null; allow?: (href: string) => boolean }) {
+function PanelKpis({ p, d, date: dayParam, allow }: { p: Panel; d: TodayData | null; date?: string; allow?: (href: string) => boolean }) {
   const k = p.kpi;
   const to = (...hrefs: string[]) => (allow ? hrefs.find(allow) : hrefs[0]);
   return (
@@ -49,7 +63,7 @@ function PanelKpis({ p, d, allow }: { p: Panel; d: TodayData | null; allow?: (hr
       <StatCard compact label="Oy sotuvi" value={moneyShort(k.salesMonth)} hint={d?.sales.plan ? `reja ${moneyShort(d.sales.plan)} · ${pct(d.sales.pct ?? 0, 0)}` : fmtNum(k.salesMonth)} icon={TrendingUp} tone={d?.sales.pct != null && d.sales.pct < 50 ? "warning" : "success"} href={to("/bi-tahlil/sotuvlar", "/sales/realizatsiya")} />
       <StatCard compact label="Oy zavod sof foydasi" value={moneyShort(k.netMonth)} hint={p.isToday ? "hisoblangan PNL" : "butun oy, hisoblangan PNL"} icon={Scale} tone={k.netMonth < 0 ? "danger" : "brand"} href={to("/bi-tahlil/moliya/pnl")} />
       <StatCard compact label="Bizga qarzlar (haqdorlik)" value={moneyShort(k.receivable)} hint={d?.receivable.over60 ? `60+ kun: ${moneyShort(d.receivable.over60)}` : fmtNum(k.receivable)} icon={HandCoins} tone={d?.receivable.over60 ? "warning" : "default"} href={to("/bi-tahlil/mijozlar", "/bi-tahlil/mijozlar/xaridorlar")} />
-      <StatCard compact label="Bizning qarzimiz" value={moneyShort(k.payable)} hint={`shundan bank kreditlari ${moneyShort(p.debts.bankLoans)}`} icon={Landmark} tone={k.payable > k.cash ? "danger" : "default"} href={to("/moliya/kreditlar", "/bi-tahlil/mijozlar/taminotchilar")} />
+      <StatCard compact label="Bizning qarzimiz" value={moneyShort(k.payable)} hint={`shundan bank kreditlari ${moneyShort(p.debts.bankLoans)}`} icon={Landmark} tone={k.payable > k.cash ? "danger" : "default"} href={homeHref(dayParam, "payable")} />
     </div>
   );
 }
@@ -60,7 +74,7 @@ function PanelKpis({ p, d, allow }: { p: Panel; d: TodayData | null; allow?: (hr
  * xom-ashyo skladi, qarzlar, oy foyda-zarari, kunlik sotuv va tushum — `lib/fin-report/panel.ts`.
  * Bugun ko'rilganda yana: kunlik sotuv diagrammasi, «E'tibor bering» (Nazorat bilan) va yaqin to'lovlar — `today.ts`.
  */
-export async function TodayHome({ date: dayParam }: { date?: string }) {
+export async function TodayHome({ date: dayParam, drill, allow }: { date?: string; drill?: string; allow?: (href: string) => boolean }) {
   const p = await boshqaruvPaneli(pickDay(dayParam));
   const [d, company] = await Promise.all([p.isToday ? todayData() : Promise.resolve(null), getCompany()]);
   const levelCls = { crit: "border-red-200 bg-red-50", warn: "border-amber-200 bg-amber-50/70", ok: "border-emerald-200 bg-emerald-50/70" } as const;
@@ -68,7 +82,7 @@ export async function TodayHome({ date: dayParam }: { date?: string }) {
   return (
     <div className="space-y-6">
       <PanelHeader p={p} company={company.legalName ?? company.name} />
-      <PanelKpis p={p} d={d} />
+      <PanelKpis p={p} d={d} date={dayParam} allow={allow} />
 
       {/* Chapda diagramma va uning ostida pul qoldiqlari (bo'sh joy qolmasin), o'ngda «E'tibor bering» va yaqin to'lovlar.
           Pul qoldiqlari 9 ustunli — ikki ustunli joylashuv faqat keng ekranda (2xl), torroqda bloklar ketma-ket. */}
@@ -125,6 +139,8 @@ export async function TodayHome({ date: dayParam }: { date?: string }) {
         <div className="2xl:col-span-2"><FoydaZararBlock p={p} /></div>
       </div>
       <KunlikBlock p={p} />
+      {/* Oxirgi element — `space-y` oynaga pastki oraliq qo'shib, uni qisqartirmasin */}
+      <PayablePanel p={p} date={dayParam} drill={drill} allow={allow} />
     </div>
   );
 }
@@ -135,12 +151,12 @@ export async function TodayHome({ date: dayParam }: { date?: string }) {
  * Direktorning «Bugun»idagi Nazorat va yaqin to'lovlar bu yerda yo'q. Sahifa eni cheklanmaydi (`data-wide`); o'ng ustun
  * 8 ustunli jadvallar chapda sig'adigan kenglikdan (1760px) boshlab, undan torroqda bloklar ketma-ket.
  */
-export async function PanelHome({ date: dayParam, allow }: { date?: string; allow: (href: string) => boolean }) {
+export async function PanelHome({ date: dayParam, drill, allow }: { date?: string; drill?: string; allow: (href: string) => boolean }) {
   const [p, company] = await Promise.all([boshqaruvPaneli(pickDay(dayParam)), getCompany()]);
   return (
     <div data-wide className="space-y-6">
       <PanelHeader p={p} company={company.legalName ?? company.name} />
-      <PanelKpis p={p} d={null} allow={allow} />
+      <PanelKpis p={p} d={null} date={dayParam} allow={allow} />
       <div className="grid grid-cols-1 gap-6 min-[1760px]:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="min-w-0 space-y-6">
           <PulQoldiqlari p={p} />
@@ -157,6 +173,8 @@ export async function PanelHome({ date: dayParam, allow }: { date?: string; allo
         </div>
         <div className="min-w-0"><KunlikChart p={p} /></div>
       </div>
+      {/* Oxirgi element — `space-y` oynaga pastki oraliq qo'shib, uni qisqartirmasin */}
+      <PayablePanel p={p} date={dayParam} drill={drill} allow={allow} />
     </div>
   );
 }

@@ -69,7 +69,7 @@ function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d
 function endOfToday() { const d = startOfToday(); d.setDate(d.getDate() + 1); return d; }
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Xayrli tong" : h < 18 ? "Xayrli kun" : "Xayrli kech"; };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string; view?: string; date?: string; dan?: string; gacha?: string; hammasi?: string } & ProcFilters> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string; view?: string; date?: string; drill?: string; dan?: string; gacha?: string; hammasi?: string } & ProcFilters> }) {
   const sp = await searchParams;
   const { denied, view, date: dayParam } = sp;
   const s = await getSession();
@@ -151,7 +151,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   );
   // BI ko'rinishida salomlashuv BI blokining o'zida — sarlavha takrorlanmaydi
   if (biView && s) return <div>{davomat && <div className="mb-3 flex justify-end">{davomat}</div>}{nav}<OverviewTab range={parseRange(sp)} name={s.fullName} /></div>;
-  if (panelView && s) return <div>{header}<div className="space-y-6"><ApprovalBanners s={s} /><PanelHome date={dayParam} allow={(href) => pathAllowed(href, s.role, s.perms)} /></div></div>;
+  if (panelView && s) return <div>{header}<div className="space-y-6"><ApprovalBanners s={s} /><PanelHome date={dayParam} drill={sp.drill} allow={(href) => pathAllowed(href, s.role, s.perms)} /></div></div>;
   if (productionView && s) return <div>{header}<ProductionHome s={s} /></div>;
   if (procurementView) return <div>{header}<ProcurementHome filters={sp} base={isDirector ? "/dashboard?view=procurement" : "/dashboard"} /></div>;
   if (logisticsView) return <div>{header}<LogisticsHome day={dayParam ? parseDay(dayParam) : undefined} money={!!s && canSeeLogiMoney(s)} /></div>;
@@ -160,7 +160,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (dispatcherView) return <div>{header}<DispatcherHome /></div>;
   if (warehouseView && s) return <div>{header}<WarehouseHome s={s} /></div>;
   if (ownerView) return <div>{header}<OwnerHome /></div>;
-  if (todayView) return <div>{header}<TodayHome date={dayParam} /></div>;
+  if (todayView) return <div>{header}<TodayHome date={dayParam} drill={sp.drill} /></div>;
   if (nazoratView) return <div>{header}<NazoratHome date={dayParam} /></div>;
   const today = startOfToday(), tomorrow = endOfToday();
 

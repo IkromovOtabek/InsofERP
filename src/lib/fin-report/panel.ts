@@ -37,7 +37,7 @@ export type Panel = {
   sales: PanelSalesRow[]; salesTotal: Omit<PanelSalesRow, "group" | "avgPrice">; cashSales: { sales: number; cashIn: number; diff: number };
   production: PanelProdRow[]; concrete: { today: number; month: number }; productionTotal: Omit<PanelProdRow, "group">;
   materials: PanelMaterial[]; materialsTotal: { open: number; balance: number }; spareParts: number;
-  debts: { cashCustomers: [number, number]; bankCustomers: [number, number]; suppliers: [number, number]; total: [number, number]; bankLoans: number };
+  debts: { cashCustomers: [number, number]; bankCustomers: [number, number]; suppliers: [number, number]; total: [number, number]; bankLoans: number; supplierDebt: number; borrowed: number };
   pnl: { income: number; cogs: number; gross: number; operating: number; net: number; projects: number; dividend: number; retained: number };
   daily: { date: Date; sales: number; cashIn: number }[];
 };
@@ -220,7 +220,7 @@ export async function boshqaruvPaneli(dayIn?: Date): Promise<Panel> {
     sales, salesTotal, cashSales: { sales: cashSalesSum, cashIn, diff: r2(cashSalesSum - cashIn) },
     production, concrete, productionTotal,
     materials, materialsTotal, spareParts,
-    debts: { cashCustomers: round2(cashCustomers), bankCustomers: round2(bankCustomers), suppliers, total, bankLoans },
+    debts: { cashCustomers: round2(cashCustomers), bankCustomers: round2(bankCustomers), suppliers, total, bankLoans, supplierDebt: r2(supDebt), borrowed },
     pnl: { income: pv("income"), cogs: pv("cogs"), gross: pv("gross"), operating: pv("operating"), net: pv("net"), projects: pv("projects"), dividend: pv("dividend"), retained: pv("retained") },
     daily: daily.map((d) => ({ ...d, sales: r2(d.sales), cashIn: r2(d.cashIn) })),
   };

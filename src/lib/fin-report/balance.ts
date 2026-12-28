@@ -251,6 +251,34 @@ export const balanceDrillable = (key: string) => Object.hasOwn(BAL_COMPOSE, key)
 
 const KIND_OF: Record<string, "BANK" | "BORROWED" | "LENT"> = { "liab:bank": "BANK", "liab:borrow": "BORROWED", "deb:lent": "LENT" };
 
+/** Kim bilan hisob-kitob qatorlari — mijoz, ta'minotchi yoki kredit bo'yicha yoyiladi (`debtItems`). */
+const DEBT_KEYS = new Set(["deb:cust", "liab:adv", "deb:sup", "liab:sup", ...Object.keys(KIND_OF)]);
+
+/**
+ * Qarz qatorining tarkibi `asOf` paytiga: har mijoz qarzi yoki avansi, har ta'minotchi, har kredit. Balans katagi va bosh sahifadagi
+ * «Bizning qarzimiz» kartasi (`panel-drill.ts`) — bir manba. `openOnly` — yopilgan kreditlarsiz (panel qoidasi).
+ */
+export async function debtItems(key: string, asOf: Date, openOnly = false): Promise<DrillItem[]> {
+  const items: DrillItem[] = [];
+  if (key === "deb:cust" || key === "liab:adv") {
+    const bal = await customerBalances({ asOf });
+    const list = [...bal.values()].filter((c) => (key === "deb:cust" ? c.debt : c.advance) > 0);
+    const names = new Map((await db.customer.findMany({ where: { id: { in: list.map((c) => c.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+    for (const c of list) items.push({ date: null, title: names.get(c.customerId) ?? "—", sub: `schyot ${fmtNum(c.invoiced)} · to'langan ${fmtNum(c.paid)}`, amount: key === "deb:cust" ? c.debt : c.advance, href: `/customers/${c.customerId}` });
+  } else if (key === "deb:sup" || key === "liab:sup") {
+    const pos = await supplierPositions(asOf);
+    const list = [...pos.entries()].filter(([, v]) => (key === "liab:sup" ? v > 0 : v < 0));
+    const names = new Map((await db.supplier.findMany({ where: { id: { in: list.map(([id]) => id) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
+    for (const [id, v] of list) items.push({ date: null, title: names.get(id) ?? "—", sub: key === "liab:sup" ? "kirim hujjatlari − to'langan" : "to'langan − kelgan mol", amount: Math.abs(v), href: `/suppliers/${id}` });
+  } else if (own(KIND_OF, key)) {
+    const kind = KIND_OF[key];
+    for (const l of (await loanBalances(asOf)).filter((x) => x.kind === kind && !(openOnly && x.closedAt))) {
+      items.push({ date: l.openingDate, title: l.name, sub: `${LOAN_KIND_LABEL[l.kind]} · ${l.counterparty} · boshlang'ich ${fmtNum(l.opening)}`, amount: l.balance, href: "/moliya/kreditlar" });
+    }
+  }
+  return items;
+}
+
 /**
  * Balans katagining manbasi `col`-ustun sanasiga (0 — davr boshi, i — i-oy oxiri): jami qatorlar — tarkibi; qolganlari — kimdan /
  * nimadan iborat: har mijoz qarzi yoki avansi, har ta'minotchi, har material va mahsulot qoldig'i (miqdor × narx), har kredit,
@@ -290,21 +318,8 @@ export async function balanceDrill(months: MonthKey[], key: string, col: number)
       items.push({ date: null, title: nm?.name ?? "—", sub: `${fmtNum(q, 3)} ${nm?.unit ?? ""} × ${fmtNum(price)}${price ? "" : " (narxi yo'q — hisobga kirmaydi)"}`, amount: q * price, href: mat ? "/stock" : "/stock/products" });
     }
     note = "Miqdor — sklad jurnalidan shu sanagacha, narx — joriy o'rtacha tannarx (o'tgan oylar uchun taxminiy).";
-  } else if (key === "deb:cust" || key === "liab:adv") {
-    const bal = await customerBalances({ asOf });
-    const list = [...bal.values()].filter((c) => (key === "deb:cust" ? c.debt : c.advance) > 0);
-    const names = new Map((await db.customer.findMany({ where: { id: { in: list.map((c) => c.customerId) } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
-    for (const c of list) items.push({ date: null, title: names.get(c.customerId) ?? "—", sub: `schyot ${fmtNum(c.invoiced)} · to'langan ${fmtNum(c.paid)}`, amount: key === "deb:cust" ? c.debt : c.advance, href: `/customers/${c.customerId}` });
-  } else if (key === "deb:sup" || key === "liab:sup") {
-    const pos = await supplierPositions(asOf);
-    const list = [...pos.entries()].filter(([, v]) => (key === "liab:sup" ? v > 0 : v < 0));
-    const names = new Map((await db.supplier.findMany({ where: { id: { in: list.map(([id]) => id) } }, select: { id: true, name: true } })).map((x) => [x.id, x.name]));
-    for (const [id, v] of list) items.push({ date: null, title: names.get(id) ?? "—", sub: key === "liab:sup" ? "kirim hujjatlari − to'langan" : "to'langan − kelgan mol", amount: Math.abs(v), href: `/suppliers/${id}` });
-  } else if (own(KIND_OF, key)) {
-    const kind = KIND_OF[key];
-    for (const l of (await loanBalances(asOf)).filter((x) => x.kind === kind)) {
-      items.push({ date: l.openingDate, title: l.name, sub: `${LOAN_KIND_LABEL[l.kind]} · ${l.counterparty} · boshlang'ich ${fmtNum(l.opening)}`, amount: l.balance, href: "/moliya/kreditlar" });
-    }
+  } else if (DEBT_KEYS.has(key)) {
+    items.push(...(await debtItems(key, asOf)));
   } else if (key === "cap:owner") {
     if (col === 0) return null;
     const nodes = makeResolver(await loadCategories());

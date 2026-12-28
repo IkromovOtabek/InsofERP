@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { callScope } from "@/lib/crm/scope";
 import type { Session } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
+import { pathAllowed } from "@/lib/nav";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
 import { formatPhone } from "@/lib/phone";
 import { money } from "@/lib/format";
@@ -26,7 +27,7 @@ import { HrHome } from "./hr-home";
 import { DispatcherHome } from "./dispatcher-home";
 import { WarehouseHome } from "./warehouse-home";
 
-type DaySp = { date?: string; dan?: string; gacha?: string };
+type DaySp = { date?: string; drill?: string; dan?: string; gacha?: string };
 
 /** Lavozim bosh sahifasi: belgilangan bloklar belgilangan tartibda (ruxsat `lib/home-blocks.ts` da tekshirilgan). */
 export function PositionHome({ s, blocks, sp }: { s: Session; blocks: HomeBlockDef[]; sp?: DaySp }) {
@@ -44,7 +45,7 @@ async function Block({ s, b, sp }: { s: Session; b: HomeBlockDef; sp?: DaySp }) 
     case "crm_calls": return <CrmCalls s={s} b={b} />;
     case "crm_deals": return <CrmDeals s={s} b={b} />;
     case "orders_today": return <OrdersToday b={b} />;
-    case "finance_today": return <Section title={b.label}><TodayHome /></Section>;
+    case "finance_today": return <Section title={b.label}><TodayHome date={sp?.date} drill={sp?.drill} allow={(href) => pathAllowed(href, s.role, s.perms)} /></Section>;
     case "production": return <Section title={b.label}><ProductionHome s={s} /></Section>;
     case "warehouse": return <Section title={b.label}><WarehouseHome s={s} /></Section>;
     case "procurement": return <Section title={b.label}><ProcurementHome /></Section>;
