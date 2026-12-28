@@ -181,8 +181,7 @@ const PROCUREMENT_STEPS: TourStep[] = [
 
 const ACCOUNTING_STEPS: TourStep[] = [
   openGroup("Moliya"),
-  openPage("/payments", "Kassa / bank", "Mijozdan tushgan to'lovlar shu yerda qayd etiladi va schyotga bog'lanadi."),
-  openPage("/cashflow", "Kirim-Chiqim", "Kassa va bank bo'yicha barcha harakat. Ta'minot hujjatlari to'lovga shu yerda tasdiqlanadi."),
+  openPage("/payments", "Kassa / bank", "Kassa va bank bo'yicha barcha harakat. Kirim, chiqim va perekit tepadagi tugmalardan yoziladi."),
   openGroup("Sotuv"),
   openPage("/orders", "Zayavkalar", "Zayavka va unga bog'langan schyot-faktura holati."),
   openPage("/sales", "Sotuv", "Qabul qilingan zayavkalar holat bo'yicha: summa, to'langan va qoldiq."),
@@ -191,8 +190,7 @@ const ACCOUNTING_STEPS: TourStep[] = [
 const CASHIER_STEPS: TourStep[] = [
   openGroup("Moliya"),
   openPage("/payments", "Kassa / bank", "Kunlik ish joyingiz: kirim to'lovlari shu yerda kiritiladi."),
-  onPage("payments-form", "/payments", "Yangi to'lov", "Mijoz, summa, schyot va kassa/bank hisobini tanlab saqlaysiz — mijozning qarzi shu zahoti kamayadi.", '[data-tour="page-title"]'),
-  openPage("/cashflow", "Kirim-Chiqim", "Kun oxirida kassa qoldig'ini shu yerdan solishtirasiz; chiqim to'lovlari ham shu bo'limda tasdiqlanadi."),
+  onPage("payments-form", "/payments", "Kirim, chiqim va perekit", "«Kirim / Chiqim» va «Perekit» tugmalari oyna ochadi: hisob, summa va manbani tanlab saqlaysiz. Mijoz tanlansa — qarzi shu zahoti kamayadi.", '[data-tour="page-title"]'),
 ];
 
 const HR_STEPS: TourStep[] = [
@@ -208,8 +206,7 @@ const HR_STEPS: TourStep[] = [
 
 const FINANCE_STEPS: TourStep[] = [
   openGroup("Moliya"),
-  openPage("/payments", "Kassa / bank", "Tushum va to'lovlar bo'yicha kunlik manzara."),
-  openPage("/cashflow", "Kirim-Chiqim", "Pul oqimi, ta'minot hujjatlarini to'lovga tasdiqlash."),
+  openPage("/payments", "Kassa / bank", "Tushum va to'lovlar bo'yicha kunlik manzara; kirim, chiqim va perekit shu yerda yoziladi."),
   openGroup("Tahlil"),
   openPage("/dashboard", "Bosh sahifa", "Bosh sahifada BI tahlil: sotuv, mijoz, ombor va moliya bo'yicha umumiy manzara. Har bir bo'lim uchun Tahlil guruhida alohida sahifa bor."),
 ];
@@ -226,7 +223,7 @@ const DIRECTOR_STEPS: TourStep[] = [
   openGroup("Sotuv"),
   openPage("/orders", "Zayavkalar", "Kunlik zayavkalar oqimi va bloklangan (limitdan o'tgan) zayavkalar."),
   openGroup("Moliya"),
-  openPage("/cashflow", "Kirim-Chiqim", "Pul oqimi va tasdiqlashingizni kutayotgan to'lovlar."),
+  openPage("/payments", "Kassa / bank", "Hisoblar qoldig'i va barcha kirim-chiqim; yangi kirim, chiqim va perekit tepadagi tugmalardan yoziladi."),
   openGroup("Boshqaruv"),
   openPage("/settings", "Sozlamalar", "Korxona ma'lumotlari, zavod nuqtasi, birliklar va integratsiyalar shu yerda sozlanadi. «Limitlar» bo'limida — barcha biznes limitlari: kredit, kunlik zayavka va quvvat, davomat radiusi."),
 ];

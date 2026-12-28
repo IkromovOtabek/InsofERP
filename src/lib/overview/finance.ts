@@ -40,7 +40,6 @@ export type FinanceOverview = {
 };
 
 const TOP = 5;
-const EXPENSE_TOP = 8;
 const num = (v: unknown) => Number(v ?? 0);
 
 /** Davr oylari (`to` — kirmaydi): PNL va ish haqi oylik; eng ko'pi oxirgi 12 oy (PNL sahifasidagi cheklov). */
@@ -91,10 +90,8 @@ export async function financeOverview(from: Date, to: Date): Promise<FinanceOver
   const otherIncome = r2(txIn.filter((t) => t.type === "INCOME").reduce((s, t) => s + num(t._sum.amount), 0));
   const expense = r2(txIn.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + num(t._sum.amount), 0));
 
-  // ── Chiqim kategoriyalar bo'yicha (eng kattalari, qolgani «Boshqalar») ──
-  const cats = expenseCats.map((c) => ({ category: c.category, sum: r2(num(c._sum.amount)) })).filter((c) => c.sum > 0).sort((a, b) => b.sum - a.sum);
-  const rest = r2(cats.slice(EXPENSE_TOP).reduce((s, c) => s + c.sum, 0));
-  const expenseByCat = [...cats.slice(0, EXPENSE_TOP), ...(rest > 0 ? [{ category: "", sum: rest }] : [])];
+  // ── Chiqim kategoriyalar bo'yicha (hammasi, kattasidan) ──
+  const expenseByCat = expenseCats.map((c) => ({ category: c.category, sum: r2(num(c._sum.amount)) })).filter((c) => c.sum > 0).sort((a, b) => b.sum - a.sum);
 
   // ── Qarzlar: debitorka (mijozlar) va kreditorka (ta'minotchilar) ──
   let receivable = 0, customerAdvance = 0, debtors = 0;

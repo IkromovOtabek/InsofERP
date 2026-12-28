@@ -6,13 +6,15 @@ import { incomeBreakdown } from "@/lib/fin-report/income-breakdown";
 import { getSession } from "@/lib/auth";
 import { canSeeLogiMoney } from "@/lib/logistics-finance";
 import { balanceReport } from "@/lib/fin-report/balance";
-import { type MonthKey, addMonths, isMonthKey, monthDiff, monthEnd, monthKeyOf, monthLabel, monthRange, monthStart } from "@/lib/fin-report/period";
+import { type MonthKey, addMonths, isMonthKey, monthDiff, monthKeyOf, monthRange, monthStart } from "@/lib/fin-report/period";
 import type { FinRow } from "@/lib/fin-report/rows";
-import { moneyShort, pct } from "@/lib/format";
+import { isoDate, moneyShort, pct } from "@/lib/format";
 import { biContext, BiPage, type SP } from "../shell";
-import { Kpi } from "../ui";
+import { Chip, Kpi } from "../ui";
 import { ProfitBreakdown, type BreakdownLine } from "./profit-breakdown";
 import { FinReportView, type ReportTab } from "../../moliya/report-view";
+import { pnlPeriod, type PnlPeriod } from "../../moliya/pnl-period";
+import { DateRangeBar } from "@/components/date-range-bar";
 
 /**
  * Tahlil → Moliya bo'limining sahifalari: «Tahlil» (`/bi-tahlil/moliya`) va «Insof 2026» jadvalidagi rasmiy hisobotlar —
@@ -75,73 +77,71 @@ async function deliveryBilled(rows: SaleRow[]): Promise<number> {
  * Logistika moliyasi alohida hisob — bu yerga qo'shilmaydi (foydalanuvchi qarori, 2026-11-27). Har qator PNL manba paneliga
  * (`?drill=`) ochiladi, shuning uchun qatorlar PNL qatorlari bilan bir xil bo'linadi (transport — ishlab chiqarish ichida).
  */
-async function totalIncome(months: MonthKey[], sp: SP) {
-  const from = monthStart(months[0]!), to = monthEnd(months[months.length - 1]!);
+async function totalIncome(p: PnlPeriod) {
   // Logistika daromadi — faqat ma'lumot uchun («kirmaydi»), summasini ko'rish huquqi bor rollarga
   const session = await getSession();
-  const b = await incomeBreakdown(await pnlReport(months, "accrual"), from, to, { logi: !!session && canSeeLogiMoney(session) });
+  const b = await incomeBreakdown(await pnlReport(p.months, "accrual", p.clip), p.from, p.to, { logi: !!session && canSeeLogiMoney(session) });
   // Qator bosilsa — PNL'ning manba paneli (hisoblangan rejim, shu davr): qaysi yozuv, qachon, qancha
-  const href = (drill: string) => `${BASE}/pnl?${new URLSearchParams({ ...(sp.oy ? { oy: sp.oy } : {}), ...(sp.n ? { n: sp.n } : {}), drill })}`;
+  const href = (drill: string) => `${BASE}/pnl?${new URLSearchParams({ ...p.query, drill })}`;
   const lines: BreakdownLine[] = b.lines.map((l) => (l.drill && !l.href ? { ...l, href: href(l.drill) } : l));
   const notes = ["Qator ustiga bosing — summa qaysi yozuvlardan, qachon tushgani ochiladi.", ...b.notes];
   return { income: b.income, net: b.net, sales: b.sales, other: b.other, lines, notes };
 }
 
-/** Hisobot ustidagi statistika qatori — jadval bilan bir xil hisob (`cache`: jadval qayta hisoblamaydi). */
-async function ReportKpis({ tab, sp }: { tab: ReportTab; sp: SP }) {
+const KPI_GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 [&>*]:min-w-0";
+
+/** Foyda va zarar ustidagi statistika — filtrdagi davr bo'yicha, jadval bilan bir xil hisob (`cache`: jadval qayta hisoblamaydi). */
+async function PnlKpis({ p, cash }: { p: PnlPeriod; cash: boolean }) {
+  const period = p.label;
+  /** Karta bosilsa — jadval qatorining manba paneli (davr jami). */
+  const dq = (key: string, m = cash) => `${BASE}/pnl?${new URLSearchParams({ ...p.query, ...(m ? { mode: "cash" } : {}), drill: key })}`;
+  const { rows } = await pnlReport(p.months, cash ? "cash" : "accrual", p.clip);
+  const income = totalOf(rows, "income"), cogs = -totalOf(rows, "cogs"), gross = totalOf(rows, "gross"), net = totalOf(rows, "net");
+  const expenses = -["prod", "admin", "comm", "unknown", "tax", "interest"].reduce((s, k) => s + totalOf(rows, k), 0);
+  const netPct = rowOf(rows, "net-pct")?.total ?? null, grossPct = rowOf(rows, "gross-pct")?.total ?? null, cogsPct = rowOf(rows, "cogs-pct")?.total ?? null;
+  const uncosted = totalOf(rows, "uncosted");
+  // «Zavod daromadi» — rejimdan qat'i nazar: yetkazilgan mahsulot (QQS bilan) va shu davrda mijozlardan tushgan pul yonma-yon
+  const [sold, cashPnl] = await Promise.all([loadRevenue(p.from, p.to), pnlReport(p.months, "cash", p.clip)]);
+  // Reestr qatorining «Jami»si dostavkani ham o'z ichiga oladi — karta va qarz farqi uchun faqat mahsulot (QQS bilan)
+  const soldGross = sold.reduce((s, r) => s + r.revenue - (r.rz ? r.rz.delivery + r.rz.deliveryVat : 0), 0), soldNet = sold.reduce((s, r) => s + r.net, 0);
+  // Mijoz mahsulot + dostavka uchun to'laydi: qarz farqida dostavka ham hisobga olinadi (daromadga esa kirmaydi — logistikaniki)
+  const delivery = await deliveryBilled(sold);
+  // Tushgan pul — mijozga qaytarilgani ayirilgan holda
+  const collected = pnlSum(cashPnl.parts, "sales") - pnlSum(cashPnl.parts, "refund"), gap = soldGross + delivery - collected;
+  const total = await totalIncome(p);
+  return (
+    <div className="space-y-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
+      <ProfitBreakdown title="Zavod daromadi va foyda tarkibi" period={`${period} · QQSsiz`} base={total.income} lines={total.lines} notes={total.notes}>
+        <Kpi label="Jami daromad" value={moneyShort(total.income)} icon={PiggyBank} tone="brand" hint={`sotuv ${moneyShort(total.sales)} · boshqa ${moneyShort(total.other)} · bosing — tarkibi`} />
+      </ProfitBreakdown>
+      <Kpi label="Zavod daromadi — sotildi" value={moneyShort(soldGross)} icon={TrendingUp} tone="brand" hint={`${period} · yetkazilgan mahsulot · QQSsiz ${moneyShort(soldNet)}`} href={dq("income")} />
+      <Kpi label="Pul tushdi" value={moneyShort(collected)} icon={Banknote} tone="success" hint="mijozlar to'lovi + kassaga «Savdo» kirimi − qaytarilgan pul" href={dq("income", true)} />
+      <Kpi label={gap >= 0 ? "Qarzga qoldi" : "Eski qarzdan yig'ildi"} value={moneyShort(Math.abs(gap))} icon={Scale} tone={gap > 0 ? "warning" : "success"} hint={`sotilgan + dostavka ${moneyShort(delivery)} − tushgan pul (shu davr)`} href="/bi-tahlil/mijozlar" />
+    </div>
+    <div className={KPI_GRID}>
+      <Kpi label="Daromad" value={moneyShort(income)} icon={TrendingUp} tone="brand" hint={`${period} · ${cash ? "pul asosida" : "QQSsiz"}`} href={dq("income")} />
+      <Kpi label="Sotuv tannarxi" value={moneyShort(cogs)} icon={Calculator} tone="info" hint={cogsPct !== null ? `daromadning ${pct(cogsPct)}` : "daromad yo'q"} href={dq("cogs")} />
+      <Kpi label="Yalpi foyda" value={moneyShort(gross)} icon={Wallet} tone={signTone(gross)} hint={grossPct !== null ? `marja ${pct(grossPct)}` : undefined} href={dq("gross")} />
+      <Kpi label="Xarajatlar" value={moneyShort(expenses)} icon={Receipt} tone="warning" hint="ishlab chiqarish, ma'muriy, tijoriy, soliq, foiz" href={dq("expenses")} />
+      <Kpi label="Zavod sof foydasi" value={moneyShort(net)} icon={PiggyBank} tone={signTone(net)} hint={period} href={dq("net")} />
+      <Kpi label="Sof rentabellik" value={netPct !== null ? pct(netPct) : "–"} icon={Percent} tone={netPct === null ? "default" : signTone(netPct)} hint={uncosted > 0 ? `tannarxsiz tushum ${moneyShort(uncosted)} — foyda oshib ko'rinadi` : "sof foyda ÷ daromad"} />
+    </div>
+    </div>
+  );
+}
+
+/** Balans ustidagi statistika qatori — jadval bilan bir xil hisob. */
+async function BalanceKpis({ sp }: { sp: SP }) {
   const months = await reportMonths(sp);
-  const period = months.length > 1 ? `${monthLabel(months[0]!)} — ${monthLabel(months[months.length - 1]!)}` : monthLabel(months[0]!);
-  const grid = "grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 [&>*]:min-w-0";
-
-  /** Karta bosilsa — jadval qatorining manba paneli (`m` — oy; berilmasa davr jami). */
-  const dq = (t: ReportTab, key: string, m?: MonthKey) => `${BASE}/${t}?${new URLSearchParams({ ...(sp.oy ? { oy: sp.oy } : {}), ...(sp.n ? { n: sp.n } : {}), ...(sp.mode === "cash" ? { mode: "cash" } : {}), drill: key, ...(m ? { m } : {}) })}`;
-
-  if (tab === "pnl") {
-    const cash = sp.mode === "cash";
-    const { rows } = await pnlReport(months, cash ? "cash" : "accrual");
-    const income = totalOf(rows, "income"), cogs = -totalOf(rows, "cogs"), gross = totalOf(rows, "gross"), net = totalOf(rows, "net");
-    const expenses = -["prod", "admin", "comm", "unknown", "tax", "interest"].reduce((s, k) => s + totalOf(rows, k), 0);
-    const netPct = rowOf(rows, "net-pct")?.total ?? null, grossPct = rowOf(rows, "gross-pct")?.total ?? null, cogsPct = rowOf(rows, "cogs-pct")?.total ?? null;
-    const uncosted = totalOf(rows, "uncosted");
-    // «Zavod daromadi» — rejimdan qat'i nazar: yetkazilgan mahsulot (QQS bilan) va shu davrda mijozlardan tushgan pul yonma-yon
-    const [sold, cashPnl] = await Promise.all([loadRevenue(monthStart(months[0]!), monthEnd(months[months.length - 1]!)), pnlReport(months, "cash")]);
-    // Reestr qatorining «Jami»si dostavkani ham o'z ichiga oladi — karta va qarz farqi uchun faqat mahsulot (QQS bilan)
-    const soldGross = sold.reduce((s, r) => s + r.revenue - (r.rz ? r.rz.delivery + r.rz.deliveryVat : 0), 0), soldNet = sold.reduce((s, r) => s + r.net, 0);
-    // Mijoz mahsulot + dostavka uchun to'laydi: qarz farqida dostavka ham hisobga olinadi (daromadga esa kirmaydi — logistikaniki)
-    const delivery = await deliveryBilled(sold);
-    // Tushgan pul — mijozga qaytarilgani ayirilgan holda
-    const collected = pnlSum(cashPnl.parts, "sales") - pnlSum(cashPnl.parts, "refund"), gap = soldGross + delivery - collected;
-    const total = await totalIncome(months, sp);
-    return (
-      <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0">
-        <ProfitBreakdown title="Zavod daromadi va foyda tarkibi" period={`${period} · QQSsiz`} base={total.income} lines={total.lines} notes={total.notes}>
-          <Kpi label="Jami daromad" value={moneyShort(total.income)} icon={PiggyBank} tone="brand" hint={`sotuv ${moneyShort(total.sales)} · boshqa ${moneyShort(total.other)} · bosing — tarkibi`} />
-        </ProfitBreakdown>
-        <Kpi label="Zavod daromadi — sotildi" value={moneyShort(soldGross)} icon={TrendingUp} tone="brand" hint={`${period} · yetkazilgan mahsulot · QQSsiz ${moneyShort(soldNet)}`} href={dq("pnl", "income")} />
-        <Kpi label="Pul tushdi" value={moneyShort(collected)} icon={Banknote} tone="success" hint="mijozlar to'lovi + kassaga «Savdo» kirimi − qaytarilgan pul" href={`${BASE}/pnl?${new URLSearchParams({ ...(sp.oy ? { oy: sp.oy } : {}), ...(sp.n ? { n: sp.n } : {}), mode: "cash", drill: "income" })}`} />
-        <Kpi label={gap >= 0 ? "Qarzga qoldi" : "Eski qarzdan yig'ildi"} value={moneyShort(Math.abs(gap))} icon={Scale} tone={gap > 0 ? "warning" : "success"} hint={`sotilgan + dostavka ${moneyShort(delivery)} − tushgan pul (shu davr)`} href="/bi-tahlil/mijozlar" />
-      </div>
-      <div className={grid}>
-        <Kpi label="Daromad" value={moneyShort(income)} icon={TrendingUp} tone="brand" hint={`${period} · ${cash ? "pul asosida" : "QQSsiz"}`} href={dq("pnl", "income")} />
-        <Kpi label="Sotuv tannarxi" value={moneyShort(cogs)} icon={Calculator} tone="info" hint={cogsPct !== null ? `daromadning ${pct(cogsPct)}` : "daromad yo'q"} href={dq("pnl", "cogs")} />
-        <Kpi label="Yalpi foyda" value={moneyShort(gross)} icon={Wallet} tone={signTone(gross)} hint={grossPct !== null ? `marja ${pct(grossPct)}` : undefined} href={dq("pnl", "gross")} />
-        <Kpi label="Xarajatlar" value={moneyShort(expenses)} icon={Receipt} tone="warning" hint="ishlab chiqarish, ma'muriy, tijoriy, soliq, foiz" href={dq("pnl", "expenses")} />
-        <Kpi label="Zavod sof foydasi" value={moneyShort(net)} icon={PiggyBank} tone={signTone(net)} hint={period} href={dq("pnl", "net")} />
-        <Kpi label="Sof rentabellik" value={netPct !== null ? pct(netPct) : "–"} icon={Percent} tone={netPct === null ? "default" : signTone(netPct)} hint={uncosted > 0 ? `tannarxsiz tushum ${moneyShort(uncosted)} — foyda oshib ko'rinadi` : "sof foyda ÷ daromad"} />
-      </div>
-      </div>
-    );
-  }
-
   const { rows, capitalRows, labels } = await balanceReport(months);
   const last = labels.length - 1;
   const at = (key: string) => valueAt(rows, key, last);
   const ch = (key: string) => delta(at(key), valueAt(rows, key, 0));
   const equity = at("equity"), diff = valueAt(capitalRows, "cap:diff", last);
-  const bq = (key: string) => dq("balans", key, months[months.length - 1]);
+  const bq = (key: string) => `${BASE}/balans?${new URLSearchParams({ ...(sp.oy ? { oy: sp.oy } : {}), ...(sp.n ? { n: sp.n } : {}), drill: key, m: months[months.length - 1]! })}`;
   return (
-    <div className={grid}>
+    <div className={KPI_GRID}>
       <Kpi label="Aktivlar" value={moneyShort(at("a:total"))} icon={Landmark} tone="brand" delta={ch("a:total")} deltaLabel="davr boshidan" hint={`${labels[last]} holatiga`} href={bq("a:total")} />
       <Kpi label="Majburiyatlar" value={moneyShort(at("liab"))} icon={FileWarning} tone="warning" delta={ch("liab")} invert deltaLabel="davr boshidan" hint="ta'minotchi, avans, kredit, qarz" href={bq("liab")} />
       <Kpi label="Shaxsiy kapital" value={moneyShort(equity)} icon={Scale} tone={signTone(equity)} delta={ch("equity")} deltaLabel="davr boshidan" hint={Math.abs(diff) >= 1 ? `kapital tekshiruvi farqi ${moneyShort(diff)}` : "aktiv − majburiyatlar"} href={bq("equity")} />
@@ -152,12 +152,29 @@ async function ReportKpis({ tab, sp }: { tab: ReportTab; sp: SP }) {
   );
 }
 
+/** Foyda va zarar davri: sanadan — sanagacha, tayyor davrlar va oxirgi oylar. Sahifaning hamma qismi shu davrga o'tadi. */
+function PnlFilter({ p, cash }: { p: PnlPeriod; cash: boolean }) {
+  const now = monthKeyOf(new Date()), base = `${BASE}/pnl`, today = isoDate(new Date());
+  const mode: Record<string, string> = cash ? { mode: "cash" } : {};
+  const recent = [3, 6, 12].map((n) => ({ n, from: isoDate(monthStart(addMonths(now, 1 - n))) }));
+  return (
+    <DateRangeBar base={base} from={p.from} to={p.last} names={{ from: "from", to: "to" }} keep={mode} yearStart allFrom={p.live ? isoDate(p.live) : undefined} label={p.label} size="lg">
+      {recent.map((r) => (
+        <Chip key={r.n} active={p.query.from === r.from && p.query.to === today} href={`${base}?${new URLSearchParams({ ...mode, from: r.from, to: today })}`}>Oxirgi {r.n} oy</Chip>
+      ))}
+    </DateRangeBar>
+  );
+}
+
 export async function MoliyaReportPage({ tab, searchParams }: { tab: ReportTab; searchParams: Promise<SP> }) {
   const { sp, range } = await biContext(searchParams, `${BASE}/${tab}`);
+  const pnl = tab === "pnl" ? await pnlPeriod(sp) : null;
+  const cash = sp.mode === "cash";
   return (
-    <BiPage title="Moliya" info="Foyda va zarar, pul mablag'lari harakati va balans — oylar bo'yicha" tab="finance" range={range} period={false}>
+    <BiPage title={pnl ? "Foyda va zarar" : "Moliya"} info="Foyda va zarar, pul mablag'lari harakati va balans — oylar bo'yicha" tab="finance" range={range} period={false}>
       <div className="space-y-5">
-        <ReportKpis tab={tab} sp={sp} />
+        {pnl && <PnlFilter p={pnl} cash={cash} />}
+        {pnl ? <PnlKpis p={pnl} cash={cash} /> : <BalanceKpis sp={sp} />}
         <FinReportView base={MOLIYA_LINKS.find((l) => l.key === tab)!.href} sp={{ ...sp, tab }} tabs={false} />
       </div>
     </BiPage>

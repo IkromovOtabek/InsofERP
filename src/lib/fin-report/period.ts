@@ -34,6 +34,28 @@ export function monthDiff(a: MonthKey, b: MonthKey): number {
   return (by! - ay!) * 12 + (bm! - am!);
 }
 
+/** Aniq kunlar oralig'i `[from, to)` — oylar chekkadan kesilganda (berilmasa — to'liq oylar). */
+export type Clip = { from: Date; to: Date };
+
+const dd = (d: Date) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+/** Oraliq yozuvi: "10.12.2026 — 25.12.2026" yoki bitta kun. */
+export function clipLabel(c: Clip): string {
+  const last = new Date(c.to.getFullYear(), c.to.getMonth(), c.to.getDate() - 1);
+  return dd(c.from) === dd(last) ? dd(last) : `${dd(c.from)} — ${dd(last)}`;
+}
+
+/** Ustun sarlavhasi: to'liq oy — "10.2026", chekkada kesilgan oy — "10–25.12.2026". */
+export function columnLabel(key: MonthKey, clip?: Clip): string {
+  if (!clip) return monthLabel(key);
+  const s = monthStart(key), e = monthEnd(key);
+  if (clip.from <= s && clip.to >= e) return monthLabel(key);
+  const a = clip.from > s ? clip.from : s, end = clip.to < e ? clip.to : e;
+  const b = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  const pad = (d: Date) => String(d.getDate()).padStart(2, "0");
+  return a.getTime() === b.getTime() ? `${pad(a)}.${monthLabel(key)}` : `${pad(a)}–${pad(b)}.${monthLabel(key)}`;
+}
+
 /** Drill paneli sarlavhasi: ustun oyi (`col`) yoki butun davr. */
-export const periodLabel = (months: MonthKey[], col: number | null) =>
+export const periodLabel = (months: MonthKey[], col: number | null, clip?: Clip) =>
+  clip ? (col !== null ? columnLabel(months[col]!, clip) : clipLabel(clip)) :
   col !== null ? monthLabel(months[col]!) : months.length > 1 ? `${monthLabel(months[0]!)} — ${monthLabel(months[months.length - 1]!)}` : monthLabel(months[0]!);

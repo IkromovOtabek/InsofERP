@@ -261,6 +261,7 @@
 
   --color-brand-50: color-mix(in srgb, #ffa800 18%, transparent);
   --color-brand-100: color-mix(in srgb, #ffa800 28%, transparent);
+  --color-brand-200: color-mix(in srgb, #ffa800 46%, transparent);
   --color-brand-600: #ffb21f;
   --color-brand-700: #ffd24d;
   --color-brand-800: #ffe38a;

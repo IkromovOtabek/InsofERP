@@ -16,6 +16,8 @@ import { payReqSummary } from "@/app/(app)/pul-qabul/summary";
 export const dynamic = "force-dynamic";
 
 const BASE = "/moliya/umumiy";
+/** «Pul» bo'limidagi ikki karta — bir xil hajm; ro'yxat uzun bo'lsa karta ichida suriladi. */
+const PAIR = "flex min-w-0 flex-col xl:h-[30rem]";
 const tone = (v: number) => (v < 0 ? "danger" : "success");
 const neg = (v: number) => (v < 0 ? "text-red-600" : undefined);
 
@@ -71,10 +73,29 @@ export default async function MoliyaUmumiyPage({ searchParams }: { searchParams:
       </div>
 
       <Section title="Pul">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <Card className="xl:col-span-2">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <Card className={PAIR}>
+            <CardHeader title="Chiqimlar kategoriya bo'yicha" description={`${period.label} · jami ${money(flow.expense)}`} action={<More href={cf("EXPENSE")} />} />
+            {o.expenseByCat.length === 0 ? <p className="text-sm text-slate-500">Bu davrda chiqim yo&apos;q</p> : (
+              <ul className="-mr-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-2">
+                {o.expenseByCat.map((c) => {
+                  const share = flow.expense ? (c.sum / flow.expense) * 100 : 0;
+                  return (
+                    <li key={c.category} className="text-sm">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate"><Name href={cf("EXPENSE", c.category)}>{c.category}</Name></span>
+                        <span className="shrink-0 tabular-nums"><b className="font-semibold text-slate-900">{moneyShort(c.sum)}</b> <span className="inline-block w-12 text-right text-slate-500">{pct(share)}</span></span>
+                      </div>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.max(share, 0.5)}%` }} /></div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+          <Card className={PAIR}>
             <CardHeader title="Kassa va bank hisoblari" info="Davr boshi + kirim − chiqim ± o'tkazma = davr oxiri. O'tkazma ustunida perekit va shu davrda kiritilgan boshlang'ich qoldiq." action={<More href={href("/payments")} />} />
-            <Table>
+            <div className="min-h-0 flex-1 overflow-y-auto [&_td]:px-2.5 [&_th]:px-2.5"><Table>
               <thead><tr><Th>Hisob</Th><Th right>Davr boshi</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th right>O&apos;tkazma ±</Th><Th right>Davr oxiri</Th></tr></thead>
               <tbody>
                 {o.accounts.length === 0 && <Empty text="Kassa yoki bank hisobi yo'q" />}
@@ -93,23 +114,7 @@ export default async function MoliyaUmumiyPage({ searchParams }: { searchParams:
                   <Td right>{moneyShort(o.cash.close - o.cash.open - flow.income + flow.expense)}</Td><Td right className={neg(o.cash.close)}>{moneyShort(o.cash.close)}</Td>
                 </Tr>
               </tbody>
-            </Table>
-          </Card>
-          <Card>
-            <CardHeader title="Chiqim manbalari" description={period.label} action={<More href={cf("EXPENSE")} />} />
-            <Table>
-              <thead><tr><Th>Manba</Th><Th right>Summa</Th><Th right>Ulush</Th></tr></thead>
-              <tbody>
-                {o.expenseByCat.length === 0 && <Empty text="Bu davrda chiqim yo'q" />}
-                {o.expenseByCat.map((c) => (
-                  <Tr key={c.category || "rest"}>
-                    <Td>{c.category ? <Name href={cf("EXPENSE", c.category)}>{c.category}</Name> : <span className="text-slate-500">Boshqalar</span>}</Td>
-                    <Td right>{moneyShort(c.sum)}</Td>
-                    <Td right className="text-slate-500">{flow.expense ? pct((c.sum / flow.expense) * 100) : "—"}</Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
+            </Table></div>
           </Card>
         </div>
       </Section>

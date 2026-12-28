@@ -165,10 +165,12 @@ export const NAV: NavItem[] = [
   { href: "/invoices",    label: "Schyotlar",          roles: ["ACCOUNTING", "FINANCE", "SALES"], group: "Sotuv", hidden: true },
   // Zayavka bosh to'lovi so'rovlari (PS-…): naqd — kassir, perechisleniye — buxgalter qabul qiladi; Finance faqat ko'radi
   { href: "/moliya/umumiy", label: "Moliya — umumiy",  roles: ["ACCOUNTING", "FINANCE"], group: "Moliya" },
-  { href: "/pul-qabul",   label: "Pul qabul qilish",   roles: ["CASHIER", "ACCOUNTING", "FINANCE"], group: "Moliya" },
+  // Menyuda yo'q (2026-12-28): kutayotgan so'rovlar bo'lsa Kassa / bank tepasida havola, Bosh sahifa va «Moliya — umumiy» dan ham ochiladi
+  { href: "/pul-qabul",   label: "Pul qabul qilish",   roles: ["CASHIER", "ACCOUNTING", "FINANCE"], group: "Moliya", menuFor: [] },
   // Ish boshqaruvchiga ruxsat bor (to'g'ridan-to'g'ri havola), lekin uning menyusida chiqmaydi
   { href: "/payments",    label: "Kassa / bank",       roles: ["CASHIER", "ACCOUNTING", "FINANCE", "SUPERVISOR"], group: "Moliya", menuHide: ["SUPERVISOR"] },
-  { href: "/cashflow",    label: "Kirim-Chiqim",       roles: ["CASHIER", "ACCOUNTING", "FINANCE"], group: "Moliya" },
+  // Menyuda yo'q (2026-12-28): kirim, chiqim va perekit Kassa / bank sahifasidagi oynalarda yoziladi (`payments/cash-actions.tsx`)
+  { href: "/cashflow",    label: "Kirim-Chiqim",       roles: ["CASHIER", "ACCOUNTING", "FINANCE"], group: "Moliya", menuFor: [] },
   // Kirim QQS reyestri (oy va yetkazuvchi kesimida QQS'siz summa, QQS, jami) — buxgalteriya hisobotlari uchun
   // Arenda (do'konlar ijarasi): oylik hisob jadvali + arenda kassasi kirim-chiqimi. Sekretar uchun yagona sahifa (OWN_PAGE_ONLY)
   { href: "/arenda",      label: "Arenda",             roles: ["SECRETARY"], group: "Moliya" },

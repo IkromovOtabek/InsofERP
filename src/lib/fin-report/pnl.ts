@@ -11,7 +11,7 @@ import type { PnlLine } from "@/generated/prisma";
 import { loadCategories, makeResolver, UNKNOWN_CATEGORY } from "./categories";
 import { dividendName } from "./dividend";
 import { activeAssets, depreciationIn } from "./assets";
-import { type MonthKey, monthStart, monthEnd, monthKeyOf, periodLabel } from "./period";
+import { type Clip, type MonthKey, monthStart, monthEnd, monthKeyOf, periodLabel } from "./period";
 import { type FinRow, row, pctRow, zeros, addInto, neg, plus } from "./rows";
 import { DEPRECIATION_LINE, PNL_FIXED, sheetLine } from "./sheet-lines";
 
@@ -146,11 +146,13 @@ async function productGroupNames(): Promise<Map<string, string>> {
   return new Map(products.map((p) => [p.id, topName(p.groupId)]));
 }
 
-export async function pnlReport(months: MonthKey[], mode: PnlMode = "accrual"): Promise<PnlReport> {
-  return pnlOnce(months.join(","), mode);
+/** `clip` — oylar aniq kunlar bilan kesilganda (Tahlil → Foyda va zarar davr filtri); berilmasa — to'liq oylar. */
+export async function pnlReport(months: MonthKey[], mode: PnlMode = "accrual", clip?: Clip): Promise<PnlReport> {
+  return pnlOnce(months.join(","), mode, clip?.from.getTime(), clip?.to.getTime());
 }
 /** Bosh sahifada «Bugun» va boshqaruv paneli joriy oy PNL'ini ikkalasi so'raydi — bir marta (`cache`). Natija o'zgartirilmaydi. */
-const pnlOnce = cache((months: string, mode: PnlMode) => buildPnl(months.split(",") as MonthKey[], mode));
+const pnlOnce = cache((months: string, mode: PnlMode, from?: number, to?: number) =>
+  buildPnl(months.split(",") as MonthKey[], mode, undefined, from !== undefined && to !== undefined ? { from: new Date(from), to: new Date(to) } : undefined));
 
 /**
  * Ixtiyoriy davr PNL'i (hisoblangan) — bugun, hafta, kalendar oralig'i: o'sha qoidalar, ustunlar — davr tushgan oylar.
@@ -196,7 +198,7 @@ const STOCK_TYPE_LABEL: Record<string, string> = {
   ISSUE: "chiqim", WRITE_OFF: "spisaniye", ADJUSTMENT: "inventarizatsiya",
 };
 
-async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?: { from: Date; to: Date }): Promise<PnlReport> {
+async function buildPnl(months: MonthKey[], mode: PnlMode, trace?: Trace, clip?: Clip): Promise<PnlReport> {
   const n = months.length;
   const from = clip?.from ?? monthStart(months[0]!), to = clip?.to ?? monthEnd(months[n - 1]!);
   const idx = new Map(months.map((m, i) => [m, i]));
@@ -523,11 +525,11 @@ export async function pnlDrillRange(from: Date, to: Date, key: string, label: st
   return finDrill(rep.rows, label, key, null, { parts, items: trace?.items ?? [], compose: !!compose, virtual: own(VIRTUAL, key), isQty: key === "qty" || key.startsWith("qty:") });
 }
 
-export async function pnlDrill(months: MonthKey[], mode: PnlMode, key: string, col: number | null): Promise<Drill | null> {
+export async function pnlDrill(months: MonthKey[], mode: PnlMode, key: string, col: number | null, clip?: Clip): Promise<Drill | null> {
   if (col !== null && (col < 0 || col >= months.length)) return null;
   const compose = own(COMPOSE, key), child = own(CHILDREN, key);
   const trace: Trace | undefined = compose ? undefined : { match: (k) => k === key || !!child?.(k), month: col, items: [] };
-  const rep = await buildPnl(months, mode, trace);
+  const rep = await buildPnl(months, mode, trace, clip);
   const parts = compose ?? rep.rows.filter((r) => r.key !== key && child?.(r.key)).map((r) => r.key);
-  return finDrill(rep.rows, periodLabel(months, col), key, col, { parts, items: trace?.items ?? [], compose: !!compose, virtual: own(VIRTUAL, key), isQty: key === "qty" || key.startsWith("qty:") });
+  return finDrill(rep.rows, periodLabel(months, col, clip), key, col, { parts, items: trace?.items ?? [], compose: !!compose, virtual: own(VIRTUAL, key), isQty: key === "qty" || key.startsWith("qty:") });
 }
