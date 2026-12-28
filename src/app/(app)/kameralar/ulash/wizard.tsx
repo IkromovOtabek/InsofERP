@@ -88,7 +88,7 @@ function DeviceStep({ agent, sites, form, setForm, onDevice }: {
   const user = useRef<HTMLDivElement>(null), pass = useRef<HTMLDivElement>(null), url = useRef<HTMLDivElement>(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const set = (v: Partial<Draft>) => setForm((f) => ({ ...f, ...v }));
+  const set = (v: Partial<Draft>) => { setError(""); setForm((f) => ({ ...f, ...v })); };
   const rtsp = form.kind === "rtsp", ch = form.channel || "1";
   const sealable = canSeal();
 
@@ -141,7 +141,7 @@ function DeviceStep({ agent, sites, form, setForm, onDevice }: {
                 <button type="button" disabled={d.added} aria-pressed={form.host === d.host && form.port === String(d.port)} onClick={() => set({ host: d.host, port: String(d.port), https: d.port === 443, kind: d.kind ?? "auto" })}
                   className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-sm transition enabled:hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 aria-pressed:border-brand-500 aria-pressed:ring-3 aria-pressed:ring-brand-500/25">
                   <span className="min-w-0"><span className="block font-semibold tabular text-slate-900">{d.host}{d.port !== 80 && `:${d.port}`}</span><span className="block truncate text-xs text-slate-500">{[d.kind && KINDS[d.kind], d.model].filter(Boolean).join(" · ") || "Ishlab chiqaruvchi noma'lum"}</span></span>
-                  {d.added && <Badge color="green">Qo&apos;shilgan</Badge>}
+                  {d.added ? <Badge color="green">Qo&apos;shilgan</Badge> : d.far && <Badge color="amber">Boshqa tarmoq</Badge>}
                 </button>
               </li>
             ))}

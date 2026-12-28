@@ -572,7 +572,7 @@ export async function identify(d) {
   if (d.kind === "rtsp") return "RTSP havola";
   const plain = async (uri, opt) => { try { return await request(`${d.https ? "https" : "http"}://${d.host}:${d.port}${uri}`, { timeout: 5000, ...opt }); } catch (e) { return { status: 0, error: e, headers: {}, body: Buffer.alloc(0) }; } };
   const hik = await plain("/ISAPI/System/deviceInfo");
-  if (hik.status === 0) throw hik.error.message.startsWith("HTTPS") ? hik.error : fault(`${d.host}:${d.port} javob bermadi — manzil va portni tekshiring`, "offline");
+  if (hik.status === 0) throw hik.error.message.startsWith("HTTPS") ? hik.error : fault(isLan(d.host) && d.host !== "127.0.0.1" && outside(d.host) ? farText(d.host) : `${d.host}:${d.port} javob bermadi — manzil va portni tekshiring`, "offline");
   if (!d.https && hik.status >= 300 && hik.status < 400 && /^https:/i.test(hik.headers.location ?? "")) throw fault("Qurilma faqat HTTPS orqali ishlaydi — HTTPS'ni belgilab, portni (odatda 443) kiriting", "unsupported");
   const sign = signature(hik);
   if (sign.model) mem(d).realm = sign.model;
@@ -619,6 +619,10 @@ export async function inspect(d) {
 /* ───────────── Tarmoqdan qidirish (faqat sozlash sahifasidagi tugma bosilganda) ───────────── */
 
 const v4 = () => Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal);
+const ipNum = (a) => a.split(".").reduce((n, x) => n * 256 + Number(x), 0);
+/** Qurilma shu kompyuter tarmoq(lar)idan tashqaridami. SADP boshqa diapazondagi qurilmani ham topadi, lekin unga ulanib bo'lmaydi */
+export const outside = (host, cards = v4()) => net.isIPv4(host) && cards.length > 0 && !cards.some((i) => ((ipNum(i.address) ^ ipNum(host)) & ipNum(i.netmask)) === 0);
+const farText = (host) => `${host} boshqa tarmoqda, bu kompyuter esa ${v4().map((i) => i.address).join(", ")} da. Kompyuterga ${host.split(".").slice(0, 3).join(".")}.x manzil bering yoki uni qurilma turgan tarmoqqa ulang`;
 
 /** `group` — qurilma javobni guruhning o'ziga (addr:port) yuboradi, so'ragan portga emas: Hikvision SADP shunday */
 function multicast(addr, port, payload, parse, group = false, ms = 3000) {
@@ -718,10 +722,14 @@ async function search() {
     const o = by.get(x.host);
     if (!o) by.set(x.host, x); else { if (x.kind && !o.kind) o.port = x.port; o.kind ||= x.kind; o.model ||= x.model; o.onvif ||= x.onvif; }
   }
-  await pool([...by.values()], 16, recognize);
+  await pool([...by.values()], 16, async (x) => {
+    await recognize(x);
+    if (/^i?DS-/i.test(x.model)) x.kind ||= "hikvision"; // boshqa diapazondagi kamera so'rovga javob bermaydi, modeli esa ma'lum
+    x.far = outside(x.host) && !(await portOpen(x.host, x.port, 1500)); // marshrut bo'lsa boshqa diapazon ham ochiladi
+  });
   // Registratorlar kameralardan oldin tursin: modelida NVR/DVR/XVR yoki Hikvision DS-7/8/9…
   const rec = (x) => /NVR|DVR|XVR|DS-[789]\d{3}|DS-H|DHI?-/i.test(x.model) ? 0 : 1;
-  return [...by.values()].map(({ host, port, kind, model, onvif: on }) => ({ host, port, kind: kind ?? (on ? "onvif" : null), model })).sort((a, b) => rec(a) - rec(b) || a.host.localeCompare(b.host, "en", { numeric: true }));
+  return [...by.values()].map(({ host, port, kind, model, far, onvif: on }) => ({ host, port, kind: kind ?? (on ? "onvif" : null), model, far })).sort((a, b) => rec(a) - rec(b) || a.host.localeCompare(b.host, "en", { numeric: true }));
 }
 
 /* ───────────── fMP4 bo'laklash ───────────── */

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
-import { BRANDS, digestHeader, parseSadp, tag, tags } from "../../src/kamera/insof-kamera.mjs";
+import { BRANDS, digestHeader, outside, parseSadp, tag, tags } from "../../src/kamera/insof-kamera.mjs";
 import { fakeErp, PASS, probe, seal, sleep, startAgent, startNvr, until } from "./kamera-lib.mjs";
 
 const SECRETS = Object.values(PASS).flatMap((p) => [p, encodeURIComponent(p)]);
@@ -39,6 +39,14 @@ describe("Sof funksiyalar", () => {
     const x = parseSadp(Buffer.from('<?xml version="1.0"?><ProbeMatch><DeviceDescription>DS-2CD1021-I</DeviceDescription><DeviceSN>DS-2CD1021-I20180101AAWR1</DeviceSN><CommandPort>8000</CommandPort><HttpPort>8080</HttpPort><IPv4Address>10.0.0.64</IPv4Address></ProbeMatch>'), "10.0.0.99");
     assert.deepEqual({ host: x.host, port: x.port, kind: x.kind, model: x.model }, { host: "10.0.0.64", port: 8080, kind: "hikvision", model: "DS-2CD1021-I" });
     assert.equal(parseSadp(Buffer.from("<Probe><Types>inquiry</Types></Probe>"), "10.0.0.99"), null);
+  });
+  test("Boshqa tarmoqdagi qurilma ajratiladi", () => {
+    const card = (address, netmask = "255.255.255.0") => ({ address, netmask });
+    assert.equal(outside("192.168.0.106", [card("192.168.1.7")]), true);
+    assert.equal(outside("192.168.1.2", [card("192.168.1.7")]), false);
+    assert.equal(outside("192.168.0.106", [card("192.168.1.7"), card("192.168.0.250")]), false);
+    assert.equal(outside("192.168.0.106", [card("192.168.1.7", "255.255.254.0")]), false);
+    assert.equal(outside("192.168.0.106", []), false);
   });
   test("XML: 512 KB va yopilmagan teglar 200 ms dan tez", () => {
     for (const [what, xml] of [

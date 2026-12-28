@@ -16,7 +16,7 @@ const shot = z.unknown().optional().transform((v) => (typeof v === "string" && v
 
 const found = z.array(z.object({
   host: text(60), port: z.number().int().min(1).max(65_535), kind: z.enum(["hikvision", "dahua", "onvif"]).nullable().catch(null),
-  model: orNull(text(120)), added: z.boolean().catch(false),
+  model: orNull(text(120)), added: z.boolean().catch(false), far: z.boolean().catch(false),
 })).max(300);
 const device = z.object({
   token: z.string().min(1).max(200), brand: text(40), model: text(120).nullish().transform((v) => v ?? ""),
