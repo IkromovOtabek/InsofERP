@@ -18,6 +18,8 @@ export type BruUsage = {
   normed: Set<string>;
   /** `since` — xomashyo bo'yicha boshlanish payti (BRU sanog'i): undan oldingi beton o'sha xomashyoga sanalmaydi */
   sum: (from?: Date, to?: Date, since?: Map<string, Date>) => { used: Map<string, number>; concrete: { name: string; qty: number; hasRecipe: boolean }[] };
+  /** Hisobga kirgan beton qatorlari: marka, «Ortilgan joy»i va shu kunda hisoblanadigan retsept qatorlari (`lib/material-yield.ts`) */
+  rows: (from: Date, to: Date) => { productId: string | null; name: string; qty: number; place: string | null; hasRecipe: boolean; recipe: { id: string; per: number }[] }[];
 };
 
 /** Oluvchi (StockRecipient) nomi BRU ekanini bildiradimi: «BRU (umumiy)», «BRU — Xusan», «Toxir BRU». */
@@ -27,7 +29,7 @@ const DAY = 86_400_000;
 
 export async function bruUsage(): Promise<BruUsage> {
   const [entries, products, batches, trips, first] = await Promise.all([
-    db.realizationEntry.findMany({ where: { cancelledAt: null, unit: "m3" }, select: { id: true, date: true, qty: true, productId: true, productName: true, ttn: true } }),
+    db.realizationEntry.findMany({ where: { cancelledAt: null, unit: "m3" }, select: { id: true, date: true, qty: true, productId: true, productName: true, ttn: true, loadPlace: true } }),
     db.product.findMany({ where: { unit: "m3" }, select: { id: true, name: true, recipes: { where: { isActive: true }, orderBy: { version: "desc" }, take: 1, select: { items: { select: { materialId: true, qtyPerM3: true } } } } } }),
     db.productionBatch.findMany({ where: { cancelledAt: null, note: { contains: "[rz:" } }, select: { note: true } }),
     db.trip.findMany({ where: { status: { notIn: ["PLANNED", "CANCELLED"] }, loadedAt: { not: null } }, select: { ttn: true, deliveryNoteNo: true, loadedAt: true, order: { select: { items: { select: { productId: true } } } } } }),
@@ -43,7 +45,7 @@ export async function bruUsage(): Promise<BruUsage> {
   }
 
   const normed = new Set<string>();
-  const rows: { date: Date; name: string; qty: number; recipe: { id: string; per: number }[] }[] = [];
+  const rows: { date: Date; productId: string | null; place: string | null; name: string; qty: number; recipe: { id: string; per: number }[] }[] = [];
   for (const p of products) if (guessProductGroup(p.name) === "Beton") for (const i of p.recipes[0]?.items ?? []) if (i.materialId) normed.add(i.materialId);
   for (const e of entries) {
     const p = (e.productId && byId.get(e.productId)) || byName.get(productNameKey(e.productName));
@@ -51,10 +53,13 @@ export async function bruUsage(): Promise<BruUsage> {
     if (guessProductGroup(name) !== "Beton" || batched.has(e.id)) continue; // m³ da sotilgan sheben, qum — beton emas
     const k = ttnKey(e.ttn), at = e.date.getTime();
     if (k && p && tripBy.get(k)?.some((t) => t.products.includes(p.id) && t.at >= at - DAY && t.at < at + 2 * DAY)) continue;
-    rows.push({ date: e.date, name, qty: Number(e.qty), recipe: (p?.recipes[0]?.items ?? []).flatMap((i) => (i.materialId ? [{ id: i.materialId, per: Number(i.qtyPerM3) }] : [])) });
+    rows.push({ date: e.date, productId: p?.id ?? null, place: e.loadPlace, name, qty: Number(e.qty), recipe: (p?.recipes[0]?.items ?? []).flatMap((i) => (i.materialId ? [{ id: i.materialId, per: Number(i.qtyPerM3) }] : [])) });
   }
   return {
     normed,
+    rows: (from, to) => rows.filter((r) => r.date >= from && r.date < to).map((r) => ({
+      productId: r.productId, name: r.name, qty: r.qty, place: r.place, hasRecipe: r.recipe.length > 0, recipe: r.recipe.filter((i) => r.date.getTime() >= (since.get(i.id) ?? Infinity)),
+    })),
     sum: (from, to, after) => {
       const used = new Map<string, number>(), concrete = new Map<string, { name: string; qty: number; hasRecipe: boolean }>();
       for (const r of rows) {

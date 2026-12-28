@@ -7,6 +7,7 @@ import { brigadeDefectSums, brigadeOutput } from "@/lib/brigade-pay";
 import { COMMON_KEY, ownerOverview } from "@/lib/brigade-products";
 import { stockStatus } from "@/lib/production-report";
 import { unitVolume } from "@/lib/volume";
+import { materialYield } from "@/lib/material-yield";
 import { today } from "@/lib/davomat";
 
 /**
@@ -15,16 +16,17 @@ import { today } from "@/lib/davomat";
  *  · bugun va oy plani — `productionDay` (bosh sahifa va kunlik hisobot bilan bir xil);
  *  · ishlab chiqarish kerak, muddati o'tgan zayavkalar — `productionMatrix`;
  *  · brigada bajargani, fond va brak summasi — `brigade-pay` (Brigadalar → «Oylik» bilan bir xil formula, faqat davr boshqa);
- *  · hovlidagi tayyor mahsulot — `ownerOverview`; xomashyo xavfi — `stockStatus` (kunlik hisobot qoidasi).
+ *  · hovlidagi tayyor mahsulot — `ownerOverview`; xomashyo xavfi — `stockStatus` (kunlik hisobot qoidasi);
+ *  · xomashyo chiqimi (hamma joyga) va undan mahsulot chiqarish samaradorligi — `materialYield`; `materialId` berilsa — uning joylar bo'yicha tafsiloti.
  * Davr [from, to) faqat davr ko'rsatkichlariga ta'sir qiladi (mahsulot, brigada, brak, xomashyo sarfi); qolgani — hozirgi holat.
  */
 const OPEN: Prisma.BrigadeTaskWhereInput = { status: { in: ["NEW", "IN_PROGRESS"] } };
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export async function productionOverview(from: Date, to: Date) {
+export async function productionOverview(from: Date, to: Date, materialId?: string) {
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
   const late: Prisma.BrigadeTaskWhereInput = { ...OPEN, dueDate: { lt: dayStart } };
-  const [day, matrix, pools, brakByBrigade, yard, stock, products, brigades, outputs, defects, consumed, openBy, lateBy, lateTasks] = await Promise.all([
+  const [day, matrix, pools, brakByBrigade, yard, stock, products, brigades, outputs, defects, yields, openBy, lateBy, lateTasks] = await Promise.all([
     productionDay(today()),
     productionMatrix(),
     brigadeOutput(from, to),
@@ -35,7 +37,7 @@ export async function productionOverview(from: Date, to: Date) {
     db.brigade.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, isActive: true } }),
     db.stockMove.groupBy({ by: ["productId"], where: { AND: [madeWhere()], productId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
     db.productDefect.groupBy({ by: ["productId"], where: { date: { gte: from, lt: to } }, _sum: { qty: true, amount: true }, _count: true }),
-    db.stockMove.groupBy({ by: ["materialId"], where: { type: "PRODUCTION_CONSUME", materialId: { not: null }, date: { gte: from, lt: to } }, _sum: { qty: true } }),
+    materialYield(from, to),
     db.brigadeTask.groupBy({ by: ["brigadeId"], where: OPEN, _count: true }),
     db.brigadeTask.groupBy({ by: ["brigadeId"], where: late, _count: true }),
     db.brigadeTask.findMany({
@@ -74,13 +76,13 @@ export async function productionOverview(from: Date, to: Date) {
     })
     .filter((b) => b.isActive || b.units.length || b.brak || b.open);
 
-  // ── Xomashyo: davrdagi sarf va ishlab chiqarishga kerakli xomashyoning yetishmovchilik xavfi ──
-  const used = new Map(consumed.map((c) => [c.materialId!, r3(-Number(c._sum.qty ?? 0))]));
+  // ── Xomashyo: davrda hamma joyga chiqim (zames, BRU, brigada, boshqalar), undan chiqqan mahsulot va yetishmovchilik xavfi ──
   const LEVEL = { short: 0, low: 1, ok: 2 } as const;
   const materials = stock
-    .map((m) => ({ ...m, used: used.get(m.id) ?? 0, forProduction: m.planned > 0 || m.perDay > 0 || (used.get(m.id) ?? 0) > 0 }))
-    .filter((m) => m.forProduction && (m.used > 0 || m.level !== "ok"))
-    .sort((a, b) => LEVEL[a.level] - LEVEL[b.level] || b.used - a.used);
+    .map((m) => { const y = yields.isRaw(m.id) ? yields.summary(m.id) : null; return { ...m, used: y?.issued ?? 0, yield: y }; })
+    .filter((m) => m.used > 0 || (m.level !== "ok" && (m.planned > 0 || m.perDay > 0)))
+    .sort((a, b) => Number(b.yield?.norm != null) - Number(a.yield?.norm != null) || LEVEL[a.level] - LEVEL[b.level] || b.used - a.used);
+  const material = materialId ? await yields.detail(materialId) : null;
 
   // ── Hovlidagi tayyor mahsulot (dona): umumiy hovli va brigada omborlari ──
   const yardRows = yard.rows
@@ -99,7 +101,7 @@ export async function productionOverview(from: Date, to: Date) {
     tasks: { open: openBy.reduce((s, g) => s + g._count, 0), late: lateBy.reduce((s, g) => s + g._count, 0), lateList: lateTasks.map((t) => ({ ...t, left: r3(Math.max(0, Number(t.qty) - Number(t.doneQty))) })) },
     byProduct, brak, brigades: brigadeRows,
     pay: { fund: brigadeRows.reduce((s, b) => s + b.fund, 0), brak: brigadeRows.reduce((s, b) => s + b.brak, 0), net: brigadeRows.reduce((s, b) => s + b.net, 0) },
-    materials, materialRisk: materials.filter((m) => m.level !== "ok").length,
+    materials, material, materialRisk: materials.filter((m) => m.level !== "ok").length,
     yard: yardRows,
   };
 }

@@ -7,6 +7,9 @@ import { dueLabel } from "@/lib/production";
 import { date, fmtNum, isoDate, moneyShort, pct, qty } from "@/lib/format";
 import { fmtUnitTotals, unitLabel } from "@/lib/unit";
 import { DayRangeBar, parseDayRange } from "@/app/(app)/bi-tahlil/month-bar";
+import { DRILL_LINK } from "@/components/drill-panel";
+import { canDo } from "@/lib/permissions";
+import { YieldPanel, YieldPct } from "./yield-panel";
 import { Badge, Empty, PageHeader, Progress, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -23,17 +26,20 @@ const LEVEL_COLOR = { short: "red", low: "amber", ok: "green" } as const;
 /**
  * Ishlab chiqarish — umumiy ko'rinish: bo'limning muhim raqamlari bir joyda (`lib/overview/production.ts`).
  * Tepada hozirgi holat (bugun, kerak, topshiriqlar, xomashyo) va davr kartalari, pastda har blok o'z sahifasiga havola bilan.
+ * Xomashyo bosilsa (`?xomashyo=`) — qaysi BRU / brigadada nima chiqqani va nechta chiqishi mumkinligi (`yield-panel.tsx`).
  * Faqat ko'rish — hech qanday amal yo'q.
  */
 export default async function ProductionOverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const s = await requirePage("/production/umumiy");
-  const period = parseDayRange(await searchParams);
+  const sp = await searchParams;
+  const period = parseDayRange(sp);
   const showPay = PAY_ROLES.includes(s.role);
-  const o = await productionOverview(period.from, period.to);
+  const o = await productionOverview(period.from, period.to, sp.xomashyo);
   const d = o.day;
 
   const toIncl = new Date(period.to); toIncl.setDate(toIncl.getDate() - 1);
   const yardHref = `/stock?bolim=hovli&from=${isoDate(period.from)}&to=${isoDate(toIncl)}`;
+  const matHref = (id?: string) => `${BASE}?${new URLSearchParams({ dan: isoDate(period.from), gacha: isoDate(toIncl), ...(id ? { xomashyo: id } : {}) })}`;
   const ym = isoDate(period.from).slice(0, 7);
   const producedToday = units(d.produced.filter((r) => r.day > 0).map((r) => ({ unit: r.product.unit, qty: r.day })));
   const behind = d.plan.rows.filter((p) => p.behind > 0).length;
@@ -181,15 +187,19 @@ export default async function ProductionOverviewPage({ searchParams }: { searchP
           </Table>
         </Section>
 
-        <Section title="Xomashyo: sarf va yetishmovchilik xavfi" action={more("/stock?bolim=holat", "Sklad holati")}>
-          <Table maxHeight="26rem">
-            <thead><tr><Th>Xomashyo</Th><Th right>Sarf (davr)</Th><Th right>Qoldiq</Th><Th right>Yetadi</Th><Th right>Kerak</Th><Th>Holat</Th></tr></thead>
+        <Section className="xl:col-span-2" title="Xomashyo: sarf va yetishmovchilik xavfi" action={more("/stock?bolim=holat", "Sklad holati")}
+          info={<><p>«Chiqim» — davrda skladdan hamma joyga berilgani: BRU, brigada, zames va boshqalar (qaytgani ayirilgan).</p><p>«Samaradorlik» — chiqarilgan mahsulotga retsept bo&apos;yicha ketishi kerak bo&apos;lgan xomashyo ÷ chiqim. Mahsulot — brigadalar chiqargani, zames va BRU&apos;da sotilgan beton.</p><p>«Chiqishi mumkin edi» — shu chiqimning hammasi mahsulotga aylanganda, xuddi shu tarkibda.</p><p>100% dan ko&apos;p bo&apos;lsa — oldin berilgan xomashyo ishlatilgan, chiqim to&apos;liq yozilmagan yoki retsept normasi haqiqiysidan katta.</p><p>Xomashyo nomini bossangiz, qaysi BRU yoki brigadada qaysi mahsulotdan nechta chiqqani va nechta chiqishi mumkinligi ochiladi.</p></>}>
+          <Table maxHeight="30rem">
+            <thead><tr><Th>Xomashyo</Th><Th right>Chiqim (davr)</Th><Th right>Samaradorlik</Th><Th right>Ishlab chiqarildi</Th><Th right>Chiqishi mumkin edi</Th><Th right>Skladda</Th><Th right>Yetadi</Th><Th right>Kerak</Th><Th>Holat</Th></tr></thead>
             <tbody>
-              {o.materials.length === 0 && <Empty text="Bu davrda sarf yo'q, xomashyo yetarli" icon={FlaskConical} />}
+              {o.materials.length === 0 && <Empty text="Bu davrda chiqim yo'q, xomashyo yetarli" icon={FlaskConical} />}
               {o.materials.map((m) => (
                 <Tr key={m.id}>
-                  <Td className="font-medium">{m.name}</Td>
+                  <Td className="font-medium">{m.yield ? <Link href={matHref(m.id)} scroll={false} prefetch={false} className={DRILL_LINK}>{m.name}</Link> : m.name}</Td>
                   <Td right>{m.used > 0 ? `${fmtNum(m.used, 1)} ${unitLabel(m.unit)}` : "—"}</Td>
+                  <Td right>{m.yield?.norm == null ? <span className="text-xs text-slate-400">retseptda yo&apos;q</span> : <YieldPct value={m.yield.pct} />}</Td>
+                  <Td right>{m.yield ? units(m.yield.made) : "—"}</Td>
+                  <Td right className="text-slate-500">{m.yield ? units(m.yield.possible) : "—"}</Td>
                   <Td right className={m.balance < 0 ? "text-red-600" : undefined}>{fmtNum(m.balance, 1)} {unitLabel(m.unit)}</Td>
                   <Td right className="text-slate-500">{m.days === null ? "—" : `${fmtNum(m.days, 0)} kun`}</Td>
                   <Td right className={m.need > 0 ? "font-semibold text-amber-700" : "text-slate-400"}>{m.need > 0 ? `${fmtNum(m.need, 1)} ${unitLabel(m.unit)}` : "—"}</Td>
@@ -200,7 +210,7 @@ export default async function ProductionOverviewPage({ searchParams }: { searchP
           </Table>
         </Section>
 
-        <Section title="Hovlidagi tayyor mahsulot" action={more(yardHref, "Hovli")}>
+        <Section className="xl:col-span-2" title="Hovlidagi tayyor mahsulot" action={more(yardHref, "Hovli")}>
           <Table maxHeight="26rem">
             <thead><tr><Th>Mahsulot</Th><Th right>Jami</Th><Th right>Umumiy hovli</Th><Th right>Brigadalarda</Th></tr></thead>
             <tbody>
@@ -217,6 +227,7 @@ export default async function ProductionOverviewPage({ searchParams }: { searchP
           </Table>
         </Section>
       </div>
+      {o.material && <YieldPanel d={o.material} period={period.label} closeHref={matHref()} countHref={canDo(s, "stock", "adjust") ? "/stock/inventarizatsiya/bru" : undefined} />}
     </div>
   );
 }
