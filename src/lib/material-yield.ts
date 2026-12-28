@@ -5,7 +5,6 @@ import { madeWhere } from "./yard-month";
 import { bruBalance } from "./bru-usage";
 import { bruResolver } from "./bru-sales";
 import { brigadeLabel, isBruName } from "./issue-target";
-import type { UnitRow } from "./unit";
 
 /**
  * Xomashyo samaradorligi (Ishlab chiqarish → Umumiy ko'rinish → «Xomashyo: sarf va yetishmovchilik xavfi»): davrda hamma joyga
@@ -22,6 +21,7 @@ import type { UnitRow } from "./unit";
 const EPS = 0.0005;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 type Bag = Map<string, number>;
+type UnitQty = { unit: string; qty: number };
 const add = (b: Bag, k: string, q: number) => void b.set(k, (b.get(k) ?? 0) + q);
 const sub = (m: Map<string, Bag>, k: string): Bag => { let b = m.get(k); if (!b) m.set(k, b = new Map()); return b; };
 
@@ -33,9 +33,9 @@ export type YieldSummary = {
   norm: number | null;
   /** norma ÷ chiqim, %; chiqim yoki norma yo'q — null */
   pct: number | null;
-  made: UnitRow[];
+  made: UnitQty[];
   /** Shu tarkibda chiqim qilinganidan chiqishi mumkin bo'lgani; samaradorlik 100% dan oshsa — bo'sh (chiqim to'liq yozilmagan yoki oldingi qoldiq) */
-  possible: UnitRow[];
+  possible: UnitQty[];
 };
 export type YieldProduct = {
   id: string; name: string; unit: string; per: number; made: number;
@@ -63,7 +63,7 @@ export type YieldDetail = YieldSummary & {
   id: string; name: string; unit: string; places: YieldPlace[];
   others: { name: string; issued: number }[];
   /** Retsepti yo'q bo'lgani uchun hisobga kirmagan mahsulot */
-  noRecipe: { kinds: number; units: UnitRow[] };
+  noRecipe: { kinds: number; units: UnitQty[] };
 };
 
 const share = (norm: number, issued: number) => (issued > EPS && norm > EPS ? Math.round((norm / issued) * 1000) / 10 : null);
@@ -245,7 +245,7 @@ export async function materialYield(from: Date, to: Date) {
       rows.push({ key: "sklad", kind: "sklad", name: "Sklad", issued: 0, norm: 0, pct: null, now: r3(stock.get(mid)!), fromBru: 0, forBrigades: 0, viaBru: false, counted: null, products: p.rows, more: p.more, members: [] });
     }
 
-    const names = new Map([...employees.map((e) => [`e:${e.id}`, e.fullName] as const), ...vehicles.map((v) => [`v:${v.id}`, v.plate] as const), ...recipients.map((r) => [`r:${r.id}`, r.name] as const)]);
+    const names = new Map<string, string>([...employees.map((e) => [`e:${e.id}`, e.fullName] as const), ...vehicles.map((v) => [`v:${v.id}`, v.plate] as const), ...recipients.map((r) => [`r:${r.id}`, r.name] as const)]);
     const noneUnits: Bag = new Map();
     for (const [k, q] of none) add(noneUnits, noneUnit.get(k)!, q);
     return {
