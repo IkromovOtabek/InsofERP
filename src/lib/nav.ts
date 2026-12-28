@@ -45,6 +45,8 @@ export const NAV: NavItem[] = [
   // Avans varaqasi (Ish haqi → Avans): jo'natilgan xodim (kassir) ochib «Berildi» belgilaydi — kim ko'rishi sahifaning o'zida
   // (`lib/hr/advance-sheet.ts` → canViewSheet); menyuda yo'q, bildirishnoma / Ish haqi → Avans orqali ochiladi
   { href: "/avans",       label: "Avans varaqalari",   roles: "all", group: "Asosiy", hidden: true },
+  // Nazorat agenti: ikki joyda har xil yozilgan yoki shubhali hujjatlar — qisqa savol, javobi tugmada (`lib/data-issues`)
+  { href: "/farqlar",     label: "Farqlar",            roles: ["LOGISTICS", "WAREHOUSE", "CASHIER", "ACCOUNTING", "SUPERVISOR", "DISPATCHER"], group: "Asosiy" },
   // Bo'lim yig'ma sahifalari — bo'limning hamma muhim ko'rsatkichi bitta joyda (`lib/overview/*`)
   { href: "/sales/umumiy", label: "Umumiy ko'rinish",  roles: ["SALES", "ACCOUNTING", "FINANCE"], group: "Sotuv" },
   { href: "/orders",      label: "Zayavkalar",         roles: ["SALES", "PRODUCTION", "SUPERVISOR", "LOGISTICS", "ACCOUNTING", "FINANCE"], group: "Sotuv" },
@@ -409,6 +411,7 @@ export const MODULES: { key: string; label: string; prefixes: string[] }[] = [
   { key: "kamera",    label: "Kameralar",             prefixes: ["/kameralar"] },
   { key: "remont",    label: "Remont nazorati",       prefixes: ["/remont"] },
   { key: "vazifalar", label: "Vazifalar",             prefixes: ["/vazifalar"] },
+  { key: "farqlar",   label: "Farqlar",               prefixes: ["/farqlar"] },
   { key: "bi-tahlil", label: "BI tahlil",             prefixes: ["/bi-tahlil", "/settings/telegram-bot"] },
   // Sozlamalar ostidagi yagona modul: boshlang'ich qoldiqlar pulga ta'sir qiladi — direktor yopa/ocha olsin
   { key: "opening",   label: "Boshlang'ich qoldiqlar", prefixes: ["/settings/boshlangich-qoldiq"] },

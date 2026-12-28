@@ -99,6 +99,8 @@ model User {
   mechanicRequests       MechanicRequest[]        @relation("MechReqBy")
   paymentRequests        PaymentRequest[]         @relation("PayReqBy")
   notifications          Notification[]
+  dataIssues             DataIssue[]              @relation("DataIssueAssignee")
+  dataIssuesAnswered     DataIssue[]              @relation("DataIssueAnsweredBy")
   deletionRequests       AccountDeletionRequest[] @relation("DeletionRequestUser")
   deletionHandled        AccountDeletionRequest[] @relation("DeletionRequestHandledBy")
   productionPlans        ProductionPlan[]         @relation("PlanSetBy")
@@ -3102,6 +3104,60 @@ model DataHealthRun {
   result   Json
   /// Direktorga Telegram yuborilgan chatlar soni
   notified Int       @default(0)
+
+  @@index([ranAt])
+}
+
+enum DataIssueStatus {
+  OPEN // farq bor (javob berilgan bo'lsa ham — hujjat tuzatilguncha)
+  IGNORED // xodim «xato emas» dedi; qiymatlar o'zgarsa qayta ochiladi
+  RESOLVED // keyingi tekshiruvda farq topilmadi
+}
+
+/// Nazorat agenti (1-bosqich): ikki joyda har xil yozilgan yoki shubhali hujjat (`lib/data-issues`). Agent hujjatni o'zgartirmaydi —
+/// mas'ul xodimga qisqa savol va tugmali javob beradi («Farqlar» sahifasi).
+model DataIssue {
+  id           String          @id @default(cuid())
+  key          String          @unique // "<qoida>:<hujjat id>" — bitta farq har kecha takrorlanmaydi
+  rule         String // ttn | tolov | kirim_narx | kirim_takror | sklad — `lib/data-issues/kinds.ts`
+  kind         String // savol turi: qaysi savol va qaysi tugmalar
+  severity     String // crit | warn
+  title        String
+  /// Hujjat havolasi va (ikki tomonli farqda) ikkinchi hujjat havolasi
+  href         String
+  hrefB        String?
+  /// [{ field, a, b? }] — ekranga tayyor matn
+  diffs        Json
+  /// Qiymatlar izi: o'zgarsa eski javob bekor bo'ladi
+  hash         String
+  docDate      DateTime
+  status       DataIssueStatus @default(OPEN)
+  assigneeId   String?
+  assigneeRole Role
+  answer       String?
+  answeredById String?
+  answeredAt   DateTime?
+  firstSeenAt  DateTime        @default(now())
+  notifiedAt   DateTime?
+  resolvedAt   DateTime?
+
+  assignee   User? @relation("DataIssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  answeredBy User? @relation("DataIssueAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([status, assigneeId])
+  @@index([rule, status])
+}
+
+/// «Farqlar» tekshiruvi yugurishi: tungi — kuniga bitta (`day` unique), qo'lda — `day` bo'sh. `sentAt` — ertalabki xabar ketgan payt.
+model DataIssueRun {
+  id     String    @id @default(cuid())
+  day    DateTime? @unique
+  ranAt  DateTime  @default(now())
+  /// Shu yugurishda tekshirilgan qoidalar: birinchi marta ishlagan qoidaning eski farqlari xabarsiz yoziladi
+  rules  String[]
+  found  Int       @default(0)
+  opened Int       @default(0)
+  sentAt DateTime?
 
   @@index([ranAt])
 }

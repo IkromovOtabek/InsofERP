@@ -19,6 +19,7 @@ export async function register() {
   startPbxWatch(isTestMode());
   startNazoratWatch(isTestMode());
   startDataHealthWatch(isTestMode());
+  startDataIssuesWatch(isTestMode());
   startStaffRatingWatch(isTestMode());
   startOneCWatch(isTestMode());
   startRemontWatch(isTestMode());
@@ -115,6 +116,19 @@ function startDataHealthWatch(test: boolean) {
   if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
   if (process.env.NEXT_RUNTIME === "nodejs") {
     void import("./lib/data-health-watch").then((m) => m.startDataHealthWatch()).catch((e) => console.error("[data-health] ishga tushmadi", e));
+  }
+}
+
+/**
+ * Nazorat agenti (`lib/data-issues`): ~02:00 da hujjatlarni solishtiradi, 08:30 da mas'ullarga bitta jamlanma xabar.
+ * `DATA_ISSUES_WATCH=off` — o'chirish. Test rejimida va lokal dev'da sukut bo'yicha o'chiq (`DATA_ISSUES_WATCH=on` — yoqish).
+ */
+function startDataIssuesWatch(test: boolean) {
+  if (process.env.INSOF_MODE === "control" || process.env.NEXT_PHASE === "phase-production-build") return;
+  const flag = (process.env.DATA_ISSUES_WATCH ?? "").trim().toLowerCase();
+  if (flag === "off" || ((test || process.env.NODE_ENV !== "production") && flag !== "on")) return;
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./lib/data-issues/watch").then((m) => m.startDataIssuesWatch()).catch((e) => console.error("[farqlar] ishga tushmadi", e));
   }
 }
 

@@ -20,6 +20,7 @@ const WEB_PATH: Record<string, (id: string) => string> = {
   vazifalarim: (id) => `/vazifalar/${id}`,
   "ish-haqi": (id) => `/ish-haqi/${id}`,
   avans: (id) => `/avans/${id}`, // avans varaqasi: berish kerak / hammasi berildi
+  farqlar: () => "/farqlar", // nazorat agenti: ertalabki jamlanma (`lib/data-issues/watch.ts`)
   tasks: () => "/tasks",
   jonatma: (id) => `/jonatma/${id}`,
   "brig-issue": () => "/brigades",
