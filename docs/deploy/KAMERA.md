@@ -134,6 +134,11 @@ yoki kamerani masofadan texnik sozlash kerak bo'lsa ko'riladi — faqat kamera I
   versiyani (`v1.11.0`) qotiradi. Yangi xavfsizlik relizi chiqsa, skriptdagi versiya va sha256 birga yangilanadi; mavjud binar o'zi yangilanmaydi.
 - **Haqiqiy qurilma va Windows'da sinov yo'q.** Windows o'rnatish faylining papka himoyasi qismi Windows'da ishga tushirilmagan.
 
+- **Arxiv tezligi:** 2× va 4× registrator yozuvni real vaqtdan tez uzatsagina ishlaydi. Ulgurmasa pleyer o'zi 1× ga qaytadi va buni yozadi. Haqiqiy qurilmada sinalmagan.
+- **HTTPS'dagi kamera sertifikati tekshirilmaydi** (kameralarda u o'zi imzolangan). Shu tarmoqdagi hujumchi o'zini kamera qilib ko'rsatishi mumkin. Kameralarni alohida VLAN'da saqlang.
+- **RTSP:** ba'zi eski kameralar faqat Basic so'raydi, unda parol zavod tarmog'i ichida ochiq ketadi. Kamerada RTSP Authentication: digest qiling.
+- **go2rtc** boshqaruv sahifasi (127.0.0.1:1984) loginsiz. Hikvision uchun kerak emas, shart bo'lmasa o'rnatmang.
+
 ## 8. Tekshiruv ro'yxati
 
 **Deploydan oldin**
