@@ -10,7 +10,7 @@ import { OUTCOME_LABEL, REPAIR_STATUS } from "@/lib/remont/labels";
 import { ActionButton } from "@/components/action-button";
 import { Badge, Card, CardHeader, DL, Empty, PageHeader } from "@/components/ui";
 import { resendTask } from "../actions";
-import { CancelForm, DecideForm, TaskForm } from "../forms";
+import { CancelForm, ReturnForm, TaskForm } from "../forms";
 import { taskOptions } from "../options";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,8 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
   if (!t) notFound();
   const manage = canDo(s, "remont", "manage"), open = OPEN.includes(t.status);
   const me = await db.employee.findUnique({ where: { userId: s.userId }, select: { id: true } });
-  const pending = t.status === "REVIEW" ? t.reports.find((r) => r.approved === null) : undefined;
-  const mayDecide = pending && canDecide({ role: s.role, perms: s.perms, employeeId: me?.id ?? null }, t.assigneeId);
+  const last = open || t.status === "CANCELLED" ? undefined : t.reports.find((r) => r.approved !== false);
+  const mayReturn = last && canDo(s, "remont", "approve") && canDecide({ role: s.role, perms: s.perms, employeeId: me?.id ?? null }, t.assigneeId);
   return (
     <div>
       <PageHeader title={`Vazifa №${t.no}`} subtitle={t.equipment} back={{ href: `/remont?oy=${dateToIso(t.date).slice(0, 7)}`, label: "Remont nazorati" }}
@@ -40,7 +40,7 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
             { k: "Guruhga yuborilgan", v: t.postedAt ? (t.tgMessageId ? dateTime(t.postedAt) : `${dateTime(t.postedAt)}, yetgani noaniq`) : "yuborilmagan" },
             ...(t.returnNote && open ? [{ k: "Qaytarish sababi", v: t.returnNote }] : []),
             ...(t.cancelReason ? [{ k: "Bekor qilish sababi", v: t.cancelReason }] : []),
-            ...(t.decidedAt && !open ? [{ k: "Tasdiqladi", v: `${t.decidedBy?.fullName ?? "—"}, ${dateTime(t.decidedAt)}` }] : []),
+            ...(t.decidedAt && !open ? [{ k: "Yakunlangan", v: `${dateTime(t.decidedAt)}${t.decidedBy ? `, tasdiqladi: ${t.decidedBy.fullName}` : ""}` }] : []),
             { k: "Kiritgan", v: t.createdBy?.fullName ?? "Telegram guruhidan" },
           ]} />
           {manage && open && <div className="mt-4"><ActionButton action={resendTask.bind(null, t.id)} variant="secondary"><Send className="size-4" />{t.postedAt ? "Guruhga qayta yuborish" : "Guruhga hozir yuborish"}</ActionButton></div>}
@@ -59,11 +59,11 @@ export default async function RepairTaskPage({ params }: { params: Promise<{ id:
                   // eslint-disable-next-line @next/next/no-img-element -- login talab qiladigan marshrut, optimallashtirgich ocholmaydi
                   <a key={p} href={`/remont/surat/${p}`} target="_blank" rel="noreferrer"><img src={`/remont/surat/${p}`} alt={`${i + 1}-foto`} loading="lazy" className="h-28 w-28 rounded-lg border border-slate-200 object-cover" /></a>
                 ))}</div>}
-                {r.approved !== null && <p className="text-sm text-slate-500">{r.approved ? "Tasdiqladi" : "Qaytardi"}: {r.decidedBy?.fullName ?? "—"}{r.decidedAt && `, ${dateTime(r.decidedAt)}`}{r.decisionNote && ` — ${r.decisionNote}`}</p>}
+                {(r.approved === false || r.decidedBy) && <p className="text-sm text-slate-500">{r.approved ? "Tasdiqladi" : "Qaytardi"}: {r.decidedBy?.fullName ?? "—"}{r.decidedAt && `, ${dateTime(r.decidedAt)}`}{r.decisionNote && ` — ${r.decisionNote}`}</p>}
               </div>
             ))}
           </div>
-          {mayDecide && <div className="mt-4 border-t border-slate-100 pt-4"><DecideForm reportId={pending.id} /></div>}
+          {mayReturn && <div className="mt-4 border-t border-slate-100 pt-4"><ReturnForm reportId={last.id} /></div>}
         </Card>
         {manage && open && <>
           <Card><CardHeader title="Tahrirlash" icon={Pencil} /><TaskForm key={t.updatedAt.getTime()} {...await taskOptions(t.assigneeId)} task={{ id: t.id, date: dateToIso(t.date), line: t.line ?? "", equipment: t.equipment, title: t.title, assigneeId: t.assigneeId }} /></Card>

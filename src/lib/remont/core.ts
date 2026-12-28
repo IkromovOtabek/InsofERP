@@ -6,7 +6,8 @@ import { parsePerms } from "@/lib/perms-parse";
 import { effectiveRole } from "@/lib/tenant";
 
 /*
- * Remont nazorati: vazifa → xodim hisoboti (bot) → bosh mexanik tasdig'i.
+ * Remont nazorati: vazifa → xodim hisoboti (bot) → vazifa darhol yopiladi, tasdiq so'ralmaydi (2026-12-28 qarori).
+ * Noto'g'ri hisobotni bosh mexanik yoki rahbar keyin qayta ishlashga yuborishi mumkin.
  * Holat faqat shu fayldagi funksiyalar bilan o'zgaradi (shartli `updateMany`): guruhdagi, shaxsiy chatdagi va vebdagi
  * tugmalar bir vaqtda bosilsa ham bitta natija qoladi.
  */
@@ -85,11 +86,11 @@ export async function usersWith(action: string): Promise<BotUser[]> {
   return can.filter((u) => started.has(u.chatId));
 }
 
-/** O'z hisobotini o'zi tasdiqlay olmaydi (direktordan tashqari). */
+/** Hisobotni qaytara oladimi: o'zinikini o'zi qaytarmaydi (direktordan tashqari). */
 export const canDecide = (u: { role: Role; perms?: BotUser["perms"]; employeeId: string | null }, assigneeId: string) =>
   canDo(u, "remont", "approve") && (u.role === "DIRECTOR" || u.employeeId !== assigneeId);
 
-/** Hisobot kimga tekshiruvga boradi: bosh mexanik(lar); ulangani bo'lmasa — direktor. */
+/** Hisobot kimga ma'lumot uchun boradi: bosh mexanik(lar); ulangani bo'lmasa — direktor. */
 export async function reviewers(assigneeId: string): Promise<BotUser[]> {
   const all = (await usersWith("approve")).filter((u) => canDecide(u, assigneeId));
   const chiefs = all.filter((u) => u.role !== "DIRECTOR");
@@ -109,23 +110,24 @@ export async function submitReport(taskId: string, employeeId: string, p: { outc
   if (!p.note.trim()) return { error: p.outcome === "DONE" ? "Izoh yozilmagan" : "Sabab yozilmagan" };
   if (p.outcome === "DONE" && !p.photos.length) return { error: "Foto yoki video yuborilmagan" };
   return db.$transaction(async (tx) => {
+    const now = new Date();
     const r = await tx.repairTask.updateMany({
       where: { id: taskId, assigneeId: employeeId, status: { in: OPEN } },
-      data: { status: "REVIEW", outcome: p.outcome, decidedAt: null, decidedById: null },
+      data: { status: p.outcome, outcome: p.outcome, returnNote: null, decidedAt: now, decidedById: null },
     });
     if (!r.count) return { error: "Bu vazifa bo'yicha hisobot allaqachon yuborilgan yoki vazifa yopilgan" };
-    const rep = await tx.repairReport.create({ data: { taskId, outcome: p.outcome, note: p.note.trim().slice(0, 1000), photos: p.photos, sender: p.sender } });
+    const rep = await tx.repairReport.create({ data: { taskId, outcome: p.outcome, note: p.note.trim().slice(0, 1000), photos: p.photos, sender: p.sender, approved: true, decidedAt: now } });
     return { ok: true as const, reportId: rep.id };
   });
 }
 
-/** Rejadan tashqari ish: vazifa va hisobot birga yaratiladi, darhol tekshiruvga tushadi. */
+/** Rejadan tashqari ish: vazifa va hisobot birga yaratiladi, darhol bajarilgan bo'ladi. */
 export async function createExtra(employeeId: string, p: { note: string; photos: string[]; sender?: string }): Promise<{ taskId: string; reportId: string }> {
-  const note = p.note.trim();
+  const note = p.note.trim(), now = new Date();
   const t = await db.repairTask.create({
     data: {
-      date: isoToDate(tashkentIso()), equipment: EXTRA_EQUIPMENT, title: note.slice(0, 500), assigneeId: employeeId, extra: true, status: "REVIEW", outcome: "DONE",
-      reports: { create: { outcome: "DONE", note: note.slice(0, 1000), photos: p.photos, sender: p.sender } },
+      date: isoToDate(tashkentIso()), equipment: EXTRA_EQUIPMENT, title: note.slice(0, 500), assigneeId: employeeId, extra: true, status: "DONE", outcome: "DONE", decidedAt: now,
+      reports: { create: { outcome: "DONE", note: note.slice(0, 1000), photos: p.photos, sender: p.sender, approved: true, decidedAt: now } },
     },
     select: { id: true, reports: { select: { id: true } } },
   });
@@ -138,23 +140,35 @@ export const repairStaff = () => db.employee.findMany({
   orderBy: { fullName: "asc" }, take: 40, select: { id: true, fullName: true },
 });
 
-/** Bosh mexanik qarori. `note` — qaytarishda majburiy. Ruxsatni chaqiruvchi `canDecide` bilan tekshiradi. */
-export async function decideReport(reportId: string, userId: string, approve: boolean, note?: string | null): Promise<{ ok: true; taskId: string } | { error: string }> {
+/** Noto'g'ri hisobotni qaytarish: vazifa yana ochiladi. Ruxsatni chaqiruvchi `canDecide` bilan tekshiradi. */
+export async function returnReport(reportId: string, userId: string, note?: string | null): Promise<{ ok: true; taskId: string } | { error: string }> {
   const text = note?.trim().slice(0, 1000) || null;
-  if (!approve && !text) return { error: "Qaytarish sababini yozing" };
+  if (!text) return { error: "Qaytarish sababini yozing" };
   return db.$transaction(async (tx) => {
-    const now = new Date();
-    const claim = await tx.repairReport.updateMany({ where: { id: reportId, approved: null, task: { status: "REVIEW" } }, data: { approved: approve, decidedAt: now, decidedById: userId, decisionNote: text } });
-    if (!claim.count) return { error: "Bu hisobot allaqachon ko'rib chiqilgan" };
-    const rep = await tx.repairReport.findUniqueOrThrow({ where: { id: reportId }, select: { taskId: true, outcome: true } });
-    const status: RepairStatus = approve ? rep.outcome : "IN_PROGRESS";
-    await tx.repairTask.update({
-      where: { id: rep.taskId },
-      data: approve ? { status, returnNote: null, decidedAt: now, decidedById: userId } : { status, outcome: null, returnNote: text },
+    // Qaytarilgan hisobotda `approved = false` — eskisi ikkinchi marta qaytarilmaydi
+    const claim = await tx.repairReport.updateMany({
+      where: { id: reportId, OR: [{ approved: null }, { approved: true }], task: { status: { in: ["REVIEW", "DONE", "FAILED"] } } },
+      data: { approved: false, decidedAt: new Date(), decidedById: userId, decisionNote: text },
     });
-    await audit(tx, userId, "STATUS_CHANGE", "RepairTask", rep.taskId, { status: "REVIEW" }, { status, izoh: text });
-    return { ok: true as const, taskId: rep.taskId };
+    if (!claim.count) return { error: "Bu hisobot allaqachon qaytarilgan" };
+    const { taskId, outcome } = await tx.repairReport.findUniqueOrThrow({ where: { id: reportId }, select: { taskId: true, outcome: true } });
+    await tx.repairTask.update({ where: { id: taskId }, data: { status: "IN_PROGRESS", outcome: null, returnNote: text, decidedAt: null, decidedById: null } });
+    await audit(tx, userId, "STATUS_CHANGE", "RepairTask", taskId, { status: outcome }, { status: "IN_PROGRESS", izoh: text });
+    return { ok: true as const, taskId };
   });
+}
+
+/** Tasdiq bekor qilinishidan oldin «Tasdiq kutilmoqda»da qolgan hisobotlarni yopish. Qaytaradi: yopilgan vazifalar. */
+export async function closePending(): Promise<string[]> {
+  const rows = await db.repairReport.findMany({ where: { approved: null, task: { status: "REVIEW" } }, select: { id: true, taskId: true, outcome: true, createdAt: true } });
+  const closed: string[] = [];
+  for (const r of rows) await db.$transaction(async (tx) => {
+    const claim = await tx.repairReport.updateMany({ where: { id: r.id, approved: null }, data: { approved: true, decidedAt: r.createdAt } });
+    if (!claim.count) return;
+    await tx.repairTask.updateMany({ where: { id: r.taskId, status: "REVIEW" }, data: { status: r.outcome, returnNote: null, decidedAt: r.createdAt } });
+    closed.push(r.taskId);
+  });
+  return closed;
 }
 
 /* ───────────── Statistika ───────────── */

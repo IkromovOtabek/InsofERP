@@ -6,7 +6,6 @@ import type { RepairStats, Stat, TaskFull } from "./core";
 export const statsText = (s: Stat) => [
   `Jami vazifa: ${s.total}${s.extra ? ` (shundan qo'shimcha ish: ${s.extra})` : ""}`,
   `✅ Bajarildi: ${s.done}`,
-  `🕓 Tasdiq kutilmoqda: ${s.review}`,
   `⏳ Jarayonda: ${s.progress}`,
   `❌ Bajarilmadi: ${s.failed}`,
   s.planned ? `▫️ Hisobot yo'q: ${s.planned}` : "",

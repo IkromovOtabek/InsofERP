@@ -152,8 +152,11 @@ export async function answerCallback(id: string, text?: string, opts?: { alert?:
 }
 
 /** Botga kelgan suratlarni `file_id` bo'yicha boshqa chatga yuborish (qayta yuklamasdan). 10 tagacha. */
-export type SentMedia = { type: "photo" | "video"; id: string };
-export async function sendMedia(chatId: number | string, files: SentMedia[], caption?: string, token?: string) {
+/** `video_note` — dumaloq video: Telegram uni albomga ham, oddiy video qilib ham jo'natmaydi. */
+export type SentMedia = { type: "photo" | "video" | "video_note"; id: string };
+export async function sendMedia(chatId: number | string, all: SentMedia[], caption?: string, token?: string) {
+  for (const f of all) if (f.type === "video_note") await call("sendVideoNote", { chat_id: chatId, video_note: f.id }, token);
+  const files = all.filter((f) => f.type !== "video_note");
   if (files.length === 1) return void (await call(files[0].type === "video" ? "sendVideo" : "sendPhoto", { chat_id: chatId, [files[0].type]: files[0].id, caption }, token));
   if (files.length) await call("sendMediaGroup", { chat_id: chatId, media: files.slice(0, 10).map((f, i) => ({ type: f.type, media: f.id, caption: i ? undefined : caption })) }, token);
 }

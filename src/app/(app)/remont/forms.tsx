@@ -1,10 +1,10 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Ban, Check, Copy, Link2, Save, Undo2, Unlink } from "lucide-react";
+import { Ban, Copy, Link2, Save, Undo2, Unlink } from "lucide-react";
 import { Button, Field, FormActions, FormError, FormSuccess, FormWarning, Input, Textarea } from "@/components/ui";
 import { SearchSelect } from "@/components/ui/search-select";
-import { cancelTask, createTask, decide, makeInvite, saveSheet, unlinkContact, updateTask } from "./actions";
+import { cancelTask, createTask, makeInvite, saveSheet, sendBack, unlinkContact, updateTask } from "./actions";
 
 type Opt = { id: string; name: string };
 export type TaskValues = { id: string; date: string; line: string; equipment: string; title: string; assigneeId: string };
@@ -44,17 +44,14 @@ export function CancelForm({ id }: { id: string }) {
   );
 }
 
-export function DecideForm({ reportId }: { reportId: string }) {
-  const [state, act, pending] = useActionState(decide, undefined);
+export function ReturnForm({ reportId }: { reportId: string }) {
+  const [state, act, pending] = useActionState(sendBack, undefined);
   return (
     <form action={act} className="space-y-3">
       <input type="hidden" name="reportId" value={reportId} />
-      <Field label="Izoh" hint="Qaytarishda majburiy: nimani qayta ishlash kerak"><Textarea name="note" maxLength={1000} /></Field>
+      <Field label="Hisobot noto'g'ri bo'lsa: nimani qayta ishlash kerak"><Textarea name="note" required maxLength={1000} /></Field>
       <FormError error={state?.error} />
-      <div className="flex flex-wrap gap-2">
-        <Button name="qaror" value="ha" disabled={pending}><Check className="size-4" />Tasdiqlash</Button>
-        <Button name="qaror" value="yoq" variant="secondary" disabled={pending}><Undo2 className="size-4" />Qayta ishlashga yuborish</Button>
-      </div>
+      <Button variant="secondary" disabled={pending}><Undo2 className="size-4" />Qayta ishlashga yuborish</Button>
     </form>
   );
 }

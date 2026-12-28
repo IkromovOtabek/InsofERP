@@ -14,7 +14,7 @@ import { ContactActions, SheetForm } from "../forms";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Remont sozlamasi" };
 
-const CHIEF = [{ key: "manage", label: "administrator" }, { key: "approve", label: "tasdiqlaydi" }, { key: "digest", label: "hisobot oladi" }];
+const CHIEF = [{ key: "manage", label: "administrator" }, { key: "approve", label: "hisobotni ko'radi va qaytaradi" }, { key: "digest", label: "hisobot oladi" }];
 
 export default async function RepairSettingsPage() {
   await requireRoles([], { module: "remont", actions: ["manage"] });

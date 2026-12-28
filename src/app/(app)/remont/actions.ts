@@ -11,8 +11,8 @@ import { parseForm, zOpt, zStr, type ActionState } from "@/lib/action";
 import { matchKey, parseDate, str, valueMapper, type ValueMaps } from "@/lib/excel";
 import { isoDate } from "@/lib/format";
 import { assertExcelImport } from "@/lib/page-guard";
-import { canDecide, dateToIso, decideReport, isoToDate, OPEN } from "@/lib/remont/core";
-import { afterDecision, postTask, refreshPost } from "@/lib/remont/post";
+import { canDecide, dateToIso, returnReport, isoToDate, OPEN } from "@/lib/remont/core";
+import { afterReturn, postTask, refreshPost } from "@/lib/remont/post";
 import { parseServiceAccount, parseSheetId, sealSheetKey, syncSheet } from "@/lib/remont/sheets";
 import { botUsername } from "@/lib/remont/tg";
 
@@ -86,19 +86,20 @@ export async function resendTask(id: string): Promise<ActionState> {
   return { ok: true };
 }
 
-export async function decide(_: ActionState, fd: FormData): Promise<ActionState> {
+/** Noto'g'ri hisobotni qaytarish — vazifa yana ochiladi. */
+export async function sendBack(_: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("remont", "approve");
-  const p = parseForm(z.object({ reportId: zStr(), qaror: z.enum(["ha", "yoq"], { message: "Qarorni tanlang" }), note: zOpt }), fd);
+  const p = parseForm(z.object({ reportId: zStr(), note: zStr("Qaytarish sababini yozing") }), fd);
   if ("error" in p) return p;
   const [rep, emp] = await Promise.all([
     db.repairReport.findUnique({ where: { id: p.data.reportId }, select: { task: { select: { assigneeId: true } } } }),
     db.employee.findUnique({ where: { userId: s.userId }, select: { id: true } }),
   ]);
   if (!rep) return { error: "Hisobot topilmadi" };
-  if (!canDecide({ role: s.role, perms: s.perms, employeeId: emp?.id ?? null }, rep.task.assigneeId)) return { error: "O'z hisobotingizni o'zingiz tasdiqlay olmaysiz" };
-  const r = await decideReport(p.data.reportId, s.userId, p.data.qaror === "ha", p.data.note);
+  if (!canDecide({ role: s.role, perms: s.perms, employeeId: emp?.id ?? null }, rep.task.assigneeId)) return { error: "O'z hisobotingizni o'zingiz qaytara olmaysiz" };
+  const r = await returnReport(p.data.reportId, s.userId, p.data.note);
   if ("error" in r) return r;
-  await afterDecision(r.taskId);
+  await afterReturn(r.taskId);
   refresh();
   return { ok: true };
 }

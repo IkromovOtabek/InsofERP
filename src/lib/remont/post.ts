@@ -6,7 +6,7 @@ import { OUTCOME_LABEL } from "./labels";
 import { botEnabled, editMessage, sendMedia, sendMessage } from "./tg";
 import { chatOf, isOverdue, OPEN, reviewers, tashkentIso, taskInclude, type TaskFull } from "./core";
 
-/* Telegram xabarlari: guruhdagi vazifa, bosh mexanikka hisobot, xodimga qaror. */
+/* Telegram xabarlari: guruhdagi vazifa, bosh mexanikka hisobot, xodimga qaytarish. */
 
 const ICON = { PLANNED: "🔧", IN_PROGRESS: "⏳", REVIEW: "🕓", DONE: "✅", FAILED: "❌", CANCELLED: "🚫" } as const;
 
@@ -27,8 +27,8 @@ export function equipmentLines(v: string): string {
 export function taskText(t: TaskFull, today = tashkentIso()): string {
   const state = {
     PLANNED: "", IN_PROGRESS: t.returnNote ? `↩️ Qayta ishlashga qaytarildi: ${escapeMd(t.returnNote)}` : "⏳ Jarayonda",
-    REVIEW: `🕓 Bosh mexanik tekshirmoqda (${t.outcome ? OUTCOME_LABEL[t.outcome] : "hisobot"})`,
-    DONE: "✅ Bajarildi va tasdiqlandi", FAILED: "❌ Bajarilmadi", CANCELLED: `🚫 Bekor qilindi${t.cancelReason ? `: ${escapeMd(t.cancelReason)}` : ""}`,
+    REVIEW: `🕓 ${t.outcome ? OUTCOME_LABEL[t.outcome] : "Hisobot yuborildi"}`,
+    DONE: "✅ Bajarildi", FAILED: "❌ Bajarilmadi", CANCELLED: `🚫 Bekor qilindi${t.cancelReason ? `: ${escapeMd(t.cancelReason)}` : ""}`,
   }[t.status];
   return [
     `${ICON[t.status]} *Vazifa №${t.no}*${t.extra ? " · ➕ qo'shimcha ish" : ""}`,
@@ -76,42 +76,34 @@ export async function refreshPost(id: string): Promise<void> {
   } catch (e) { console.error("[remont] guruh xabari yangilanmadi", e instanceof Error ? e.message : e); }
 }
 
-/** Hisobot — bosh mexanikka: surat, video va «Tasdiqlash / Qaytarish» tugmalari. Qaytaradi: nechta odamga yetdi. */
-export async function sendForReview(reportId: string, media: SentMedia[]): Promise<number> {
+/** Hisobot bosh mexanikka ma'lumot uchun: surat, video va matn. Javob kutilmaydi. */
+export async function sendReport(reportId: string, media: SentMedia[]): Promise<void> {
   const r = await db.repairReport.findUniqueOrThrow({ where: { id: reportId }, include: { task: { include: taskInclude } } });
   const t = r.task;
   const text = [
-    `🔎 *Tekshiruv: vazifa №${t.no}*`,
+    `${r.outcome === "DONE" ? "✅" : "❌"} *Vazifa №${t.no}: ${OUTCOME_LABEL[r.outcome].toLowerCase()}*`,
     `📅 ${dateRu(t.date)} · ${escapeMd(t.equipment)}`,
     `📝 ${escapeMd(t.title)}`,
     `👤 ${escapeMd(t.assignee.fullName)}`,
-    r.sender && `💬 Yubordi: ${escapeMd(r.sender)}`,
+    r.sender && `📨 Yubordi: ${escapeMd(r.sender)}`,
     "",
-    `${r.outcome === "DONE" ? "✅ Bajarildi" : "❌ Bajarilmadi"} — ${escapeMd(r.note)}`,
+    `💬 ${escapeMd(r.note)}`,
   ].filter((x) => x !== null).join("\n");
-  let n = 0;
   for (const u of await reviewers(t.assigneeId)) {
     try {
       if (media.length) await sendMedia(u.chatId, media, `Vazifa №${t.no}`).catch((e) => console.error("[remont] surat/video", e instanceof Error ? e.message : e));
-      await sendMessage(u.chatId, text, { inline: [[{ text: "✅ Tasdiqlash", data: `rm:a:${r.id}` }], [{ text: "↩️ Qayta ishlashga yuborish", data: `rm:r:${r.id}` }]] });
-      n++;
-    } catch (e) { console.error("[remont] tekshiruvga yuborilmadi", e instanceof Error ? e.message : e); }
+      await sendMessage(u.chatId, text);
+    } catch (e) { console.error("[remont] hisobot yuborilmadi", e instanceof Error ? e.message : e); }
   }
-  return n;
 }
 
-/** Qaror qabul qilingach (botda yoki vebda): guruh xabari yangilanadi, xodim xabar oladi. */
-export async function afterDecision(taskId: string): Promise<void> {
+/** Hisobot qaytarilgach (botda yoki vebda): guruh xabari yangilanadi, xodim xabar oladi. */
+export async function afterReturn(taskId: string): Promise<void> {
   if (!botEnabled()) return;
   await refreshPost(taskId);
   const t = await db.repairTask.findUnique({ where: { id: taskId }, include: taskInclude });
-  if (!t) return;
-  const returned = t.status === "IN_PROGRESS";
-  // Usta ulanmagan: qaytarilgani guruhda aytiladi (tasdiq esa guruhdagi vazifa xabarining o'zida ko'rinadi)
-  const chat = (await chatOf(t.assigneeId)) ?? (returned ? t.tgChatId : null);
-  if (!chat) return;
-  await sendMessage(chat, returned
-    ? `↩️ *Vazifa №${t.no} qayta ishlashga qaytarildi*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}\n\nSabab: ${escapeMd(t.returnNote ?? "")}`
-    : `*Vazifa №${t.no}: hisobotingiz tasdiqlandi*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}`,
-  { inline: returned ? taskButtons(t.id) : undefined }).catch((e) => console.error("[remont] xodimga xabar", e instanceof Error ? e.message : e));
+  const chat = t && ((await chatOf(t.assigneeId)) ?? t.tgChatId); // usta ulanmagan bo'lsa guruhda aytiladi
+  if (!t || !chat) return;
+  await sendMessage(chat, `↩️ *Vazifa №${t.no} qayta ishlashga qaytarildi*\n${escapeMd(t.equipment)} — ${escapeMd(t.title)}\n\nSabab: ${escapeMd(t.returnNote ?? "")}`, { inline: taskButtons(t.id) })
+    .catch((e) => console.error("[remont] xodimga xabar", e instanceof Error ? e.message : e));
 }

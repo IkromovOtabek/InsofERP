@@ -260,7 +260,7 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
   ],
   remont: [
     { key: "manage", label: "Remont administratori: vazifalar va sozlama", roles: [], hint: "Vazifa qo'shish, tahrirlash, bekor qilish, xodimlarni botga ulash, guruh va Google jadval. Odatda direktor" },
-    { key: "approve", label: "Remont hisobotini tasdiqlash yoki qaytarish", roles: ["MECHANIC"], hint: "Bosh mexanik: hisobotlar Telegram'iga keladi. O'z vazifasini o'zi tasdiqlay olmaydi" },
+    { key: "approve", label: "Remont hisobotini olish va qaytarish", roles: ["MECHANIC"], hint: "Bosh mexanik: hisobotlar ma'lumot uchun Telegram'iga keladi, tasdiq so'ralmaydi. Noto'g'risini qayta ishlashga yuboradi, o'zinikini emas" },
     { key: "digest", label: "Kunlik va oylik remont hisobotini Telegram'da olish", roles: ["MECHANIC"], hint: "Har kuni 18:00 da va oy yakunida. Boti ulangan bo'lishi kerak" },
   ],
   kamera: [

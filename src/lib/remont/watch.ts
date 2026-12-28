@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { dateRu } from "@/lib/format";
-import { chatOf, isoToDate, monthRange, OPEN, repairStats, tashkentHour, tashkentIso, taskInclude, usersWith } from "./core";
-import { extraButton, postTask, surelyNotSent } from "./post";
+import { chatOf, closePending, isoToDate, monthRange, OPEN, repairStats, tashkentHour, tashkentIso, taskInclude, usersWith } from "./core";
+import { extraButton, postTask, refreshPost, surelyNotSent } from "./post";
 import { dayText, monthText, reminderText } from "./report-text";
 import { syncSheet } from "./sheets";
 import { botEnabled, registerCommands, sendMessage } from "./tg";
@@ -33,6 +33,7 @@ export async function remontTick(now = new Date()): Promise<void> {
   await db.$transaction(async (tx) => {
     const [{ ok }] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${LOCK_KEY}) AS ok`;
     if (!ok) return;
+    for (const id of await closePending()) await refreshPost(id);
     if (botEnabled()) await notices(now);
     await syncSheet(now);
   }, { timeout: 10 * 60_000, maxWait: 10_000 });
