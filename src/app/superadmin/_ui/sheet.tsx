@@ -56,7 +56,7 @@ export function BottomSheet({ open, onClose, title, children, wide, initialFocus
 
   if (!open) return null;
   const node = (
-    <div className="sa-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="sa-overlay modal-fon" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`sa-sheet${wide ? " wide" : ""}`}>
         <div className="grip" aria-hidden />
         <div className="sa-sheet-h">

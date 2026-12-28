@@ -21,7 +21,7 @@ function Dialog({ title, onClose, children, wide }: { title: string; onClose: ()
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={onClose}>
       <div role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         className={`w-full ${wide ? "max-w-4xl" : "max-w-lg"} space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)`}>
         <div className="flex items-center justify-between">

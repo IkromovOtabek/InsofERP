@@ -26,7 +26,7 @@ export function BulkTaskDialog({ count, manager, users, myId, onClose, onSave }:
     if (r?.error) setErr(r.error); else onClose();
   });
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Vazifa qo'yish" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between gap-2">
           <h2 className="inline-flex items-center gap-2 text-base font-semibold text-slate-900"><ListTodo size={18} /> Vazifa qo&apos;yish · {count} ta</h2>

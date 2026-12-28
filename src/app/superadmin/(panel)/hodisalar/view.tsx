@@ -137,7 +137,7 @@ function Drawer({ i, onClose }: { i: IncidentFull; onClose: () => void }) {
   const fixes = i.suggestedActions.filter((s) => isActionType(s.type));
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/45" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-40 flex justify-end modal-fon" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={box} data-drawer role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className="flex h-full w-full flex-col overflow-y-auto bg-white shadow-(--shadow-pop) outline-none sm:max-w-xl">
         <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-slate-200 bg-white px-5 py-4">

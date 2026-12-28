@@ -95,7 +95,7 @@ export function CategoryManager({ type, cats, locked, canEdit, canDelete, onRena
     <>
       <ToolButton label="Barcha manba va sub manbalar — tahrirlash / o'chirish" text="Ro'yxatni tahrirlash" icon={ListTree} onClick={() => setOpen(true)} />
       {open && createPortal((
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={close}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={close}>
           <div role="dialog" aria-label={`${what} manbalari`} onMouseDown={(e) => e.stopPropagation()}
             className="w-full max-w-2xl space-y-3 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
             <div className="flex items-center justify-between">

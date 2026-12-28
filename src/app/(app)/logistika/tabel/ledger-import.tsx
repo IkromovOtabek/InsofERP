@@ -436,7 +436,7 @@ function ImportDialog({ vehicleId, onClose }: { vehicleId: string | null; onClos
   };
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex bg-slate-900/50 p-2 sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !rows.some(filled)) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex modal-fon p-2 sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !rows.some(filled)) onClose(); }}>
       <div role="dialog" aria-label="Excel orqali qo'shish" className="flex min-h-0 w-full flex-col overflow-hidden rounded-(--radius-card) border border-slate-200 bg-white shadow-(--shadow-pop)">
         {/* Sarlavha va amallar */}
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">

@@ -104,7 +104,7 @@ function LiveDialog({ cam, shot, onClose }: { cam: Cam; shot: number | null; onC
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-label={cam.name}
-      className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/70">
+      className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl bg-white p-0 shadow-xl modal-fon">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <h2 className="truncate font-semibold text-slate-900">{cam.name}</h2>
         <div className="flex items-center gap-2">

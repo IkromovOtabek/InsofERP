@@ -41,7 +41,7 @@ export function DismissButton({ employeeId, fullName, compact }: { employeeId: s
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center modal-fon p-4 sm:items-center" onClick={() => setOpen(false)}>
           <div className="w-full max-w-md rounded-(--radius-card) bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>

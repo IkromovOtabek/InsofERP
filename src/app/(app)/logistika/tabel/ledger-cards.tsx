@@ -138,7 +138,7 @@ const sm = (v: number) => (Math.abs(v) >= 1 ? money(v) : "—");
 function Modal({ title, sub, closeHref, children, actions }: { title: string; sub?: string; closeHref: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-label={title}>
-      <Link href={closeHref} scroll={false} aria-label="Yopish" className="absolute inset-0 bg-black/40" />
+      <Link href={closeHref} scroll={false} aria-label="Yopish" className="absolute inset-0 modal-fon" />
       <div className="relative flex max-h-[90vh] w-[min(40rem,100%)] flex-col rounded-(--radius-card) bg-white shadow-(--shadow-pop) animate-fade-up">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0"><h2 className="text-[17px] font-bold text-slate-900">{title}</h2>{sub && <div className="mt-0.5 text-sm text-slate-500"><PlateText text={sub} size="md" /></div>}</div>

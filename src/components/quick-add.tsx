@@ -58,7 +58,7 @@ function QuickAddDialog({ title, open, onClose, save, onCreated, children, submi
   if (!open) return null;
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <form
         role="dialog" aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}

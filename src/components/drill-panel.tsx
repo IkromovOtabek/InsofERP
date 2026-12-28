@@ -20,7 +20,7 @@ export function DrillPanel({ drill, closeHref, partHref }: { drill: Drill; close
   const shown = drill.items.reduce((s, i) => s + i.amount, 0);
   return (
     <div className="fixed inset-0 z-50 print:hidden" role="dialog" aria-modal="true" aria-label={`${drill.title} — manbasi`}>
-      <Link href={closeHref} scroll={false} aria-label="Yopish" className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" />
+      <Link href={closeHref} scroll={false} aria-label="Yopish" className="absolute inset-0 modal-fon" />
       <aside className="absolute inset-y-0 right-0 flex w-[min(46rem,100vw)] flex-col bg-white shadow-(--shadow-pop) animate-fade-up">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="min-w-0">

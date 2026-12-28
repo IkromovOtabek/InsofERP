@@ -706,7 +706,7 @@ function RateDialog({ target, onClose }: { target: RateCell; onClose: () => void
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <form role="dialog" aria-label="Stavkani o'zgartirish" onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -760,7 +760,7 @@ function HisobDialog({ target, hisob, onClose }: { target: RateCell; hisob: NonN
   const fix = valid ? Math.round(n) - hisob.calc : 0;
   const sign = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmtNum(Math.abs(x))}`;
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <form role="dialog" aria-label="Hisobni tahrirlash" onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();

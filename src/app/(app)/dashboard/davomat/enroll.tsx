@@ -179,7 +179,7 @@ function EnrollDialog({ employee, onClose, onDone }: { employee: RosterRow; onCl
   }, [api, cam.live, attempt, employee.id, stopCam]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`${employee.fullName} — yuzni ro'yxatga olish`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={`${employee.fullName} — yuzni ro'yxatga olish`}>
       <div className="max-h-full w-full max-w-2xl overflow-auto rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">

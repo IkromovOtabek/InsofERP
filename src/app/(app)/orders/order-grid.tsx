@@ -1212,7 +1212,7 @@ function NewCustomerDialog({ initial, geoSearch, exists, onClose, onSave }: {
     onClose();
   };
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       {/* Manzil katagida Enter — qidiruv taklifi uchun, oynani saqlab yubormasin */}
       <form role="dialog" aria-label="Yangi mijoz" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}
         onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement && e.target.name === "ncAddress") e.preventDefault(); }}
@@ -1264,7 +1264,7 @@ function SiteDialog({ value: row, customer, geoSearch, onClose, onApply }: {
   const apply = () => { onApply(address.trim(), point); onClose(); };
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <div role="dialog" aria-label="Obyekt joyi" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-2xl rounded-(--radius-card) bg-white p-5 shadow-xl">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>

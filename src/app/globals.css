@@ -450,6 +450,20 @@ html[data-palette="safir"] .bg-brand-500.text-slate-950 { color: #fff; }
   box-shadow: 0 1px 0 #fff inset, 0 1px 2px rgb(27 42 76 / .08);
 }
 
+/* Modal (oyna) orqa foni — hamma oynada bitta: yengil qoraytirish + blur. Kuchini faqat shu yerda o'zgartiring.
+   Rang `slate` emas: qorong'i rejimda slate teskari bo'lib, fon oqarib ketardi. Fon `::before` da — `backdrop-filter`
+   oynaning o'ziga berilsa, ichidagi `position: fixed` ro'yxatlar (SearchSelect) joyidan siljiydi. */
+:root { --modal-fon: rgb(15 23 42 / .2); --modal-blur: blur(6px); }
+.dark { --modal-fon: rgb(0 0 0 / .4); }
+.modal-fon:not(dialog)::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: var(--modal-fon); backdrop-filter: var(--modal-blur); -webkit-backdrop-filter: var(--modal-blur);
+}
+dialog.modal-fon::backdrop {
+  background: var(--modal-fon); backdrop-filter: var(--modal-blur); -webkit-backdrop-filter: var(--modal-blur);
+}
+@media print { .modal-fon:not(dialog)::before { display: none; } }
+
 /* "Jonli" nuqta — ish vaqti ko'rsatkichi. */
 @keyframes live-ping { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(2.4); opacity: 0; } }
 .live-dot::before {

@@ -265,7 +265,7 @@ function SendDialog({ recipients, people, total, onClose, onSend }: {
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <form role="dialog" aria-label="Avansni jo'natish" onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); if (!to) { setErr("Kimga jo'natilishini tanlang"); return; } if (!checked) { setErr("Ro'yxatni tekshirib, belgilang"); return; } run(async () => { const r = await onSend(to, note); if (r) setErr(r); }); }}
         className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">

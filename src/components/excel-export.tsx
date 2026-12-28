@@ -321,7 +321,7 @@ export function ExcelPreview({ file, period, grids, onClose }: { file: string; p
   const dataRows = g ? g.rows.length - 1 : 0;
 
   return createPortal((
-    <div data-excel-preview className="fixed inset-0 z-[70] flex items-stretch justify-center bg-slate-900/55 p-2 sm:p-6" onMouseDown={close}>
+    <div data-excel-preview className="fixed inset-0 z-[70] flex items-stretch justify-center modal-fon p-2 sm:p-6" onMouseDown={close}>
       <div role="dialog" aria-modal="true" aria-label={`Excel ko'rinishi: ${file}`} onMouseDown={(e) => e.stopPropagation()}
         className="flex w-full max-w-7xl flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl">
         {/* Tepa: fayl nomi, davr, yuklash */}

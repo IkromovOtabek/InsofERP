@@ -27,7 +27,7 @@ export function AssetEditButton({ asset, valueLock, costLock }: { asset: AssetEd
     <>
       <IconButton icon={Pencil} type="button" label={`${asset.name} — tahrirlash`} onClick={() => setOpen(true)} className="h-7 w-7 text-slate-400" />
       {open && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={() => setOpen(false)}>
           <div role="dialog" aria-label={`${asset.name} — tahrirlash`} onMouseDown={(e) => e.stopPropagation()}
             className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-(--radius-card) border border-slate-200 bg-white text-left shadow-(--shadow-pop)">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">

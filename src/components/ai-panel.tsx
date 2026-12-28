@@ -133,7 +133,7 @@ export function AiPanel({ period }: { period?: string }) {
 
   return (
     <>
-      {open && <div className="fixed inset-0 z-[60] bg-slate-900/35 backdrop-blur-[1px] dark:bg-black/50" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 z-[60] modal-fon" onClick={() => setOpen(false)} />}
       <aside aria-hidden={!open} className={cn("fixed inset-y-0 right-0 z-[70] flex w-[440px] max-w-[100vw] flex-col border-l border-slate-200 bg-white shadow-(--shadow-pop) transition-[transform,visibility] duration-200 ease-out", open ? "visible translate-x-0" : "invisible translate-x-full")}>
         {/* Sarlavha */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">

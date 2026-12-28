@@ -134,7 +134,7 @@ function Popover({ t, id, titleId, anchor, onClose }: { t: HelpTopic; id: string
   // Panel ildiziga (.sa) — Status Board tokenlari (yorug'/qorong'i mavzu) popover'ga ham o'tsin; ota overflow kesmaydi
   const root = anchor.current?.closest<HTMLElement>(".sa") ?? document.querySelector<HTMLElement>(".sa") ?? document.body;
   return createPortal(
-    mobile ? <><div aria-hidden className="fixed inset-0 z-[70] bg-black/40" />{panel}</> : panel,
+    mobile ? <><div aria-hidden className="fixed inset-0 z-[70] modal-fon" />{panel}</> : panel,
     root,
   );
 }

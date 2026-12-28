@@ -60,7 +60,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
     return () => document.removeEventListener("keydown", onKey, true);
   }, [onClose]);
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:py-10">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:py-10">
       <div role="dialog" aria-modal="true" aria-labelledby={id} className="w-full max-w-4xl rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 id={id} className="text-lg font-semibold tracking-tight text-slate-900">{title}</h2>

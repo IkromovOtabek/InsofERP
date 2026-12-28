@@ -51,7 +51,7 @@ function InfoDialog({ title, titleId, onClose, children }: { title: string; titl
 
   // Portal — jadval, havola yoki boshqa oyna ichida bo'lsa ham ota overflow/klik uni kesmaydi
   return createPortal((
-    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center"
+    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center"
       onMouseDown={(e) => { e.stopPropagation(); onClose(); }} onClick={(e) => e.stopPropagation()}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-lg rounded-(--radius-card) border border-slate-200 bg-white p-5 text-left shadow-(--shadow-pop)">

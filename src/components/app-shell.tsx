@@ -333,7 +333,7 @@ export function AppShell({ items, flat = false, user, brand, product = "Insof ER
       {/* Mobile drawer */}
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menyu">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
+          <div className="absolute inset-0 modal-fon" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-[min(20rem,86vw)] shadow-(--shadow-pop) animate-fade-up">
             <SidebarInner items={items} flat={flat} user={user} brand={brand} product={product} onNavigate={() => setOpen(false)} />
             <button onClick={() => setOpen(false)} aria-label="Menyuni yopish" className="absolute right-2 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X size={20} /></button>

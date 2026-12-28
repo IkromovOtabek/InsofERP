@@ -26,7 +26,7 @@ export function PhotoThumb({ src, title, sub, className, children }: {
         {children}
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label={title} onMouseDown={() => setOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={title} onMouseDown={() => setOpen(false)}>
           <figure className="relative flex max-h-full max-w-full flex-col items-center" onMouseDown={(e) => e.stopPropagation()}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt={title} className="max-h-[80vh] max-w-[92vw] rounded-xl bg-slate-900 object-contain shadow-2xl sm:max-w-[70vw]" />

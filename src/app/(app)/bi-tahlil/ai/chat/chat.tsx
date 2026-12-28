@@ -142,7 +142,7 @@ export function Chat({ catalog, sp, greeting, initialChats, initialActiveId, ini
       {/* Tarix paneli — mobil drawer */}
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-0 modal-fon" onClick={() => setDrawer(false)} />
           <div className="absolute inset-y-0 left-0 w-[280px] max-w-[82%] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[13px] font-semibold"><span className="inline-flex items-center gap-1.5"><History size={14} /> Suhbatlar tarixi</span><button type="button" onClick={() => setDrawer(false)} className="rounded p-1 hover:bg-slate-100"><X size={16} /></button></div>
             {historyPanel}

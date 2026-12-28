@@ -54,7 +54,7 @@ export function YardMovesDialog({ query, load, onClose, periodLabel, editors }: 
   const title = data ? `${data.product.name} — ${data.ownerName}` : DIR_TITLE[query.dir];
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
         className="w-full max-w-5xl space-y-4 rounded-(--radius-card) border border-slate-200 bg-white p-5 shadow-(--shadow-pop)">
         <div className="flex items-start justify-between gap-3">

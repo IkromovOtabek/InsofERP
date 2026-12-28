@@ -31,7 +31,7 @@ export function MaterialEditProvider({ groups, children }: { groups: MaterialGro
     <OpenEditor.Provider value={setEditing}>
       {children}
       {editing && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={() => setEditing(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={() => setEditing(null)}>
           <div role="dialog" aria-label={`${editing.name} — tahrirlash`} onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => e.stopPropagation()}
             className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-(--radius-card) border border-slate-200 bg-white shadow-(--shadow-pop)">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">

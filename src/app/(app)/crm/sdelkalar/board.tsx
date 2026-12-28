@@ -211,7 +211,7 @@ export function LossDialog({ deal, reasons, onClose, onSave, error }: {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Rad sababi" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
         <h2 className="text-base font-semibold text-slate-900">Sdelkani yopish: rad etildi</h2>
         <p className="mt-1 text-sm text-slate-600">{deal.name}</p>

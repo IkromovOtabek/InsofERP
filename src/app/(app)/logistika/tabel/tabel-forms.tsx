@@ -153,7 +153,7 @@ function EntryEditDialog({ entry, onClose }: { entry: EntryEditEntry; onClose: (
   const vehicles = entry.vehicleId && !o.vehicles.some((v) => v.id === entry.vehicleId) ? [{ id: entry.vehicleId, label: entry.plate ?? "—" }, ...o.vehicles] : o.vehicles;
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:items-center" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-fon p-4 sm:items-center" onMouseDown={onClose}>
       <form role="dialog" aria-label="Qo'lda yozuvni tahrirlash" onMouseDown={(e) => e.stopPropagation()}
         // `<form action>` xato bilan qaytganda maydonlarni tozalaydi — onSubmit + startTransition
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); startTransition(() => action(fd)); }}

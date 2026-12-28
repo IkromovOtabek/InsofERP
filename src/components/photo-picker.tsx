@@ -227,7 +227,7 @@ export function PhotoPicker({ name = "photo", accept, currentSrc, hint, onPick }
       {err && <p className="mt-1 w-[120px] text-[11px] leading-tight text-red-600">{err}</p>}
 
       {cam && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
+        <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-3 sm:p-6"
           onMouseDown={(e) => { if (e.target === e.currentTarget) setCam(false); }}>
           <div className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-(--radius-card) border border-slate-200 bg-white shadow-2xl">
             <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">

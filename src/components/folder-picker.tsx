@@ -118,7 +118,7 @@ export function FolderPicker({
   };
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <div
         className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-(--radius-card) border border-slate-200 bg-white shadow-(--shadow-pop)"
         onMouseDown={(e) => e.stopPropagation()}

@@ -56,7 +56,7 @@ function CapacityModal({ open, onClose, item, need: needFor, brigades, capacity,
     .sort((x, y) => (y.cap?.canMake ?? 0) - (x.cap?.canMake ?? 0));
 
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-(--radius-card) border border-slate-200 bg-white shadow-(--shadow-pop)"
         onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Brigadalar imkoni">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">

@@ -258,7 +258,7 @@ function SplitDialog({ month, target, onClose, onSplit }: {
   const plan = valid ? Array.from({ length: n }, (_, i) => ({ m: shiftMonth(start, i), sum: installment(target.amount, n, i + 1) })) : [];
   const starts = Array.from({ length: 13 }, (_, i) => shiftMonth(month, i));
   return createPortal((
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-4" onMouseDown={onClose}>
       <form role="dialog" aria-label="Qarzni oylarga bo'lish" onMouseDown={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();

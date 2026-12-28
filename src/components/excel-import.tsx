@@ -1016,7 +1016,7 @@ export function ExcelImport({ fields, action, children, submitLabel = "Import qi
       </div>
 
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
+        <div className="fixed inset-0 z-50 flex items-center justify-center modal-fon p-3 sm:p-6"
           onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(false); }}>
           <div className="flex max-h-full w-full max-w-[96rem] flex-col overflow-hidden rounded-(--radius-card) border border-slate-200 bg-white shadow-2xl">
             <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
