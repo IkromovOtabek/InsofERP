@@ -13,6 +13,11 @@ for t in c-no-sms c-mobile-auth c-mobile-roles c-mobile-scope c-mobile-money c-m
   echo "════════ $t"
   npx tsx "scripts/qa/$t.ts" || fail=1
 done
-echo "════════ kamera-media"
-node --test scripts/qa/kamera-media.test.mjs || fail=1
+for t in kamera-media kamera-hikvision; do
+  echo "════════ $t"
+  node --test "scripts/qa/$t.test.mjs" || fail=1
+done
+# Haqiqiy dastur + sun'iy registrator (127.0.0.1): server INSOF_KAMERA_SINOV_HOST=127.0.0.1 bilan ko'tarilgan bo'lsin (.env.test.example da bor)
+echo "════════ c-kamera-api"
+QA_BASE="${QA_BASE:-http://localhost:3203}" npx tsx scripts/qa/c-kamera-api.ts || fail=1
 exit $fail

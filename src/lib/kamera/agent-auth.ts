@@ -6,6 +6,10 @@ import { hub } from "./hub";
 export const hashKey = (k: string) => createHash("sha256").update(k).digest("hex");
 export const newKey = () => `ik_${randomBytes(32).toString("base64url")}`;
 
+/** Dastur ochiq kalitining izi: base64 matnining sha256'i. Ekranda birinchi 16 belgisi — «ab12 cd34 …» (zavod kompyuteri ham shuni ko'rsatadi). */
+export const publicKeyHash = (spki: string) => createHash("sha256").update(spki).digest("hex");
+export const keyPrint = (hash: string) => hash.slice(0, 16).match(/.{4}/g)!.join(" ");
+
 const g = globalThis as typeof globalThis & { __insofKameraKeys?: Map<string, { id: string | null; at: number }> };
 const cache = g.__insofKameraKeys ??= new Map<string, { id: string | null; at: number }>();
 /** Video bo'laklari sekundiga bir necha marta keladi — kalit bazadan 15 soniyada bir tekshiriladi */
@@ -36,9 +40,27 @@ export async function agentFrom(req: Request): Promise<string | null> {
 
 export const denied = () => new Response(null, { status: 401 });
 
+/** Dastur xato matnida havola bo'lsa (`rtsp://login:parol@…`) — login va parol ekranga ham, jurnalga ham chiqmasin.
+ * Avval kesiladi: megabaytlab `/` kelsa regex butun jarayonni qotirib qo'yardi. */
+export const hideLogin = (s: string) => s.slice(0, 2000).replace(/\/\/\S*@/g, "//");
+
 /** Tanani chegaradan oshirmay o'qish: katta so'rov xotirani to'ldirmasin. */
 export async function readBody(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
   if (Number(req.headers.get("content-length") ?? 0) > max) return null;
-  const b = new Uint8Array(await req.arrayBuffer());
-  return b.length <= max ? b : null;
+  if (!req.body) return new Uint8Array(0);
+  // `Content-Length` bo'lmasa (bo'laklab yuborish) ham chegaradan oshgan zahoti to'xtaydi
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) { void reader.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+  const b = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { b.set(p, at); at += p.length; }
+  return b;
 }

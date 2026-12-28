@@ -260,6 +260,8 @@ export const MODULE_ACTIONS: Record<string, ActionDef[]> = {
   ],
   kamera: [
     { key: "settings", label: "Kameralarni ulash va sozlash", roles: [], explicit: true, hint: "Zavod kompyuteriga dastur o'rnatish fayli, kamera nomi, tartibi va yashirish. Odatda faqat direktor" },
+    { key: "ptz", label: "Kamerani burish va yaqinlashtirish (PTZ)", roles: [], explicit: true, hint: "Buriladigan kamerani jonli ko'rish oynasidan boshqarish. Odatda faqat direktor" },
+    { key: "download", label: "Yozuvni yuklab olish", roles: [], explicit: true, hint: "Arxivdan 10 daqiqagacha bo'lakni video fayl qilib olish; yuklab olish Amallar tarixiga yoziladi. Odatda faqat direktor" },
   ],
   "bi-tahlil": [
     // Debitorka / kreditorka varag'idagi qo'lda amallar (`lib/opening-balances.ts → canEnterDebts`). «Boshlang'ich qoldiqlar»ni

@@ -95,7 +95,7 @@ export async function collectStaffFacts(day: Date = new Date()): Promise<{ staff
         UNION ALL
         SELECT "userId", max("createdAt") AS last FROM "AuditLog" WHERE "userId" = ANY(${ids}) AND "createdAt" < ${end} GROUP BY 1
       ) x GROUP BY 1`,
-    db.auditLog.groupBy({ by: ["userId", "entity"], where: { userId: { in: ids }, createdAt: { gte: from, lt: end } }, _count: { _all: true } }),
+    db.auditLog.groupBy({ by: ["userId", "entity"], where: { userId: { in: ids }, action: { not: "VIEW" }, createdAt: { gte: from, lt: end } }, _count: { _all: true } }),
     db.crmContact.groupBy({ by: ["userId"], where: { userId: { in: ids }, cancelledAt: null, createdAt: { gte: from, lt: end } }, _count: { _all: true } }),
     db.crmTask.groupBy({ by: ["doneById"], where: { doneById: { in: ids }, doneAt: { gte: from, lt: end } }, _count: { _all: true } }),
     db.crmTask.groupBy({ by: ["assigneeId"], where: { assigneeId: { in: ids }, doneAt: null, cancelledAt: null, dueAt: { lt: to } }, _count: { _all: true } }),

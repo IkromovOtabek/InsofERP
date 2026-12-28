@@ -11,7 +11,7 @@ import { TripVideoButtons } from "@/app/(app)/kameralar/trip-buttons";
  */
 export async function TripVideo({ session, bruId, bruName, loadedAt, leftAt }: { session: Session; bruId?: string | null; bruName?: string | null; loadedAt: Date; leftAt: Date }) {
   if (!canWatch(session)) return null;
-  const cams = (await visibleCameras()).filter((c) => c.place);
+  const cams = (await visibleCameras(session)).filter((c) => c.place);
   if (!cams.length) return null;
   const bru = bruId ?? (bruName ? (await db.brigade.findFirst({ where: { isBru: true, name: { equals: bruName.trim(), mode: "insensitive" } }, select: { id: true } }))?.id : null) ?? null;
   const loading = cams.filter((c) => c.place === "LOADING");

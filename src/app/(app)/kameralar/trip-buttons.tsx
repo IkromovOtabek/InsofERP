@@ -25,7 +25,7 @@ function VideoDialog({ spot, onClose }: { spot: Spot; onClose: () => void }) {
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} aria-label={spot.label}
-      className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-w-none overflow-hidden rounded-2xl bg-white p-0 shadow-xl modal-fon">
+      className="m-auto w-[min(72rem,calc(100vw-1.5rem))] max-w-none overflow-y-auto rounded-2xl bg-white p-0 shadow-xl modal-fon">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <h2 className="truncate font-semibold text-slate-900">{spot.label}</h2>
         <IconButton icon={X} label="Yopish" onClick={onClose} />

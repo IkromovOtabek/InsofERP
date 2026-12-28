@@ -120,8 +120,11 @@ export const PERM_BUTTONS: Record<string, PermButton[]> = {
     { key: "remont", label: "Remont vazifalari va statistika", paths: ["/remont"], actions: ["manage", "approve", "digest"] },
   ],
   kamera: [
-    { key: "jonli", label: "Jonli ko'rish", paths: ["/kameralar"], actions: [] },
-    { key: "sozlash", label: "Kameralarni ulash", paths: ["/kameralar/ulash"], actions: ["settings"] },
+    // Reys / TTN kartasidagi video ham shu huquq bilan ochiladi (Arxiv oynasi alohida)
+    { key: "jonli", label: "Jonli ko'rish va reys videosi", paths: ["/kameralar", "/kameralar/jonli"], actions: ["ptz"] },
+    { key: "arxiv", label: "Arxiv", paths: ["/kameralar/arxiv"], actions: ["download"] },
+    { key: "hodisalar", label: "Hodisalar (uzilishlar)", paths: ["/kameralar/hodisalar"], actions: [] },
+    { key: "sozlash", label: "Kameralarni ulash va sozlash", paths: ["/kameralar/ulash", "/kameralar/qurilmalar", "/kameralar/sozlamalar"], actions: ["settings"] },
   ],
   taminot: [
     { key: "zayavkalar", label: "Ta'minot zayavkalari", paths: ["/taminot"], actions: ["write"] },

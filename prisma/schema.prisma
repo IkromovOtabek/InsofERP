@@ -6168,6 +6168,9 @@ model CameraAgent {
   name       String
   /// Dastur kaliti sha256 — ochiq kalit faqat o'rnatish faylida
   keyHash    String    @unique
+  /// Dastur ochiq kalitining sha256 izi (parol shu kalit bilan shifrlanadi). Birinchi kelgani qotiriladi: boshqa kalit
+  /// kelsa parol so'ralmaydi. Faqat yangi o'rnatish fayli olinganda bo'shaydi
+  publicKeyHash String?
   active     Boolean   @default(true)
   version    String?
   platform   String?
@@ -6179,6 +6182,39 @@ model CameraAgent {
   /// Aloqa uzilgani haqida xabar yuborilgan vaqt (tiklanganda bo'shaydi)
   alertedAt  DateTime?
   cameras    Camera[]
+  events     CameraEvent[]
+}
+
+/// Kamera obyekti (filial, zavod, hovli). Ko'rish chegarasi: `userIds` bo'sh — kamera huquqi bor hamma ko'radi;
+/// to'ldirilgan — faqat shu xodimlar (va kameralarni sozlay oladiganlar). Tekshiruv — `lib/kamera/access.ts`.
+model CameraSite {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sort      Int      @default(0)
+  userIds   String[] @default([])
+  createdAt DateTime @default(now())
+  cameras   Camera[]
+}
+
+/// Kameralar hodisasi: uzilish va tiklanish (`lib/kamera/watch.ts`); keyinchalik mashina raqami, harakat (`data`).
+model CameraEvent {
+  id        String      @id @default(cuid())
+  agentId   String
+  agent     CameraAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  /// bo'sh — hodisa butun kompyuterga tegishli
+  cameraId  String?
+  camera    Camera?     @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  /// CAMERA_DOWN | AGENT_DOWN (keyin: PLATE, MOTION, …)
+  type      String
+  at        DateTime
+  /// Tiklangan vaqt (bo'sh — davom etyapti yoki bir lahzalik hodisa)
+  endedAt   DateTime?
+  data      Json?
+  createdAt DateTime    @default(now())
+
+  @@index([at])
+  @@index([cameraId, at])
+  @@index([agentId, type, endedAt])
 }
 
 enum CameraPlace {
@@ -6206,7 +6242,16 @@ model Camera {
   wasOnline  Boolean     @default(false)
   /// Uzilgani haqida xabar yuborilgan vaqt (tiklanganda bo'shaydi)
   alertedAt  DateTime?
+  siteId     String?
+  site       CameraSite? @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  /// Aniq joyi: «2-darvoza, ustun ustida»
+  location   String?
+  /// Dastur aniqlagan imkoniyatlar: { main, sub: { codec, width, height }, ptz, audio, archive } (null — noma'lum)
+  info       Json?
+  /// Registrator dastur ro'yxatidan tushgan — ko'rinmaydi, lekin nomi va bog'lanishlari saqlanadi (qaytsa bo'shaydi)
+  removedAt  DateTime?
   createdAt  DateTime    @default(now())
+  events     CameraEvent[]
 
   @@unique([agentId, ref])
 }
