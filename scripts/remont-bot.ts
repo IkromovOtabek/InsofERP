@@ -7,9 +7,9 @@
 import { loadEnv } from "./env";
 loadEnv();
 
-import { getMe, getUpdates, getWebhookInfo, setMyCommands, setWebhook, TelegramError } from "../src/lib/telegram/api";
+import { getMe, getUpdates, getWebhookInfo, setWebhook, TelegramError } from "../src/lib/telegram/api";
 import { handleRepairUpdate } from "../src/lib/remont/bot";
-import { REPAIR_COMMANDS, repairToken } from "../src/lib/remont/tg";
+import { registerCommands, repairToken } from "../src/lib/remont/tg";
 
 async function main() {
   const token = repairToken();
@@ -28,7 +28,7 @@ async function main() {
     if (!secret) { console.error("TELEGRAM_WEBHOOK_SECRET yo'q (.env). Yarating: openssl rand -hex 24"); process.exit(1); }
     const url = `${base.replace(/\/+$/, "")}/api/telegram/remont`;
     await setWebhook(url, secret, token);
-    await setMyCommands(REPAIR_COMMANDS, token);
+    await registerCommands();
     console.log(`@${me.username}: webhook o'rnatildi: ${url}`);
     return;
   }
@@ -36,7 +36,7 @@ async function main() {
   // Serverda webhook ishlab turgan botni tasodifan uzib qo'ymaslik uchun
   const { url } = await getWebhookInfo(token);
   if (url) { console.error(`Bu bot serverga ulangan (${url}). Lokal sinov uchun boshqa bot tokenini ishlating.`); process.exit(1); }
-  await setMyCommands(REPAIR_COMMANDS, token);
+  await registerCommands();
   console.log(`Remont boti ishga tushdi: @${me.username}. To'xtatish: Ctrl+C`);
   let offset = 0;
   for (;;) {

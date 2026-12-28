@@ -212,5 +212,5 @@ export const getUpdates = (offset: number, timeout = 30, token?: string) =>
   call<TgUpdate[]>("getUpdates", { offset, timeout, allowed_updates: ["message", "callback_query"] }, token);
 
 /** Bot buyruqlari menyusi (Telegram'dagi "/" tugmasi). */
-export const setMyCommands = (commands: { command: string; description: string }[], token?: string) =>
-  call<boolean>("setMyCommands", { commands }, token);
+export const setMyCommands = (commands: { command: string; description: string }[], token?: string, scope?: "all_private_chats" | "all_group_chats") =>
+  call<boolean>("setMyCommands", { commands, ...(scope && { scope: { type: scope } }) }, token);

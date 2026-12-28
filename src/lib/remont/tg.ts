@@ -4,11 +4,19 @@ import * as tg from "@/lib/telegram/api";
 export const repairToken = () => (process.env.REMONT_BOT_TOKEN ?? "").trim();
 export const botEnabled = () => Boolean(repairToken());
 
-export const REPAIR_COMMANDS = [
+const EXTRA_COMMAND = { command: "qoshimcha", description: "Qo'shimcha ishni video bilan topshirish" };
+const PRIVATE_COMMANDS = [
+  EXTRA_COMMAND,
   { command: "remont", description: "Vazifalarim va statistika" },
   { command: "bekor", description: "Yozilayotgan hisobotni bekor qilish" },
   { command: "yordam", description: "Bot qanday ishlaydi" },
 ];
+
+/** «/» ro'yxati. Guruhda faqat o'sha yerda ishlaydigan buyruq chiqadi. */
+export async function registerCommands(): Promise<void> {
+  await tg.setMyCommands(PRIVATE_COMMANDS, repairToken());
+  await tg.setMyCommands([EXTRA_COMMAND], repairToken(), "all_group_chats");
+}
 
 export const sendMessage = (chatId: number | string, text: string, opts?: { inline?: tg.InlineButton[][]; replyTo?: number; keyboard?: "reply" }) => tg.sendMessage(chatId, text, opts, repairToken());
 export const editMessage = (chatId: string, messageId: number, text: string, inline?: tg.InlineButton[][]) => tg.editMessage(chatId, messageId, text, inline, repairToken());

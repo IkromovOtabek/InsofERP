@@ -120,7 +120,7 @@ export async function submitReport(taskId: string, employeeId: string, p: { outc
 }
 
 /** Rejadan tashqari ish: vazifa va hisobot birga yaratiladi, darhol tekshiruvga tushadi. */
-export async function createExtra(employeeId: string, p: { note: string; photos: string[]; sender: string }): Promise<{ taskId: string; reportId: string }> {
+export async function createExtra(employeeId: string, p: { note: string; photos: string[]; sender?: string }): Promise<{ taskId: string; reportId: string }> {
   const note = p.note.trim();
   const t = await db.repairTask.create({
     data: {

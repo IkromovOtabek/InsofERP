@@ -85,7 +85,7 @@ export async function sendForReview(reportId: string, media: SentMedia[]): Promi
     `📅 ${dateRu(t.date)} · ${escapeMd(t.equipment)}`,
     `📝 ${escapeMd(t.title)}`,
     `👤 ${escapeMd(t.assignee.fullName)}`,
-    r.sender && `💬 Guruhdan yubordi: ${escapeMd(r.sender)}`,
+    r.sender && `💬 Yubordi: ${escapeMd(r.sender)}`,
     "",
     `${r.outcome === "DONE" ? "✅ Bajarildi" : "❌ Bajarilmadi"} — ${escapeMd(r.note)}`,
   ].filter((x) => x !== null).join("\n");

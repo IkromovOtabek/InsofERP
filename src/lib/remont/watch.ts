@@ -4,7 +4,7 @@ import { chatOf, isoToDate, monthRange, OPEN, repairStats, tashkentHour, tashken
 import { extraButton, postTask, surelyNotSent } from "./post";
 import { dayText, monthText, reminderText } from "./report-text";
 import { syncSheet } from "./sheets";
-import { botEnabled, sendMessage } from "./tg";
+import { botEnabled, registerCommands, sendMessage } from "./tg";
 
 /*
  * Avtomatik xabarlar (Toshkent vaqti), har daqiqalik tekshiruv:
@@ -87,12 +87,17 @@ async function broadcast(key: string, group: string | null, text: string) {
 
 let timer: NodeJS.Timeout | null = null;
 let running = false;
+let commandsSet = false; // «/» ro'yxati har ishga tushishda bir marta yangilanadi (deploydan keyin qo'lda buyruq kerak bo'lmasin)
 
 export function startRemontWatch(intervalMs = 60_000) {
   if (timer) return;
   const tick = () => {
     if (running) return;
     running = true;
+    if (!commandsSet && botEnabled()) {
+      commandsSet = true;
+      registerCommands().catch((e) => { commandsSet = false; console.error("[remont] buyruqlar ro'yxati", e instanceof Error ? e.message : e); });
+    }
     remontTick().catch((e) => console.error("[remont]", e)).finally(() => { running = false; });
   };
   timer = setInterval(tick, intervalMs);
