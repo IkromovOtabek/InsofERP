@@ -90,17 +90,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <Kpi label="Hisoblar qoldig'i" value={moneyShort(close)} icon={Banknote} tone="brand" delta={delta(close, open)} deltaLabel="davr boshidan" hint={`${isoDate(lastDay).split("-").reverse().join(".")} oxiriga`} />
         </div>
 
-        {d.totals.count === 0 ? <Empty text="Tanlangan davrda kirim ham, chiqim ham yo'q" /> : (
-          <div className="grid gap-5 2xl:grid-cols-2">
-            <Panel title="Kirim — manba bo'yicha" padded={false} action={<span>{d.income.length} manba · manbani bosing — sub manbalar</span>}>
-              <GroupTable groups={d.income} total={d.totals.inn} months={d.months} monthLabels={monthLabels} tone="in" hrefOf={hrefIn} />
-            </Panel>
-            <Panel title="Chiqim — manba bo'yicha" padded={false} action={<span>{d.expense.length} manba · manbani bosing — sub manbalar</span>}>
-              <GroupTable groups={d.expense} total={d.totals.out} months={d.months} monthLabels={monthLabels} tone="out" hrefOf={hrefOut} />
-            </Panel>
-          </div>
-        )}
-
         <Panel title="Hisoblar bo'yicha" padded={false} info="Boshlang'ich qoldiq — davr boshigacha bo'lgan barcha yozuvlar. «O'tkazma / boshl.» — hisoblararo perekit va boshlang'ich qoldiq yozuvlari (kirim-chiqimga kirmaydi). Yakuniy = boshlang'ich + kirim − chiqim ± o'tkazma.">
           <Table className="rounded-none border-0 shadow-none">
             <thead><tr><Th>Hisob</Th><Th>Turi</Th><Th right>Boshlang&apos;ich</Th><Th right>Kirim</Th><Th right>Chiqim</Th><Th right>O&apos;tkazma / boshl.</Th><Th right>Yakuniy</Th></tr></thead>
@@ -127,6 +116,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </tbody>
           </Table>
         </Panel>
+
+        {d.totals.count === 0 ? <Empty text="Tanlangan davrda kirim ham, chiqim ham yo'q" /> : (
+          <div className="grid gap-5 2xl:grid-cols-2">
+            <Panel title="Kirim — manba bo'yicha" padded={false} action={<span>{d.income.length} manba · manbani bosing — sub manbalar</span>}>
+              <GroupTable groups={d.income} total={d.totals.inn} months={d.months} monthLabels={monthLabels} tone="in" hrefOf={hrefIn} />
+            </Panel>
+            <Panel title="Chiqim — manba bo'yicha" padded={false} action={<span>{d.expense.length} manba · manbani bosing — sub manbalar</span>}>
+              <GroupTable groups={d.expense} total={d.totals.out} months={d.months} monthLabels={monthLabels} tone="out" hrefOf={hrefOut} />
+            </Panel>
+          </div>
+        )}
 
         <div className="grid gap-5 xl:grid-cols-2">
           <Parties title="Eng ko'p pul kirgan — top 10" rows={d.topIn} total={d.totals.inn} tone="in" />
