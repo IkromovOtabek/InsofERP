@@ -96,10 +96,9 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
   let lines = linesOf(bm?.lines);
   const inherited = !bm && !!prevBm;
   if (!bm && prevBm) lines = linesOf(prevBm.lines);
-  // Soni bor, lekin qatorlar ro'yxatida yo'q qator (masalan, nomi o'zgargan) — yo'qolmasin
-  for (const name of Object.keys(qty)) if (!lines.some((l) => l.name === name)) lines.push({ name, rate: 0, productId: null });
-  const merged = mergeAutoOutput(lines, qty, autoOut.get(brigadeId) ?? []);
   const catalog = await catalogLines();
+  lines = withCounted(lines, Object.keys(qty), locked ? [] : catalog);
+  const merged = mergeAutoOutput(lines, qty, autoOut.get(brigadeId) ?? []);
   lines = withCatalog(merged.lines, catalog);
   if (brigade.isBru) {
     // BRU faqat beton (m³) chiqaradi — dona mahsulotlar taklif qilinmaydi; soni yozilgan yoki qo'lda qo'shilgani qoladi
@@ -273,6 +272,20 @@ async function catalogLines(): Promise<(SheetLine & { unit: string })[]> {
 }
 
 /**
+ * Soni yozilgan, lekin oy qatorlarida hali yo'q qator — yo'qolmasin: narxi katalogdan (varaqda shu narx ko'ringan), katalogda
+ * yo'q nom — 0. Varaq ham, vedomost ham shu yerdan oladi. Yopiq oyda katalog berilmaydi — to'langan oy raqami o'zgarmasin.
+ */
+function withCounted(lines: SheetLine[], names: string[], catalog: SheetLine[]): SheetLine[] {
+  const out = [...lines];
+  for (const name of names) {
+    if (out.some((l) => l.name === name)) continue;
+    const c = catalog.find((x) => lineKey(x.name) === lineKey(name));
+    out.push({ name, rate: c?.rate ?? 0, productId: c?.productId ?? null });
+  }
+  return out;
+}
+
+/**
  * Hamma brigadada bir xil mahsulot ro'yxati: varaqdagi qatorlar (narxi, soni o'sha) + katalogdagi qolgan faol mahsulotlar.
  * Tartib hamma brigadada bir xil — mahsulot nomi bo'yicha; katalogda yo'q (qo'lda yozilgan) qatorlar oxirida.
  */
@@ -439,6 +452,7 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
     const prev = await db.brigadeMonth.findMany({ where: { brigadeId: { in: missing }, month: { lt: month } }, orderBy: { month: "desc" }, select: { brigadeId: true, lines: true } });
     for (const p of prev) if (!prevLines.has(p.brigadeId)) prevLines.set(p.brigadeId, linesOf(p.lines));
   }
+  const catalog = (await tabelLock(month)) ? [] : await catalogLines();
   const nDays = days.length;
   const dayIdx = (d: Date) => Number(isoDay(d).slice(8, 10)) - 1;
   // Qo'lda soat yozilmagan kunlar — davomatdan (varaqdagi kul rang soat bilan bir xil)
@@ -447,7 +461,7 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
     const bm = months.find((m) => m.brigadeId === bid);
     const manual: Record<string, Record<number, number>> = {};
     for (const o of outRows) if (o.brigadeId === bid) (manual[o.line] ??= {})[dayIdx(o.date) + 1] = Number(o.qty);
-    const { lines, autoQty } = mergeAutoOutput(bm ? linesOf(bm.lines) : prevLines.get(bid) ?? [], manual, autoOut.get(bid) ?? []);
+    const { lines, autoQty } = mergeAutoOutput(withCounted(bm ? linesOf(bm.lines) : prevLines.get(bid) ?? [], Object.keys(manual), catalog), manual, autoOut.get(bid) ?? []);
     const qtyByLine = new Map<string, (number | null)[]>();
     for (const src of [manual, autoQty]) for (const [line, byDay] of Object.entries(src)) {
       const arr = qtyByLine.get(line) ?? Array<number | null>(nDays).fill(null);
