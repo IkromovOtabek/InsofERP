@@ -339,7 +339,7 @@ export function EmployeeCardForm({ employee, departments, work, drivers, vehicle
             {(Object.keys(PAY_TYPE_LABEL) as PayType[]).map((k) => <option key={k} value={k}>{PAY_TYPE_LABEL[k]}</option>)}
           </Select>
         </Field>
-        <Field label="Tarif stavka" hint={payType === "PIECE" ? "Sdelkada shart emas" : undefined}><MoneyInput name="tariffRate" defaultValue={employee.tariffRate ?? ""} placeholder="2 500 000" /></Field>
+        <Field label="Tarif stavka" hint={payType === "PIECE" ? "Sdelkada shart emas" : payType === "TRIP" ? "Reys haqida hisobga olinmaydi" : undefined}><MoneyInput name="tariffRate" defaultValue={employee.tariffRate ?? ""} placeholder="2 500 000" /></Field>
         <Field label="Ish boshlanishi" hint={shift.start ? "Kechikish shundan hisoblanadi" : `Bo'sh — zavod standarti ${DEFAULT_SHIFT.checkIn}`}>
           <Input name="workStart" type="time" defaultValue={shift.start ?? ""} />
         </Field>

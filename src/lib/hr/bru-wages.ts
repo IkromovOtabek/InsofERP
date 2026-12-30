@@ -40,7 +40,7 @@ export async function bruTeams(month: string, toIso: string, bruIds: string[]): 
   });
   const emps = rows.map((e) => ({ ...e, home: e.brigadeId ?? e.brigades[0]?.id ?? "" })).filter((e) => out.has(e.home));
   for (const e of emps) if (e.payType === "PIECE") out.get(e.home)!.hasPiece = true;
-  const paid = emps.filter((e) => e.payType !== "PIECE" && !e.docOnly);
+  const paid = emps.filter((e) => e.payType !== "PIECE" && e.payType !== "TRIP" && !e.docOnly);
   if (!paid.length) return out;
   const [att, plans, st] = await Promise.all([
     db.attendance.findMany({ where: { employeeId: { in: paid.map((e) => e.id) }, status: "PRESENT", date: { gte: fromD, lte: toD } }, select: { employeeId: true, date: true, hours: true, checkIn: true, checkOut: true } }),

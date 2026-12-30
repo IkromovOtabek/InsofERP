@@ -60,7 +60,7 @@ export async function HrHome() {
           <span className="font-medium">Bugungi davomat:</span>
           {ATTENDANCE_MARKS.map((m) => <span key={m.value} className="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-0.5 text-xs">{m.label}: <b className="tabular">{cnt.get(m.value) ?? 0}</b></span>)}
           <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800">Belgilanmagan: <b className="tabular">{unmarked}</b></span>
-          <Link href="/otdel-kadr?tab=davomat" className="ml-auto inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">Davomatni belgilash <ArrowRight size={14} /></Link>
+          <Link href="/otdel-kadr?tab=davomat" className="ml-auto inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">Davomat <ArrowRight size={14} /></Link>
         </div>
       </Card>
 

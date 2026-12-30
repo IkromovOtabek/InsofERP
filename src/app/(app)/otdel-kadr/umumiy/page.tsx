@@ -75,7 +75,7 @@ export default async function HrOverviewPage({ searchParams }: { searchParams: P
               <Badge color="amber">Kechikdi: {t.late}</Badge>
               <Badge color="violet">Ishda (ketmagan): {t.inside}</Badge>
               <Badge color="slate">Belgilanmagan: {t.notMarked}</Badge>
-              <span className="ml-auto"><More href="/otdel-kadr?tab=davomat" label="Davomatni belgilash" /></span>
+              <span className="ml-auto"><More href="/otdel-kadr?tab=davomat" label="Davomat" /></span>
             </div>
           </Card>
         ) : (

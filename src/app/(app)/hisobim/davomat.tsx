@@ -39,7 +39,7 @@ export async function MyAttendanceCard({ userId, month }: { userId: string; mont
   return (
     <Card>
       <CardHeader icon={CalendarCheck} title="Mening davomatim"
-        info="Belgini otdel kadr, sex boshlig'i yoki yuz skaneri qo'yadi; xato bo'lsa otdel kadrga murojaat qiling."
+        info="Belgini yuz skaneri yoki direktor qo'yadi; xato bo'lsa direktorga murojaat qiling."
         description={`Smena ${m.shift.start}–${m.shift.end}. ${active ? `Kechikish jarimasi: ${fineText(fine)}.` : "Kechikish jarimasi belgilanmagan."}`}
         action={
           <div className="flex items-center gap-1">

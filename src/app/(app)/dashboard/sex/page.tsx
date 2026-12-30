@@ -8,7 +8,7 @@ import { SexAttendance } from "../sex-attendance";
 
 /**
  * Sex xodimlari va bugungi davomat — ishlab chiqarish bosh sahifasidagi «Ishga keldi» kartasidan ochiladi
- * (avval bosh sahifaning o'zida edi). Sex boshlig'i shu yerda belgilaydi; direktor ko'radi.
+ * (avval bosh sahifaning o'zida edi). Qo'lda faqat direktor belgilaydi; sex boshlig'i ko'radi.
  */
 export default async function SexAttendancePage() {
   const s = await requirePage("/dashboard");

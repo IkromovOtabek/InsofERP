@@ -169,8 +169,8 @@ check(!!aRun && Number(q1(`select "advanceDeducted" from "PayrollLine" where "ru
 console.log("\n7. Tabel yopiq oy, avans ↔ oy yakuni");
 // O'tgan oy yakuni (RUN) tasdiqlangan — o'sha oy davomati kadr sahifasida ham o'zgarmaydi (Ish haqi → Tabel bilan bir qoida)
 const sunday = days.find((d) => !work.includes(d))!;
-r = await kadr.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [sunday, undefined, fd({ "emp[]": E, [`st:${E}`]: "ABSENT", [`ver:${E}`]: "" })], "/otdel-kadr?tab=davomat");
-check(/tabel yopiq/.test(r.error ?? "") && n1(`select count(*) from "Attendance" where "employeeId"=${lit(E)} and date='${sunday}'`) === 0, "yopiq oyga kadr davomat belgilay olmaydi", r.error);
+r = await dir.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [sunday, undefined, fd({ "emp[]": E, [`st:${E}`]: "ABSENT", [`ver:${E}`]: "" })], "/otdel-kadr?tab=davomat");
+check(/tabel yopiq/.test(r.error ?? "") && n1(`select count(*) from "Attendance" where "employeeId"=${lit(E)} and date='${sunday}'`) === 0, "yopiq oyga direktor ham davomat belgilay olmaydi", r.error);
 // Joriy oy: to'lanmagan alohida to'lov bor — oy yakuni yuborilmaydi; hisobdan keyin to'langan bo'lsa — qayta hisob shart
 const CM = today.slice(0, 7);
 const XR = `qa_x_${tag}`, XR2 = `qa_x2_${tag}`;

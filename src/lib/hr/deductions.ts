@@ -404,6 +404,7 @@ export async function saveEmployeeRate(who: Who, employeeId: string, value: stri
     const cur = await tx.employee.findUnique({ where: { id: employeeId }, select: { fullName: true, tariffRate: true, payType: true } });
     if (!cur) return { error: "Xodim topilmadi" };
     if (cur.payType === "PIECE") return { error: `${cur.fullName} — sdelka: puli brigada varag'idan (mahsulot × narx), stavka ishlatilmaydi` };
+    if (cur.payType === "TRIP") return { error: `${cur.fullName} — faqat reys haqi: stavka ishlatilmaydi (turi xodim kartasida o'zgartiriladi)` };
     const before = cur.tariffRate != null ? num(cur.tariffRate) : null;
     if (before !== rate) {
       await tx.employee.update({ where: { id: employeeId }, data: { tariffRate: rate } });

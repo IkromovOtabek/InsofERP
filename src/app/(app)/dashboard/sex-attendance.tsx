@@ -13,7 +13,7 @@ export function SexAttendance({ d, canStaff, isDirector }: { d: ProductionDay; c
   const iso = d.iso;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">{canStaff && <LinkButton href="/brigades?tab=xodimlar" variant="secondary" size="sm"><UserCog size={14} /> Xodimlarni taqsimlash</LinkButton>}{!isDirector && <MarkAllButton left={d.attendance.notMarked.length} />}</div>
+      <div className="flex flex-wrap gap-2">{canStaff && <LinkButton href="/brigades?tab=xodimlar" variant="secondary" size="sm"><UserCog size={14} /> Xodimlarni taqsimlash</LinkButton>}{isDirector && <MarkAllButton left={d.attendance.notMarked.length} />}</div>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3 [&>*]:min-w-0">
         <Card>
           <div className="flex items-center gap-2 text-sm font-medium"><HardHat size={15} className="text-slate-400" /> Brigadalar bo&apos;yicha · keldi / jami</div>
@@ -39,7 +39,7 @@ export function SexAttendance({ d, canStaff, isDirector }: { d: ProductionDay; c
         <Card className="xl:col-span-2" padded={false}>
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
             <div className="flex items-center gap-2 text-sm font-medium"><ScanFace size={15} className="text-slate-400" /> Bugungi davomat · {dayTitle(iso)}
-              <InfoButton title="Bugungi davomat">{isDirector ? "Davomatni sex boshlig'i belgilaydi — otdel kadr tabeliga ham shu yozuv tushadi." : "Belgi bosilsa darhol saqlanadi (Keldi — hozirgi soat bilan). Otdel kadr tabeliga ham tushadi."}</InfoButton></div>
+              <InfoButton title="Bugungi davomat">{isDirector ? "Belgi bosilsa darhol saqlanadi (Keldi — hozirgi soat bilan). Otdel kadr tabeliga ham tushadi." : "Davomatni qo'lda faqat direktor belgilaydi — xodimlar Face ID orqali o'tadi. Otdel kadr tabeliga ham shu yozuv tushadi."}</InfoButton></div>
             <div className="flex flex-wrap gap-1.5">
               <Badge color="green">Keldi {presentCount}</Badge>
               {d.attendance.absent > 0 && <Badge color="red">Kelmadi {d.attendance.absent}</Badge>}
@@ -50,7 +50,7 @@ export function SexAttendance({ d, canStaff, isDirector }: { d: ProductionDay; c
           </div>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
-              <thead><tr><Th>Xodim</Th><Th>Brigada</Th><Th>Holat</Th><Th right>Keldi</Th><Th right>Ketdi</Th>{!isDirector && <Th right>Belgilash</Th>}</tr></thead>
+              <thead><tr><Th>Xodim</Th><Th>Brigada</Th><Th>Holat</Th><Th right>Keldi</Th><Th right>Ketdi</Th>{isDirector && <Th right>Belgilash</Th>}</tr></thead>
               <tbody>
                 {[...d.attendance.notMarked, ...d.attendance.present, ...d.attendance.away].map((e) => {
                   const m = e.status ? markOf(e.status) : null;
@@ -61,7 +61,7 @@ export function SexAttendance({ d, canStaff, isDirector }: { d: ProductionDay; c
                       <Td>{m ? <Badge color={m.color}>{m.label}</Badge> : <span className="text-xs text-slate-400">belgilanmagan</span>}</Td>
                       <Td right className="tabular">{e.checkIn ?? "—"}</Td>
                       <Td right className="tabular text-slate-500">{e.checkOut ?? "—"}</Td>
-                      {!isDirector && <Td right><StaffMark employeeId={e.id} status={e.status} checkedOut={!!e.checkOut} /></Td>}
+                      {isDirector && <Td right><StaffMark employeeId={e.id} status={e.status} checkedOut={!!e.checkOut} /></Td>}
                     </Tr>
                   );
                 })}

@@ -6,7 +6,6 @@ import {
 import { DEFECT_REASONS } from "@/lib/production-day";
 import { markOf, today } from "@/lib/davomat";
 import { unitLabel, type UnitRow } from "@/lib/unit";
-import { faceAiFallbackEnabled } from "@/lib/ai/face";
 import { brigadeStocks } from "@/lib/brigade-stock";
 import { recipientCard } from "@/lib/recipient-card";
 import { stockPeriod } from "@/components/stock-period";
@@ -488,13 +487,7 @@ async function todayShift(user: MobileUser, brigadeId: string): Promise<MobileDe
 
   const actions: DetailAction[] = [];
   if (mine) {
-    // AI yuz tekshiruvi zaxirasi (FACE_AI_FALLBACK) yoqiq bo'lsa hammani birdan "Keldi" qilib bo'lmaydi — har biri yuz bilan.
-    // Face ID namunasi bor a'zolar ham faqat yuz bilan — tugma faqat namunasiz belgilanmagan a'zo bo'lsa (server ularni o'tkazib yuboradi)
-    const unmarked = members.filter((m) => !m.status);
-    const withFace = unmarked.length && !faceAiFallbackEnabled()
-      ? new Set((await db.faceTemplate.findMany({ where: { employeeId: { in: unmarked.map((m) => m.id) } }, select: { employeeId: true }, distinct: ["employeeId"] })).map((t) => t.employeeId))
-      : new Set<string>();
-    if (unmarked.some((m) => !withFace.has(m.id)) && !faceAiFallbackEnabled()) actions.push({ id: "att.all", label: "Qolganlari keldi", tone: "success", confirm: "Belgilanmagan brigada a'zolari \"Keldi\" deb belgilansinmi?" });
+    // «Hammasi keldi» yo'q: davomatni qo'lda faqat direktor belgilaydi, brigadir — a'zo kartasidagi yuz skaneri bilan
     actions.push(...issueActions(open.map((t) => ({ id: t.id, brigade: b.name, product: t.orderItem.product.name }))));
     const products = [...new Map(open.map((t) => [t.orderItem.product.id, t.orderItem.product])).values()];
     if (products.length) actions.push(defectAction("shift.defect", products));

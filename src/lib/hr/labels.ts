@@ -10,6 +10,7 @@ export const PAY_TYPE_LABEL: Record<PayType, string> = {
   DAILY: "Kunbay",
   HOURLY: "Soatbay",
   PIECE: "Sdelka (ishbay)",
+  TRIP: "Faqat reys haqi",
 };
 /** Kartadagi "Tarif stavka" maydoni nima ma'noni bildiradi. */
 export const PAY_RATE_HINT: Record<PayType, string> = {
@@ -17,6 +18,7 @@ export const PAY_RATE_HINT: Record<PayType, string> = {
   DAILY: "bir kunlik stavka, so'm",
   HOURLY: "bir soatlik stavka, so'm",
   PIECE: "sdelka — brigada mahsuloti × mahsulotning sdelka narxi (stavka shart emas)",
+  TRIP: "faqat reyslari uchun — vedomostda oylik 0 (stavka hisobga olinmaydi)",
 };
 
 export type RequestKindMeta = { label: string; dates: boolean; amount?: boolean; hint: string };

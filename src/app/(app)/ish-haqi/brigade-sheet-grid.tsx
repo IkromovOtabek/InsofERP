@@ -26,8 +26,10 @@ type Msg = { tone: "error" | "warn"; text: string } | null;
 
 const toNum = (v: string) => { const t = numText(v.trim()); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n > 0 ? n : null; };
 
-export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; canEdit: boolean }) {
+export function BrigadeSheetGrid({ data, canEdit, canMark }: { data: BrigadeSheetData; canEdit: boolean; canMark: boolean }) {
   const editable = canEdit && !data.locked;
+  // A'zolar soati — faqat direktor (`canMarkAttendance`); mahsulot soni, narx va brak `canEdit` bilan
+  const hoursOk = canMark && !data.locked;
   const nDays = data.days.length;
   const initH = useCallback(() => {
     const o: Record<string, string> = {};
@@ -137,7 +139,9 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
     // eslint-disable-next-line react-hooks/exhaustive-deps -- qtyOf: qv va data.autoQty dan
   }, [members, hv, qv, lines, brakTxt, data.brakAuto, data.auto, data.autoQty, data.bru, nDays]);
 
-  const dayOk = (d: number, from = 1, to = nDays) => editable && !data.days[d - 1]?.future && d >= from && d <= to;
+  const hourOk = (d: number, from = 1, to = nDays) => hoursOk && dayOpen(d, from, to);
+  const dayOk = (d: number) => editable && dayOpen(d);
+  const dayOpen = (d: number, from = 1, to = nDays) => !data.days[d - 1]?.future && d >= from && d <= to;
 
   // Klaviatura: ↑↓ — qator, ←→ — kun (matn chetida), Enter — pastga; Excel'dan blok joylash
   const focus = (g: string, r: number, d: number) => {
@@ -215,7 +219,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       setKeep((p) => { const n = new Set(p); n.delete(lineKey(l.name)); return n; });
   };
   const [addEmp, setAddEmp] = useState("");
-  const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE");
+  const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE" && m.payType !== "TRIP");
   const bruOn = calc.total.wages != null;
   const cutTotal = Object.values(calc.emp).reduce((s, e) => s + e.cut, 0);
   const brakUsed = brakTxt.trim() ? Number(numText(brakTxt)) || 0 : data.brakAuto;
@@ -304,14 +308,14 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
                     const k = `${m.id}:${d.day}`;
                     const au = !(hv[k] ?? "").trim() ? autoOf(m.id, d.day) : undefined;
                     return (
-                      <td key={d.day} className={cn("border-r border-b border-slate-200 p-0", d.weekend && "bg-sky-50/70", !dayOk(d.day, m.from, m.to) && "bg-slate-50")}>
-                        <input data-g="h" data-r={ri} data-d={d.day} value={hv[k] ?? ""} disabled={!dayOk(d.day, m.from, m.to)} inputMode="decimal" autoComplete="off" aria-label={`${m.fullName}, ${d.day}-kun soati`}
+                      <td key={d.day} className={cn("border-r border-b border-slate-200 p-0", d.weekend && "bg-sky-50/70", !hourOk(d.day, m.from, m.to) && "bg-slate-50")}>
+                        <input data-g="h" data-r={ri} data-d={d.day} value={hv[k] ?? ""} disabled={!hourOk(d.day, m.from, m.to)} inputMode="decimal" autoComplete="off" aria-label={`${m.fullName}, ${d.day}-kun soati`}
                           placeholder={au ? fmtNum(au.h, 2) : undefined}
                           title={au ? (au.live ? "Bugun ishda — davom etmoqda: davomatdagi kelgan vaqtdan hozirgacha (vedomostga ketgach kiradi)" : "Davomatdan (Face ID / kelish-ketish). Ustiga yozilsa — qo'lda, 0 — brigadada ishlamadi") : undefined}
                           onChange={(e) => { applyH({ [k]: e.target.value }); schedule(); }}
                           onFocus={(e) => e.currentTarget.select()} onBlur={() => void flush()}
                           onKeyDown={(e) => onKey(e, "h", ri, d.day, members.length)}
-                          onPaste={(e) => paste(e, (r, dd) => { const mm = members[r]; return mm && dd <= nDays && dayOk(dd, mm.from, mm.to) ? `${mm.id}:${dd}` : null; }, ri, d.day, applyH)}
+                          onPaste={(e) => paste(e, (r, dd) => { const mm = members[r]; return mm && dd <= nDays && hourOk(dd, mm.from, mm.to) ? `${mm.id}:${dd}` : null; }, ri, d.day, applyH)}
                           className={cn(cellCls, au && (au.live ? "placeholder:font-medium placeholder:text-emerald-600 placeholder:italic" : "placeholder:text-slate-400 placeholder:italic"))} />
                       </td>
                     );
@@ -347,7 +351,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
           </tfoot>
         </table>
       </div>
-      {editable && data.addable.length > 0 && (
+      {hoursOk && data.addable.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <Select value={addEmp} onChange={(e) => setAddEmp(e.target.value)} className="h-9 w-auto min-w-64" aria-label="Boshqa brigadadan xodim">
             <option value="">— boshqa brigadadan xodim (shu oyda ishlagan) —</option>

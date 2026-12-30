@@ -690,7 +690,7 @@ export async function kadrEmployeeExtras(user: MobileUser, employeeId: string): 
       ...(e.firedAt ? [{ id: "fired", title: "Bo'shatilgan", subtitle: e.firedReason ?? undefined, right: d2(e.firedAt), tone: "danger" as Tone }] : []),
       ...(e.tabelNo ? [{ id: "tabel", title: "Tabel raqami", right: e.tabelNo }] : []),
       ...(e.subdivision ? [{ id: "sub", title: "Bo'lim / brigada", right: e.subdivision }] : []),
-      { id: "pay", title: "Ish haqi turi", right: `${PAY_TYPE_LABEL[e.payType]}${e.tariffRate ? ` · ${money(Number(e.tariffRate))}` : ""}` },
+      { id: "pay", title: "Ish haqi turi", right: `${PAY_TYPE_LABEL[e.payType]}${e.tariffRate && e.payType !== "TRIP" ? ` · ${money(Number(e.tariffRate))}` : ""}` },
       { id: "sched", title: "Ish vaqti", right: e.workSchedule ?? "zavod standarti" },
       ...(e.passportSeries ? [{ id: "pass", title: "Pasport", subtitle: e.passportIssuedBy ?? undefined, right: e.passportSeries }] : []),
       ...(e.pinfl ? [{ id: "pinfl", title: "PINFL", right: e.pinfl }] : []),

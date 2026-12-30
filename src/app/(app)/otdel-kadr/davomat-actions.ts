@@ -1,6 +1,6 @@
 "use server";
 
-import { canFixFaceOnly, FACE_ONLY_NOTE, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
+import { canFixFaceOnly, canMarkAttendance, FACE_ONLY_NOTE, MARK_ONLY_DIRECTOR, faceOnlyOn, faceOnlySince } from "@/lib/hr/face-only";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
@@ -13,7 +13,7 @@ import { notifyLateAfter, type LateEvent } from "@/lib/attendance-late";
 import type { ActionState } from "@/lib/action";
 import type { AttendanceStatus } from "@/generated/prisma";
 
-/** Davomatni faqat otdel kadr (va direktor) yuritadi. */
+/** Davomat sahifasi — otdel kadr va direktor; qo'lda belgilash — faqat direktor (`canMarkAttendance`). */
 // Rol (HR) + direktor bergan "employees" moduli ruxsati (yo'q/ko'rish — yozolmaydi)
 const hr = () => requireAction("employees", "edit", ["HR"]);
 
@@ -65,6 +65,7 @@ const snap = (a: { status: AttendanceStatus; checkIn: string | null; checkOut: s
  */
 export async function saveAttendance(iso: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await hr();
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   const day = validDay(iso);
   if (!day) return { error: "Sana noto'g'ri" };
   // Kelajak kuniga davomat qo'yilmaydi (server vaqti — Asia/Tashkent, `instrumentation.ts`)

@@ -167,7 +167,7 @@ export default async function EmployeeCardPage({ params }: { params: Promise<{ i
             { k: "Kartaga kiritilgan", v: dateTime(e.createdAt) },
             ...(e.tabelNo ? [{ k: "Tabel №", v: e.tabelNo }] : []),
             ...(e.subdivision ? [{ k: "Bo'lim / brigada", v: e.subdivision }] : []),
-            { k: "Ish haqi", v: `${PAY_TYPE_LABEL[e.payType]}${e.tariffRate ? ` · ${money(e.tariffRate)}` : ""}` },
+            { k: "Ish haqi", v: `${PAY_TYPE_LABEL[e.payType]}${e.tariffRate && e.payType !== "TRIP" ? ` · ${money(e.tariffRate)}` : ""}` },
             { k: "Ishga kirgan", v: e.hiredAt ? date(e.hiredAt) : "—" },
             ...(e.firedAt ? [{ k: "Ishdan bo'shagan", v: <span className="text-red-600">{date(e.firedAt)}</span> }] : []),
             ...(e.firedReason ? [{ k: "Bo'shatish sababi", v: e.firedReason }] : []),

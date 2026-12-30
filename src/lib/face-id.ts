@@ -354,7 +354,7 @@ export async function recordScan(s: FaceActor, scope: FaceScope, m: Match, mode:
   if (!e) return fail("NO_MATCH", "Yuz tanilmadi — qayta urining");
   const who = { id: e.id, fullName: e.fullName, position: e.position };
   if (scope === "sex" && !(await productionStaff()).members.some((x) => x.id === e.id)) {
-    return fail("OUT_OF_SCOPE", `${e.fullName} sex tarkibida emas — uning davomatini otdel kadr belgilaydi`, who);
+    return fail("OUT_OF_SCOPE", `${e.fullName} sex tarkibida emas — uning davomatini direktor belgilaydi`, who);
   }
 
   const sim = similarity(m.d);
@@ -411,7 +411,7 @@ export async function recordScan(s: FaceActor, scope: FaceScope, m: Match, mode:
   // Bir daqiqada kelib-ketish: tabelda "08:12–08:12" 24 soat bo'lib hisoblanardi — yozilmaydi
   if (w === 0) return already(`Hozirgina (${open.checkIn}) kelgan`, "Ketishni bir daqiqadan keyin belgilang", open.checkIn);
   if (w !== null && w > MAX_SHIFT_MINUTES) {
-    return fail("SHIFT_TOO_LONG", `${e.fullName}: smena ${MAX_SHIFT_MINUTES / 60} soatdan uzun bo'lib qoldi (${open.checkIn} da kelgan) — ketish vaqtini otdel kadr qo'yadi`, who);
+    return fail("SHIFT_TOO_LONG", `${e.fullName}: smena ${MAX_SHIFT_MINUTES / 60} soatdan uzun bo'lib qoldi (${open.checkIn} da kelgan) — ketish vaqtini direktor qo'yadi`, who);
   }
   const stored = await savePhoto(e.id);
   await db.$transaction(async (tx) => {

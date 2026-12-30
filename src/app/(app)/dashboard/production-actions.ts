@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAction } from "@/lib/auth";
+import { canMarkAttendance, MARK_ONLY_DIRECTOR } from "@/lib/hr/face-only";
 import { audit } from "@/lib/audit";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { today, validDay, validMonth } from "@/lib/davomat";
@@ -97,12 +98,13 @@ const MarkSchema = z.object({
 /** Bitta sex xodimining bugungi davomati. `CHECKOUT` — ketgan vaqtini hozir qilib qo'yadi. */
 export async function markStaff(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const s = await requireAction("production", "report");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   const r = parseForm(MarkSchema, fd);
   if ("error" in r) return { error: r.error };
   const d = r.data;
   const res = d.status === "CHECKOUT"
-    ? await markProductionCheckout(s.userId, d.employeeId)
-    : await markProductionAttendance(s.userId, d.employeeId, { status: d.status, checkIn: d.checkIn, note: d.note });
+    ? await markProductionCheckout(s.userId, d.employeeId, { fixFaceOnly: true })
+    : await markProductionAttendance(s.userId, d.employeeId, { status: d.status, checkIn: d.checkIn, note: d.note, fixFaceOnly: true });
   if ("error" in res) return { error: res.error };
   revalidatePath("/otdel-kadr");
   return done();
@@ -111,6 +113,7 @@ export async function markStaff(_prev: ActionState, fd: FormData): Promise<Actio
 /** Belgilanmagan hamma sex xodimi — "Keldi". */
 export async function markAllStaff(): Promise<ActionState> {
   const s = await requireAction("production", "report");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   // Face ID li xodim o'zi belgilanadi (kiosk) — «Hammasi keldi» ularni qo'lda «Keldi» qilmaydi (mobil brigadir bilan bir xil)
   const r = await markAllPresent(s.userId, undefined, undefined, { skipFaceId: true });
   revalidatePath("/otdel-kadr");

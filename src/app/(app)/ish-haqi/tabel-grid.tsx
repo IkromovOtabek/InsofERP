@@ -17,7 +17,7 @@ import { AssignMemberSelect } from "./assign-member";
  * O'zgarish o'zi saqlanadi (bir oz kutib, bir so'rovda). Kul rang raqam — Face ID / kelish-ketish vaqtidan, qo'lda yozilsa almashadi.
  */
 
-const PAY_LABEL: Record<TabelRow["payType"], string> = { SALARY: "Oklad", DAILY: "Kunbay", HOURLY: "Soatbay", PIECE: "Sdelka" };
+const PAY_LABEL: Record<TabelRow["payType"], string> = { SALARY: "Oklad", DAILY: "Kunbay", HOURLY: "Soatbay", PIECE: "Sdelka", TRIP: "Reys haqi" };
 const CODE_CLS: Record<string, string> = { H: "text-red-600", K: "text-amber-600", T: "text-sky-600", D: "text-slate-400" };
 const SAVE_DELAY = 700;
 
@@ -28,8 +28,10 @@ const k = (id: string, d: number): Key => `${id}:${d}`;
  * `extras` — «Hisob» ga qo'shiladigan brigada varag'i ulushi va haydovchi haqi (Logistika → Hisob varag'i);
  * Oylik varaqlaridagi «Hisob» bilan bir manba (`lib/hr/tabel-earnings.ts`).
  */
-export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: TabelMonth; canEdit: boolean; extras?: Record<string, TabelExtra>; targets?: { key: string; label: string }[] }) {
+export function TabelGrid({ data, canEdit, canMark, extras = {}, targets = [] }: { data: TabelMonth; canEdit: boolean; canMark: boolean; extras?: Record<string, TabelExtra>; targets?: { key: string; label: string }[] }) {
   const editable = canEdit && !data.locked;
+  // Soat kataklari — faqat direktor (`canMarkAttendance`); guruh tarkibi `canEdit` bilan
+  const hoursOk = canMark && !data.locked;
   const init = useCallback(() => {
     const o: Record<Key, string> = {};
     for (const r of data.rows) for (const [d, c] of Object.entries(r.cells)) o[k(r.id, Number(d))] = c.v;
@@ -104,7 +106,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
 
   const cellOk = (r: TabelRow, d: number) => {
     const day = data.days[d - 1];
-    return editable && !!day && !day.future && d >= r.from && d <= r.to;
+    return hoursOk && !!day && !day.future && d >= r.from && d <= r.to;
   };
 
   const setVal = (key: Key, v: string) => {
@@ -198,7 +200,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
         <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; <b>0</b> — Face ID bilan kelgan bo&apos;lsa ham ish kuni hisoblanmaydi; bo&apos;sh — tozalash (davomatdagi soat qaytadi). <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi; ishlasa oddiy kun kabi hisoblanadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
         <span className="ml-auto flex items-center gap-1">
-          {busy ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}
+          {busy ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : hoursOk ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Soatlar: faqat ko'rish — davomatni direktor belgilaydi"}
         </span>
       </div>
       {msg && (
@@ -275,7 +277,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                   </td>
                   <td className="border-r border-b border-slate-200 px-2 text-right whitespace-nowrap text-slate-500">{r.payType === "SALARY" ? r.normDays : ""}</td>
                   <td className="border-r border-b border-slate-200 px-2 text-right whitespace-nowrap text-slate-600">{r.rate ? fmtNum(r.rate) : ""}</td>
-                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right whitespace-nowrap font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={r.alsoOf ? `Hisob asosiy guruhda — ${r.alsoOf}` : t.tip || undefined}>{r.alsoOf ? <span className="text-[11px] font-normal text-slate-400">{r.alsoOf}da</span> : t.sum == null ? <span className="text-[11px] font-normal text-slate-400">sdelka</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
+                  <td className={cn("border-b border-slate-200 bg-amber-50/40 px-2 text-right whitespace-nowrap font-medium text-slate-900", extras[r.id]?.trip && "text-blue-800")} title={r.alsoOf ? `Hisob asosiy guruhda — ${r.alsoOf}` : t.tip || undefined}>{r.alsoOf ? <span className="text-[11px] font-normal text-slate-400">{r.alsoOf}da</span> : t.sum == null ? <span className="text-[11px] font-normal text-slate-400">{r.payType === "TRIP" ? "reys haqi" : "sdelka"}</span> : t.sum ? fmtNum(Math.round(t.sum)) : ""}</td>
                 </tr>
               );
             })}

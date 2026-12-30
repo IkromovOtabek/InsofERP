@@ -12,7 +12,7 @@ import { PAYROLL_KIND_LABEL, PAYROLL_STATUS_BADGE, PAYROLL_STATUS_LABEL } from "
 import { Badge, Callout, Card, CardHeader, Empty, EmptyState, LinkButton, PageHeader, StatCard, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { PlateNo } from "@/components/ui/plate";
 import { Fold } from "@/components/fold";
-import { CalculateForm, PieceRatesForm, SettingsForm } from "./forms";
+import { CalculateForm, DeleteRunButton, PieceRatesForm, SettingsForm } from "./forms";
 import { listDebts } from "@/lib/hr/employee-debt";
 import { listWorkbooks, loadWorkbook } from "@/lib/payroll-sheets";
 import type { SheetData } from "@/lib/sheet-calc";
@@ -40,6 +40,7 @@ import { ManualAdvanceForm, NewAdvanceForm } from "../avans/avans-forms";
 import { AdvanceSheetList } from "../avans/sheet-list";
 import { DRIVERS_TEAM, driverPayMonth, payEarned, syncDriversTeam } from "@/lib/driver-pay";
 import { tabelExtras } from "@/lib/hr/tabel-earnings";
+import { canMarkAttendance } from "@/lib/hr/face-only";
 import { pathAllowed } from "@/lib/nav";
 import { canLogiPay, canLogiWrite } from "@/lib/logistics-finance";
 import type { SourceOpt } from "../logistika/moliya/forms";
@@ -86,7 +87,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           ? <PageHeader title="Xodim qarzlari" info="Kirim-Chiqimda «Hodimlar bilan hisob-kitob» chiqimi «Oylikdan nasiya» bilan yozilsa — qarz shu yerda; har oy yakuni vedomostida ulushi ushlanadi" />
           : <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />}
         {tabItems.length > 1 && <Tabs current={tab} items={tabItems} />}
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} />
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} canMark={canTabel && canMarkAttendance(s)} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} />
           : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} />
           : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} />
           : tab === "varaqlar" ? <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />
@@ -109,7 +110,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <div className="space-y-4" data-wide="">
         <PageHeader title="Ish haqi" info={tab === "tabel" ? TABEL_INFO : tab === "ushlanmalar" ? DEDUCT_INFO : tab === "avans" ? AVANS_INFO : SHEETS_INFO} />
         <Tabs current={tab} items={tabItems} />
-        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
+        {tab === "tabel" ? <TabelTab oy={sp.oy} guruh={sp.guruh} canEdit={canTabel} canMark={canTabel && canMarkAttendance(s)} logistika={pathAllowed("/logistika/tabel", s.role, s.perms)} xlsIn={xlsIn} logiPay={canLogiPay(s)} logiUndo={canLogiPay(s) && canLogiWrite(s)} logiNoCash={canPayNoCash(s)} /> : tab === "ushlanmalar" ? <DeductionsTab oy={sp.oy} canEdit={canDeduct} xlsIn={xlsIn} /> : tab === "avans" ? <AvansTab canEdit={canAdv} canDelete={canDeleteAdvance(s)} canCash={canGiveAdvance(s)} /> : <SheetsTab kitob={sp.kitob} varaq={sp.varaq} oy={sp.oy} canEdit={canSheets} canRate={canPayroll(s, "rate")} xlsIn={xlsIn} />}
       </div>
     );
   }
@@ -143,7 +144,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
               <tbody>
                 {runs.length === 0 && <Empty text="Vedomost hali yo'q — yuqorida oy va turini tanlab hisoblang" />}
                 {runs.map((r) => (
-                  <Tr key={r.id} className={r.status === "CANCELLED" ? "opacity-50" : ""}>
+                  <Tr key={r.id} className={r.status === "CANCELLED" ? "[&>td:not(:last-child)]:opacity-50" : ""}>
                     <Td className="font-medium"><Link href={`/ish-haqi/${r.id}`} className="text-brand-700 hover:underline">{r.docNo}</Link><div className="text-xs font-normal text-slate-500">{dateTime(r.createdAt)}{r.note ? ` · ${r.note}` : ""}</div></Td>
                     <Td>{monthTitle(r.month)}</Td>
                     <Td>{PAYROLL_KIND_LABEL[r.kind]}</Td>
@@ -152,7 +153,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                     <Td right className="font-medium">{money(Number(r.net))}</Td>
                     <Td right>{money(Number(r.paid))}</Td>
                     <Td><Badge color={PAYROLL_STATUS_BADGE[r.status]}>{PAYROLL_STATUS_LABEL[r.status]}</Badge></Td>
-                    <Td>{r.status !== "CANCELLED" && <Link href={`/ish-haqi/${r.id}/chop?tur=naqd`} title="To'lov vedomosti — xodimlar imzosi bilan (chop etish)" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Printer size={13} /> Chop etish</Link>}</Td>
+                    <Td>{r.status === "CANCELLED" && s.role === "DIRECTOR" && <DeleteRunButton id={r.id} docNo={r.docNo} />}{r.status !== "CANCELLED" && <Link href={`/ish-haqi/${r.id}/chop?tur=naqd`} title="To'lov vedomosti — xodimlar imzosi bilan (chop etish)" className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Printer size={13} /> Chop etish</Link>}</Td>
                   </Tr>
                 ))}
               </tbody>
@@ -317,12 +318,13 @@ const TABEL_INFO = (
   <>
     <p><b>Tabel</b> — Excel tabeli kabi: guruh — Otdel kadr → «Komanda va brigadalar» da yaratilgan komanda yoki brigada (hech qayerga biriktirilmaganlar — «Biriktirilmagan»). Katakka kunlik soatni yozing (8, 4, 7,5) yoki H — kelmadi, K — kasal, T — ta&apos;til, D — dam olish. O&apos;zgarish o&apos;zi saqlanadi; ↑↓←→ va Enter bilan yuriladi, Excel&apos;dan blokni nusxa olib Ctrl+V bilan joylash mumkin.</p>
     <p>Oklad: <b>oklad × kun ÷ norma</b>, kunbay: <b>stavka × kun</b>, soatbay: <b>stavka × soat</b>; kun = soat ÷ 8. Bayramda ishlagan kun — <b>2 kunlik</b>, haftalik dam olish kunida ishlagani — oddiy kun kabi. Kul rang raqam — davomatdan (Face ID yoki kelish-ketish vaqti, 1 kun), yashil — bugun ishda, davom etmoqda (kelgan vaqtdan hozirgacha). Ustiga yozilsa qo&apos;lda soat bo&apos;ladi. Brigada guruhida — brigada varag&apos;i (sdelka): qo&apos;lda soat yozilmagan kunga a&apos;zolarning davomat soati o&apos;zi tushadi.</p>
+    <p><b>Soat va belgilarni qo&apos;lda faqat direktor yozadi</b> (Excel importi ham); boshqalar ko&apos;radi.</p>
     <p>«Excel&apos;dan import» — oylik Excel faylidagi barcha tabel varaqlari (Ауп, brigadalar, Поврименшики, Сваршики, БРУ) bir marta yuklanadi; ismlar xodimlarga moslanadi. Oy yakuni vedomosti direktorga yuborilgach tabel yopiladi.</p>
   </>
 );
 
 /** «Tabel»: oy va guruh tanlash, Excel kabi soat jadvali, Excel'dan import. */
-async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUndo, logiNoCash }: { oy?: string; guruh?: string; canEdit: boolean; logistika: boolean; xlsIn: boolean; logiPay: boolean; logiUndo: boolean; logiNoCash: boolean }) {
+async function TabelTab({ oy, guruh, canEdit, canMark, logistika, xlsIn, logiPay, logiUndo, logiNoCash }: { oy?: string; guruh?: string; canEdit: boolean; canMark: boolean; logistika: boolean; xlsIn: boolean; logiPay: boolean; logiUndo: boolean; logiNoCash: boolean }) {
   const cur = monthOf(today());
   const month = oy && /^\d{4}-(0[1-9]|1[0-2])$/.test(oy) && oy <= cur ? oy : cur;
   const data = await tabelMonth(month, guruh);
@@ -341,7 +343,7 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
   const days = monthDays(month);
   // «Biriktirilmagan» qatorlarida guruh tanlovi (Barchasi ko'rinishida ham)
   const targets = canEdit && !data.locked && data.rows.some((r) => r.group === NO_GROUP.key) ? await groupTargets() : [];
-  const employees = canEdit && xlsIn && !data.locked
+  const employees = canMark && xlsIn && !data.locked
     ? await db.employee.findMany({ where: employeesInWindow(dayUtc(days[0]!.iso), dayUtc(days[days.length - 1]!.iso)), orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } })
     : [];
   return (
@@ -358,11 +360,11 @@ async function TabelTab({ oy, guruh, canEdit, logistika, xlsIn, logiPay, logiUnd
           Ular uchun ham tabel shu yerda yuritiladi. Guruhga o&apos;tkazish — ism ostidagi «Guruhga biriktirish…» tanlovidan yoki <Link href="/otdel-kadr?tab=komandalar" className="font-medium text-brand-700 hover:underline">Otdel kadr → Komanda va brigadalar</Link>. Guruhdan chiqarish — guruh qatoridagi ism yonidagi «×».
         </Callout>
       )}
-      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} extras={extras} targets={targets} />}
+      {sheet ? <BrigadeSheetGrid key={`${month}|${data.group}`} data={sheet} canEdit={canEdit} canMark={canMark} /> : <TabelGrid key={`${month}|${data.group}`} data={data} canEdit={canEdit} canMark={canMark} extras={extras} targets={targets} />}
       {sheetTabel.length > 0 && (
         <div className="space-y-1">
           <h3 className="text-sm font-semibold text-slate-900">Tabel — oklad / kunbay a&apos;zolar <span className="font-normal text-slate-500">(Hisob = oklad + varaq ulushi)</span></h3>
-          <TabelGrid key={`${month}|${data.group}|t`} data={{ ...data, rows: sheetTabel }} canEdit={canEdit} extras={extras} />
+          <TabelGrid key={`${month}|${data.group}|t`} data={{ ...data, rows: sheetTabel }} canEdit={canEdit} canMark={canMark} extras={extras} />
         </div>
       )}
       {driverPay && <DriverPayCard pay={driverPay} title={data.title} href={logistika ? `/logistika/tabel?bolim=oylik&oy=${month}` : null}

@@ -158,7 +158,7 @@ export async function tabelMonth(month: string, group?: string): Promise<TabelMo
     const hi = e.hiredAt ? isoDay(e.hiredAt) : first, fi = e.firedAt ? isoDay(e.firedAt) : last;
     const own = groupOf(e);
     return {
-      id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate: Number(e.tariffRate ?? 0), group: own.key,
+      id: e.id, fullName: e.fullName, position: e.position, payType: e.payType, rate: e.payType === "TRIP" ? 0 : Number(e.tariffRate ?? 0), group: own.key,
       ...(g !== "all" && own.key !== g ? { alsoOf: own.label } : {}),
       ...(alsoTeams(e).length ? { alsoIn: alsoTeams(e) } : {}),
       normDays: normDaysOf(plans.get(e.id)!, month),
@@ -619,7 +619,7 @@ async function assignImportTeams(who: Who, people: { employeeId: string; sheets?
  * boshlig'i bo'lsa — boshliq ham. Brigada varag'ida shu oy yozilgan soati o'chadi (aks holda «boshqa brigadadan» bo'lib
  * qolardi). Yopiq oyda — mumkin emas. Davomat (Attendance) o'zgarmaydi, xodim «Biriktirilmagan» ga o'tadi.
  */
-export async function removeFromGroup(who: Who, month: string, employeeId: string, group: string): Promise<{ error?: string; name?: string }> {
+export async function removeFromGroup(who: Who, month: string, employeeId: string, group: string, canHours: boolean): Promise<{ error?: string; name?: string }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { error: "Oy noto'g'ri" };
   const m = /^([tb]):(.+)$/.exec(group);
   if (!m) return { error: "Guruh noto'g'ri" };
@@ -646,6 +646,8 @@ export async function removeFromGroup(who: Who, month: string, employeeId: strin
   if (!brigade) return { error: "Brigada topilmadi" };
   const hours = await db.brigadeHours.count({ where: { brigadeId: id, employeeId: emp.id, date: { gte: from, lte: to } } });
   if (emp.brigadeId !== id && !emp.extraBrigades.some((b) => b.id === id) && brigade.leaderId !== emp.id && !hours) return { error: `${emp.fullName} «${brigade.name}» brigadasida emas` };
+  // Chiqarish shu oydagi soatlarni ham o'chiradi — soat faqat direktorniki (`canMarkAttendance`)
+  if (hours && !canHours) return { error: `${emp.fullName}: «${brigade.name}» varag'ida ${hours} kunlik soati bor — soatni faqat direktor o'chiradi, brigadadan ham direktor chiqarsin` };
   await db.$transaction(async (tx) => {
     const left = await leaveBrigade(tx, emp.id, id);
     if (brigade.leaderId === emp.id) await tx.brigade.update({ where: { id }, data: { leaderId: null } });

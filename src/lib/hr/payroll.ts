@@ -208,7 +208,9 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
   const out: CalcLine[] = [];
   for (const e of emps) {
     const plan = plans.get(e.id)!;
-    const rate = num(e.tariffRate);
+    // Faqat reys haqi: oylik yo'q (kartadagi stavka hisobga olinmaydi), davomat jarima/bonusi ham yo'q
+    const tripOnly = e.payType === "TRIP";
+    const rate = tripOnly ? 0 : num(e.tariffRate);
     const warnings: string[] = [];
     const lo = e.hiredAt && isoDay(e.hiredAt) > from ? isoDay(e.hiredAt) : from;
     const hi = e.firedAt && isoDay(e.firedAt) < to ? isoDay(e.firedAt) : to;
@@ -252,7 +254,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
       else if (a.status === "DAYOFF") dayoff++;
     }
     const tp = tripPay.get(e.id);
-    if (rate <= 0 && e.payType !== "PIECE" && !tp?.trips) warnings.push("Tarif stavka kiritilmagan — kartada «Tarif stavka» ni to'ldiring");
+    if (rate <= 0 && e.payType !== "PIECE" && !tripOnly && !tp?.trips) warnings.push("Tarif stavka kiritilmagan — kartada «Tarif stavka» ni to'ldiring");
 
     // Asosiy
     let base = 0, units = 0;
@@ -260,6 +262,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     if (e.payType === "SALARY") base = normMonth > 0 ? (rate * (dayUnits + holUnits)) / normMonth : 0;
     else if (e.payType === "DAILY") base = rate * (dayUnits + holUnits);
     else if (e.payType === "HOURLY") base = (rate * (minutes + extraMinutes)) / 60;
+    else if (tripOnly) base = 0;
     else if (e.brigadeId && sheet.brigades.has(e.brigadeId)) {
       // Brigada varag'idan (pastda qo'shiladi)
       if (!sheet.byEmp.get(e.id)?.length) warnings.push("Sdelka: brigada varag'ida shu davrda soati yo'q");
@@ -302,7 +305,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
       sickPay = (sick * dailyAvg * sickPct) / 100;
       // Avtomatik qoidalar — hamma uchun bir xil
       for (const r of rules) {
-        if (!ruleFits(r, e.position)) continue;
+        if (tripOnly || !ruleFits(r, e.position)) continue;
         const amt = num(r.amount);
         let total = 0, n = 0;
         let detail = "";
@@ -619,7 +622,9 @@ const KIND_CODE: Record<PayrollKind, string> = { ADVANCE: "A", FINAL: "Y", EXTRA
 async function nextRunNo(tx: Prisma.TransactionClient, month: string, kind: PayrollKind) {
   const head = `IH-${month}-${KIND_CODE[kind]}`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"docno:" + head}))`;
-  const n = await tx.payrollRun.count({ where: { docNo: { startsWith: head } } });
+  // Eng katta raqamdan keyingisi (soni emas): bekor qilingan vedomost o'chirilgach (`deleteRun`) raqam takrorlanmasin
+  const docs = await tx.payrollRun.findMany({ where: { docNo: { startsWith: head } }, select: { docNo: true } });
+  const n = Math.max(0, ...docs.map((d) => (d.docNo === head ? 1 : Number(d.docNo.slice(head.length).replace(/^-/, "")) || 0)));
   return kind === "EXTRA" ? `${head}${n + 1}` : n ? `${head}-${n + 1}` : head;
 }
 
@@ -869,6 +874,28 @@ export async function cancelRun(id: string, reason: string, user: PayrollWho) {
     await transition(id, ["DRAFT", "SUBMITTED", "APPROVED"], { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason.trim(), cancelledById: user.userId }, user.userId, "cancel");
     return { ok: true as const, note: "Vedomost bekor qilindi" };
   });
+}
+
+/**
+ * Bekor qilingan vedomostni ro'yxatdan butunlay o'chirish — faqat direktor. Pul yozuvi bor qator bo'lsa rad etiladi.
+ * Vedomostning o'zi va qatorlari AuditLog'da qoladi (kim, qachon, nima o'chgani).
+ */
+export async function deleteRun(id: string, user: PayrollWho) {
+  if (user.role !== "DIRECTOR") return { error: "Vedomostni faqat direktor o'chiradi" };
+  return wrap(async () => db.$transaction(async (tx) => {
+    const run = await tx.payrollRun.findUnique({ where: { id }, include: { lines: { select: { employeeId: true, gross: true, net: true, paid: true, employee: { select: { fullName: true } } } } } });
+    if (!run) throw new PayrollError("Vedomost topilmadi — allaqachon o'chirilgan");
+    if (run.status !== "CANCELLED") throw new PayrollError("Faqat bekor qilingan vedomost o'chiriladi — avval «Bekor qilish»");
+    if (num(run.paid) > 0 || run.lines.some((l) => num(l.paid) > 0)) throw new PayrollError("Bu vedomostda to'lov yozuvi bor — o'chirib bo'lmaydi");
+    await tx.hrRequest.updateMany({ where: { payrollRunId: id }, data: { payrollRunId: null } });
+    const n = await tx.payrollRun.deleteMany({ where: { id, status: "CANCELLED" } });
+    if (n.count === 0) throw new PayrollError(STALE);
+    await audit(tx, user.userId, "DELETE", "PayrollRun", id, {
+      docNo: run.docNo, month: run.month, kind: run.kind, gross: run.gross, net: run.net, cancelReason: run.cancelReason, cancelledAt: run.cancelledAt, cancelledById: run.cancelledById,
+      qatorlar: run.lines.map((l) => ({ xodim: l.employee.fullName, employeeId: l.employeeId, gross: num(l.gross), net: num(l.net) })),
+    });
+    return { ok: true as const, note: `${run.docNo} o'chirildi` };
+  }));
 }
 
 /**

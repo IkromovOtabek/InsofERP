@@ -16,6 +16,13 @@ export const FACE_ONLY_NOTE = "davomati faqat Face ID orqali — qo'lda faqat di
 /** «Faqat Face ID» xodimining davomatini qo'lda tuzatish — faqat direktor. */
 export const canFixFaceOnly = (who: { role: Role }) => who.role === "DIRECTOR";
 
+/**
+ * Davomatni qo'lda belgilash (keldi / ketdi / kelmadi, tabel soati, Excel importi) — faqat direktor (Otabek 2026-12-30).
+ * Yuz bilan o'tish (kiosk, xodimning telefoni, rahbar skaneri) va tasdiqlangan ta'til/kasallik arizasi bunga kirmaydi.
+ */
+export const canMarkAttendance = (who: { role: Role }) => who.role === "DIRECTOR";
+export const MARK_ONLY_DIRECTOR = "Davomatni qo'lda faqat direktor belgilaydi — xodim Face ID orqali o'tadi";
+
 type Tx = Prisma.TransactionClient | typeof db;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 

@@ -4,17 +4,19 @@ import { assertExcelImport } from "@/lib/page-guard";
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth";
 import { applyTabelImport, assignToGroup, previewTabelImport, removeFromGroup, saveTabel, type ImportPreview, type TabelItem } from "@/lib/hr/tabel";
-import { canFixFaceOnly } from "@/lib/hr/face-only";
+import { canFixFaceOnly, canMarkAttendance, MARK_ONLY_DIRECTOR } from "@/lib/hr/face-only";
 import { SHEETS_MAX_BYTES, SheetImportError } from "@/lib/payroll-sheets";
 import { saveBrigadeHours, saveBrigadeMonth, saveBrigadeOutput } from "@/lib/hr/brigade-sheet";
 
-/* Tabel (Ish haqi → Tabel) — qoidalar `lib/hr/tabel.ts` da. Ruxsat: payroll.tabel (Sekretar). */
+/* Tabel (Ish haqi → Tabel) — qoidalar `lib/hr/tabel.ts` da. Ruxsat: payroll.tabel (Sekretar);
+   soat va Excel importi — faqat direktor (`canMarkAttendance`), mahsulot soni/narxi va guruh tarkibi — Sekretar ham. */
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Jadvaldan kataklarni saqlash (sahifa yangilanmaydi — jadval o'zi ko'rsatib turadi). */
 export async function saveTabelAction(month: string, items: TabelItem[]): Promise<{ error?: string; saved?: number; skipped?: string[] }> {
   const s = await requireAction("payroll", "tabel");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   if (!MONTH_RE.test(month) || !Array.isArray(items)) return { error: "So'rov noto'g'ri" };
   const clean = items.filter((x) => x && typeof x.employeeId === "string" && Number.isInteger(x.day) && typeof x.value === "string");
   const r = await saveTabel(s, month, clean, { fixFaceOnly: canFixFaceOnly(s) });
@@ -27,7 +29,7 @@ export async function saveTabelAction(month: string, items: TabelItem[]): Promis
 export async function removeFromGroupAction(month: string, employeeId: string, group: string): Promise<{ error?: string; name?: string }> {
   const s = await requireAction("payroll", "tabel");
   if (!MONTH_RE.test(month) || typeof employeeId !== "string" || typeof group !== "string") return { error: "So'rov noto'g'ri" };
-  const r = await removeFromGroup(s, month, employeeId, group);
+  const r = await removeFromGroup(s, month, employeeId, group, canMarkAttendance(s));
   if (r.error) return { error: r.error };
   revalidatePath("/ish-haqi");
   revalidatePath("/otdel-kadr");
@@ -51,7 +53,9 @@ export type PreviewState = { error?: string; preview?: ImportPreview; fileName?:
 
 /** Excel'dan import — 1-qadam: fayldagi tabel varaqlari va ismlarning ERP xodimlariga mosligi (hali hech narsa yozilmaydi). */
 export async function previewTabelImportAction(_prev: PreviewState, fd: FormData): Promise<PreviewState> {
-  assertExcelImport(await requireAction("payroll", "tabel"), "payroll", "ishhaqi");
+  const s = await requireAction("payroll", "tabel");
+  assertExcelImport(s, "payroll", "ishhaqi");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   const month = String(fd.get("month") ?? "");
   const file = fd.get("file");
   if (!MONTH_RE.test(month)) return { error: "Oyni tanlang" };
@@ -78,6 +82,7 @@ const hoursArr = (a: unknown) => (Array.isArray(a) ? a.slice(0, 31).map((h) => (
  */
 export async function applyTabelImportAction(month: string, people: ImportPersonIn[], brigades: ImportBrigadeIn[] = [], teams: ImportTeamIn[] = []): Promise<{ error?: string; saved?: number; skipped?: string[]; assigned?: number }> {
   const s = await requireAction("payroll", "tabel");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   assertExcelImport(s, "payroll", "ishhaqi"); // Excel orqali qo'shish — oyna ruxsati
   if (!MONTH_RE.test(month) || !Array.isArray(people) || !Array.isArray(brigades) || !Array.isArray(teams)) return { error: "So'rov noto'g'ri" };
   const clean = people.filter((p) => p && typeof p.employeeId === "string" && p.employeeId && Array.isArray(p.hours))
@@ -115,6 +120,7 @@ export async function applyTabelImportAction(month: string, people: ImportPerson
 /** Brigada a'zolari soati (`BrigadeHours`). */
 export async function saveBrigadeHoursAction(month: string, brigadeId: string, items: { employeeId: string; day: number; value: string }[]): Promise<{ error?: string; saved?: number; skipped?: string[] }> {
   const s = await requireAction("payroll", "tabel");
+  if (!canMarkAttendance(s)) return { error: MARK_ONLY_DIRECTOR };
   if (!MONTH_RE.test(month) || typeof brigadeId !== "string" || !Array.isArray(items)) return { error: "So'rov noto'g'ri" };
   const r = await saveBrigadeHours(s, month, brigadeId, items.filter((x) => x && typeof x.employeeId === "string" && Number.isInteger(x.day) && typeof x.value === "string"));
   if ("error" in r && r.error) return { error: r.error };

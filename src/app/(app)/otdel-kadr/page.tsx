@@ -25,6 +25,7 @@ import { DavomatOy, type OyRow } from "./davomat-oy";
 import { DismissButton, PurgeButton, RestoreButton } from "../employees/dismiss-form";
 import { distanceText } from "@/lib/attendance-zone";
 import { faceScope } from "@/lib/face-id";
+import { canMarkAttendance } from "@/lib/hr/face-only";
 import { employeesInWindow } from "@/lib/attendance-report";
 import { plansFor } from "@/lib/hr/shifts";
 import { getLateFine } from "@/lib/hr/late-fine";
@@ -400,7 +401,7 @@ export default async function OtdelKadrPage({ searchParams }: {
 
       {davomat && (oyParam
         ? <DavomatOy ym={oyIso} rows={oyRows} fine={await getLateFine()} />
-        : <DavomatKun key={kunIso} iso={kunIso} rows={kunRows} />)}
+        : <DavomatKun key={kunIso} iso={kunIso} rows={kunRows} canEdit={canMarkAttendance(s)} />)}
 
       {tab === "ish-vaqti" && <IshVaqti rows={ishVaqtiRows} std={{ start: DEFAULT_SHIFT.checkIn, end: DEFAULT_SHIFT.checkOut }} />}
 

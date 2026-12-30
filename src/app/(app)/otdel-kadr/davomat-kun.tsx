@@ -44,9 +44,10 @@ const dayHref = (iso: string) => `/otdel-kadr?tab=davomat&kun=${iso}`;
 
 /**
  * Kunlik davomat: bitta forma — har xodimga belgi, kelgan/ketgan vaqt va izoh.
+ * `canEdit` — faqat direktor (`canMarkAttendance`); boshqalar ko'radi.
  * Soat vaqtlardan o'zi hisoblanadi, tungi smena (20:00 → 06:00) ham to'g'ri chiqadi.
  */
-export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
+export function DavomatKun({ iso, rows, canEdit }: { iso: string; rows: KunRow[]; canEdit: boolean }) {
   const router = useRouter();
   const [vals, setVals] = useState<Record<string, Val>>(() => initVals(rows));
   // Saqlangandan keyin sahifa yangilanadi (router.refresh) — jadval bazadagi joriy holatga qaytadi:
@@ -199,7 +200,7 @@ export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
                   </Td>
                   <Td>
                     <Select
-                      name={`st:${r.id}`} aria-label={`${r.fullName}: davomat belgisi`} value={v.status} className="h-9 text-sm"
+                      name={`st:${r.id}`} aria-label={`${r.fullName}: davomat belgisi`} value={v.status} disabled={!canEdit} className="h-9 text-sm"
                       onChange={(e) => set(r.id, {
                         status: e.target.value,
                         // "Keldi" tanlansa vaqt bo'sh qolmasin; boshqa belgida soat yozilmaydi
@@ -211,11 +212,11 @@ export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
                     </Select>
                   </Td>
                   <Td>
-                    <Input type="time" name={`in:${r.id}`} aria-label={`${r.fullName}: kelgan vaqti`} value={v.checkIn} disabled={v.status !== "PRESENT"}
+                    <Input type="time" name={`in:${r.id}`} aria-label={`${r.fullName}: kelgan vaqti`} value={v.checkIn} disabled={!canEdit || v.status !== "PRESENT"}
                       onChange={(e) => set(r.id, { checkIn: e.target.value })} className="h-9 px-2 text-sm" />
                   </Td>
                   <Td>
-                    <Input type="time" name={`out:${r.id}`} aria-label={`${r.fullName}: ketgan vaqti`} value={v.checkOut} disabled={v.status !== "PRESENT"}
+                    <Input type="time" name={`out:${r.id}`} aria-label={`${r.fullName}: ketgan vaqti`} value={v.checkOut} disabled={!canEdit || v.status !== "PRESENT"}
                       onChange={(e) => set(r.id, { checkOut: e.target.value })} className="h-9 px-2 text-sm" />
                   </Td>
                   <Td right className="text-sm">
@@ -230,7 +231,7 @@ export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
                       : <span className="text-slate-300">—</span>}
                   </Td>
                   <Td>
-                    <Input name={`nt:${r.id}`} aria-label={`${r.fullName}: izoh`} value={v.note} onChange={(e) => set(r.id, { note: e.target.value })}
+                    <Input name={`nt:${r.id}`} aria-label={`${r.fullName}: izoh`} value={v.note} disabled={!canEdit} onChange={(e) => set(r.id, { note: e.target.value })}
                       placeholder={v.status && v.status !== "PRESENT" ? "sababi" : "izoh"} className="h-9 text-sm" />
                   </Td>
                 </Tr>
@@ -239,8 +240,9 @@ export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
           </tbody>
         </Table>
 
-        {/* ── Saqlash paneli ── */}
-        <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-(--radius-card) border border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-(--shadow-card) backdrop-blur">
+        {/* ── Saqlash paneli (faqat direktor) ── */}
+        {!canEdit && <p className="mt-3 text-xs text-slate-500">Faqat ko&apos;rish — davomatni qo&apos;lda faqat direktor belgilaydi, xodim Face ID orqali o&apos;tadi.</p>}
+        {canEdit && <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-(--radius-card) border border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-(--shadow-card) backdrop-blur">
           <Button type="button" variant="secondary" size="sm" onClick={fillPresent} disabled={rows.length === 0}>
             <UserCheck size={15} /> Belgilanmaganlar — «Keldi»
           </Button>
@@ -257,7 +259,7 @@ export function DavomatKun({ iso, rows }: { iso: string; rows: KunRow[] }) {
             {state?.ok && state.note && <span className="text-xs text-emerald-700">{state.note}</span>}
             <Button type="submit" disabled={pending || changedCount === 0}>{pending ? "Saqlanmoqda…" : changedCount ? `Saqlash (${changedCount})` : "Saqlash"}</Button>
           </div>
-        </div>
+        </div>}
         <FormError error={state?.error} />
       </form>
     </div>

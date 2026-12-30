@@ -4652,6 +4652,7 @@ enum PayType {
   DAILY // kunbay: kunlik stavka × kelgan kun
   HOURLY // soatbay: soatlik stavka × ishlagan soat
   PIECE // sdelka: brigada mahsuloti × sdelka narxi, a'zolarga soat bo'yicha
+  TRIP // faqat reys haqi (haydovchi): vedomostda asosiy oylik 0, puli logistika hisobidan
 }
 
 /// Smena shabloni — grafikda katakka qo'yiladigan smena ("Kunduzgi 08:00–17:00", "Tungi 20:00–08:00").

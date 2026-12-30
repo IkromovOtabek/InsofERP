@@ -115,6 +115,8 @@ type Mark = {
   faceConfidence?: number;
   /** true — yozishdan oldin (qulf ostida) bugun allaqachon "Keldi" bo'lsa, yozilmaydi (`already` qaytadi). */
   onlyIfNotPresent?: boolean;
+  /** Direktor «faqat Face ID» xodimini ham qo'lda tuzatadi (`canMarkAttendance`). */
+  fixFaceOnly?: boolean;
 };
 
 /**
@@ -127,7 +129,7 @@ export async function markProductionAttendance(userId: string, employeeId: strin
   const e = staff.members.find((x) => x.id === employeeId);
   if (!e) return { error: "Xodim sex tarkibida emas — direktor avval brigadaga taqsimlashi kerak" };
   // AUP («faqat Face ID» komandasi): faqat yuz kadri bilan (mobil `att.face`), qo'lda belgi / ketdi yo'q
-  if (!m.facePhoto && faceOnlyOn(await faceOnlySince([employeeId]), employeeId, iso)) return { error: `${e.fullName}: ${FACE_ONLY_NOTE}` };
+  if (!m.facePhoto && !m.fixFaceOnly && faceOnlyOn(await faceOnlySince([employeeId]), employeeId, iso)) return { error: `${e.fullName}: ${FACE_ONLY_NOTE}` };
   const present = m.status === "PRESENT";
   const checkIn = present ? (m.checkIn?.trim() || e.checkIn || nowHHMM()) : null;
   const checkOut = present ? (m.checkOut === undefined ? e.checkOut : m.checkOut?.trim() || null) : null;
@@ -169,7 +171,7 @@ export async function markAttendanceByFace(
 ): Promise<{ error: string; code?: string; status?: number } | { ok: true; text: string; confidence: number }> {
   const { removeEmployeeFile } = await import("@/lib/uploads");
   const { FACE_ENROLL_WHERE, faceVerifyAvailable, saveFacePhoto, verifyFaceRequest } = await import("@/lib/face-verify");
-  if (!(await faceVerifyAvailable(employeeId))) return { error: `Xodimning yuzi Face ID'da ro'yxatga olinmagan — otdel kadr ${FACE_ENROLL_WHERE} bo'limida ro'yxatga olsin yoki davomatni sex boshlig'i qo'lda belgilaydi` };
+  if (!(await faceVerifyAvailable(employeeId))) return { error: `Xodimning yuzi Face ID'da ro'yxatga olinmagan — otdel kadr ${FACE_ENROLL_WHERE} bo'limida ro'yxatga olsin yoki davomatni direktor qo'lda belgilaydi` };
   const staff = await productionStaff(iso);
   const e = staff.members.find((x) => x.id === employeeId);
   if (!e) return { error: "Xodim sex tarkibida emas — direktor avval brigadaga taqsimlashi kerak" };
@@ -196,12 +198,12 @@ export async function markAttendanceByFace(
 }
 
 /** Ketgan vaqtini qo'yish (faqat kelgan xodimga). */
-export async function markProductionCheckout(userId: string, employeeId: string, at = nowHHMM(), iso = today()) {
+export async function markProductionCheckout(userId: string, employeeId: string, opts: { fixFaceOnly?: boolean } = {}, at = nowHHMM(), iso = today()) {
   const staff = await productionStaff(iso);
   const e = staff.members.find((x) => x.id === employeeId);
   if (!e) return { error: "Xodim sex tarkibida emas" } as const;
   if (e.status !== "PRESENT") return { error: "Avval \"Keldi\" deb belgilang" } as const;
-  return markProductionAttendance(userId, employeeId, { status: "PRESENT", checkIn: e.checkIn, checkOut: at }, iso);
+  return markProductionAttendance(userId, employeeId, { status: "PRESENT", checkIn: e.checkIn, checkOut: at, fixFaceOnly: opts.fixFaceOnly }, iso);
 }
 
 /**

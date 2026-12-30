@@ -8,7 +8,7 @@ import { getSession, requireAction } from "@/lib/auth";
 import { notSignedIn } from "@/lib/access-denied";
 import { audit } from "@/lib/audit";
 import { parseForm, type ActionState } from "@/lib/action";
-import { approveRun, calculateRun, cancelRun, editNoCashPaid, payRun, recalculateRun, refuseLines, returnRun, submitRun, unpayRun, unrefuseLine } from "@/lib/hr/payroll";
+import { approveRun, calculateRun, cancelRun, deleteRun, editNoCashPaid, payRun, recalculateRun, refuseLines, returnRun, submitRun, unpayRun, unrefuseLine } from "@/lib/hr/payroll";
 import type { PayrollKind } from "@/generated/prisma";
 
 /* Ish haqi vedomostlari — qoidalar `lib/hr/payroll.ts` da (veb va mobil bir xil). */
@@ -60,6 +60,12 @@ export async function returnAction(id: string, _prev: ActionState, fd: FormData)
 export async function cancelAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const r = await cancelRun(id, String(fd.get("reason") ?? ""), await who());
   refresh(id);
+  return asState(r);
+}
+/** Bekor qilingan vedomostni butunlay o'chirish (faqat direktor). */
+export async function deleteRunAction(id: string): Promise<ActionState> {
+  const r = await deleteRun(id, await who());
+  refresh();
   return asState(r);
 }
 export async function payAction(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {

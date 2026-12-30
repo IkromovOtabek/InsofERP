@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Calculator, Check, CheckCheck, RefreshCw, Undo2, Wallet, XCircle } from "lucide-react";
-import { approveAction, calculateAction, cancelAction, payAction, recalcAction, refuseLinesAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
+import { Ban, Calculator, Check, CheckCheck, RefreshCw, Trash2, Undo2, Wallet, XCircle } from "lucide-react";
+import { approveAction, calculateAction, cancelAction, deleteRunAction, payAction, recalcAction, refuseLinesAction, returnAction, saveSettingsAction, savePieceRatesAction, submitAction, unpayAction } from "./actions";
 import { ConfirmButton } from "../payments/confirm-button";
 import { Button, Card, CardHeader, Checkbox, Field, FormError, FormSuccess, Input, Select } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -46,7 +46,13 @@ function SimpleAction({ run, label, icon: Icon, variant = "primary", confirm }: 
   );
 }
 
-export function RunActions({ id, status, kind, canCalc, canApprove, net, paid = 0 }: { id: string; status: string; kind: string; canCalc: boolean; canApprove: boolean; net: number; paid?: number }) {
+/** Bekor qilingan vedomost — ro'yxatdan butunlay o'chirish (faqat direktor, `deleteRun`). */
+export function DeleteRunButton({ id, docNo, goTo }: { id: string; docNo: string; goTo?: string }) {
+  return <ConfirmButton action={() => deleteRunAction(id)} label="O'chirish" icon={<Trash2 size={13} />} question={`${docNo} butunlay o'chirilsinmi?`} okText="O'chirildi" goTo={goTo}
+    className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline" />;
+}
+
+export function RunActions({ id, docNo, status, kind, canCalc, canApprove, net, paid = 0 }: { id: string; docNo: string; status: string; kind: string; canCalc: boolean; canApprove: boolean; net: number; paid?: number }) {
   return (
     <div className="flex flex-wrap items-start gap-2">
       {status === "DRAFT" && canCalc && kind !== "EXTRA" && <SimpleAction run={() => recalcAction(id)} label="Qayta hisoblash" icon={RefreshCw} variant="secondary" />}
@@ -54,6 +60,7 @@ export function RunActions({ id, status, kind, canCalc, canApprove, net, paid = 
       {status === "SUBMITTED" && (canApprove || canCalc) && <SimpleAction run={() => approveAction(id)} label="Tasdiqlash" icon={Check} variant="success" confirm={`Vedomostni tasdiqlaysizmi? Kassa ${money(net)} to'laydi`} />}
       {(status === "SUBMITTED" || (status === "APPROVED" && !paid)) && (canApprove || canCalc) && <NoteAction action={returnAction.bind(null, id)} field="note" label="Qoralamaga qaytarish" placeholder="Nimani tuzatish kerak" icon={Undo2} />}
       {["DRAFT", "SUBMITTED", "APPROVED"].includes(status) && canApprove && <NoteAction action={cancelAction.bind(null, id)} field="reason" label="Bekor qilish" placeholder="Bekor qilish sababi" icon={XCircle} danger />}
+      {status === "CANCELLED" && canApprove && <DeleteRunButton id={id} docNo={docNo} goTo="/ish-haqi" />}
     </div>
   );
 }

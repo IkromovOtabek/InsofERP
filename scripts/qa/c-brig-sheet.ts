@@ -56,31 +56,17 @@ async function main() {
     const acts: Act[] = r.json?.actions ?? [];
     const hoursAct = acts.find((a) => a.id === "bsheet.hours");
     const outAct = acts.find((a) => a.id === "bsheet.output");
-    check("kun kartasi 200, «Soatlarni yozish» va «Mahsulot sonini yozish» bor", r.status === 200 && !!hoursAct && !!outAct, { status: r.status, acts: acts.map((a) => a.id) });
-    check("soat formasida QA a'zo", !!hoursAct?.form?.some((f) => f.name === `h_${member.id}`));
+    check("kun kartasi 200: «Mahsulot sonini yozish» bor, «Soatlarni yozish» yo'q (soat — faqat direktor, vebda)", r.status === 200 && !hoursAct && !!outAct, { status: r.status, acts: acts.map((a) => a.id) });
     check("mahsulot formasida oy qatori", !!outAct?.form?.some((f) => f.name === lineKey(LINE)));
 
     r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${member.id}`]: "7,5" } } });
-    let h = await db.brigadeHours.findUnique({ where: { brigadeId_employeeId_date: { brigadeId: own.id, employeeId: member.id, date: dayUtc(today) } } });
-    check("soat yozildi (7,5)", r.status === 200 && Number(h?.hours) === 7.5, { status: r.status, msg: r.json?.message, h: h?.hours });
-    const aud = await db.auditLog.findFirst({ where: { entity: "BrigadeSheet", entityId: `${own.id}:${month}`, userId: brUser.id }, orderBy: { createdAt: "desc" } });
-    check("AuditLog yozildi (brigadir nomidan)", !!aud);
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${member.id}`]: "7.5" } } });
-    check("o'zgarmagan qiymat — «O'zgarish yo'q»", r.status === 200 && /O'zgarish yo'q/.test(r.json?.message ?? ""), r.json?.message);
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${member.id}`]: "0" } } });
-    h = await db.brigadeHours.findUnique({ where: { brigadeId_employeeId_date: { brigadeId: own.id, employeeId: member.id, date: dayUtc(today) } } });
-    check("«0» — ishlamadi (0 soat saqlanadi)", r.status === 200 && h != null && Number(h.hours) === 0, { status: r.status, h: h?.hours });
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${member.id}`]: "" } } });
-    h = await db.brigadeHours.findUnique({ where: { brigadeId_employeeId_date: { brigadeId: own.id, employeeId: member.id, date: dayUtc(today) } } });
-    check("bo'sh — tozalandi", r.status === 200 && h == null, { status: r.status });
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${member.id}`]: "abc" } } });
-    check("noto'g'ri soat → 400", r.status === 400, r.status);
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: ownId, payload: { [`h_${brEmp}x`]: "8" } } });
-    check("varaqda yo'q xodim → 400", r.status === 400, r.status);
+    check("brigadir soat yoza olmaydi → 403", r.status === 403 && (await db.brigadeHours.count({ where: { brigadeId: own.id, employeeId: member.id } })) === 0, { status: r.status, msg: r.json?.message });
 
     r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: ownId, payload: { [lineKey(LINE)]: "12" } } });
     let o = await db.brigadeOutput.findUnique({ where: { brigadeId_date_line: { brigadeId: own.id, date: dayUtc(today), line: LINE } } });
     check("mahsulot soni yozildi (12)", r.status === 200 && Number(o?.qty) === 12, { status: r.status, msg: r.json?.message });
+    const aud = await db.auditLog.findFirst({ where: { entity: "BrigadeSheet", entityId: `${own.id}:${month}`, userId: brUser.id }, orderBy: { createdAt: "desc" } });
+    check("AuditLog yozildi (brigadir nomidan)", !!aud);
     r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: ownId, payload: { [lineKey("Yo'q qator")]: "3" } } });
     check("noma'lum qator → 400", r.status === 400, r.status);
     r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: ownId, payload: { [lineKey(LINE)]: "" } } });
@@ -88,12 +74,12 @@ async function main() {
     check("mahsulot soni tozalandi", r.status === 200 && o == null, r.status);
 
     section("Brigada varag'i — ruxsatlar");
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: `${own.id}.${tomorrow}`, payload: { [`h_${member.id}`]: "8" } } });
+    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: `${own.id}.${tomorrow}`, payload: { [lineKey(LINE)]: "8" } } });
     check("kelajak kuni → 400", r.status === 400, r.status);
     r = await api("GET", `/api/mobile/detail?key=brig-sheet&id=${encodeURIComponent(`${own.id}.${tomorrow}`)}`, { token: brg });
     check("kelajak kuni kartasi → 404", r.status === 404, r.status);
     if (foreign) {
-      r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: `${foreign.id}.${today}`, payload: { [`h_${member.id}`]: "8" } } });
+      r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: `${foreign.id}.${today}`, payload: { [lineKey(LINE)]: "8" } } });
       check("begona brigada → 403", r.status === 403, `${r.status} ${r.json?.message}`);
       r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: `${foreign.id}.${today}`, payload: { [lineKey(LINE)]: "1" } } });
       check("begona brigada mahsuloti → 403", r.status === 403, r.status);
@@ -130,7 +116,7 @@ async function main() {
       },
     });
     created.run = run.id;
-    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.hours", id: `${own.id}.${LOCK_MONTH}-15`, payload: { [`h_${member.id}`]: "8" } } });
+    r = await api("POST", "/api/mobile/action", { token: brg, body: { action: "bsheet.output", id: `${own.id}.${LOCK_MONTH}-15`, payload: { [lineKey(LINE)]: "8" } } });
     check("yopiq oy (vedomost tasdiqlangan) → 400 «tabel yopiq»", r.status === 400 && /yopiq/.test(r.json?.message ?? ""), `${r.status} ${r.json?.message}`);
     r = await api("GET", `/api/mobile/detail?key=brig-sheet&id=${encodeURIComponent(`${own.id}.${LOCK_MONTH}-15`)}`, { token: brg });
     check("yopiq oy kartasi — tugmasiz, «Yopiq»", r.status === 200 && !(r.json?.actions ?? []).length && r.json?.status === "Yopiq", { status: r.status, st: r.json?.status });

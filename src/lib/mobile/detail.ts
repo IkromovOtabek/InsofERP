@@ -346,7 +346,7 @@ export const ACTION_ROLES: Record<string, Role[]> = {
   "shift.close": [],
   "shift.defect": ["BRIGADIER"],
   // Brigada varag'i (Ish haqi → Tabel): kunlik soat va mahsulot soni — faqat brigadir, faqat o'z brigadasi (`./brig-sheet.ts`)
-  "bsheet.hours": ["BRIGADIER"],
+  "bsheet.hours": [], // soat — faqat direktor, vebda (`canMarkAttendance`)
   "bsheet.output": ["BRIGADIER"],
   "issue.equipment": ["BRIGADIER"],
   "issue.material": ["BRIGADIER"],
@@ -426,19 +426,17 @@ export const ACTION_ROLES: Record<string, Role[]> = {
   "lead.note": ["SALES"],
   // Yetkazuvchini yopish/ochish — veb `/suppliers`
   "supplier.toggle": ["WAREHOUSE", "PROCUREMENT", "ACCOUNTING"],
-  // Sex (mobil ishlab chiqarish bosh ekrani): davomatni sex boshlig'i belgilaydi (`lib/production-staff.ts`),
-  // kunlik hisobotni u qayd etadi; xodimni brigadaga direktor taqsimlaydi (Ruxsatlarda «production → staff» bilan boshqaga ham)
-  // Brigadir smena boshida faqat O'Z brigadasi a'zolarini belgilaydi (`assertOwnMember`).
-  // Yuz tekshiruvi yoqiq bo'lsa brigadir "Keldi" ni faqat `att.face` bilan qo'yadi: att.present/att.all va
-  // att.status orqali PRESENT rad etiladi, vaqtni esa faqat sex boshlig'i tuzatadi (`lib/mobile/actions.ts`)
-  "att.present": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
+  // Davomatni qo'lda faqat direktor belgilaydi (`canMarkAttendance`, 2026-12-30); rahbar va brigadirda faqat yuz skaneri (`att.face`,
+  // brigadir — o'z brigadasi, `assertOwnMember`). Kunlik hisobotni sex boshlig'i qayd etadi; xodimni brigadaga direktor
+  // taqsimlaydi (Ruxsatlarda «production → staff» bilan boshqaga ham)
+  "att.present": ["DIRECTOR"],
   // "Keldi" yuz bilan: kamera kadri Face ID namunasi (yo'q bo'lsa profil surati) bilan solishtiriladi (`lib/face-verify.ts`), mos kelmasa yozilmaydi
   "att.face": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
-  "att.checkout": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
-  "att.absent": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
-  "att.status": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
-  "att.all": ["PRODUCTION", "SUPERVISOR", "BRIGADIER"],
-  "att.form": ["PRODUCTION", "SUPERVISOR"],
+  "att.checkout": ["DIRECTOR"],
+  "att.absent": ["DIRECTOR"],
+  "att.status": ["DIRECTOR"],
+  "att.all": ["DIRECTOR"],
+  "att.form": ["DIRECTOR"],
   "report.submit": ["PRODUCTION", "SUPERVISOR"],
   "sex.assign": ["DIRECTOR"],
   // Egasi qarori (dashboard "Muammolar") — mas'ul bo'limga topshirish va qarorni qayd etish (`problemDetail`)
@@ -519,7 +517,6 @@ const PERM_EXACT: Record<string, { module: string; action?: string }> = {
   "brigade.toggle": { module: "tasks", action: "brigade" },
   "supplier.toggle": { module: "stock", action: "suppliers" },
   "report.submit": { module: "production", action: "report" },
-  "att.form": { module: "production", action: "report" },
   "material.price": { module: "stock", action: "price" },
   "payment.storno": { module: "payments", action: "storno" },
   "payment.link": { module: "payments", action: "create" },

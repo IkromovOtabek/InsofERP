@@ -316,7 +316,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       sh.set(rr, cS + 2, r.payType === "SALARY" ? r.normDays : null, S.hrs);
       sh.set(rr, cS + 3, r.rate || null, S.num);
       // Stavka qalami (oklad / kunbay / soatbay); sdelkachining puli brigada varag'idan — stavka ishlatilmaydi
-      if (r.payType !== "PIECE") sh.rates[addrOf(rr, cS + 3)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate };
+      if (r.payType !== "PIECE" && r.payType !== "TRIP") sh.rates[addrOf(rr, cS + 3)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate };
       if (key && r.group !== key) {
         sh.set(rr, cH, `asosiy: ${groupLabel.get(r.group) ?? "—"}`, S.note);
         return;
@@ -324,7 +324,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       // Hisob, brak, soliq, jami — `personOut` (Tabel sahifasi bilan bir manba)
       const po = personOut.get(r.id)!;
       const piece = po.base == null && !po.hisob;
-      sh.set(rr, cH, piece ? "sdelka" : po.hisob, po.trip || po.fix ? S.autoNum : S.num);
+      sh.set(rr, cH, piece ? (r.payType === "TRIP" ? "reys haqi" : "sdelka") : po.hisob, po.trip || po.fix ? S.autoNum : S.num);
       // Hisob qalami: qo'lda tuzatish (±) — avtomatik hisob ustiga (payroll.rate)
       sh.rates[addrOf(rr, cH)] = { employeeId: r.id, fullName: r.fullName, payType: r.payType, rate: r.rate, hisob: { month, calc: po.hisob - po.fix, fix: po.fix } };
       sh.set(rr, cB, po.brak || null, S.num);

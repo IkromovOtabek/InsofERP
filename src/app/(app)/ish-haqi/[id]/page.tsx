@@ -102,7 +102,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
         <StatCard label="To'langan" value={money(n(run.paid))} tone={n(run.paid) >= n(run.net) && n(run.net) > 0 ? "success" : "default"} hint={[refused.length ? `berilmadi: ${refused.length} xodim · ${money(refusedSum)}` : null, final ? `Ijtimoiy soliq (ish beruvchi): ${money(n(run.employerTax))}` : null].filter(Boolean).join(" · ") || undefined} href={canPay && unpaid.length > 0 ? "#tolash" : "#qatorlar"} />
       </div>
 
-      <RunActions id={run.id} status={run.status} kind={run.kind} net={n(run.net) - n(run.paid)} paid={n(run.paid)} canCalc={canPayroll(s, "calc")} canApprove={canPayroll(s, "approve")} />
+      <RunActions id={run.id} docNo={run.docNo} status={run.status} kind={run.kind} net={n(run.net) - n(run.paid)} paid={n(run.paid)} canCalc={canPayroll(s, "calc")} canApprove={canPayroll(s, "approve")} />
       {canUndo && <UnpayForm id={run.id} groups={undoGroups} />}
 
       {/* Excel C2026 ko'rinishi, eksport va imzo ustunli to'lov ro'yxatlari */}
@@ -164,7 +164,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                       </details>
                     )}
                   </Td>
-                  <Td className="text-sm">{PAY_TYPE_LABEL[l.payType]}<div className="text-xs text-slate-500">{l.payType === "PIECE" ? `${Number(l.units)} birlik` : money(n(l.rate))}</div></Td>
+                  <Td className="text-sm">{PAY_TYPE_LABEL[l.payType]}<div className="text-xs text-slate-500">{l.payType === "PIECE" ? `${Number(l.units)} birlik` : l.payType === "TRIP" ? "logistikadan" : money(n(l.rate))}</div></Td>
                   <Td right>{b?.dayUnits != null ? fmtNum(b.dayUnits, 2) : l.workedDays}{l.normDays ? `/${l.normDays}` : ""}<div className="text-xs text-slate-500">{l.workedMinutes ? `${hoursShort(l.workedMinutes)} soat` : ""}</div></Td>
                   <Td right>{money(n(l.base))}</Td>
                   {final && (

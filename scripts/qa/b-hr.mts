@@ -98,13 +98,15 @@ check(r.ok && ws() === null, "direktor ish vaqtini tozaladi (zavod standarti)", 
 const today = new Date().toLocaleDateString("sv-SE");
 const att = fd({ "emp[]": emp, [`st:${emp}`]: "PRESENT", [`in:${emp}`]: "08:00", [`out:${emp}`]: "18:30", [`ver:${emp}`]: "" });
 r = await kadr.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, att], "/otdel-kadr?tab=davomat");
+check(/direktor/.test(r.error ?? "") && n1(`select count(*) from "Attendance" where "employeeId"='${emp}'`) === 0, "otdel kadr davomatni belgilay olmaydi — faqat direktor", r.error);
+r = await dir.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, att], "/otdel-kadr?tab=davomat");
 check(r.ok && q1(`select status from "Attendance" where "employeeId"='${emp}'`) === "PRESENT", "davomat: keldi 08:00–18:30", r.error);
-r = await kadr.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, att], "/otdel-kadr?tab=davomat");
+r = await dir.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, att], "/otdel-kadr?tab=davomat");
 check(/o'tkazib/.test(r.text) || /o'tkazib/.test(JSON.stringify(r.text.match(/^1:.*$/m))), "eskirgan versiya bilan qayta saqlash o'tkazib yuborildi");
-r = await kadr.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, fd({ "emp[]": "yoq-xodim", "st:yoq-xodim": "PRESENT", "ver:yoq-xodim": "" })], "/otdel-kadr?tab=davomat");
+r = await dir.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [today, undefined, fd({ "emp[]": "yoq-xodim", "st:yoq-xodim": "PRESENT", "ver:yoq-xodim": "" })], "/otdel-kadr?tab=davomat");
 check(!!r.error && !r.forbidden, "mavjud bo'lmagan xodimga davomat — aniq xato", r.error);
 const tomorrow = new Date(Date.now() + 2 * 864e5).toLocaleDateString("sv-SE");
-r = await kadr.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [tomorrow, undefined, att], "/otdel-kadr?tab=davomat");
+r = await dir.action("(app)/otdel-kadr/davomat-actions#saveAttendance", [tomorrow, undefined, att], "/otdel-kadr?tab=davomat");
 check(/Kelajak/.test(r.error ?? ""), "kelajak kuniga davomat rad etildi", r.error);
 
 // ── 4) Login, bo'shatish, kirish bloklanadi ──

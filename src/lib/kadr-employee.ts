@@ -144,7 +144,7 @@ const cardSchema = schema.omit({ login: true, password: true }).extend({
   subdivision: zOpt,
   tariffRate: zMoney,
   // Ish haqi turi (`lib/hr/payroll.ts`): forma yubormasa — kartadagisi o'zgarmaydi
-  payType: z.enum(["SALARY", "DAILY", "HOURLY", "PIECE"]).optional(),
+  payType: z.enum(["SALARY", "DAILY", "HOURLY", "PIECE", "TRIP"]).optional(),
   firedAt: zDate,
   passportSeries: zOpt,
   pinfl: zPinfl,

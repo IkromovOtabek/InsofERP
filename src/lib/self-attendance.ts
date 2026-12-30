@@ -373,7 +373,7 @@ export async function markSelfAttendance(user: MobileUser, raw: unknown): Promis
       return { ok: true, already: true, message: `Bugun allaqachon ${r.checkOut} da ketgansiz`, attendance: s };
     }
     const w = workedMinutes(r.checkIn, now);
-    if (w !== null && w > MAX_SHIFT_MINUTES) fail("SHIFT_TOO_LONG", `Smena ${MAX_SHIFT_MINUTES / 60} soatdan uzun bo'lib qoldi — ketish vaqtini sex boshlig'i qo'yadi`, 409);
+    if (w !== null && w > MAX_SHIFT_MINUTES) fail("SHIFT_TOO_LONG", `Smena ${MAX_SHIFT_MINUTES / 60} soatdan uzun bo'lib qoldi — ketish vaqtini direktor qo'yadi`, 409);
     const f = await face();
     const placeOut = await placeShot(f.stored);
     const data = {

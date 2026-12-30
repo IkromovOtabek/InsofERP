@@ -93,8 +93,8 @@ async function main() {
     done();
   }
 
-  // ───────────────────────── 1. Brigadir: yuzsiz "Keldi" ─────────────────────────
-  section("Brigadir: Face ID'li a'zoga yuzsiz \"Keldi\" yo'q");
+  // ───────────────────────── 1. Qo'lda davomat — faqat direktor ─────────────────────────
+  section("Davomatni qo'lda faqat direktor belgilaydi");
   check("test.brigadir brigadasi bor", !!brigade);
   const brig = await tok("test.brigadir");
   const m1 = await sexMember("faceid", dB);
@@ -104,27 +104,27 @@ async function main() {
   await db.attendance.deleteMany({ where: { employeeId: { in: members }, date } });
 
   let r = await action(brig, "att.present", m1.id);
-  check(`att.present Face ID'li a'zo → 403 (${msg(r)})`, r.status === 403, { s: r.status, j: r.json });
-  r = await action(brig, "att.status", m1.id, { status: "PRESENT" });
-  check(`att.status PRESENT Face ID'li a'zo → 403 (${msg(r)})`, r.status === 403, { s: r.status, j: r.json });
+  check(`brigadir att.present → 403 (${msg(r)})`, r.status === 403, { s: r.status, j: r.json });
+  for (const [a, id, p] of [["att.present", m2.id, {}], ["att.status", m2.id, { status: "PRESENT" }], ["att.absent", m1.id, {}], ["att.checkout", m1.id, {}], ["att.all", `b~${brigade!.id}`, {}]] as const) {
+    r = await action(brig, a, id, p);
+    check(`brigadir ${a} → 403 (${msg(r)})`, r.status === 403, { s: r.status, j: r.json });
+  }
+  r = await action(await tok("test.ishlab"), "att.present", m2.id);
+  check(`sex boshlig'i att.present → 403 (${msg(r)})`, r.status === 403, { s: r.status, j: r.json });
+  check("rad etilganda tabelga hech narsa yozilmadi", (await db.attendance.count({ where: { employeeId: { in: [m1.id, m2.id] }, date } })) === 0);
   r = await api("GET", `/api/mobile/detail?key=sex-emp&id=${m1.id}`, { token: brig });
-  const stForm = (r.json?.actions ?? []).find((a: { id: string }) => a.id === "att.status");
-  const opts = (stForm?.form?.[0]?.options ?? []).map((o: { value: string }) => o.value);
-  check(`sex-emp kartasi: brigadir formasida PRESENT yo'q (${opts.join(",")})`, r.status === 200 && opts.length > 0 && !opts.includes("PRESENT"), { s: r.status, opts });
-  r = await action(brig, "att.present", m2.id);
-  check(`att.present namunasiz a'zo → 200 (AI o'chiq) (${msg(r)})`, r.status === 200, { s: r.status, j: r.json });
-  await db.attendance.deleteMany({ where: { employeeId: m2.id, date } });
-
-  r = await action(brig, "att.all", `b~${brigade!.id}`);
-  const a1 = await db.attendance.findUnique({ where: { employeeId_date: { employeeId: m1.id, date } } });
-  const a2 = await db.attendance.findUnique({ where: { employeeId_date: { employeeId: m2.id, date } } });
-  check(`att.all → 200, Face ID'li o'tkazib yuborildi (${msg(r)})`, r.status === 200 && /Face ID/.test(msg(r)) && !a1 && a2?.status === "PRESENT", { s: r.status, j: r.json, a1: a1?.status, a2: a2?.status });
+  const brigActs = (r.json?.actions ?? []).map((a: { id: string }) => a.id).filter((x: string) => x.startsWith("att."));
+  check(`sex-emp kartasi: brigadirda faqat yuz skaneri (${brigActs.join(",")})`, r.status === 200 && brigActs.join() === "att.face", { s: r.status, brigActs });
   r = await api("GET", `/api/mobile/detail?key=brig-shift&id=b~${brigade!.id}`, { token: brig });
-  check("smena kartasi: faqat Face ID'li a'zo qolganda «Qolganlari keldi» yo'q", r.status === 200 && !(r.json?.actions ?? []).some((a: { id: string }) => a.id === "att.all"), { s: r.status });
-  r = await action(brig, "att.all", `b~${brigade!.id}`);
-  check(`att.all faqat Face ID'lilar qolganda → 403 (${msg(r)})`, r.status === 403 && /Face ID/.test(msg(r)), { s: r.status, j: r.json });
-  r = await action(brig, "att.absent", m1.id);
-  check(`att.absent Face ID'li a'zo → 200 (faqat "Keldi" yuz bilan)`, r.status === 200, { s: r.status, j: r.json });
+  check("smena kartasida «Qolganlari keldi» yo'q", r.status === 200 && !(r.json?.actions ?? []).some((a: { id: string }) => a.id === "att.all"), { s: r.status });
+  const boss = await tok("test.direktor");
+  r = await api("GET", `/api/mobile/detail?key=sex-emp&id=${m1.id}`, { token: boss });
+  check("sex-emp kartasi: direktorda qo'lda belgilash bor", r.status === 200 && (r.json?.actions ?? []).some((a: { id: string }) => a.id === "att.status"), { s: r.status, a: r.json?.actions });
+  r = await action(boss, "att.status", m1.id, { status: "PRESENT", checkIn: "08:00" });
+  const a1 = await db.attendance.findUnique({ where: { employeeId_date: { employeeId: m1.id, date } } });
+  check(`direktor att.status PRESENT Face ID'li xodimga ham → 200 (${msg(r)})`, r.status === 200 && a1?.status === "PRESENT", { s: r.status, j: r.json, a1 });
+  r = await action(boss, "att.absent", m1.id);
+  check(`direktor att.absent → 200 (${msg(r)})`, r.status === 200, { s: r.status, j: r.json });
 
   // ───────────────────────── 2. Kadr formati va hajmi ─────────────────────────
   section("Kadr formati va hajmi (500 bo'lmasin)");

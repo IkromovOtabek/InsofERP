@@ -8,7 +8,6 @@ import { REP, repId, reportCut } from "./report-detail";
 import { buildReport, loadReport, reportHistory, reportSummary, stockHighlights, stockStatus, STOCK_LEVEL_LABEL, type ReportSnapshot } from "@/lib/production-report";
 import { unitLabel } from "@/lib/unit";
 import { myBrigades } from "@/lib/brigades";
-import { faceVerifyAvailable } from "@/lib/face-verify";
 import { SELF_SOURCE, SELF_SOURCES } from "@/lib/self-attendance";
 import { day, inUnit, num, pctText, sum, time, totalsText } from "./fmt";
 import { dashRange, type DashRange } from "./dashboard";
@@ -293,7 +292,7 @@ const statusOptions = ATTENDANCE_MARKS.map((m) => ({ value: m.value, label: m.la
 async function staff(user: MobileUser, attendanceView: boolean): Promise<MobileDetail> {
   const s = await productionStaff();
   const actions: DetailAction[] = [];
-  if (attendanceView && canWork(user)) {
+  if (attendanceView && can(user, "att.form")) {
     if (s.notMarked) actions.push({ id: "att.all", label: `Hammasi keldi (${s.notMarked})`, tone: "success", confirm: `Belgilanmagan ${s.notMarked} kishi "Keldi" deb belgilansinmi? Kelgan vaqti — hozir.` });
     actions.push({
       id: "att.form", label: "Davomatni qayd etish", tone: "brand",
@@ -328,7 +327,7 @@ async function staff(user: MobileUser, attendanceView: boolean): Promise<MobileD
     key: "sex", id: attendanceView ? "attendance" : "staff",
     title: attendanceView ? "Davomat — bugun" : "Sex xodimlari",
     subtitle: attendanceView
-      ? (canWork(user) ? "Xodimni bosing — Keldi / Ketdi / Kelmadi. Otdel kadr tabeliga ham tushadi." : "Davomatni sex boshlig'i belgilaydi")
+      ? (can(user, "att.form") ? "Xodimni bosing — Keldi / Ketdi / Kelmadi. Otdel kadr tabeliga ham tushadi." : "Xodimni bosing — yuz skaneri. Qo'lda faqat direktor belgilaydi")
       : (user.role === "DIRECTOR" ? "Xodimni bosib brigadaga biriktiring" : "Xodimlarni brigadalarga direktor taqsimlaydi"),
     fields, sections, actions,
   };
@@ -348,26 +347,21 @@ export async function sexEmployeeDetail(user: MobileUser, employeeId: string): P
   const todayRow = history.find((a) => isoDay(a.date) === today());
   const mk = m?.status ? markOf(m.status) : null;
   const actions: DetailAction[] = [];
-  if (m && (canWork(user) || own)) {
+  const mark = can(user, "att.status");
+  if (m && (canWork(user) || own || mark)) {
     // "Keldi" — yuz bilan: old kamera kadri Face ID namunasi (yo'q bo'lsa — FACE_AI_FALLBACK=true da AI bilan profil surati) bilan solishtiriladi, mos kelmasa
     // yozilmaydi. Kalit bo'lmasa — eskicha bir tugma. Vaqtni tuzatish/boshqa belgi pastdagi formada qoladi.
     // "Keldi" — ilova ichidagi yuz skaneri: kamera xodimga qaratiladi, kadr avtomatik olinib `photo` bilan yuboriladi
-    if (m.status !== "PRESENT") actions.push({ id: "att.face", label: "Keldi — yuz skaneri", tone: "success" });
-    if (m.status === "PRESENT" && !m.checkOut) actions.push({ id: "att.checkout", label: "Ketdi (hozir)", tone: "brand" });
-    if (m.status !== "ABSENT") actions.push({ id: "att.absent", label: "Kelmadi", tone: "danger", confirm: `${m.fullName} bugun kelmadi deb belgilansinmi?` });
-    // Vaqtni faqat sex boshlig'i tuzatadi. Brigadir esa xodim uchun yuz tekshiruvi mumkin bo'lsa (Face ID namunasi
-    // bor yoki AI zaxirasi yoqilgan) "Keldi" ni bu formadan qo'ya olmaydi (aks holda kamerasiz belgilab yuborardi) — server ham rad etadi
-    const editor = canWork(user);
-    const noPresent = !editor && m.status !== "PRESENT" && (await faceVerifyAvailable(m.id));
-    const opts = noPresent ? statusOptions.filter((o) => o.value !== "PRESENT") : statusOptions;
-    actions.push({
-      id: "att.status", label: editor ? "Boshqa belgi / vaqtni tuzatish" : "Boshqa belgi", tone: "warning",
+    if (m.status !== "PRESENT" && can(user, "att.face")) actions.push({ id: "att.face", label: "Keldi — yuz skaneri", tone: "success" });
+    if (mark && m.status === "PRESENT" && !m.checkOut) actions.push({ id: "att.checkout", label: "Ketdi (hozir)", tone: "brand" });
+    if (mark && m.status !== "ABSENT") actions.push({ id: "att.absent", label: "Kelmadi", tone: "danger", confirm: `${m.fullName} bugun kelmadi deb belgilansinmi?` });
+    // Boshqa belgi va vaqtni qo'lda — faqat direktor
+    if (mark) actions.push({
+      id: "att.status", label: "Boshqa belgi / vaqtni tuzatish", tone: "warning",
       form: [
-        { name: "status", label: "Holat", type: "select", required: true, value: noPresent ? (m.status ?? opts[0]?.value ?? "") : (m.status ?? "PRESENT"), options: opts },
-        ...(editor ? [
-          { name: "checkIn", label: "Keldi (soat)", type: "time" as const, value: m.checkIn ?? "", showIf: { field: "status", equals: "PRESENT" } },
-          { name: "checkOut", label: "Ketdi (soat)", type: "time" as const, value: m.checkOut ?? "", showIf: { field: "status", equals: "PRESENT" } },
-        ] : []),
+        { name: "status", label: "Holat", type: "select", required: true, value: m.status ?? "PRESENT", options: statusOptions },
+        { name: "checkIn", label: "Keldi (soat)", type: "time", value: m.checkIn ?? "", showIf: { field: "status", equals: "PRESENT" } },
+        { name: "checkOut", label: "Ketdi (soat)", type: "time", value: m.checkOut ?? "", showIf: { field: "status", equals: "PRESENT" } },
         { name: "note", label: "Izoh", type: "text", value: m.note ?? "", placeholder: "ixtiyoriy" },
       ],
     });

@@ -41,6 +41,7 @@ import { submitReport } from "@/lib/production-report";
 import { addProductDefect } from "@/lib/defects";
 import { BRIGADE_ISSUE, closeShift, isIssueKind, openShift, reportBrigadeIssue, resolveBrigadeIssue, canResolveIssue, startTask } from "@/lib/brigade-shift";
 import { productionStaff } from "@/lib/production-staff";
+import { canMarkAttendance } from "@/lib/hr/face-only";
 import { notifyAfter, notifyRoles } from "@/lib/notify";
 import { approveContentLib, rejectContentLib } from "@/lib/smm/approval";
 import { approveBoost, rejectBoost } from "@/lib/smm/boosts";
@@ -827,7 +828,7 @@ export async function runMobileAction(user: MobileUser, action: string, rawId: s
       }
       const withForm = (action === "att.status" || action === "att.form") && !brig;
       const r = await markProductionAttendance(user.id, employeeId, {
-        status: status as AttendanceStatus,
+        status: status as AttendanceStatus, fixFaceOnly: canMarkAttendance(user),
         checkIn: withForm ? textOf(payload, "checkIn") || null : undefined,
         checkOut: withForm ? textOf(payload, "checkOut") || null : undefined,
         ...(brig && action === "att.status" ? { note: textOf(payload, "note") || null } : {}),
@@ -853,7 +854,7 @@ export async function runMobileAction(user: MobileUser, action: string, rawId: s
       return { ok: true, message: (r as { text: string }).text };
     }
     case "att.checkout": {
-      const r = await markProductionCheckout(user.id, id);
+      const r = await markProductionCheckout(user.id, id, { fixFaceOnly: canMarkAttendance(user) });
       if ("error" in r) fail(r.error!);
       clearDashCache();
       return { ok: true, message: (r as { text: string }).text };
