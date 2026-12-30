@@ -9,6 +9,7 @@ import { dateRu, fmtNum, fmtTiyin, isoDate } from "@/lib/format";
 import { NDS_RATE } from "@/lib/nds";
 import { PRODUCT_UNITS } from "@/lib/unit";
 import { cn } from "@/lib/utils";
+import { bareWaybillNo, waybillPrefix } from "@/lib/waybill-no";
 
 export type TtnLine = { productName: string; unit: string; qty: string; price: string; note: string };
 export type TtnValues = {
@@ -139,6 +140,7 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
   };
 
   const dis = readOnly || pending;
+  const noPrefix = /^\d/.test(bareWaybillNo(v.no)) || !v.no ? waybillPrefix(v.payGroup, v.toWarehouseId) : "";
   return (
     <form className="space-y-4">
       <datalist id="ttn-customers">{options.customers.map((x) => <option key={x} value={x} />)}</datalist>
@@ -165,7 +167,11 @@ export function TtnForm({ id, initial, options, readOnly }: { id: string | null;
         <div className="space-y-4 rounded-(--radius-card) border border-slate-300 bg-white p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-end gap-3 border-b border-slate-200 pb-3">
             <span className="text-xl font-bold tracking-tight">Transport yuk xati №</span>
-            <input value={v.no} onChange={(e) => set("no", e.target.value)} disabled={dis} aria-label="TTN raqami" className={cn(cell, "w-24 text-center text-lg")} />
+            <div className="flex items-center gap-1.5">
+              {/* N — naqd, P — perechisleniye: to'lov turiga qarab o'zi almashadi */}
+              {noPrefix && <span className="text-xl font-bold tracking-tight">{noPrefix}</span>}
+              <input value={bareWaybillNo(v.no)} onChange={(e) => set("no", e.target.value)} disabled={dis} aria-label="TTN raqami" className={cn(cell, "w-24 text-center text-lg")} />
+            </div>
           </div>
           <div className="space-y-2">
             <Row label="Sana:"><input type="date" value={v.date} onChange={(e) => set("date", e.target.value)} disabled={dis} className={cn(cell, "w-44")} /></Row>

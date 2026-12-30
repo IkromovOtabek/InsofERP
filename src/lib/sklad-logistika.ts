@@ -7,6 +7,7 @@ import { fmtUnitTotals, loadKind, unitLabel, unitTotals, type LoadKind, type Uni
 import { itemTons } from "./trip-plan";
 import { fmtNum } from "./format";
 import { ttnOrderRest } from "./waybill";
+import { waybillNoText } from "./waybill-no";
 
 /**
  * "ERP — Sklad & Logistika Dashboard" (Mexanik bosh sahifasi):
@@ -313,7 +314,7 @@ export async function skladLogistika(dayParam?: string, range?: { from: Date; to
     count: waybills.length + plainTrips.length, trips: plainTrips.length,
     volume: fmtUnitTotals([...waybills.flatMap((w) => w.lines.map((l) => ({ unit: l.unit, qty: l.qty }))), ...plainTrips.map((t) => ({ unit: tripUnit(t), qty: t.qtyM3 }))]),
     ttns: waybills.map((w): SlTtn => ({
-      id: w.id, no: w.no, customer: w.customerName, toStock: !!w.toWarehouseId, vehicle: w.vehicle, driver: w.driverName, destination: w.destination,
+      id: w.id, no: waybillNoText(w), customer: w.customerName, toStock: !!w.toWarehouseId, vehicle: w.vehicle, driver: w.driverName, destination: w.destination,
       cargo: w.lines.map((l) => `${l.productName} — ${inUnit(Number(l.qty), l.unit)}`).join("; "),
     })),
   };

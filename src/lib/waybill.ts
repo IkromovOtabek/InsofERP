@@ -12,6 +12,7 @@ import { activeBrus } from "@/lib/brigades";
 import { dateTime, fmtNum } from "@/lib/format";
 import { dropWaybillLedgerTx, syncWaybillLedgerTx } from "@/lib/logistics-entry";
 import { defaultWarehouse } from "@/lib/warehouse";
+import { bareWaybillNo } from "@/lib/waybill-no";
 import { WaybillTransferError, reverseTransferTx, transferLines, writeTransferTx } from "@/lib/waybill-transfer";
 
 /**
@@ -58,7 +59,7 @@ export const lineSchema = z.object({
 });
 
 export const waybillSchema = z.object({
-  no: z.string().trim().min(1, "TTN raqamini yozing").max(40),
+  no: z.string().trim().min(1, "TTN raqamini yozing").max(40).transform(bareWaybillNo),
   date: dayField.refine((d) => d !== null, "Sanani kiriting"),
   orderId: z.string().trim().optional().transform((v) => v || null),
   customerName: z.string().trim().min(2, "«Kimga» ni yozing").max(200).transform((v) => v.replace(/\s+/g, " ")),

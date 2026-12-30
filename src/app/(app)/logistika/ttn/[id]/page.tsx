@@ -6,6 +6,7 @@ import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { dateTime, isoDate } from "@/lib/format";
 import { waybillStatus } from "@/lib/waybill";
+import { waybillNoText } from "@/lib/waybill-no";
 import { Badge, Callout, LinkButton, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/app/(app)/payments/confirm-button";
 import { TtnForm } from "../ttn-form";
@@ -36,7 +37,7 @@ export default async function TtnCard({ params, searchParams }: { params: Promis
   const rest = w.orderId && w.status !== "CANCELLED" ? (await orderRest([w.orderId])).get(w.orderId) : undefined;
   return (
     <div className="space-y-4">
-      <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title={`Yuk xati №${w.no}`}
+      <PageHeader back={{ href: "/logistika/ttn", label: "TTN" }} title={`Yuk xati №${waybillNoText(w)}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge color={st.tone === "green" ? "green" : st.tone === "red" ? "red" : "slate"}>{st.label}</Badge>

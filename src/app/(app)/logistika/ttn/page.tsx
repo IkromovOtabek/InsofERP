@@ -5,6 +5,7 @@ import { requirePage } from "@/lib/page-guard";
 import { canDo } from "@/lib/permissions";
 import { dateRu, fmtNum, fmtTiyin } from "@/lib/format";
 import { waybillStatus, waybillTotals } from "@/lib/waybill";
+import { waybillNoText } from "@/lib/waybill-no";
 import { Badge, EmptyState, LinkButton, PageHeader, Table, Tabs, Td, Th, Tr } from "@/components/ui";
 import { PlateNo } from "@/components/ui/plate";
 import { SectionTabs } from "@/components/section-tabs";
@@ -46,7 +47,7 @@ export default async function TtnList({ searchParams }: { searchParams: Promise<
               const st = waybillStatus(w);
               return (
                 <Tr key={w.id}>
-                  <Td><Link href={`/logistika/ttn/${w.id}`} className="font-semibold text-brand-700 hover:underline">№{w.no}</Link></Td>
+                  <Td><Link href={`/logistika/ttn/${w.id}`} className="whitespace-nowrap font-semibold text-brand-700 hover:underline">№{waybillNoText(w)}</Link></Td>
                   <Td>{dateRu(w.date)}</Td>
                   <Td>{w.customerName}{w.toWarehouseId && <> <Badge color="blue">Sklad</Badge></>}</Td>
                   <Td className="max-w-80 truncate">{w.lines.map((l) => `${l.productName} — ${fmtNum(Number(l.qty), 3)} ${l.unit === "m3" ? "m³" : l.unit}`).join("; ")}</Td>

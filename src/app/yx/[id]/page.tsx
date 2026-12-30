@@ -4,6 +4,7 @@ import { Info, Package, Phone, ShieldCheck, UserRound } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCompany } from "@/lib/company";
 import { dateRu, dateTime, fmtNum } from "@/lib/format";
+import { waybillNoText } from "@/lib/waybill-no";
 import { waybillPublicPath, waybillQrValid } from "@/lib/waybill-qr";
 import { QrScreen, QrField as Field, QrFooter, qrCard as card, qrCaption, qrMuted as muted, telHref } from "@/components/qr-screen";
 import { PlateNo } from "@/components/ui/plate";
@@ -56,7 +57,7 @@ export default async function PublicWaybillPage({ params, searchParams }: { para
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-col">
             <span className={muted}>TTN</span>
-            <span className="truncate text-[22px] font-extrabold tracking-[-.01em]">№ {w.no}</span>
+            <span className="truncate text-[22px] font-extrabold tracking-[-.01em]">№ {waybillNoText(w)}</span>
           </div>
           {cancelled ? pill("Bekor", "bg-[#fef2f2] text-[#c10007] shadow-[inset_0_0_0_1.5px_#ffc9c9]")
             : posted ? pill("Tasdiqlangan", "bg-[#009966] text-[#ffffff]") : pill("Qoralama", "bg-[#fffbeb] text-[#b45309]")}

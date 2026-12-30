@@ -27,6 +27,7 @@ import { syncOrderDelivery } from "@/lib/logistics-finance";
 import { fmtUnitTotals } from "@/lib/unit";
 import { checkStockSources } from "./brigade-stock-source";
 import { applyBru, applyLoadBrigade } from "./bru";
+import { waybillNoText } from "@/lib/waybill-no";
 
 /**
  * Zayavka holat o'tishlari — yagona joy (reyslar uchun `lib/trips.ts` qanday bo'lsa, shunday).
@@ -340,8 +341,8 @@ export async function orderCancel(id: string, userId: string, opts?: { started?:
     if (busy.length) return { changed: false, error: `Reys bor: ${busy.map((t) => `${dateTime(tripAt(t))} — ${TRIP_STEP[t.status] ?? t.status}`).join(", ")}. Yuklangan bo'lsa avval reys kartasida yuklashni bekor qiling, yetkazilgan bo'lsa zayavkani yetkazilganicha yoping` };
     if (!started) return { changed: false, error: "Zames yoki reys bor — bekor qilib bo'lmaydi" };
     if (!(await canDoByUserId(userId, "orders", "cancel_started"))) return { changed: false, error: "Zames yoki reys bor — bekor qilish uchun «Zames yoki reysi bor zayavkani bekor qilish» ruxsati kerak (direktor Ruxsatlar → Zayavkalar'da beradi)" };
-    const ttn = await db.waybill.findMany({ where: { orderId: id, status: { not: "CANCELLED" } }, select: { no: true } });
-    if (ttn.length) return { changed: false, error: `Zayavkaga TTN yozilgan (${ttn.map((w) => w.no).join(", ")}) — avval uni bekor qiling` };
+    const ttn = await db.waybill.findMany({ where: { orderId: id, status: { not: "CANCELLED" } }, select: { no: true, payGroup: true, toWarehouseId: true } });
+    if (ttn.length) return { changed: false, error: `Zayavkaga TTN yozilgan (${ttn.map(waybillNoText).join(", ")}) — avval uni bekor qiling` };
   }
   // Brigada qayd qilgan ish oyligiga kirgan — topshiriq bilan zayavka o'chirilsa oylik yo'qoladi
   if (await db.taskProgress.count({ where: { task: { orderId: id } } })) return { changed: false, error: "Brigada ishlab chiqarishni boshlagan (qayd bor) — zayavkani bekor qilib bo'lmaydi" };

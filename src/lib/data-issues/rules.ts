@@ -9,6 +9,7 @@ import { STOCK_EPS } from "@/lib/stock-lock";
 import { ttnKey } from "@/lib/ttn-key";
 import { unlinkedPayments } from "@/lib/unlinked-payments";
 import type { IssueDiff, IssueKind, IssueRule } from "./kinds";
+import { waybillNoText } from "@/lib/waybill-no";
 
 /**
  * Nazorat agentining qoidalari — FAQAT O'QIYDI. Har qoida hujjatlarni qatorma-qator solishtirib, farqlar ro'yxatini qaytaradi;
@@ -81,7 +82,7 @@ export async function ttnRule(from: Date): Promise<Found[]> {
       if (diffs.length + lost.length > before && id) people.push(...(editors.get(id) ?? []));
     }
     if (!diffs.length && !lost.length) continue;
-    const base = { rule: "ttn" as const, title: `TTN №${w.no} · ${w.customerName}`, href: `/logistika/ttn/${w.id}`, docDate: w.date, people: [...people, w.createdById], role: "LOGISTICS" as const };
+    const base = { rule: "ttn" as const, title: `TTN №${waybillNoText(w)} · ${w.customerName}`, href: `/logistika/ttn/${w.id}`, docDate: w.date, people: [...people, w.createdById], role: "LOGISTICS" as const };
     if (lost.length) out.push({ ...base, key: `ttn_yoq:${w.id}`, kind: "ttn_yoq", severity: "crit", diffs: lost, hash: hashOf(raw) });
     if (diffs.length) {
       const day = isoDate(realDay);

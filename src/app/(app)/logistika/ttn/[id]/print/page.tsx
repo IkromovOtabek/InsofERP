@@ -5,6 +5,7 @@ import { requirePage } from "@/lib/page-guard";
 import { getCompany } from "@/lib/company";
 import { publicOrigin } from "@/lib/public-url";
 import { waybillPublicPath } from "@/lib/waybill-qr";
+import { waybillNoText } from "@/lib/waybill-no";
 import { dateRu, fmtNum } from "@/lib/format";
 import { PrintButton } from "@/components/print-button";
 import { BackLink } from "@/components/ui";
@@ -40,7 +41,7 @@ export default async function TtnPrint({ params }: { params: Promise<{ id: strin
         <div className="flex-1 space-y-1">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-[10px] text-slate-600">{n}-nusxa</span>
-            <span className="text-[18px] font-bold">Transport yuk xati № {w.no}</span>
+            <span className="text-[18px] font-bold">Transport yuk xati № {waybillNoText(w)}</span>
           </div>
           {head.map(([k, v]) => (
             <div key={k} className="grid grid-cols-[7rem_1fr] gap-2"><span className="font-bold">{k}</span><span className="border-b border-black/40 font-semibold">{k === "Avtomashina:" ? <PlateNo plate={v} /> : v}</span></div>
@@ -89,7 +90,7 @@ export default async function TtnPrint({ params }: { params: Promise<{ id: strin
   .ttn-break { break-after: page }
 }`}</style>
       <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
-        <BackLink href={`/logistika/ttn/${w.id}`} label={`TTN №${w.no}`} />
+        <BackLink href={`/logistika/ttn/${w.id}`} label={`TTN №${waybillNoText(w)}`} />
         <PrintButton />
       </div>
       {!fromEnv && <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 print:hidden">QR havolasi <b>{origin}</b> ga ishora qiladi — telefon ocha olmasligi mumkin.</div>}
