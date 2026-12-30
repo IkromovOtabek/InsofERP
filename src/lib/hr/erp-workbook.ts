@@ -5,7 +5,7 @@ import { date, fmtNum, money } from "@/lib/format";
 import { addrOf, type Cell, type SheetData, type SheetStyle } from "@/lib/sheet-calc";
 import { calcBrigadeSheet, equalDays } from "./brigade-calc";
 import { tabelBase, tabelExtras } from "./tabel-earnings";
-import { HOLIDAY_FACTOR } from "./tabel-value";
+import { dayFactor } from "./tabel-value";
 import { driverPayMonth, payEarned } from "@/lib/driver-pay";
 import { brigadeSheet } from "./brigade-sheet";
 import { DEDUCTION_CATS } from "./deduction-cats";
@@ -260,8 +260,8 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       const p = c ? parseTabelValue(c.v) : null;
       if (!c || !p || "error" in p || p.kind !== "hours") continue;
       const h = p.hours ?? tabel.hoursPerDay;
-      // Bayram kuni ishlagan — HOLIDAY_FACTOR baravar (2 kunlik), Tabel sahifasi kabi
-      const f = tabel.days[d - 1]?.holiday ? HOLIDAY_FACTOR : 1;
+      // Bayram yoki dam olish kuni ishlagan — 2 kunlik (`dayFactor`), Tabel sahifasi kabi
+      const f = dayFactor(tabel.days[d - 1]!.iso, { holiday: !!tabel.days[d - 1]!.holiday, off: r.off.includes(d) });
       hours += h * f; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * f;
     }
     const base = tabelBase(r, days, hours);
@@ -282,7 +282,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
   const tabelSheet = (label: string, rows: typeof tabel.rows, grouped = false, key?: string) => {
     const sh = new Sheet();
     sh.line(0, `${label} — ${title} tabeli`, S.title);
-    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish (och-ko'k D — xodim grafigi 6/1, 5/2, 4/3 bo'yicha), B — bayram (dam; ishlasa 2 kunlik hisoblanadi, Kun ustunida ham). Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
+    sh.line(1, `Soat yoki H — kelmadi, K — kasal, T — ta'til, D — dam olish (och-ko'k D — xodim grafigi 6/1, 5/2, 4/3 bo'yicha), B — bayram (dam). Dam olish yoki bayram kuni ishlasa 2 kunlik hisoblanadi (Kun ustunida ham). Kul rang — davomatdan, yashil — bugun ishda (davom etmoqda). Hisob = tabel (oklad / kunbay / soatbay) + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i, ko'k) — Tabel sahifasidagi «Hisob» bilan bir xil. Brak — brigada varag'idagi ulushi; ${taxCol} — Hisobdan (haydovchi haqisiz: u logistika hisobidan to'lanadi); Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Hisob − Brak − Soliq − Ushlanmalar − Avans.`, S.note);
     const H = 3, c0 = 3, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Norma · +3 Stavka · +4 Hisob · +5 Brak · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cH = cS + 4, cB = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
@@ -305,8 +305,8 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
         if (p.kind === "status") { sh.set(rr, c0 + d - 1, c.v, S.code); continue; }
         const h = p.hours ?? tabel.hoursPerDay;
         const inJob = d >= r.from && d <= r.to;
-        // Kun — bayramda ishlagan kun 2 kunlik (pul shundan); Soat — kataklar yig'indisi (formula)
-        if (inJob) { hours += h; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * (tabel.days[d - 1]?.holiday ? HOLIDAY_FACTOR : 1); }
+        // Kun — bayram va dam olish kunida ishlagan kun 2 kunlik (pul shundan); Soat — kataklar yig'indisi (formula)
+        if (inJob) { hours += h; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * dayFactor(tabel.days[d - 1]!.iso, { holiday: !!tabel.days[d - 1]!.holiday, off: r.off.includes(d) }); }
         sh.set(rr, c0 + d - 1, h, !inJob ? S.note : c.live ? S.live : c.auto ? S.auto : S.hrs);
       }
       const whole = r.from === 1 && r.to === nDays;

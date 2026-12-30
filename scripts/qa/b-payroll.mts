@@ -2,6 +2,7 @@
 // jarima/bonus qoidalari, ish haqi hisobi (oklad, ta'til, kasallik, JShDS), direktor tasdig'i, kassadan to'lov, ruxsatlar.
 // Ishga tushirish: npx tsx scripts/qa/b-payroll.mts (b-all.sh ichida)
 import { as, check, summary, fd, idFrom, q, q1, n1 } from "./b-client.mjs";
+import { dayFactor, OFFDAY_PAY_FROM } from "../../src/lib/hr/tabel-value";
 
 const HA = "(app)/otdel-kadr/hr-actions";
 const PA = "(app)/ish-haqi/actions";
@@ -32,6 +33,13 @@ for (const d of present) {
 q(`insert into "Attendance" (id, "employeeId", date, status, "updatedAt") values (${lit(`qa_att_${tag}_a`)}, ${lit(E)}, '${absent}', 'ABSENT', now())`);
 for (const d of leave) q(`insert into "Attendance" (id, "employeeId", date, status, "updatedAt") values (${lit(`qa_att_${tag}_${d}`)}, ${lit(E)}, '${d}', 'LEAVE', now())`);
 q(`insert into "Attendance" (id, "employeeId", date, status, "updatedAt") values (${lit(`qa_att_${tag}_s`)}, ${lit(E)}, '${sick}', 'SICK', now())`);
+
+// ── 0) Dam olish va bayram kuni ishlagani — 2 kunlik ──
+console.log("\n0. Dam olish kuni 2x");
+check(dayFactor(`${OFFDAY_PAY_FROM}-13`, { holiday: false, off: true }) === 2, "dam olish kuni ishlasa — 2 kunlik");
+check(dayFactor(`${OFFDAY_PAY_FROM}-14`, { holiday: false, off: false }) === 1, "oddiy ish kuni — 1 kunlik");
+check(dayFactor("2026-11-29", { holiday: false, off: true }) === 1, "noyabr (yopilgan oy) dam kuni — eskicha 1 kunlik");
+check(dayFactor("2026-11-29", { holiday: true, off: true }) === 2, "bayram — har doim 2 kunlik (4 baravar emas)");
 
 // ── 1) Smena grafigi ──
 console.log("\n1. Smena grafigi");
