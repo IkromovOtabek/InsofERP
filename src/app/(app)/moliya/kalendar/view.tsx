@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, CalendarClock, CalendarRange, Clock, TriangleAlert, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CalendarClock, CalendarRange, Clock, FileSpreadsheet, TriangleAlert, Wallet } from "lucide-react";
 import { date, fmtNum, isoDate, money, moneyShort, pct } from "@/lib/format";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
@@ -8,7 +8,7 @@ import { categoryOptions } from "@/lib/fin-report/categories";
 import { PEREKIT_CATEGORY } from "@/lib/cash-categories";
 import { CalendarPayForm, type PayCat } from "./pay-form";
 import { CAL_DAYS, CAL_KIND_LABEL, cashCalendar, isOutKind, supplierMonth } from "@/lib/fin-report/calendar";
-import { Badge, Callout, Card, CardHeader, Empty, Input, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
+import { Badge, Callout, Card, CardHeader, Empty, Input, LinkButton, Section, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import { ExcelButton } from "@/app/(app)/logistika/excel-button";
 import { cn } from "@/lib/utils";
 import { ForecastChart } from "../forecast-chart";
@@ -73,6 +73,7 @@ export async function CalendarView({ base, qoldiq }: { base: string; qoldiq?: st
         </label>
         <button className="h-9 rounded-lg bg-slate-900 px-3 font-medium text-white hover:bg-slate-800">Hisoblash</button>
         {manual && <Link href={base} className="h-9 rounded-lg border border-slate-200 px-3 py-2 font-medium text-slate-600 hover:bg-slate-50">Jurnal bo&apos;yicha</Link>}
+        <LinkButton href={`${base}?korinish=excel`} variant="secondary"><FileSpreadsheet size={16} /> Excel ko&apos;rinish</LinkButton>
         <ExcelButton file={`Tolov kalendari ${date(c.today)}`} sheets={sheets} />
       </form>
 

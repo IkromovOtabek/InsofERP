@@ -428,6 +428,8 @@ model Supplier {
   createdAt       DateTime @default(now())
   /// To'lov muddati — tovar kelgandan keyin necha kun (bo'sh — `CompanySettings.supplierPaymentDays`)
   paymentTermDays Int?
+  /// To'lov grafigidagi bo'lim: CASH — naqd, BANK — perechisleniye; bo'sh — oxirgi to'lov qaysi hisobdan bo'lsa (yo'q bo'lsa perechisleniye)
+  payKind         PayMethod?
 
   receipts       GoodsReceipt[]
   openings       OpeningBalance[]
@@ -3182,6 +3184,8 @@ model RecurringPayment {
   category      String
   dayOfMonth    Int
   amount        Decimal   @db.Decimal(18, 2)
+  /// To'lov grafigida qaysi bo'limda: CASH — naqd, BANK — perechisleniye; bo'sh — oxirgi to'lov qaysi hisobdan bo'lsa (yo'q bo'lsa perechisleniye)
+  payKind       PayMethod?
   isActive      Boolean   @default(true)
   /// Kredit to'lovi bo'lsa — qaysi kredit (ma'lumot uchun)
   loanId        String?
@@ -3208,6 +3212,8 @@ model PlannedFlow {
   date         DateTime
   type         CashTxType // INCOME — kutilayotgan tushum, EXPENSE — rejalashtirilgan to'lov
   amount       Decimal           @db.Decimal(18, 2)
+  /// To'lov grafigidagi bo'lim: CASH — naqd, BANK — perechisleniye; bo'sh — mijoz / ta'minotchining turi (yo'q bo'lsa perechisleniye)
+  payKind      PayMethod?
   counterparty String
   category     String?
   note         String?

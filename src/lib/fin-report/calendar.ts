@@ -46,7 +46,9 @@ export type DebtDate = { id: string; who: "customer" | "supplier"; partyId: stri
 /** Kalendardan «To'landi» bilan yopiladigan reja: doimiy to'lovning bir oyi (`refId` = `<id>:YYYY-MM`) yoki bir martalik reja. */
 export type CalRef = { refType: "RecurringPayment" | "PlannedFlow"; refId: string; category: string | null; type: "INCOME" | "EXPENSE" };
 /** `date` — kalendardagi kuni (muddati o'tgani bugunga qo'yiladi), `due` — asl muddati. */
-export type CalItem = { day: number; date: Date; due: Date; kind: CalKind; who: string; what: string; amount: number; overdue: boolean; href?: string; ref?: CalRef };
+export type CalItem = { day: number; date: Date; due: Date; kind: CalKind; who: string; what: string; amount: number; overdue: boolean; href?: string; ref?: CalRef;
+  /** Mijoz / ta'minotchi (bor bo'lsa) va boshlang'ich qarz belgisi — To'lov grafigi (`payment-grid.ts`) qatorlarni shu bo'yicha yig'adi */
+  partyId?: string; opening?: boolean };
 /** Oy reja ↔ fakt qatori: `plan` — oyga reja, `fact` — oy boshidan bugungacha, `left` — qolgani (manfiy emas). */
 export type PlanFactRow = { key: string; label: string; flow: "in" | "out"; plan: number; fact: number; left: number; hint?: string };
 export const recurringRef = (id: string, d: Date) => `${id}:${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -95,8 +97,9 @@ export function recurringDates(dayOfMonth: number, from: Date, to: Date): Date[]
 /** Kundalik xarajatga kiradigan PNL qatorlari — qolganlari (xom-ashyo, soliq, kredit, divident, loyiha) alohida yoki prognozga kirmaydi. */
 const DAILY_LINES = new Set<PnlLine>(["PRODUCTION", "PAYROLL", "TRANSPORT", "ADMIN", "COMMERCIAL"]);
 
-export async function cashCalendar(now: Date = new Date(), opts: { start?: number } = {}): Promise<CashCalendar> {
-  const today = startOfDay(now), end = addDays(today, CAL_DAYS), tomorrow = addDays(today, 1);
+/** `days` — necha kun oldinga (sukut `CAL_DAYS`); `beyond` — oraliqdan keyingi to'lovlar ham ro'yxatda (`day` = `days`), kunlar hisobiga kirmaydi. */
+export async function cashCalendar(now: Date = new Date(), opts: { start?: number; days?: number; beyond?: boolean } = {}): Promise<CashCalendar> {
+  const today = startOfDay(now), calDays = opts.days ?? CAL_DAYS, end = addDays(today, calDays), tomorrow = addDays(today, 1);
   const live = await goLiveDate();
   const histFrom = live && live > addDays(today, -30) ? live : addDays(today, -30);
   const histDays = Math.max(1, Math.round((today.getTime() - histFrom.getTime()) / DAY));
@@ -113,10 +116,10 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
     db.payment.aggregate({ where: { date: { gte: today, lt: tomorrow } }, _sum: { amount: true } }),
     db.recurringPayment.findMany({ where: { isActive: true, cancelledAt: null }, orderBy: { dayOfMonth: "asc" } }),
     db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" }, include: { customer: { select: { name: true } }, supplier: { select: { name: true } } } }),
-    db.paymentRequest.findMany({ where: { status: { in: ["PENDING", "PARTIAL"] }, dueDate: { lt: end } }, select: { id: true, docNo: true, amount: true, received: true, dueDate: true, customer: { select: { name: true } } } }),
+    db.paymentRequest.findMany({ where: { status: { in: ["PENDING", "PARTIAL"] }, ...(opts.beyond ? {} : { dueDate: { lt: end } }) }, select: { id: true, docNo: true, amount: true, received: true, dueDate: true, customerId: true, customer: { select: { name: true } } } }),
     unpaidReceipts(),
     supplierOpeningDues(),
-    db.supplyRequest.findMany({ where: { status: "APPROVED" }, select: { id: true, docNo: true, needBy: true, deliveryCost: true, supplier: { select: { name: true } }, items: { select: { qty: true, price: true } } } }),
+    db.supplyRequest.findMany({ where: { status: "APPROVED" }, select: { id: true, docNo: true, needBy: true, deliveryCost: true, supplierId: true, supplier: { select: { name: true } }, items: { select: { qty: true, price: true } } } }),
     db.supplier.findMany({ select: { id: true, name: true, paymentTermDays: true } }),
     pnlReport([prevMonth], "accrual"),
     db.cashTransaction.findMany({ where: { type: { in: ["INCOME", "EXPENSE"] }, cancelledAt: null, date: { gte: new Date(today.getFullYear(), today.getMonth() - 1, 1), lt: tomorrow } }, select: { type: true, date: true, amount: true, category: true, subCategory: true } }),
@@ -173,12 +176,12 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   // ── Ro'yxat: kunlarga taqsimlanadigan aniq summalar ──
   const items: CalItem[] = [];
   const dayIdx = (d: Date) => Math.max(0, Math.floor((startOfDay(d).getTime() - today.getTime()) / DAY));
-  const push = (date: Date, kind: CalKind, who: string, what: string, amount: number, href?: string, ref?: CalRef) => {
+  const push = (date: Date, kind: CalKind, who: string, what: string, amount: number, href?: string, ref?: CalRef, extra?: Pick<CalItem, "partyId" | "opening">) => {
     if (!(amount > 0.004)) return;
     const overdue = startOfDay(date) < today;
     const d = overdue ? today : startOfDay(date);
-    if (d >= end) return;
-    items.push({ day: dayIdx(d), date: d, due: startOfDay(date), kind, who, what, amount: r2(amount), overdue, href, ref });
+    if (d >= end && !opts.beyond) return;
+    items.push({ day: d >= end ? calDays : dayIdx(d), date: d, due: startOfDay(date), kind, who, what, amount: r2(amount), overdue, href, ref, ...extra });
   };
   const termOf = new Map(suppliers.map((s) => [s.id, s.paymentTermDays ?? defTerm]));
   const supName = new Map(suppliers.map((s) => [s.id, s.name]));
@@ -190,20 +193,20 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   };
   for (const r of unpaid) {
     const due = addDays(startOfDay(r.date), termOf.get(r.supplierId) ?? defTerm);
-    push(due, "SUPPLIER", r.supplier, `${r.docNo} · ${String(r.date.getDate()).padStart(2, "0")}.${String(r.date.getMonth() + 1).padStart(2, "0")} kelgan mol`, r.left, `/receipts/${r.id}`);
+    push(due, "SUPPLIER", r.supplier, `${r.docNo} · ${String(r.date.getDate()).padStart(2, "0")}.${String(r.date.getMonth() + 1).padStart(2, "0")} kelgan mol`, r.left, `/receipts/${r.id}`, undefined, { partyId: r.supplierId });
     const x = sd(r.supplierId);
     x.debt += r.left;
     if (due < today) x.overdue += r.left; else if (due < end) x.due30 += r.left; else x.later += r.left;
   }
   for (const o of openings) {
     if (o.left <= 0.004) continue;
-    push(today, "SUPPLIER", supName.get(o.supplierId) ?? "—", "Boshlang'ich qarz (tizimga o'tishdagi)", o.left, `/suppliers/${o.supplierId}`);
+    push(today, "SUPPLIER", supName.get(o.supplierId) ?? "—", "Boshlang'ich qarz (tizimga o'tishdagi)", o.left, `/suppliers/${o.supplierId}`, undefined, { partyId: o.supplierId, opening: true });
     const x = sd(o.supplierId);
     x.debt += o.left; x.overdue += o.left;
   }
   for (const s of supply) {
     const amount = s.items.reduce((a, i) => a + Number(i.qty) * Number(i.price), 0) + Number(s.deliveryCost);
-    push(s.needBy ?? today, "SUPPLY", s.supplier?.name ?? "—", `${s.docNo} · moliya tasdig'ini kutmoqda`, amount, `/taminot/${s.id}`);
+    push(s.needBy ?? today, "SUPPLY", s.supplier?.name ?? "—", `${s.docNo} · moliya tasdig'ini kutmoqda`, amount, `/taminot/${s.id}`, undefined, { partyId: s.supplierId ?? undefined });
   }
   // Doimiy to'lov: shu oyi kalendardan «To'landi» bilan yopilgan bo'lsa — o'sha oy chiqmaydi (muddatidan oldin to'langani ham)
   for (const r of recurring) for (const d of recurringDates(r.dayOfMonth, today, end)) {
@@ -220,12 +223,12 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
       const name = p.customer?.name ?? p.supplier?.name ?? p.counterparty;
       const href = `/bi-tahlil/mijozlar/${who === "customer" ? "xaridorlar" : "taminotchilar"}/${partyId}`;
       debtDates.push({ id: p.id, who, partyId, name, date: startOfDay(p.date), amount: r2(Number(p.amount)), note: p.note, late: Math.round((today.getTime() - startOfDay(p.date).getTime()) / DAY), href });
-      push(p.date, who === "customer" ? "DEBT_IN" : "DEBT_OUT", name, who === "customer" ? `Qarzini to'lash va'dasi${p.note ? ` · ${p.note}` : ""}` : `Qarzimizni to'lash sanasi${p.note ? ` · ${p.note}` : ""}`, Number(p.amount), href, ref);
+      push(p.date, who === "customer" ? "DEBT_IN" : "DEBT_OUT", name, who === "customer" ? `Qarzini to'lash va'dasi${p.note ? ` · ${p.note}` : ""}` : `Qarzimizni to'lash sanasi${p.note ? ` · ${p.note}` : ""}`, Number(p.amount), href, ref, { partyId });
       continue;
     }
     push(p.date, p.type === "INCOME" ? "PLANNED_IN" : "PLANNED_OUT", p.counterparty, p.note ?? p.category ?? (p.type === "INCOME" ? "Kutilayotgan tushum" : "Rejalashtirilgan to'lov"), Number(p.amount), undefined, ref);
   }
-  for (const q of prepay) push(q.dueDate, "PREPAY", q.customer.name, `${q.docNo} · zayavka bosh to'lovi`, Number(q.amount) - Number(q.received), "/pul-qabul");
+  for (const q of prepay) push(q.dueDate, "PREPAY", q.customer.name, `${q.docNo} · zayavka bosh to'lovi`, Number(q.amount) - Number(q.received), "/pul-qabul", undefined, { partyId: q.customerId });
   items.sort((a, b) => a.day - b.day || b.amount - a.amount);
 
   // ── Divident limiti: o'tgan oy zavod sof foydasi × foiz − shu oy olingan divident ──
@@ -247,7 +250,7 @@ export async function cashCalendar(now: Date = new Date(), opts: { start?: numbe
   // ── Kunlar ──
   const days: CalDay[] = [];
   let bal = start;
-  for (let i = 0; i < CAL_DAYS; i++) {
+  for (let i = 0; i < calDays; i++) {
     const its = items.filter((x) => x.day === i);
     const sumK = (ks: CalKind[]) => its.filter((x) => ks.includes(x.kind)).reduce((s, x) => s + x.amount, 0);
     const inForecast = i === 0 ? Math.max(0, perDayIn - inToday) : perDayIn;
