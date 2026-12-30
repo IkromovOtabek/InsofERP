@@ -18,7 +18,7 @@ const WEEKDAY = ["Yak", "Du", "Se", "Chor", "Pay", "Ju", "Shan"];
 /** Xodim bahosining faktlari: nima qilgani uchun shunday baho qo'yildi + baho tarixi */
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   await requirePage("/bi-tahlil/xodimlar");
-  const { range, sp } = await biContext(searchParams, "/bi-tahlil/xodimlar");
+  const { s, range, sp } = await biContext(searchParams, "/bi-tahlil/xodimlar");
   const { id } = await params;
   const user = await db.user.findUnique({ where: { id }, select: { id: true, fullName: true, login: true } });
   if (!user) notFound();
@@ -46,7 +46,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <BiPage title={user.fullName} subtitle={`${f.roleLabel} · ${dateRu(new Date(f.from))} — ${dateRu(new Date(f.to))}`} tab="staff" range={range} period={false}
       info="Baho oxirgi 7 kun faktlariga qarab qo'yiladi. Quyida — har bir fakt: qachon kirgan, nima qilgan, CRM vazifalari, qo'ng'iroqlardagi muomala.">
       <div className="space-y-6">
-        <Link href="/bi-tahlil/xodimlar" className="text-sm text-blue-600 hover:underline">← Barcha xodimlar</Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/bi-tahlil/xodimlar" className="text-sm text-blue-600 hover:underline">← Barcha xodimlar</Link>
+          {s.role === "DIRECTOR" && <Link href={`/bi-tahlil/xodimlar/ishlar?xodim=${id}&from=${f.from}&to=${f.to}`} prefetch={false} className="text-sm text-blue-600 hover:underline">Qilgan ishlari →</Link>}
+        </div>
 
         <section className="rounded-(--radius-card) border border-slate-200/80 bg-white p-4 shadow-(--shadow-card) sm:p-5" style={{ boxShadow: `inset 5px 0 0 ${scoreBorder(cur.score)}` }}>
           <div className="flex flex-wrap items-center gap-4">

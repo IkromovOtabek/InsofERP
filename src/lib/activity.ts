@@ -18,7 +18,7 @@ const TRIP_STATUS: Record<string, string> = { PLANNED: "rejalashtirildi", LOADED
 const TRIP_PHASE: Record<string, string> = { ARRIVED: "obyektga yetib keldi", UNLOADING: "tushirish boshlandi" };
 
 /** Tahrirda ko'rsatiladigan maydonlar — nomi o'zbekcha; qolganlari (texnik) chiqarilmaydi. */
-const FIELD: Record<string, string> = {
+export const FIELD: Record<string, string> = {
   deliveryDate: "Yetkazish sanasi", deliveryTime: "Soat", deliveryAddress: "Manzil", needsPump: "Nasos", isUrgent: "Shoshilinch",
   note: "Izoh", needsDelivery: "Dastavka", deliveryFee: "Dastavka summasi", onCredit: "Qarzga", prepayAmount: "Bosh to'lov",
   payMethod: "To'lov usuli", total: "Summa", dateUnknown: "Sana aniq emas", guaranteeAt: "Kafolat xati", contractNo: "Shartnoma",
@@ -28,7 +28,7 @@ const FIELD: Record<string, string> = {
 const MONEY = new Set(["deliveryFee", "prepayAmount", "total", "contractAmount", "payAmount", "amount", "price", "sum", "nds"]);
 
 /** Kassa / bank yozuvlari (kirim/chiqim, to'lov, perekit, realizatsiya qatori) tahririda ko'rsatiladigan maydonlar — `cashActivity`. */
-const CASH_FIELD: Record<string, string> = {
+export const CASH_FIELD: Record<string, string> = {
   type: "Turi", date: "Sana", cashAccountId: "Hisob", fromAccountId: "Qayerdan", toAccountId: "Qayerga", amount: "Summa",
   category: "Manba", subCategory: "Sub manba", counterparty: "Kontragent", customerId: "Mijoz", note: "Izoh",
   vehicleNo: "Mashina №", ttn: "TTN", productName: "Mahsulot", unit: "Birlik", qty: "Miqdor", fromWho: "Kimdan", payType: "Deniga",
@@ -55,7 +55,7 @@ function show(k: string, v: unknown, names?: Names): string {
 }
 
 /** before → after farqi: «Yetkazish sanasi: 06.11.2026 → 08.11.2026». */
-function diff(before: Json, after: Json, fields: Record<string, string> = FIELD, names?: Names): string[] {
+export function diff(before: Json, after: Json, fields: Record<string, string> = FIELD, names?: Names): string[] {
   if (!after) return [];
   const out: string[] = [];
   for (const k of Object.keys(after)) {
@@ -150,7 +150,7 @@ async function activity(refs: Ref[], cash = false): Promise<ActivityRow[]> {
 }
 
 /** Tarixdagi hisob va mijoz id'lari → nomlari (ikki so'rov). */
-async function idNames(log: { before: unknown; after: unknown }[]): Promise<Names> {
+export async function idNames(log: { before: unknown; after: unknown }[]): Promise<Names> {
   const acc = new Set<string>(), cust = new Set<string>();
   for (const l of log) {
     for (const o of [obj(l.before), obj(l.after)]) {

@@ -9,6 +9,7 @@ import { Table, Th, Td, Tr, Empty } from "@/components/ui";
 import { kickStaffRating, STAFF_RATING_EVERY_MIN, type StaffFacts } from "@/lib/bi/staff";
 import { ScorePill, scoreBorder } from "./score";
 import { AutoRefresh } from "./auto-refresh";
+import { StaffTabs } from "./tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requirePage("/bi-tahlil/xodimlar");
   kickStaffRating(); // bugungi baho yo'q yoki eskirgan bo'lsa — fonda baholaydi (sahifani kutdirmaydi)
-  const { range, sp } = await biContext(searchParams, "/bi-tahlil/xodimlar");
+  const { s, range, sp } = await biContext(searchParams, "/bi-tahlil/xodimlar");
   const days = await db.staffRating.findMany({ distinct: ["day"], orderBy: { day: "desc" }, select: { day: true }, take: 14 });
   const day = days.find((d) => d.day.toISOString().slice(0, 10) === sp.kun)?.day ?? days[0]?.day ?? null;
   const prevDay = day ? new Date(day.getTime() - 7 * 86_400_000) : null;
@@ -50,6 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <p>Formula: faol kunlar 40% + ish hajmi 35% + vazifa intizomi 15% + operator muomalasi 10%. AI shu formulaga tayanib, rolni hisobga olgan holda baho va izoh qo&apos;yadi. AI ulanmagan bo&apos;lsa — formula bo&apos;yicha.</p>
         <p>Xodim ustiga bosing — baho nima uchun qo&apos;yilgani (faktlari) ochiladi.</p>
       </>}>
+      <StaffTabs current="baho" director={s.role === "DIRECTOR"} />
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-slate-600">
