@@ -191,10 +191,11 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
   // Tabel soati (qo'lda yozilgan) bo'lsa — kun = soat ÷ kunlik soat; yo'q bo'lsa kelgan kun 1 kun (avvalgidek)
   const shiftHours = Number(st.hoursPerDay) || 8;
   const dayUnit = (a: { hours: Prisma.Decimal | null }) => (a.hours != null ? Number(a.hours) / shiftHours : 1);
+  const zeroed = (a: { hours: Prisma.Decimal | null }) => a.hours != null && Number(a.hours) === 0;
 
   // Sdelka: brigada fondi a'zolarga ishlagan daqiqasi bo'yicha (daqiqa yo'q bo'lsa — kelgan kuni bo'yicha)
   const minutesOf = (id: string) => (attBy.get(id) ?? []).reduce((s, a) => s + (a.status === "PRESENT" ? minutesFor(a, plans.get(id)?.get(isoDay(a.date)), nowIso) : 0), 0);
-  const presentOf = (id: string) => (attBy.get(id) ?? []).filter((a) => a.status === "PRESENT").length;
+  const presentOf = (id: string) => (attBy.get(id) ?? []).filter((a) => a.status === "PRESENT" && !zeroed(a)).length;
   const shareOf = new Map<string, number>();
   for (const bid of new Set([...piece.keys(), ...brak.keys()])) {
     const members = emps.filter((e) => e.payType === "PIECE" && e.brigadeId === bid);
@@ -227,6 +228,8 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
       const iso = isoDay(a.date);
       const p = plan.get(iso);
       if (a.status === "PRESENT") {
+        // Tabelda «0» yozilgan — kelgan bo'lsa ham ish kuni emas: kun, soat, kechikish va davomat bonusiga kirmaydi
+        if (zeroed(a)) { tabelDays++; continue; }
         present++;
         dayUnits += dayUnit(a);
         if (a.hours != null) tabelDays++;

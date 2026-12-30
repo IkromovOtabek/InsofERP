@@ -23,7 +23,8 @@ export { parseTabelValue, tabelLock, attendanceHours };
  * Tabel (Ish haqi → Tabel): Excel tabeli kabi — guruh (brigada, komanda, bo'linma), qatorda xodim, ustunda 1..31 kun,
  * katakda soat (8, 4, 2…) yoki holat harfi (H — kelmadi, K — kasal, T — ta'til, D — dam olish).
  * Soat `Attendance.hours` ga yoziladi; ish haqida oklad/kunbay kuni = soat ÷ kunlik soat (`lib/hr/payroll.ts`).
- * Face ID / kelish-ketish vaqti bilan belgilangan kun — soat vaqtdan ko'rinadi, qo'lda yozilsa ustidan yoziladi.
+ * Face ID / kelish-ketish vaqti bilan belgilangan kun — soat vaqtdan ko'rinadi, qo'lda yozilsa ustidan yoziladi;
+ * «0» — o'sha kun ish kuni hisoblanmaydi (kelgani davomatda qoladi), katak tozalansa vaqtdan soat qaytadi.
  * Oy yakuni vedomosti direktorga yuborilgach (yoki tasdiqlangach) shu oy tabeli yopiladi.
  */
 
@@ -232,7 +233,9 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
       const a = curOf.get(`${it.employeeId}|${iso}`);
       const verified = !!a && (!!a.source || !!a.faceVerifiedAt);
       const before = snap(a);
-      if (p.kind === "clear") {
+      // «0» — davomatdan (Face ID, kelish vaqti) belgilangan kunda 0 soat bo'lib saqlanadi; qolganida yozuvni tozalashning o'zi
+      const clear = p.kind === "clear" || (p.kind === "hours" && p.hours === 0 && !(a?.status === "PRESENT" && (verified || a.checkIn)));
+      if (clear) {
         if (!a) continue;
         if (verified || a.checkIn) {
           if (a.hours == null) continue;
@@ -250,7 +253,7 @@ export async function saveTabel(who: Who, month: string, items: TabelItem[], opt
         else await tx.attendance.create({ data: { employeeId: it.employeeId, date: dayUtc(iso), status: "PRESENT", hours, markedById: who.userId } });
       }
       saved++;
-      const after = p.kind === "clear" ? (verified || a?.checkIn ? snap({ ...a!, hours: null }) : "—") : p.kind === "status" ? CODE_OF[p.status]! : `${p.hours ?? perDay} soat`;
+      const after = clear ? (verified || a?.checkIn ? snap({ ...a!, hours: null }) : "—") : p.kind === "status" ? CODE_OF[p.status]! : `${p.hours ?? perDay} soat`;
       changes.push({ xodim: e.fullName, kun: iso, oldin: before, keyin: after });
     }
     if (changes.length) await audit(tx, who.userId, "UPDATE", "Tabel", month, undefined, { manba: opts.source ?? "jadval", ozgarishlar: changes.slice(0, 2000), jami: changes.length });

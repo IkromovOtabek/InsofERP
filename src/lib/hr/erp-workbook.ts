@@ -262,7 +262,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
       const h = p.hours ?? tabel.hoursPerDay;
       // Bayram yoki dam olish kuni ishlagan — 2 kunlik (`dayFactor`), Tabel sahifasi kabi
       const f = dayFactor(tabel.days[d - 1]!.iso, { holiday: !!tabel.days[d - 1]!.holiday, off: r.off.includes(d) });
-      hours += h * f; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * f;
+      hours += h * f; days += ((c.auto && h > 0) || p.hours == null ? 1 : h / tabel.hoursPerDay) * f;
     }
     const base = tabelBase(r, days, hours);
     const x = extras[r.id];
@@ -306,7 +306,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
         const h = p.hours ?? tabel.hoursPerDay;
         const inJob = d >= r.from && d <= r.to;
         // Kun — bayram va dam olish kunida ishlagan kun 2 kunlik (pul shundan); Soat — kataklar yig'indisi (formula)
-        if (inJob) { hours += h; days += (c.auto || p.hours == null ? 1 : h / tabel.hoursPerDay) * dayFactor(tabel.days[d - 1]!.iso, { holiday: !!tabel.days[d - 1]!.holiday, off: r.off.includes(d) }); }
+        if (inJob) { hours += h; days += ((c.auto && h > 0) || p.hours == null ? 1 : h / tabel.hoursPerDay) * dayFactor(tabel.days[d - 1]!.iso, { holiday: !!tabel.days[d - 1]!.holiday, off: r.off.includes(d) }); }
         sh.set(rr, c0 + d - 1, h, !inJob ? S.note : c.live ? S.live : c.auto ? S.auto : S.hrs);
       }
       const whole = r.from === 1 && r.to === nDays;

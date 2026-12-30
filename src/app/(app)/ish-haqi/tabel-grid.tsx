@@ -160,7 +160,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
       const auto = autoOf.get(k(r.id, d));
       const isAuto = auto?.auto && auto.orig === v;
       const h = p.hours ?? data.hoursPerDay;
-      const u = isAuto || p.hours == null ? 1 : h / data.hoursPerDay;
+      const u = (isAuto && h > 0) || p.hours == null ? 1 : h / data.hoursPerDay;
       hours += h;
       days += u;
       // Bayram yoki dam olish kuni ishlagan — yana bir marta: jami 2 kunlik (`dayFactor`, vedomost kabi)
@@ -197,7 +197,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; bo&apos;sh — tozalash. <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi; ishlasa 2 kunlik hisoblanadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
+        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; <b>0</b> — Face ID bilan kelgan bo&apos;lsa ham ish kuni hisoblanmaydi; bo&apos;sh — tozalash (davomatdagi soat qaytadi). <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi; ishlasa 2 kunlik hisoblanadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
         <span className="ml-auto flex items-center gap-1">
           {busy ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}
         </span>
@@ -257,14 +257,14 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                         <input
                           data-r={ri} data-d={d.day} value={v} disabled={!ok} placeholder={hol ? "B" : off ? "D" : undefined} inputMode="decimal" spellCheck={false} autoComplete="off"
                           aria-label={`${r.fullName}, ${d.day}-kun`}
-                          title={bad[key] ?? (hol ? (v ? `${d.holiday} — bayramda ishladi: 2 kunlik hisoblanadi` : `${d.holiday} — bayram, dam olish (normaga kirmaydi, oylik kamaymaydi)`) : off && v && !code && dayFactor(d.iso, { holiday: false, off: true }) > 1 ? "Dam olish kunida ishladi: 2 kunlik hisoblanadi" : off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
+                          title={bad[key] ?? (hol ? (v ? `${d.holiday} — bayramda ishladi: 2 kunlik hisoblanadi` : `${d.holiday} — bayram, dam olish (normaga kirmaydi, oylik kamaymaydi)`) : off && v && !code && dayFactor(d.iso, { holiday: false, off: true }) > 1 ? "Dam olish kunida ishladi: 2 kunlik hisoblanadi" : off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a && !isAuto && v === "0" ? "0 soat — ish kuni hisoblanmaydi (katakni tozalasangiz davomatdagi soat qaytadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
                           onChange={(e) => setVal(key, e.target.value)}
                           onFocus={(e) => e.currentTarget.select()}
                           onBlur={() => { if (dirty.current.size) void flush(); }}
                           onKeyDown={(e) => onKey(e, ri, d.day)}
                           onPaste={(e) => onPaste(e, ri, d.day)}
                           className={cn("h-8 w-full min-w-9 bg-transparent px-0.5 text-center outline-none placeholder:font-semibold", hol ? "placeholder:text-rose-400" : "placeholder:text-sky-400", "focus:bg-brand-50 focus:ring-2 focus:ring-brand-500 focus:ring-inset disabled:cursor-not-allowed",
-                            isAuto && (a?.live ? "font-medium text-emerald-600 italic" : "text-slate-400 italic"), code && cn("font-semibold", CODE_CLS[code]), bad[key] && "bg-red-50 text-red-700 ring-1 ring-red-400 ring-inset")}
+                            v === "0" && !isAuto && "font-semibold text-red-600", isAuto && (a?.live ? "font-medium text-emerald-600 italic" : "text-slate-400 italic"), code && cn("font-semibold", CODE_CLS[code]), bad[key] && "bg-red-50 text-red-700 ring-1 ring-red-400 ring-inset")}
                         />
                       </td>
                     );

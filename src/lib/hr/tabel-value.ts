@@ -8,10 +8,13 @@ export const TABEL_MAX_HOURS = 24;
 
 export type TabelParsed = { kind: "clear" } | { kind: "hours"; hours: number | null } | { kind: "status"; status: AttendanceStatus };
 
-/** «8», «7,5», «4.5» — soat; «+» — to'liq kun; H/K/T/D (kirill Н/К/Т/Д ham) — holat; bo'sh, 0 yoki «-» — tozalash. */
+/**
+ * «8», «7,5», «4.5» — soat; «0» — kun hisoblanmaydi (Face ID / vaqt bilan belgilangan kun ham ish kunidan chiqadi);
+ * «+» — to'liq kun; H/K/T/D (kirill Н/К/Т/Д ham) — holat; bo'sh yoki «-» — tozalash (davomatdagi vaqt qaytadi).
+ */
 export function parseTabelValue(raw: string): TabelParsed | { error: string } {
   const t = raw.trim().replace(/\s+/g, "").toUpperCase();
-  if (!t || t === "0" || t === "-") return { kind: "clear" };
+  if (!t || t === "-") return { kind: "clear" };
   const lat = t.replace("Н", "H").replace("К", "K").replace("Т", "T").replace("Д", "D");
   if (TABEL_CODES[lat]) return { kind: "status", status: TABEL_CODES[lat] };
   if (t === "+") return { kind: "hours", hours: null };

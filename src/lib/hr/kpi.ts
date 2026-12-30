@@ -60,7 +60,7 @@ export async function kpiMonth(month: string, opts: { employeeIds?: string[] } =
 
   const fact = new Map<string, number | null>(); // `${source}|${employeeId}`
   if (need.has("ATTENDANCE")) {
-    const att = await db.attendance.findMany({ where: { employeeId: { in: ids }, date: { gte: dayUtc(from), lte: dayUtc(upto) }, status: "PRESENT" }, select: { employeeId: true, date: true } });
+    const att = await db.attendance.findMany({ where: { employeeId: { in: ids }, date: { gte: dayUtc(from), lte: dayUtc(upto) }, status: "PRESENT", OR: [{ hours: null }, { hours: { gt: 0 } }] }, select: { employeeId: true, date: true } }); // tabelda «0» — ish kuni emas
     for (const id of ids) {
       const wd = new Set(workDays(id));
       const present = att.filter((a) => a.employeeId === id && wd.has(isoDay(a.date))).length;
