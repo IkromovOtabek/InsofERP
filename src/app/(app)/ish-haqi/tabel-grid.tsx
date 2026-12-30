@@ -148,7 +148,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
 
   // Qator jami: soat; kun — qo'lda soat ÷ kunlik soat, vaqtdan/«+» — 1 kun (ish haqi hisobi kabi)
   const totals = (r: TabelRow) => {
-    let hours = 0, days = 0, holDays = 0, offDays = 0, extraHours = 0;
+    let hours = 0, days = 0, holDays = 0, extraHours = 0;
     const codes: Record<string, number> = {};
     // Ishga kirishdan oldingi / bo'shagandan keyingi kun hisobga kirmaydi (vedomost kabi)
     for (let d = r.from; d <= Math.min(r.to, data.days.length); d++) {
@@ -163,28 +163,26 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
       const u = (isAuto && h > 0) || p.hours == null ? 1 : h / data.hoursPerDay;
       hours += h;
       days += u;
-      // Bayram yoki dam olish kuni ishlagan — yana bir marta: jami 2 kunlik (`dayFactor`, vedomost kabi)
-      const dd = data.days[d - 1]!;
-      const extra = dayFactor(dd.iso, { holiday: !!dd.holiday, off: r.off.includes(d) }) - 1;
-      if (dd.holiday) holDays += u * extra; else offDays += u * extra;
+      // Bayram kuni ishlagan — yana bir marta: jami 2 kunlik (`dayFactor`, vedomost kabi)
+      const extra = dayFactor(!!data.days[d - 1]?.holiday) - 1;
+      holDays += u * extra;
       extraHours += h * extra;
     }
     // Hisob = oklad/kunbay/soatbay + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i) — Oylik varaqlaridagidek
-    const base = tabelBase(r, days + holDays + offDays, hours + extraHours);
+    const base = tabelBase(r, days + holDays, hours + extraHours);
     const x = extras[r.id];
     const add = (x?.sheet ?? 0) + (x?.trip ?? 0) + (x?.fix ?? 0);
     const sum = base == null && !add ? null : Math.round(base ?? 0) + add;
     const tip = [
       base != null ? `Tabel: ${fmtNum(Math.round(base))}` : null,
       base != null && holDays ? `Bayram kuni ishlagan: +${fmtNum(holDays, 2)} kun (bayram kuni 2 kunlik)` : null,
-      base != null && offDays ? `Dam olish kuni ishlagan: +${fmtNum(offDays, 2)} kun (dam olish kuni 2 kunlik)` : null,
       x?.sheet ? `Brigada varag'i (${x.brigades.join(", ")}): ${fmtNum(x.sheet)}` : null,
       x?.cut ? `Jamoadagi oylikchilar oyligi ayirilgan: −${fmtNum(x.cut)}` : null,
       x?.brak ? `Brak ulushi: −${fmtNum(x.brak)} (Oylik varaqlarida alohida ayiriladi)` : null,
       x?.trip ? `Haydovchi haqi (Hisob varag'i): ${fmtNum(x.trip)} — logistika hisobidan to'lanadi` : null,
       x?.fix ? `Qo'lda tuzatish (Oylik varaqlari): ${x.fix > 0 ? "+" : "−"}${fmtNum(Math.abs(x.fix))}` : null,
     ].filter(Boolean).join("\n");
-    return { hours, days: days + holDays + offDays, codes, sum, tip };
+    return { hours, days: days + holDays, codes, sum, tip };
   };
 
   const dayTotals = data.days.map((dd) => data.rows.reduce((s, r) => {
@@ -198,7 +196,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; <b>0</b> — Face ID bilan kelgan bo&apos;lsa ham ish kuni hisoblanmaydi; bo&apos;sh — tozalash (davomatdagi soat qaytadi). <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi; ishlasa 2 kunlik hisoblanadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
+        <span>Katakka soat yozing (8, 4, 7,5) yoki <b className="text-red-600">H</b> — kelmadi, <b className="text-amber-600">K</b> — kasal, <b className="text-sky-600">T</b> — ta&apos;til, <b className="text-slate-500">D</b> — dam olish; <b>0</b> — Face ID bilan kelgan bo&apos;lsa ham ish kuni hisoblanmaydi; bo&apos;sh — tozalash (davomatdagi soat qaytadi). <span className="font-semibold text-sky-500">D</span> och-ko&apos;kda — xodim grafigi (6/1, 5/2, 4/3) bo&apos;yicha dam kuni, o&apos;zi chiqadi; ishlasa oddiy kun kabi hisoblanadi. <span className="font-semibold text-rose-500">B</span> — bayram (dam): kelmasa oylik kamaymaydi, ishlasa 2 kunlik hisoblanadi. <i className="text-slate-400">Kul rang</i> — davomatdan, <i className="font-medium text-emerald-600">yashil</i> — bugun ishda, davom etmoqda.</span>
         <span className="ml-auto flex items-center gap-1">
           {busy ? <><Loader2 size={13} className="animate-spin" /> Saqlanmoqda…</> : editable ? <><Check size={13} className="text-emerald-600" /> Saqlangan</> : "Faqat ko'rish"}
         </span>
@@ -219,7 +217,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                 <th key={d.day} title={d.holiday ? `${d.holiday} — bayram: dam olish, ishlasa 2 kunlik` : undefined} className={cn("w-9 min-w-9 border-r border-b border-slate-300 px-0 py-1.5 text-center font-semibold", d.holiday ? "bg-rose-100 text-rose-700" : d.weekend ? "bg-sky-100 text-sky-800" : "bg-slate-100", d.future && "text-slate-400")}>{d.day}</th>
               ))}
               <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Jami soat">Soat</th>
-              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}; dam olish va bayram kuni ishlagani — 2 kunlik`}>Kun</th>
+              <th className="border-r border-b border-slate-300 bg-emerald-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title={`Kun = soat ÷ ${data.hoursPerDay}; bayram kuni ishlagani — 2 kunlik`}>Kun</th>
               <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Oy normasi (ish kunlari)">Norma</th>
               <th className="border-r border-b border-slate-300 bg-slate-100 px-2 py-1.5 text-right whitespace-nowrap font-semibold">Stavka</th>
               <th className="border-b border-slate-300 bg-amber-50 px-2 py-1.5 text-right whitespace-nowrap font-semibold" title="Oklad × kun ÷ norma, kunbay × kun, soatbay × soat + brigada varag'i ulushi + haydovchi haqi (Hisob varag'i). Oylik varaqlaridagi «Hisob» bilan bir xil">Hisob</th>
@@ -258,7 +256,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
                         <input
                           data-r={ri} data-d={d.day} value={v} disabled={!ok} placeholder={hol ? "B" : off ? "D" : undefined} inputMode="decimal" spellCheck={false} autoComplete="off"
                           aria-label={`${r.fullName}, ${d.day}-kun`}
-                          title={bad[key] ?? (hol ? (v ? `${d.holiday} — bayramda ishladi: 2 kunlik hisoblanadi` : `${d.holiday} — bayram, dam olish (normaga kirmaydi, oylik kamaymaydi)`) : off && v && !code && dayFactor(d.iso, { holiday: false, off: true }) > 1 ? "Dam olish kunida ishladi: 2 kunlik hisoblanadi" : off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a && !isAuto && v === "0" ? "0 soat — ish kuni hisoblanmaydi (katakni tozalasangiz davomatdagi soat qaytadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
+                          title={bad[key] ?? (hol ? (v ? `${d.holiday} — bayramda ishladi: 2 kunlik hisoblanadi` : `${d.holiday} — bayram, dam olish (normaga kirmaydi, oylik kamaymaydi)`) : off && !v ? "Dam olish kuni — xodim grafigi bo'yicha (normaga kirmaydi)" : isAuto && a?.live ? "Bugun ishda — davom etmoqda: kelgan vaqtdan hozirgacha (ketganda o'zi yangilanadi)" : a && !isAuto && v === "0" ? "0 soat — ish kuni hisoblanmaydi (katakni tozalasangiz davomatdagi soat qaytadi)" : a?.face ? "Face ID / o'zi belgilagan — vaqtdan" : isAuto ? "Kelish-ketish vaqtidan" : undefined)}
                           onChange={(e) => setVal(key, e.target.value)}
                           onFocus={(e) => e.currentTarget.select()}
                           onBlur={() => { if (dirty.current.size) void flush(); }}

@@ -42,37 +42,37 @@ async function main() {
       await db.brigadeOutput.create({ data: { brigadeId: b, line: "QA beton", date: at(`${m}-03`), qty: 100 } });
       for (const e of b === bru.id ? [H, Y] : [P, Q]) await db.brigadeHours.create({ data: { brigadeId: b, employeeId: e.id, date: at(`${m}-03`), hours: 8 } });
     }
-    // Oylikchilar: 3 va 4 — ish kuni, 6-dekabr — yakshanba (2 kunlik)
+    // Oylikchilar: 3 va 4 — ish kuni, 6-dekabr — yakshanba (oddiy kun kabi, 1 kunlik)
     for (const e of [Y, D, Q]) for (const iso of [`${OLD}-03`, `${OLD}-04`, `${M}-03`, `${M}-04`, `${M}-06`]) await db.attendance.create({ data: { employeeId: e.id, date: at(iso), status: "PRESENT", hours: 8 } });
 
     section("Dekabr — BRU");
     const team = (await bruTeams(M, `${M}-31`, [bru.id])).get(bru.id)!;
-    check("oylikchi 2 ish kuni + yakshanba 2x = 4 × 500 000; «hujjat uchun» xodim kirmaydi", team.hasPiece && team.wages.length === 1 && team.wages[0]!.amount === 2_000_000, team);
+    check("oylikchi 2 ish kuni + yakshanba 1x = 3 × 500 000; «hujjat uchun» xodim kirmaydi", team.hasPiece && team.wages.length === 1 && team.wages[0]!.amount === 1_500_000, team);
     const lines = await calculate(M, "FINAL", { employeeIds: ids });
     const l = (id: string) => lines.find((x) => x.employeeId === id)!;
-    check("vedomost: sdelkachi 10 mln − 2 mln = 8 mln", l(H.id).base === 8_000_000, l(H.id).base);
-    check("vedomost: oylikchi faqat oyligi, ayirilgan summa bilan teng", l(Y.id).base === 2_000_000 && l(Y.id).base === team.wages[0]!.amount, l(Y.id).base);
+    check("vedomost: sdelkachi 10 mln − 1,5 mln = 8,5 mln", l(H.id).base === 8_500_000, l(H.id).base);
+    check("vedomost: oylikchi faqat oyligi, ayirilgan summa bilan teng", l(Y.id).base === 1_500_000 && l(Y.id).base === team.wages[0]!.amount, l(Y.id).base);
     const it = l(H.id).breakdown.sheets?.[0];
-    check("izohda ishlagani va ayirilgani", it?.raw === 10_000_000 && it?.cut === 2_000_000, it);
-    check("Tabel «Hisob» ham 8 mln", (await tabelExtras(M))[H.id]?.sheet === 8_000_000);
+    check("izohda ishlagani va ayirilgani", it?.raw === 10_000_000 && it?.cut === 1_500_000, it);
+    check("Tabel «Hisob» ham 8,5 mln", (await tabelExtras(M))[H.id]?.sheet === 8_500_000);
     const half = await brigadeSheetPay(M, `${M}-03`, { final: false });
     check("avans davri (3-kungacha): faqat 1 kunlik oylik ayiriladi", half.byEmp.get(H.id)?.[0]?.amount === 9_500_000, half.byEmp.get(H.id));
     const wb = await erpWorkbook(M);
     const cells = JSON.stringify(wb.find((s) => s.name.startsWith(`QA BRU ${tag}`) && !/tabel|oddiy/.test(s.name))?.data ?? null);
-    check("Oylik varaqlarida «Sdelkachiga» 8 mln", cells.includes("Sdelkachiga") && cells.includes("8000000"), wb.map((s) => s.name).filter((n) => n.includes("QA")));
+    check("Oylik varaqlarida «Sdelkachiga» 8,5 mln", cells.includes("Sdelkachiga") && cells.includes("8500000"), wb.map((s) => s.name).filter((n) => n.includes("QA")));
 
     section("O'zgarmasligi kerak bo'lganlar");
-    check("oddiy brigada: ulush teng yarim, oylikchi oylik + ulush", l(P.id).base === 5_000_000 && l(Q.id).base === 7_000_000, [l(P.id).base, l(Q.id).base]);
+    check("oddiy brigada: ulush teng yarim, oylikchi oylik + ulush", l(P.id).base === 5_000_000 && l(Q.id).base === 6_500_000, [l(P.id).base, l(Q.id).base]);
     const old = await calculate(OLD, "FINAL", { employeeIds: ids });
     const o = (id: string) => old.find((x) => x.employeeId === id)!.base;
     check("noyabr eskicha: fond uch kishiga (davomatli hujjat xodimi ham), oylikchi oylik + ulush", o(H.id) === 3_330_000 && o(Y.id) === 4_330_000, [o(H.id), o(Y.id)]);
-    await db.brigadeOutput.updateMany({ where: { brigadeId: bru.id, date: at(`${M}-03`) }, data: { qty: 15 } });
+    await db.brigadeOutput.updateMany({ where: { brigadeId: bru.id, date: at(`${M}-03`) }, data: { qty: 10 } });
     const poor = (await calculate(M, "FINAL", { employeeIds: ids })).find((x) => x.employeeId === H.id)!;
-    check("BRU puli 1,5 mln — sdelkachiga 0 va ogohlantirish", poor.base === 0 && poor.breakdown.warnings.some((w) => w.includes("yetmadi")) && !poor.breakdown.warnings.some((w) => w.includes("soati yo'q")), poor.breakdown.warnings);
+    check("BRU puli 1 mln — sdelkachiga 0 va ogohlantirish", poor.base === 0 && poor.breakdown.warnings.some((w) => w.includes("yetmadi")) && !poor.breakdown.warnings.some((w) => w.includes("soati yo'q")), poor.breakdown.warnings);
     await db.employee.update({ where: { id: H.id }, data: { payType: "DAILY", tariffRate: 0 } });
     await db.brigadeOutput.updateMany({ where: { brigadeId: bru.id, date: at(`${M}-03`) }, data: { qty: 100 } });
     const none = await calculate(M, "FINAL", { employeeIds: ids });
-    check("hammasi oylikda — eskicha (karta o'zgarmaguncha hech narsa o'zgarmaydi)", none.find((x) => x.employeeId === H.id)!.base === 3_330_000 && none.find((x) => x.employeeId === Y.id)!.base === 5_330_000);
+    check("hammasi oylikda — eskicha (karta o'zgarmaguncha hech narsa o'zgarmaydi)", none.find((x) => x.employeeId === H.id)!.base === 3_330_000 && none.find((x) => x.employeeId === Y.id)!.base === 4_830_000);
   } finally {
     await db.attendance.deleteMany({ where: { employeeId: { in: ids } } });
     await db.brigadeHours.deleteMany({ where: { brigadeId: { in: bids } } });

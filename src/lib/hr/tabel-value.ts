@@ -32,15 +32,10 @@ export function parseTabelValue(raw: string): TabelParsed | { error: string } {
 export const HOLIDAY_FACTOR = 2;
 
 /**
- * Dam olish kuni (xodim grafigi: 6/1, 5/2, 4/3 yoki «Grafik» katagi) ishlagan kun ham 2 kunlik — shu oydan boshlab
- * (foydalanuvchi qarori, 2026-12-30). Oldingi oylar yopilgan — ularning tabeli eskicha ko'rinadi.
+ * Ishlagan kun necha kunlik: bayram — 2, qolgan kunlar — 1. Haftalik dam olish kuni ham oddiy kun kabi
+ * (foydalanuvchi qarori, 2026-12-30). Tabel, Oylik varaqlari, vedomost va BRU oyligi — bitta qoida.
  */
-export const OFFDAY_PAY_FROM = "2026-12";
-
-/** Ishlagan kun necha kunlik: bayram yoki dam olish kuni — 2, oddiy ish kuni — 1. Tabel, Oylik varaqlari, vedomost — bitta qoida. */
-export function dayFactor(iso: string, d: { holiday: boolean; off: boolean }): number {
-  return d.holiday || (d.off && iso.slice(0, 7) >= OFFDAY_PAY_FROM) ? HOLIDAY_FACTOR : 1;
-}
+export const dayFactor = (holiday: boolean): number => (holiday ? HOLIDAY_FACTOR : 1);
 
 /** Tabel «Hisob» iga tabeldan tashqari qo'shiladigan qism (`lib/hr/tabel-earnings.ts` → `tabelExtras`). */
 /** `fix` — Oylik varaqlarida «Hisob» qalami bilan qo'lda tuzatish (±, `PayAdjustment.category = "HISOB"`). */

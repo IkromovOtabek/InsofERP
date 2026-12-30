@@ -10,7 +10,7 @@ import { dayFactor, tabelBase } from "./tabel-value";
  *
  *   BRU puli (Σ m³ × narx) − oylikchilarning shu davrda hisoblangan oyligi = sdelkachi(lar)ga
  *
- * Oylik — vedomostdagi «asosiy» bilan bir hisob (oklad / kunbay / soatbay, kelgan kuni bo'yicha, bayram va dam kuni 2 kunlik),
+ * Oylik — vedomostdagi «asosiy» bilan bir hisob (oklad / kunbay / soatbay, kelgan kuni bo'yicha, bayram 2 kunlik),
  * soliqdan oldin; ta'til, kasallik, bonus va jarima kirmaydi. Oylikchi fond ulushi olmaydi — faqat oyligini.
  * Faqat BRU (Brigade.isBru) va shu oydan boshlab; oldingi oylar yopilgan — o'zgarmaydi.
  * Jamoada sdelkachi bo'lmasa — qoida ishlamaydi (`calcBrigadeSheet` eskicha bo'ladi: oklad ustiga ulush).
@@ -57,7 +57,7 @@ export async function bruTeams(month: string, toIso: string, bruIds: string[]): 
       const iso = isoDay(a.date);
       if ((e.hiredAt && iso < isoDay(e.hiredAt)) || (e.firedAt && iso > isoDay(e.firedAt))) continue;
       const p = plan.get(iso);
-      const f = dayFactor(iso, { holiday: !!p?.holiday, off: !!p?.off });
+      const f = dayFactor(!!p?.holiday);
       units += (a.hours != null ? Number(a.hours) / perDay : 1) * f;
       minutes += paidMinutes(a, p?.end, nowIso) * f;
     }
