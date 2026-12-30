@@ -179,6 +179,7 @@ export function TabelGrid({ data, canEdit, extras = {}, targets = [] }: { data: 
       base != null && holDays ? `Bayram kuni ishlagan: +${fmtNum(holDays, 2)} kun (bayram kuni 2 kunlik)` : null,
       base != null && offDays ? `Dam olish kuni ishlagan: +${fmtNum(offDays, 2)} kun (dam olish kuni 2 kunlik)` : null,
       x?.sheet ? `Brigada varag'i (${x.brigades.join(", ")}): ${fmtNum(x.sheet)}` : null,
+      x?.cut ? `Jamoadagi oylikchilar oyligi ayirilgan: −${fmtNum(x.cut)}` : null,
       x?.brak ? `Brak ulushi: −${fmtNum(x.brak)} (Oylik varaqlarida alohida ayiriladi)` : null,
       x?.trip ? `Haydovchi haqi (Hisob varag'i): ${fmtNum(x.trip)} — logistika hisobidan to'lanadi` : null,
       x?.fix ? `Qo'lda tuzatish (Oylik varaqlari): ${x.fix > 0 ? "+" : "−"}${fmtNum(Math.abs(x.fix))}` : null,

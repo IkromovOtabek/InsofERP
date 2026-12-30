@@ -4,15 +4,16 @@ import type { Perms } from "@/lib/auth";
 import { canDo } from "@/lib/permissions";
 import { audit, auditMany } from "@/lib/audit";
 import { money } from "@/lib/format";
-import { MAX_SHIFT_MINUTES, dayUtc, isoDay, monthDays, monthTitle, shiftMonth, today, toMinutes, workedMinutes } from "@/lib/davomat";
+import { dayUtc, isoDay, monthDays, monthTitle, shiftMonth, today } from "@/lib/davomat";
 import { earlyBy, lateBy } from "@/lib/attendance-time";
 import { employeesInWindow } from "@/lib/attendance-report";
 import { cashOutflowError } from "@/lib/payments";
 import { cancelCashTxIn } from "@/lib/cash-entry";
 import { notifyAfter, notifyEmployees, notifyRoles } from "@/lib/notify";
-import { normDaysOf, plansInRange, type DayPlan } from "./shifts";
+import { normDaysOf, plansInRange } from "./shifts";
 import { excusedDays } from "./excused";
 import { dayFactor } from "./tabel-value";
+import { paidMinutes } from "./attendance-hours";
 import { kpiMonth } from "./kpi";
 import { tripPayByDriver } from "@/lib/driver-trip-pay";
 import { PAYROLL_KIND_LABEL } from "./labels";
@@ -194,7 +195,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
   const zeroed = (a: { hours: Prisma.Decimal | null }) => a.hours != null && Number(a.hours) === 0;
 
   // Sdelka: brigada fondi a'zolarga ishlagan daqiqasi bo'yicha (daqiqa yo'q bo'lsa — kelgan kuni bo'yicha)
-  const minutesOf = (id: string) => (attBy.get(id) ?? []).reduce((s, a) => s + (a.status === "PRESENT" ? minutesFor(a, plans.get(id)?.get(isoDay(a.date)), nowIso) : 0), 0);
+  const minutesOf = (id: string) => (attBy.get(id) ?? []).reduce((s, a) => s + (a.status === "PRESENT" ? paidMinutes(a, plans.get(id)?.get(isoDay(a.date))?.end, nowIso) : 0), 0);
   const presentOf = (id: string) => (attBy.get(id) ?? []).filter((a) => a.status === "PRESENT" && !zeroed(a)).length;
   const shareOf = new Map<string, number>();
   for (const bid of new Set([...piece.keys(), ...brak.keys()])) {
@@ -233,7 +234,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
         present++;
         dayUnits += dayUnit(a);
         if (a.hours != null) tabelDays++;
-        const mn = minutesFor(a, p, nowIso);
+        const mn = paidMinutes(a, p?.end, nowIso);
         minutes += mn;
         const extra = dayFactor(iso, { holiday: !!p?.holiday, off: !!p?.off }) - 1;
         if (extra > 0) {
@@ -276,6 +277,7 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     const sheetItems = sheet.byEmp.get(e.id) ?? [];
     const sheetSum = sheetItems.reduce((s, x) => s + x.amount, 0);
     if (e.payType === "PIECE") base += sheetSum;
+    for (const x of sheetItems) if (x.short) warnings.push(`${x.brigade}: ishlagan puli jamoadagi oylikchilar oyligiga ${money(x.short)} yetmadi — sdelka 0, yetmaganini zavod to'laydi`);
     const dailyAvg = e.payType === "SALARY" ? (normMonth > 0 ? rate / normMonth : 0)
       : e.payType === "DAILY" ? rate
       : e.payType === "HOURLY" ? rate * shiftHours
@@ -437,19 +439,6 @@ export async function calculate(month: string, kind: Exclude<PayrollKind, "EXTRA
     });
   }
   return out;
-}
-
-/** Ishlangan daqiqa: "Ketdi" belgilanmagan o'tgan kun — smena oxirigacha deb olinadi (tabel ochiq qolmasin). */
-function minutesFor(a: { checkIn: string | null; checkOut: string | null; date: Date; hours?: Prisma.Decimal | null }, p: DayPlan | undefined, nowIso: string): number {
-  if (a.hours != null) return Math.round(Number(a.hours) * 60); // tabelda qo'lda yozilgan soat
-  const m = workedMinutes(a.checkIn, a.checkOut);
-  if (m != null) return m;
-  if (a.checkIn && p && isoDay(a.date) < nowIso && toMinutes(p.end) != null) {
-    // Ketish yozilmagan: smena oxirigacha; kelgan vaqt smena oxiridan keyin (16 soatdan uzun chiqadi) — hisoblanmaydi
-    const m2 = workedMinutes(a.checkIn, p.end) ?? 0;
-    return m2 <= MAX_SHIFT_MINUTES ? m2 : 0;
-  }
-  return 0;
 }
 
 /** Vedomost qoidasi nomi: Kirim-Chiqimda xodimga berilgan pul (C2026 «Oylikdan qarz» ustuni — `vedomost-sheet.ts`). */

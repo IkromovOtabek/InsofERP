@@ -145,7 +145,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                     <Link href={`/employees/${l.employee.id}`} className="hover:underline">{l.employee.fullName}</Link>
                     <div className="text-xs font-normal text-slate-500">{l.employee.position}{l.employee.tabelNo ? ` · tabel ${l.employee.tabelNo}` : ""}</div>
                     {l.docOnly && <Badge color="slate">hujjat uchun</Badge>}
-                    {b && (b.warnings.length > 0 || b.rules.length > 0 || b.manual.length > 0 || b.advances.length > 0 || b.piece || b.trips || b.advanceFormula || final) && (
+                    {b && (b.warnings.length > 0 || b.rules.length > 0 || b.manual.length > 0 || b.advances.length > 0 || b.piece || b.sheets?.some((x) => x.cut) || b.trips || b.advanceFormula || final) && (
                       <details className="mt-1 text-xs font-normal text-slate-600">
                         <summary className="cursor-pointer text-slate-500">Tafsilot</summary>
                         <div className="mt-1 space-y-0.5">
@@ -153,6 +153,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                           {b.trips && <div>Reyslar: {b.trips.count} ta, {b.trips.km} km — {money(b.trips.sum)} (dispetcher narxi){b.trips.unpriced ? ` · narxsiz ${b.trips.unpriced} ta kirmadi` : ""}</div>}
                           {b.piece && <div>Sdelka · {b.piece.brigade}: fond {money(b.piece.pool)}, ulushi {b.piece.share}% ({b.piece.units.map((u) => `${u.product} ${u.qty} × ${money(u.rate)}`).join("; ")})</div>}
                           {final && <div>Norma {b.normDays} kun · keldi {b.presentDays} · ta&apos;til {b.paidLeaveDays}{b.unpaidLeaveDays ? ` (+${b.unpaidLeaveDays} o'z hisobidan)` : ""} · kasal {b.sickDays} ({b.sickPct}%) · sababsiz {b.absentDays} · kunlik o&apos;rtacha {money(b.dailyAvg)}</div>}
+                          {b.sheets?.filter((x) => x.cut).map((x) => <div key={x.brigadeId}>{x.brigade}: ishlagani {money(x.raw ?? 0)} − oylikchilar {money(x.cut ?? 0)} = {money(x.amount)}</div>)}
                           {b.holidayDays ? <div className="text-emerald-700">Bayram kuni ishladi: {b.holidayDays} kun — 2 kunlik hisoblandi (+{b.holidayExtra} kun)</div> : null}
                           {b.offWorkDays ? <div className="text-emerald-700">Dam olish kuni ishladi: {b.offWorkDays} kun — 2 kunlik hisoblandi (+{b.offWorkExtra} kun)</div> : null}
                           {b.rules.map((h, i) => <div key={`${h.rule}-${i}`} className={h.kind === "BONUS" || h.amount < 0 ? "text-emerald-700" : "text-red-700"}>{h.rule}: {glueNums(h.detail)} = {h.amount < 0 ? `+${money(-h.amount)}` : money(h.amount)}</div>)}

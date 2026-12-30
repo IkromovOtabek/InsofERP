@@ -44,7 +44,7 @@ export function dayFactor(iso: string, d: { holiday: boolean; off: boolean }): n
 
 /** Tabel «Hisob» iga tabeldan tashqari qo'shiladigan qism (`lib/hr/tabel-earnings.ts` → `tabelExtras`). */
 /** `fix` — Oylik varaqlarida «Hisob» qalami bilan qo'lda tuzatish (±, `PayAdjustment.category = "HISOB"`). */
-export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number; fix: number };
+export type TabelExtra = { sheet: number; brak: number; trip: number; brigades: string[]; trips: number; fix: number; /** BRU: oylikchilar uchun ayirilgani */ cut?: number };
 
 /** «Hisob» tuzatishi saqlanadigan `PayAdjustment.category` — ushlanma emas, vedomostda bonus (+) / jarima (−) bo'lib tushadi. */
 export const HISOB_FIX_CAT = "HISOB";

@@ -103,7 +103,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
 
   const members = useMemo(() => {
     const add = extra.map((id) => data.addable.find((a) => a.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
-      .map((a) => ({ id: a.id, fullName: a.fullName, position: a.position, payType: "", guest: true, extra: false, from: 1, to: nDays }));
+      .map((a) => ({ id: a.id, fullName: a.fullName, position: a.position, payType: a.payType, guest: true, extra: false, from: 1, to: nDays }));
     return [...data.members, ...add];
   }, [data, extra, nDays]);
 
@@ -128,12 +128,14 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
       const v = (hv[`${id}:${d}`] ?? "").trim();
       return !v ? undefined : /^0([.,]0+)?$/.test(v) ? 0 : toNum(v);
     }) : undefined;
+    // BRU: fond sdelkachilarga, undan oylikchilar oyligi ayiriladi (`lib/hr/bru-wages.ts`)
+    const bru = data.bru ? { piece: members.filter((m) => m.payType === "PIECE").map((m) => m.id), hasPiece: data.bru.hasPiece, wages: data.bru.wages.reduce((s, w) => s + w.amount, 0) } : undefined;
     return calcBrigadeSheet({
-      days: nDays, hours, brak, equal,
+      days: nDays, hours, brak, equal, bru,
       lines: lines.map((l) => ({ ...l, qty: Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1)) })),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- qtyOf: qv va data.autoQty dan
-  }, [members, hv, qv, lines, brakTxt, data.brakAuto, data.auto, data.autoQty, nDays]);
+  }, [members, hv, qv, lines, brakTxt, data.brakAuto, data.auto, data.autoQty, data.bru, nDays]);
 
   const dayOk = (d: number, from = 1, to = nDays) => editable && !data.days[d - 1]?.future && d >= from && d <= to;
 
@@ -214,6 +216,8 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
   };
   const [addEmp, setAddEmp] = useState("");
   const notPiece = data.members.filter((m) => !m.guest && m.payType !== "PIECE");
+  const bruOn = calc.total.wages != null;
+  const cutTotal = Object.values(calc.emp).reduce((s, e) => s + e.cut, 0);
   const brakUsed = brakTxt.trim() ? Number(numText(brakTxt)) || 0 : data.brakAuto;
 
   const cellCls = "h-8 w-full min-w-9 bg-transparent px-0.5 text-center outline-none focus:bg-brand-50 focus:ring-2 focus:ring-brand-500 focus:ring-inset disabled:cursor-not-allowed";
@@ -223,7 +227,9 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
   return (
     <div ref={rootRef} className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
-        <span>{data.brigade.equalSplit
+        <span>{bruOn
+          ? <>Kunlik fond = Σ m³ × narx → sdelkachiga; undan jamoadagi oylikchilarning oyligi ayiriladi, oy jami 10 000 ga yaxlitlanadi; brak ham faqat sdelkachidan.</>
+          : data.brigade.equalSplit
           ? <>Kunlik fond = Σ soni × narx → shu kuni ishda bo&apos;lgan a&apos;zolarga <b>teng</b> bo&apos;linadi (soatga qaramay); oy jami 10 000 ga yaxlitlanadi; brak ham teng.</>
           : <>Kunlik fond = Σ soni × narx → shu kungi soatga bo&apos;linadi; oy jami 10 000 ga yaxlitlanadi; brak soatga qarab.</>} <i className="text-slate-400">Kul rang soat</i> — davomatdan (qo&apos;lda yozilmagan katak), <i className="font-medium text-emerald-600">yashil</i> — bugun ishda; <b>0</b> — shu kuni brigadada ishlamadi. <i className="text-slate-400">Kul rang son</i> — {data.brigade.isBru ? <>BRU da yo&apos;q (sotilgan beton — Tahlil → Ombor → Tayyor mahsulot → «Betonlar»; bu yerda son qo&apos;lda yoziladi)</> : <>ishlab chiqarishda brigada «bajarildi» qayd qilgani</>}; ustiga yozilsa — qo&apos;lda, <b>0</b> — olinmaydi.</span>
         {data.inherited && <span className="text-amber-700">Qatorlar va narxlar o&apos;tgan oydan — o&apos;zgartirsangiz shu oy uchun saqlanadi.</span>}
@@ -234,8 +240,29 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
           <span>{msg.text}</span><button type="button" className="opacity-70 hover:underline" onClick={() => setMsg(null)}>Yopish</button>
         </div>
       )}
-      {calc.lost > 0 && <p className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle size={13} /> {fmtNum(Math.round(calc.lost))} so&apos;m fond {data.brigade.equalSplit ? "a'zosi ishda bo'lmagan kunlarda" : "soat yozilmagan kunlarda"} — hech kimga tushmadi. {data.brigade.equalSplit ? "Fond shu kuni ishda bo'lgan a'zolarga bo'linadi." : "Fond shu kuni soati yozilgan a'zolarga bo'linadi."}</p>}
-      {notPiece.length > 0 && !data.brigade.equalSplit && (
+      {calc.lost > 0 && <p className="flex items-center gap-1 text-xs text-amber-700"><AlertTriangle size={13} /> {fmtNum(Math.round(calc.lost))} so&apos;m fond {bruOn ? "sdelkachi ishda bo'lmagan kunlarda" : data.brigade.equalSplit ? "a'zosi ishda bo'lmagan kunlarda" : "soat yozilmagan kunlarda"} — hech kimga tushmadi. {bruOn ? "BRU puli faqat sdelkachilarga bo'linadi." : data.brigade.equalSplit ? "Fond shu kuni ishda bo'lgan a'zolarga bo'linadi." : "Fond shu kuni soati yozilgan a'zolarga bo'linadi."}</p>}
+      {data.bru && bruOn && (
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>BRU ishlagani <b className="text-slate-900">{fmtNum(Math.round(calc.total.raw))}</b></span>
+            <span>− oylikchilar <b className="text-slate-900">{fmtNum(calc.total.wages ?? 0)}</b></span>
+            <span>= sdelkachiga <b className="text-emerald-700">{fmtNum(Math.max(0, Math.round(calc.total.raw - cutTotal)))}</b></span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {data.bru.wages.length
+              ? <>Oylikchilar (kelgan kuni bo&apos;yicha, soliqdan oldin): {data.bru.wages.map((w) => `${w.fullName} — ${fmtNum(w.amount)} (${fmtNum(w.days, 2)} kun)`).join("; ")}</>
+              : <>Jamoada oylikchi yo&apos;q — hech narsa ayirilmaydi. Oylikchi Otdel kadr → Komanda va brigadalar&apos;da shu BRU&apos;ga biriktiriladi.</>}
+          </p>
+          {calc.total.short > 0 && <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-700"><AlertTriangle size={13} /> BRU puli oyliklarga {fmtNum(calc.total.short)} so&apos;m yetmadi: sdelkachiga 0, yetmaganini zavod to&apos;laydi.</p>}
+        </div>
+      )}
+      {data.bru && !bruOn && (
+        <p className="flex items-start gap-1 text-xs text-amber-700">
+          <AlertTriangle size={13} className="mt-px shrink-0" />
+          <span>Jamoada «Sdelka» turidagi xodim yo&apos;q: BRU puli oylikchilarga oklad ustiga qo&apos;shilyapti. Sdelkada ishlaydigan xodim kartasida «Ish haqi turi» → Sdelka qiling — shunda oylikchilar oyligi uning pulidan ayiriladi.</span>
+        </p>
+      )}
+      {notPiece.length > 0 && !data.brigade.equalSplit && !data.bru && (
         <p className="flex items-start gap-1 text-xs text-amber-700">
           <AlertTriangle size={13} className="mt-px shrink-0" />
           <span>{notPiece.length} a&apos;zo «Sdelka» turida emas ({notPiece.slice(0, 3).map((m) => m.fullName).join(", ")}{notPiece.length > 3 ? "…" : ""}): davomatdan soati bu varaqqa o&apos;zi tushmaydi va oy yakunida oklad ham, varaq ulushi ham hisoblanadi. Xodim kartasida «Ish haqi turi» → Sdelka qiling yoki soatni shu yerda qo&apos;lda yozing.</span>
@@ -253,7 +280,7 @@ export function BrigadeSheetGrid({ data, canEdit }: { data: BrigadeSheetData; ca
               <th className={cn(th, "bg-emerald-50 px-2 text-right")}>Soat</th>
               <th className={cn(th, "bg-emerald-50 px-2 text-right")}>Kun</th>
               <th className={cn(th, "px-2 text-right")} title="Σ kunlik ulush (yaxlitlanmagan)">Ulush</th>
-              <th className={cn(th, "bg-amber-50 px-2 text-right")} title="10 000 ga yaxlitlangan">Hisoblandi</th>
+              <th className={cn(th, "bg-amber-50 px-2 text-right")} title={bruOn ? "Ulush − oylikchilar oyligi, 10 000 ga yaxlitlangan" : "10 000 ga yaxlitlangan"}>Hisoblandi</th>
               <th className={cn(th, "bg-red-50 px-2 text-right")}>Brak</th>
               <th className="border-b border-slate-300 bg-emerald-100 px-2 py-1.5 text-right font-semibold">Summa</th>
             </tr>

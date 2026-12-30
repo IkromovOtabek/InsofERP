@@ -14,6 +14,10 @@ import { roundHalfAway } from "@/lib/format";
  * Teng bo'lish (`equal`, Brigade.equalSplit — BRU, PB): kun fondi shu kuni ishda bo'lgan a'zolar soniga teng bo'linadi
  * (soatga qaramay); `equal[id][d]` — a'zo shu kuni ishdami (ishga kirgan/bo'shagan chegarasi, «0» soat — ishlamadi).
  * Brak ham a'zolarga teng.
+ *
+ * BRU (`bru`, `lib/hr/bru-wages.ts`): fond faqat sdelkachilarga bo'linadi va undan jamoadagi oylikchilarning oyligi ayiriladi
+ * (bir nechta sdelkachi bo'lsa — ulushiga qarab): hisoblangan = ROUND(ulush − oylikchilar, −4), 0 dan kam emas. Brak ham faqat
+ * sdelkachilardan. Jamoada sdelkachi bo'lmasa — eskicha (`total.wages` = null).
  */
 
 /** `pin` — «Qator qo'shish» bilan qo'shilgan: soni hali yozilmagan bo'lsa ham varaqda ko'rinib turadi */
@@ -28,12 +32,14 @@ export type SheetCalcInput = {
   round?: boolean;
   /** Teng bo'lish: xodim id → kunlar (0-indeks) bo'yicha ishdami. Berilsa — ulush soatga emas, kishi soniga */
   equal?: Record<string, boolean[]>;
+  /** `piece` — sdelkachilar (mehmon ham), `hasPiece` — jamoaning o'zida sdelkachi bor, `wages` — oylikchilar oyligi */
+  bru?: { piece: string[]; hasPiece: boolean; wages: number };
 };
-export type SheetEmp = { hours: number; raw: number; amount: number; brak: number; net: number };
+export type SheetEmp = { hours: number; raw: number; /** oylikchilar uchun ayirilgani (BRU) */ cut: number; amount: number; brak: number; net: number };
 export type SheetCalc = {
   pool: number[]; dayHours: number[]; lost: number;
   emp: Record<string, SheetEmp>;
-  total: { pool: number; hours: number; raw: number; amount: number; brak: number; net: number };
+  total: { pool: number; hours: number; raw: number; amount: number; brak: number; net: number; /** BRU: ayirilgan oyliklar (null — qoida ishlamadi) va fond yetmagan qismi */ wages: number | null; short: number };
 };
 
 const n = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -44,13 +50,18 @@ export function calcBrigadeSheet(x: SheetCalcInput): SheetCalc {
   const ids = [...new Set([...Object.keys(x.hours), ...(eq ? Object.keys(eq) : [])])];
   const hOf = (id: string, d: number) => n(x.hours[id]?.[d]);
   // Ulush og'irligi: soat, teng bo'lishda — ishda bo'lgan kun 1
-  const wOf = (id: string, d: number) => (eq ? (eq[id]?.[d] ? 1 : 0) : hOf(id, d));
+  const w0 = (id: string, d: number) => (eq ? (eq[id]?.[d] ? 1 : 0) : hOf(id, d));
+  const pieceIds = new Set(x.bru?.piece);
+  const bru = x.bru && (x.bru.hasPiece || ids.some((id) => pieceIds.has(id) && Array.from({ length: x.days }).some((_, d) => w0(id, d) > 0))) ? x.bru : null;
+  const wOf = (id: string, d: number) => (bru && !pieceIds.has(id) ? 0 : w0(id, d));
   const dayHours = Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + hOf(id, d), 0));
-  const dayW = eq ? Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + wOf(id, d), 0)) : dayHours;
+  const dayW = eq || bru ? Array.from({ length: x.days }, (_, d) => ids.reduce((s, id) => s + wOf(id, d), 0)) : dayHours;
   const lost = pool.reduce((s, p, d) => s + (dayW[d]! > 0 ? 0 : p), 0);
   const totalHours = dayHours.reduce((s, h) => s + h, 0);
   const totalW = dayW.reduce((s, h) => s + h, 0);
   const emp: Record<string, SheetEmp> = {};
+  const shared = pool.reduce((s, p, d) => s + (dayW[d]! > 0 ? p : 0), 0);
+  const cutPart = bru && shared > 0 ? Math.min(1, bru.wages / shared) : 0;
   for (const id of ids) {
     let raw = 0, hours = 0, w = 0;
     for (let d = 0; d < x.days; d++) {
@@ -59,9 +70,10 @@ export function calcBrigadeSheet(x: SheetCalcInput): SheetCalc {
       w += wd;
       if (wd > 0 && dayW[d]! > 0) raw += (pool[d]! * wd) / dayW[d]!;
     }
-    const amount = x.round === false ? Math.round(raw) : roundHalfAway(raw, -4);
+    const cut = raw * cutPart;
+    const amount = x.round === false ? Math.round(raw - cut) : roundHalfAway(raw - cut, -4);
     const brak = totalW > 0 ? Math.round((x.brak * w) / totalW) : 0;
-    emp[id] = { hours, raw, amount, brak, net: amount - brak };
+    emp[id] = { hours, raw, cut, amount, brak, net: amount - brak };
   }
   const vals = Object.values(emp);
   return {
@@ -71,6 +83,7 @@ export function calcBrigadeSheet(x: SheetCalcInput): SheetCalc {
       pool: pool.reduce((s, p) => s + p, 0), hours: totalHours,
       raw: vals.reduce((s, e) => s + e.raw, 0), amount: vals.reduce((s, e) => s + e.amount, 0),
       brak: vals.reduce((s, e) => s + e.brak, 0), net: vals.reduce((s, e) => s + e.net, 0),
+      wages: bru ? bru.wages : null, short: bru ? Math.max(0, Math.round(bru.wages - shared)) : 0,
     },
   };
 }

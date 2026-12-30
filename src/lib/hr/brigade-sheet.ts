@@ -9,6 +9,7 @@ import { tabelLock } from "./tabel-lock";
 import { parseTabelValue } from "./tabel-value";
 import { attendanceHours } from "./attendance-hours";
 import { plansInRange } from "./shifts";
+import { bruTeams, type BruTeam } from "./bru-wages";
 
 /**
  * Brigada varag'i (Ish haqi → Tabel → brigada): Excel'dagi brigada varag'ining ERP'dagi o'rni.
@@ -33,10 +34,12 @@ export type BrigadeSheetData = {
   /** Ishlab chiqarishdan (topshiriq bajarilishi, qo'lda yozilmagan katak) — kul rang, ustiga yozilsa qo'lda; «0» — olinmaydi */
   autoQty: Record<string, Record<number, number>>;
   brakManual: number | null; brakAuto: number;
+  /** BRU jamoasi: sdelkachi bormi va oylikchilar oyligi (sdelkadan ayiriladi); BRU emas yoki eski oy — null */
+  bru: BruTeam | null;
   /** Oy narxlari o'tgan oydan olingan (shu oy hali saqlanmagan) */
   inherited: boolean;
   locked: string | null;
-  addable: { id: string; fullName: string; position: string }[];
+  addable: { id: string; fullName: string; position: string; payType: string }[];
 };
 
 const monthRangeUtc = (month: string) => {
@@ -106,7 +109,8 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
     lines = lines.filter((l) => l.pin || !l.productId || !piece.has(l.productId) || qty[l.name] || merged.autoQty[l.name]);
   }
   const ids = new Set(emps.map((e) => e.id));
-  const addable = await db.employee.findMany({ where: { AND: [employeesInWindow(from, to), { id: { notIn: [...ids] } }, { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }] }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true } });
+  const addable = await db.employee.findMany({ where: { AND: [employeesInWindow(from, to), { id: { notIn: [...ids] } }, { OR: [{ userId: null }, { user: { role: { notIn: ["SUPERADMIN"] } } }] }] }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, position: true, payType: true } });
+  const bru = brigade.isBru ? (await bruTeams(month, last, [brigadeId])).get(brigadeId) ?? null : null;
   return {
     month, title: monthTitle(month), brigade,
     days: days.map((d) => ({ day: d.day, iso: d.iso, weekend: d.weekend, future: d.iso > now })),
@@ -118,7 +122,7 @@ export async function brigadeSheet(month: string, brigadeId: string): Promise<Br
       .sort((a, b) => Number(a.guest && !a.extra) - Number(b.guest && !b.extra) || a.fullName.localeCompare(b.fullName)),
     hours, auto, lines, qty, autoQty: merged.autoQty,
     brakManual: bm?.brak != null ? Number(bm.brak) : null, brakAuto: brak.get(brigadeId) ?? 0,
-    inherited, locked, addable,
+    bru, inherited, locked, addable,
   };
 }
 
@@ -419,7 +423,8 @@ export async function saveBrigadeMonth(who: Who, month: string, brigadeId: strin
 
 // ───────────────────────── Vedomost uchun ─────────────────────────
 
-export type SheetPayItem = { brigadeId: string; brigade: string; hours: number; amount: number; brak: number };
+/** BRU sdelkachisida: `raw` — oylikchilar ayirilmagan ulushi, `cut` — ayirilgani, `short` — fond oyliklarga yetmagan qismi */
+export type SheetPayItem = { brigadeId: string; brigade: string; hours: number; amount: number; brak: number; raw?: number; cut?: number; short?: number };
 
 /**
  * Varag'i to'ldirilgan brigadalar bo'yicha har xodimning sdelka puli (oy boshidan `toIso` gacha).
@@ -439,10 +444,12 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
   const byEmp = new Map<string, SheetPayItem[]>();
   if (!brigades.size) return { brigades, byEmp };
   const [names, defects] = await Promise.all([
-    db.brigade.findMany({ where: { id: { in: [...brigades] } }, select: { id: true, name: true, equalSplit: true } }),
+    db.brigade.findMany({ where: { id: { in: [...brigades] } }, select: { id: true, name: true, equalSplit: true, isBru: true } }),
     opts.final ? defectSum([...brigades], month) : Promise.resolve(new Map<string, number>()),
   ]);
   const nameOf = new Map(names.map((b) => [b.id, b.name]));
+  // BRU: oylikchilar oyligi sdelkachi pulidan ayiriladi (`bru-wages.ts`)
+  const teams = await bruTeams(month, toIso, names.filter((b) => b.isBru).map((b) => b.id));
   // Teng bo'linadigan brigadalar (BRU, PB): a'zolar va ishda bo'lgan kunlari — varaqdagi bilan bir xil (`equalDays`)
   const eqIds = names.filter((b) => b.equalSplit).map((b) => b.id);
   const eqMembers = eqIds.length ? await sheetMembers(month, eqIds) : new Map<string, { id: string; from: number; to: number }[]>();
@@ -457,6 +464,7 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
   const dayIdx = (d: Date) => Number(isoDay(d).slice(8, 10)) - 1;
   // Qo'lda soat yozilmagan kunlar — davomatdan (varaqdagi kul rang soat bilan bir xil)
   const auto = await autoBrigadeHours(month, toIso, [...brigades]);
+  const pieceSet = new Set(teams.size ? (await db.employee.findMany({ where: { payType: "PIECE" }, select: { id: true } })).map((e) => e.id) : []);
   for (const bid of brigades) {
     const bm = months.find((m) => m.brigadeId === bid);
     const manual: Record<string, Record<number, number>> = {};
@@ -484,11 +492,13 @@ export async function brigadeSheetPay(month: string, toIso: string, opts: { fina
       const lastDay = Math.min(nDays, Number(toIso.slice(8, 10)));
       equal = equalDays([...mem.map((m) => ({ ...m, guest: false, to: Math.min(m.to, lastDay) })), ...guests.map((id) => ({ id, guest: true, from: 1, to: lastDay }))], nDays, (id, d) => manualH.get(`${id}:${d}`));
     }
-    const c = calcBrigadeSheet({ days: nDays, hours, lines: lines.map((l) => ({ ...l, qty: qtyByLine.get(l.name) ?? [] })), brak, round: opts.final, equal });
+    const team = teams.get(bid);
+    const bru = team ? { piece: [...pieceSet], hasPiece: team.hasPiece, wages: team.wages.reduce((s, w) => s + w.amount, 0) } : undefined;
+    const c = calcBrigadeSheet({ days: nDays, hours, lines: lines.map((l) => ({ ...l, qty: qtyByLine.get(l.name) ?? [] })), brak, round: opts.final, equal, bru });
     for (const [emp, r] of Object.entries(c.emp)) {
-      if (!r.amount && !r.brak) continue;
+      if (!r.amount && !r.brak && !r.cut) continue;
       const list = byEmp.get(emp) ?? [];
-      list.push({ brigadeId: bid, brigade: nameOf.get(bid) ?? "Brigada", hours: r.hours, amount: r.amount, brak: r.brak });
+      list.push({ brigadeId: bid, brigade: nameOf.get(bid) ?? "Brigada", hours: r.hours, amount: r.amount, brak: r.brak, ...(r.cut ? { raw: Math.round(r.raw), cut: Math.round(r.cut), short: c.total.short } : {}) });
       byEmp.set(emp, list);
     }
   }

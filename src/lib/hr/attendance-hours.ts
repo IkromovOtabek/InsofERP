@@ -35,3 +35,19 @@ export function attendanceHours(a: { date: Date; hours?: Prisma.Decimal | number
   }
   return { h: null };
 }
+
+/**
+ * Pul uchun ishlangan daqiqa (vedomost va BRU oylikchisi — `payroll.ts`, `bru-wages.ts`): "Ketdi" belgilanmagan o'tgan kun —
+ * smena oxirigacha deb olinadi (tabel ochiq qolmasin).
+ */
+export function paidMinutes(a: { checkIn: string | null; checkOut: string | null; date: Date; hours?: Prisma.Decimal | null }, planEnd: string | null | undefined, nowIso: string): number {
+  if (a.hours != null) return Math.round(Number(a.hours) * 60); // tabelda qo'lda yozilgan soat
+  const m = workedMinutes(a.checkIn, a.checkOut);
+  if (m != null) return m;
+  if (a.checkIn && planEnd && isoDay(a.date) < nowIso && toMinutes(planEnd) != null) {
+    // Ketish yozilmagan: smena oxirigacha; kelgan vaqt smena oxiridan keyin (16 soatdan uzun chiqadi) — hisoblanmaydi
+    const m2 = workedMinutes(a.checkIn, planEnd) ?? 0;
+    return m2 <= MAX_SHIFT_MINUTES ? m2 : 0;
+  }
+  return 0;
+}

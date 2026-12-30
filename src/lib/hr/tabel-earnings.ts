@@ -27,7 +27,7 @@ export async function tabelExtras(month: string): Promise<Record<string, TabelEx
   const get = (id: string) => (out[id] ??= { sheet: 0, brak: 0, trip: 0, brigades: [], trips: 0, fix: 0 });
   for (const [id, items] of sheet.byEmp) {
     const x = get(id);
-    for (const it of items) { x.sheet += it.amount; x.brak += it.brak; if (!x.brigades.includes(it.brigade)) x.brigades.push(it.brigade); }
+    for (const it of items) { x.sheet += it.amount; x.brak += it.brak; if (it.cut) x.cut = (x.cut ?? 0) + it.cut; if (!x.brigades.includes(it.brigade)) x.brigades.push(it.brigade); }
   }
   for (const [id, t] of trip) { const x = get(id); x.trip = Math.round(t.total); x.trips = t.trips + t.manual; }
   for (const f of fixes) get(f.employeeId).fix += (f.kind === "BONUS" ? 1 : -1) * Math.round(Number(f.amount));

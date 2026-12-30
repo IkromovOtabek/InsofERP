@@ -242,6 +242,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     const equal = b.brigade.equalSplit ? equalDays(b.members, nDays, (id, d) => b.hours[id]?.[d]) : undefined;
     const calc = calcBrigadeSheet({
       days: nDays, brak: b.brakManual ?? b.brakAuto, equal,
+      bru: b.bru ? { piece: b.members.filter((m) => m.payType === "PIECE").map((m) => m.id), hasPiece: b.bru.hasPiece, wages: b.bru.wages.reduce((s, w) => s + w.amount, 0) } : undefined,
       // Bugun hali ishda («davom etmoqda») — vedomost kabi pulga kirmaydi, katakda ko'rinadi
       hours: Object.fromEntries(b.members.map((m) => [m.id, Array.from({ length: nDays }, (_, i) => { const x = hourOf(m.id, i + 1); return x && x.kind !== "l" ? x.h : null; })])),
       lines: b.lines.map((l) => ({ ...l, qty: Array.from({ length: nDays }, (_, i) => qtyOf(l.name, i + 1)?.q ?? null) })),
@@ -403,7 +404,7 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     if (!hasAny && !b.members.length) continue;
     const sh = new Sheet();
     sh.line(0, `${b.brigade.name} — ${title} (brigada varag'i)`, S.title);
-    sh.line(1, `Kunlik fond = Σ soni × narx, ${b.brigade.equalSplit ? "shu kuni ishda bo'lgan a'zolarga teng bo'linadi (soatga qaramay); brak ham teng" : "shu kungi soatga bo'linadi; brak soatga qarab"}; oy jami 10 000 ga yaxlitlanadi. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "BRU da yo'q (son qo'lda; sotilgan beton — Tahlil → Ombor → Tayyor mahsulot → Betonlar)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi); ko'k — xodimning butun oyligi bo'yicha (oklad, boshqa varaq yoki haydovchi haqi bilan).`, S.note);
+    sh.line(1, `Kunlik fond = Σ soni × narx, ${calc.total.wages != null ? "faqat sdelkachiga; undan jamoadagi oylikchilar oyligi ayiriladi (pastda), brak ham faqat sdelkachidan" : b.brigade.equalSplit ? "shu kuni ishda bo'lgan a'zolarga teng bo'linadi (soatga qaramay); brak ham teng" : "shu kungi soatga bo'linadi; brak soatga qarab"}; oy jami 10 000 ga yaxlitlanadi. Kul rang soat — davomatdan. Kul rang son — ${b.brigade.isBru ? "BRU da yo'q (son qo'lda; sotilgan beton — Tahlil → Ombor → Tayyor mahsulot → Betonlar)" : "ishlab chiqarishda brigada «bajarildi» qayd qilgani"}. ${taxCol} — Hisoblandidan; Ushlanmalar — Ushlanmalar jadvalidan; Avans — shu oy berilgan; Jami = Summa − Soliq − Ushlanmalar − Avans (qo'lga tegadi); ko'k — xodimning butun oyligi bo'yicha (oklad, boshqa varaq yoki haydovchi haqi bilan).`, S.note);
     const H = 3, c0 = 2, cS = c0 + nDays;
     // Ustunlar: cS Soat · +1 Kun · +2 Ulush · +3 Hisoblandi · +4 Brak · +5 Summa · +6 Soliq · +7 Ushlanmalar · +8 Avans · +9 Jami
     const cAm = cS + 3, cSum = cS + 5, cT = cS + 6, cU = cS + 7, cA = cS + 8, cJ = cS + 9;
@@ -472,8 +473,17 @@ export async function erpWorkbook(month: string): Promise<ErpSheet[]> {
     sh.set(fr, 1, "Kunlik fond", S.tot);
     for (let d = 0; d < nDays; d++) sh.set(fr, c0 + d, calc.pool[d] ? r0(calc.pool[d]!) : null, S.tot);
     sh.set(fr, cS + 1, r0(calc.total.pool), S.tot);
-    if (calc.lost > 0) sh.set(fr + 1, 1, `${money(r0(calc.lost))} fond soat yozilmagan kunlarda — hech kimga tushmadi`, S.note);
+    if (calc.lost > 0) sh.set(fr + 1, 1, `${money(r0(calc.lost))} fond ${calc.total.wages != null ? "sdelkachi ishda bo'lmagan" : "soat yozilmagan"} kunlarda — hech kimga tushmadi`, S.note);
     sh.set(fr + 2, 1, `Brak (oy): ${fmtNum(b.brakManual ?? b.brakAuto)}${b.brakManual == null ? " — brak yozuvlaridan" : ""}`, S.note);
+    if (b.bru && calc.total.wages != null) {
+      // BRU: ishlagani − oylikchilar = sdelkachiga
+      const w = fr + 4;
+      sh.set(w, 1, "BRU ishlagani", S.tot); sh.set(w, cS + 1, r0(calc.total.raw), S.tot);
+      b.bru.wages.forEach((x, i) => { sh.set(w + 1 + i, 1, `− ${x.fullName} (oylikchi, ${fmtNum(x.days, 2)} kun)`, S.txt); sh.set(w + 1 + i, cS + 1, x.amount, S.num); });
+      const e = w + 1 + b.bru.wages.length;
+      sh.set(e, 1, "Sdelkachiga", S.tot); sh.set(e, cS + 1, Math.max(0, r0(calc.total.raw) - calc.total.wages), S.tot);
+      if (calc.total.short > 0) sh.set(e + 1, 1, `Oyliklarga ${money(calc.total.short)} yetmadi — zavod to'laydi`, S.note);
+    }
     sh.width(0, 70); sh.width(1, 220);
     for (let d = 0; d < nDays; d++) sh.width(c0 + d, 40);
     for (let i = 0; i < 10; i++) sh.width(cS + i, 90);
