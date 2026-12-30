@@ -49,10 +49,11 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   const docNet = docLines.reduce((x, l) => x + Math.max(0, Number(l.net ?? 0)), 0);
   const n = (v: unknown) => Number(v ?? 0);
   const final = run.kind === "FINAL";
-  // Haydovchi reys haqi (Hisob varag'i) — faqat ma'lumot: logistika hisobidan to'lanadi, «Qo'lga» ga kirmaydi
+  // Haydovchining OYLIKKA yozilgan reys haqi — faqat ma'lumot: logistika hisobidan to'lanadi, «Qo'lga» ga kirmaydi.
+  // Naqd reys haqi oy davomida kassadan beriladi — vedomostda hisoblanmaydi
   const tripAll = final ? await tripPayByEmployee(run.month) : new Map<string, never>();
-  const tripPay = new Map(run.lines.flatMap((l) => { const t = tripAll.get(l.employee.id); return t ? [[l.employee.id, t] as const] : []; }));
-  const tripSum = [...tripPay.values()].reduce((a, t) => a + t.total, 0);
+  const tripPay = new Map(run.lines.flatMap((l) => { const t = tripAll.get(l.employee.id); return t && t.payroll > 0 ? [[l.employee.id, t] as const] : []; }));
+  const tripSum = [...tripPay.values()].reduce((a, t) => a + t.payroll, 0);
   // Haydovchi oylik reys haqi — logistika hisobidan «Berildi / Berilmadi» («Qo'lga» ga kirmaydi, vedomost «Berdim» idan alohida)
   const logiPay = canLogiPay(s);
   const logiUndo = logiPay && canLogiWrite(s);
@@ -131,7 +132,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
               <Th>Xodim</Th><Th>Turi / stavka</Th><Th right>Kun / soat</Th><Th right>Asosiy</Th>
               {final && <><Th right>Ta&apos;til / kasallik</Th><Th right>Bonus</Th><Th right>Jarima</Th><Th right>JShDS</Th><Th right>Avans</Th></>}
               <Th right>Qo&apos;lga</Th>
-              {tripPay.size > 0 && <Th right><span title="Hisob varag'idagi haydovchi haqi (oylikka + naqd). Logistika hisobidan to'lanadi — «Qo'lga» ga kirmaydi">Reys haqi (logistika)</span></Th>}
+              {tripPay.size > 0 && <Th right><span title="Hisob varag'idagi haydovchi haqi — faqat oylikka yozilgani (naqd berilgani kirmaydi). Logistika hisobidan to'lanadi — «Qo'lga» ga kirmaydi">Reys haqi (logistika)</span></Th>}
               <Th>To&apos;lov</Th>
             </tr>
           </thead>
@@ -217,13 +218,13 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
   );
 }
 
-/** Reys haqi katagi: jami, ostida oylikka / naqd bo'linishi. */
-function TripPayTd({ t }: { t?: { payroll: number; cash: number; total: number } }) {
+/** Reys haqi katagi: oylikka yozilgani, ostida tasdiq kutayotgan qismi. */
+function TripPayTd({ t }: { t?: { payroll: number; wait: number } }) {
   if (!t) return <Td right className="text-slate-300">—</Td>;
   return (
     <Td right className="text-blue-700">
-      {money(t.total)}
-      <div className="text-xs text-slate-500">{[t.payroll ? `oylikka ${money(t.payroll)}` : null, t.cash ? `naqd ${money(t.cash)}` : null].filter(Boolean).join(" · ")}</div>
+      {money(t.payroll)}
+      {t.wait > 0 && <div className="text-xs text-amber-700">tasdiq kutmoqda {money(t.wait)}</div>}
     </Td>
   );
 }
