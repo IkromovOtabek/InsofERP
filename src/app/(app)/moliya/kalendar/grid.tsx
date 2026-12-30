@@ -322,7 +322,7 @@ function EditForm({ i, id, section, onDone }: { i: GridItem; id: string; section
     <form onSubmit={f.onSubmit} className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 [&>*]:min-w-0">
       <input type="hidden" name="id" value={id} />
       <Field label="Sana *"><Input name="date" type="date" defaultValue={i.due} required /></Field>
-      <Field label="Summa *"><MoneyInput name="amount" defaultValue={String(i.amount)} required ariaLabel="Summa" /></Field>
+      <Field label="Summa *" hint={i.paid ? `shundan ${fmtNum(i.paid)} to'langan` : undefined}><MoneyInput name="amount" defaultValue={String(i.full ?? i.amount)} required ariaLabel="Summa" /></Field>
       <KindSelect value={section} />
       <Field label="Izoh" className="sm:col-span-3"><Input name="note" maxLength={300} defaultValue={i.note ?? ""} /></Field>
       <div className="flex items-center justify-between gap-2 sm:col-span-3"><FormError error={f.state?.error} /><Button size="sm" className="ml-auto" disabled={f.pending}>{f.pending ? "Saqlanmoqda…" : "Saqlash"}</Button></div>

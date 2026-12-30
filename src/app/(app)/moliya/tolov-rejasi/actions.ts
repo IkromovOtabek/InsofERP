@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { loadCategories, makeResolver } from "@/lib/fin-report/categories";
 import { createCashEntry } from "@/lib/cash-entry";
+import { planParty } from "@/lib/debt-promises";
 
 /** To'lov rejasi — moliya (`moliya.plan`), direktor doim. Yozuvlar o'chirilmaydi: nofaol / bekor / bajarildi. */
 const writer = () => requireAction("moliya", "plan");
@@ -129,8 +130,9 @@ export async function createPlannedAction(_p: ActionState, fd: FormData): Promis
   if ("error" in r) return { error: r.error };
   const date = new Date(r.data.date);
   if (date.getTime() > Date.now() + 366 * 86_400_000) return { error: "Sana bir yildan uzoq bo'lmasin" };
+  const link = await planParty(r.data.type, r.data.counterparty, r.data.category);
   await db.$transaction(async (tx) => {
-    const x = await tx.plannedFlow.create({ data: { ...r.data, date, createdById: s.userId } });
+    const x = await tx.plannedFlow.create({ data: { ...r.data, ...link, date, createdById: s.userId } });
     await audit(tx, s.userId, "CREATE", "PlannedFlow", x.id, undefined, x);
   });
   refresh();
@@ -147,10 +149,13 @@ export async function updatePlannedAction(_p: ActionState, fd: FormData): Promis
   const { id, ...d } = r.data;
   const date = new Date(d.date);
   if (date.getTime() > Date.now() + 366 * 86_400_000) return { error: "Sana bir yildan uzoq bo'lmasin" };
-  const data = { ...d, date };
+  const link = await planParty(d.type, d.counterparty, d.category);
   const n = await db.$transaction(async (tx) => {
     const before = await tx.plannedFlow.findFirst({ where: { id, status: "PLANNED" } });
     if (!before) return 0;
+    // Kim ekani o'zgarmagan bo'lsa bog'langan mijoz / ta'minotchi qoladi
+    const same = before.type === d.type && before.counterparty === d.counterparty && (before.customerId || before.supplierId);
+    const data = { ...d, date, ...(same ? {} : link) };
     const u = await tx.plannedFlow.updateMany({ where: { id, status: "PLANNED" }, data });
     if (u.count) await audit(tx, s.userId, "UPDATE", "PlannedFlow", id, before, { ...before, ...data });
     return u.count;

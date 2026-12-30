@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { parseForm, zDec, zOpt, zStr, type ActionState } from "@/lib/action";
 import { loadCategories, makeResolver } from "@/lib/fin-report/categories";
+import { planParty } from "@/lib/debt-promises";
 
 /** To'lov grafigi («Excel ko'rinish») kataklari — ruxsat To'lov rejasi bilan bitta: `moliya.plan`. Yozuv `PlannedFlow` / `RecurringPayment`. */
 const writer = () => requireAction("moliya", "plan");
@@ -62,13 +63,14 @@ export async function addGridPlanAction(_p: ActionState, fd: FormData): Promise<
   }
   const counterparty = party?.name ?? d.name?.slice(0, 160);
   if (!counterparty) return { error: "Kimga / kimdan ekanini yozing", field: "name" };
+  const type = d.flow === "in" ? "INCOME" as const : "EXPENSE" as const;
+  const link = party ? { customerId: d.who === "customer" ? party.id : null, supplierId: d.who === "supplier" ? party.id : null } : await planParty(type, counterparty, d.category);
   await db.$transaction(async (tx) => {
     const x = await tx.plannedFlow.create({
       data: {
         date, amount: d.amount, note: d.note, counterparty, payKind: d.payKind, createdById: s.userId,
-        type: d.flow === "in" ? "INCOME" : "EXPENSE",
+        type, ...link,
         category: d.who === "customer" ? "Qarz to'lovi (va'da)" : d.who === "supplier" ? "Ta'minotchiga to'lov (reja)" : d.category,
-        ...(d.who === "customer" ? { customerId: party!.id } : d.who === "supplier" ? { supplierId: party!.id } : {}),
       },
     });
     await audit(tx, s.userId, "CREATE", "PlannedFlow", x.id, undefined, x);

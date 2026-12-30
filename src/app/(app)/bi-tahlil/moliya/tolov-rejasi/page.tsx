@@ -4,6 +4,7 @@ import { canDo } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { fmtNum, moneyShort, pct } from "@/lib/format";
 import { startOfDay } from "@/lib/fin-report/calendar";
+import { withPlanLeft } from "@/lib/debt-promises";
 import { loadCategories, makeResolver } from "@/lib/fin-report/categories";
 import { StatCard } from "@/components/ui";
 import { biContext, BiPage, type SP } from "../../shell";
@@ -17,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const [settings, recurring, planned, nodes] = await Promise.all([
     db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true } }),
     db.recurringPayment.findMany({ where: { cancelledAt: null }, select: { name: true, category: true, dayOfMonth: true, amount: true, isActive: true, loanId: true } }),
-    db.plannedFlow.findMany({ where: { status: "PLANNED" }, select: { type: true, amount: true, date: true } }),
+    db.plannedFlow.findMany({ where: { status: "PLANNED" }, select: { id: true, type: true, amount: true, date: true, customerId: true, supplierId: true } }).then(withPlanLeft),
     loadCategories(),
   ]);
 

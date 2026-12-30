@@ -1,14 +1,17 @@
 /**
  * QA (C) — To'lov grafigi (`lib/fin-report/payment-grid.ts`): oraliq, qoldiq zanjiri, naqd yetmaganda bankdan olish,
  * ta'minotchi va'dasi qarzidan ayirilishi (ikki marta sanalmaydi), bo'lim (naqd / perechisleniye), muddatsiz qarz.
+ * To'lov Kirim-Chiqimdan kiritilsa mijoz / ta'minotchi rejasi shuncha kamayadi (`lib/debt-promises.ts`), bekor bo'lsa qaytadi.
  * Tekshiruvlar o'z yozuvlari bo'yicha. Faqat lokal insof_test… bazasi (c-lib tekshiradi).
  *
  *   DATABASE_URL=postgresql://otabek@localhost:5432/insof_test_c npx tsx scripts/qa/c-grafik.ts
  */
 import { check, section, done } from "./c-lib";
 import { db } from "@/lib/db";
-import { startOfDay } from "@/lib/fin-report/calendar";
-import { coverByPromises, gridDays, paymentGrid, rollBalances } from "@/lib/fin-report/payment-grid";
+import { cashCalendar, coverByPromises, startOfDay } from "@/lib/fin-report/calendar";
+import { cancelCashEntry, createCashEntry } from "@/lib/cash-entry";
+import { coverPlans, duePromises, planParty } from "@/lib/debt-promises";
+import { gridDays, paymentGrid, rollBalances } from "@/lib/fin-report/payment-grid";
 
 const DAY = 86_400_000;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
@@ -57,6 +60,49 @@ async function main() {
   check("naqd minusga tushmaydi", g.days.slice(T).every((d) => d.cash >= 0));
   for (const k of ["BANK", "CASH"] as const) check(`${k}: kun boshi + tushdi − chiqdi ± o'tkazma = hozirgi`, near(g.now[k].open + g.now[k].in - g.now[k].out + g.now[k].transfer, g.now[k].close), g.now[k]);
   check("ustun va kunlar soni teng", g.cols.length === g.days.length && g.cols[T]!.today);
+
+  section("4. Oddiy kalendar: ta'minotchi qarzi va kelishilgan sana ikki marta sanalmaydi");
+  const cal = await cashCalendar(), ci = cal.items.filter((i) => i.partyId === sup.id), due = cal.suppliers.find((x) => x.supplierId === sup.id);
+  check("qarz 10 mln: 5 mln hujjat + 4 mln kelishilgan (1 mln — 30 kundan keyin)", near(ci.filter((i) => i.kind === "SUPPLIER").reduce((x, i) => x + i.amount, 0), 5_000_000) && near(ci.filter((i) => i.kind === "DEBT_OUT").reduce((x, i) => x + i.amount, 0), 4_000_000), ci);
+  check("ta'minotchi qatori: qarz 10, muddati o'tgan 5, 30 kunda 4, keyin 1", !!due && near(due.debt, 10_000_000) && near(due.overdue, 5_000_000) && near(due.due30, 4_000_000) && near(due.later, 1_000_000), due);
+
+  section("5. Va'da kunidan oldin kelgan to'lov rejadan ayiriladi");
+  const at = (h: number, d = 0) => new Date(today.getTime() + d * DAY + h * 3_600_000);
+  const plan1 = (id: string, day: number, amount: number, x: Partial<Parameters<typeof coverPlans>[0][number]> = {}) => ({ id, date: inDays(day), amount, status: "PLANNED" as const, createdAt: at(9), closedAt: null, ...x });
+  const c1 = coverPlans([plan1("a", 6, 100), plan1("b", 10, 50)], [{ date: inDays(4), at: at(9, 4), amount: 120 }]);
+  check("avval yaqin muddat to'liq, ortig'i keyingisidan", c1.get("a")!.paid === 100 && !!c1.get("a")!.closedAt && c1.get("b")!.paid === 20 && !c1.get("b")!.closedAt, [...c1]);
+  const c2 = coverPlans([plan1("a", 6, 100)], [{ date: today, at: at(8), amount: 100 }, { date: inDays(-9), at: at(12), amount: 100 }]);
+  check("rejadan oldingi to'lov va keyin kiritilgan eski sanali to'lov ayirilmaydi", c2.get("a")!.paid === 0, [...c2]);
+  const c3 = coverPlans([plan1("a", 6, 100, { status: "DONE", closedAt: at(10) }), plan1("b", 10, 50)], [{ date: today, at: at(10), amount: 100, planId: "a" }, { date: today, at: at(11), amount: 30 }]);
+  check("«To'landi» to'lovi faqat o'z rejasini yopadi, keyingisi boshqasidan", c3.get("a")!.paid === 100 && c3.get("b")!.paid === 30, [...c3]);
+  const c4 = coverPlans([plan1("a", 6, 100, { status: "DONE", closedAt: at(10) }), plan1("b", 10, 50)], [{ date: today, at: at(11), amount: 100 }]);
+  check("qo'lda «Bajarildi» + keyin kassaga yozilgan pul boshqa rejani kamaytirmaydi", c4.get("b")!.paid === 0, [...c4]);
+
+  const acc = await db.cashAccount.findFirst({ where: { type: "CASH", isActive: true } }) ?? await db.cashAccount.create({ data: { name: `QA naqd ${tag}`, type: "CASH" } });
+  const cust = await db.customer.create({ data: { name: `QA grafik mijoz ${tag}` } });
+  await db.invoice.create({ data: { invoiceNo: `QA-GRF-${tag}`, date: inDays(-40), customerId: cust.id, amount: 10_000_000, isOpening: true } });
+  const link = await planParty("INCOME", cust.name, null);
+  check("reja nomi mijozniki — o'zi bog'lanadi", link.customerId === cust.id && link.supplierId === null, link);
+  await db.plannedFlow.create({ data: { type: "INCOME", date: inDays(6), amount: 6_000_000, counterparty: cust.name, customerId: cust.id, createdById: U } });
+  const view = async () => { const x = await paymentGrid(), r = x.rows.filter((q) => q.party?.id === cust.id && q.flow === "in"); return { n: r.length, day6: r.reduce((q, y) => q + (y.sums[x.todayCol + 6] ?? 0), 0), undated: r.reduce((q, y) => q + y.undated, 0), total: r.reduce((q, y) => q + y.total, 0), items: r.flatMap((y) => y.cells[x.todayCol + 6] ?? []) }; };
+  const v0 = await view();
+  check("boshida: 6 mln va'da kunida, 4 mln muddatsiz, jami 10 mln", v0.day6 === 6_000_000 && v0.undated === 4_000_000 && v0.total === 10_000_000, v0);
+  const pay = (amount: number) => createCashEntry({ type: "INCOME", date: new Date(), cashAccountId: acc.id, amount, category: "Savdo", customerId: cust.id, note: "QA" }, U);
+  const p1 = await pay(2_000_000), v1 = await view();
+  check("Kirim-Chiqimdan 2 mln: reja 4 mln, muddatsiz 4 mln, jami 8 mln", !!p1.id && v1.day6 === 4_000_000 && v1.undated === 4_000_000 && v1.total === 8_000_000 && v1.items[0]?.paid === 2_000_000 && v1.items[0]?.full === 6_000_000, [p1, v1]);
+  const p2 = await pay(4_000_000), v2 = await view();
+  check("qolgan 4 mln ham keldi: reja yo'qoldi, jami 4 mln (muddatsiz)", !!p2.id && v2.day6 === 0 && v2.undated === 4_000_000 && v2.total === 4_000_000, [p2, v2]);
+  check("oddiy kalendarda ham yo'q", !(await cashCalendar()).items.some((i) => i.partyId === cust.id));
+  await cancelCashEntry(p2.id!, "QA bekor", U);
+  const v3 = await view();
+  check("to'lov bekor qilindi — reja qaytdi", v3.day6 === 4_000_000 && v3.total === 8_000_000, v3);
+  await db.plannedFlow.updateMany({ where: { customerId: cust.id }, data: { date: today } });
+  check("sanasi kelgan va'dalar bannerida qolgani", (await duePromises("customer")).find((x) => x.partyId === cust.id)?.amount === 4_000_000);
+
+  const s0 = await cashCalendar(), out = (c: typeof s0) => c.items.filter((i) => i.partyId === sup.id).reduce((x, i) => x + i.amount, 0);
+  await db.cashTransaction.create({ data: { type: "EXPENSE", date: new Date(), cashAccountId: acc.id, amount: 3_000_000, category: "Xomashyo", supplierId: sup.id, createdById: U } });
+  const s1 = await cashCalendar(), g2 = (await paymentGrid()).rows.find((r) => r.party?.id === sup.id);
+  check("ta'minotchiga 3 mln: kelishilgan 4 → 1, qarz 10 → 7 mln", near(out(s0) - out(s1), 3_000_000) && s1.items.find((i) => i.kind === "DEBT_OUT" && i.partyId === sup.id)?.amount === 1_000_000 && g2?.total === 7_000_000 && g2.undated === 5_000_000, g2);
   done();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

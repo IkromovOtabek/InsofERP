@@ -26,7 +26,7 @@ import { debtEntryHref } from "./kiritish";
 import { canEnterDebts } from "@/lib/opening-balances";
 import { AktStats } from "./qarz";
 import { DebtPromisePanel, type PromiseRow } from "./debt-promise";
-import { promiseLateDays, promiseSummary, type PromiseSummary } from "@/lib/debt-promises";
+import { planCovers, promiseLateDays, promiseSummary, type PromiseSummary } from "@/lib/debt-promises";
 import { cn } from "@/lib/utils";
 
 /**
@@ -301,10 +301,15 @@ function OpenTable({ l, lines, canFix, entryHref }: { l: Ledger; lines: LedgerLi
 
 /** Shu mijoz / ta'minotchining barcha qarz va'dalari (avval ochiqlari sana bo'yicha, keyin yopilganlari) va statistikasi. */
 async function promiseRows(who: "customer" | "supplier", id: string): Promise<{ rows: PromiseRow[]; summary: PromiseSummary }> {
-  const rows = await db.plannedFlow.findMany({
+  const cover = await planCovers(who === "customer" ? [id] : [], who === "supplier" ? [id] : []);
+  // To'lov bilan to'liq yopilgan va'da — bajarilgan (to'lov sanasi bilan), qismi to'langanida qolgani ko'rinadi
+  const rows = (await db.plannedFlow.findMany({
     where: who === "customer" ? { customerId: id } : { supplierId: id },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     select: { id: true, date: true, amount: true, note: true, status: true, createdById: true, createdAt: true, closedAt: true },
+  })).map((r) => {
+    const c = r.status === "PLANNED" ? cover.get(r.id) : undefined, full = Number(r.amount);
+    return c?.closedAt ? { ...r, amount: full, paid: 0, status: "DONE" as const, closedAt: c.closedAt } : { ...r, amount: full - (c?.paid ?? 0), paid: c?.paid ?? 0 };
   });
   const users = new Map((await db.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName]));
   const stamp = (d: Date) => `${dateRu(d)} ${time(d)}`;
@@ -313,7 +318,7 @@ async function promiseRows(who: "customer" | "supplier", id: string): Promise<{ 
   return {
     summary: promiseSummary(rows),
     rows: [...open, ...closed].map((r) => ({
-      id: r.id, date: isoDate(r.date), dateText: dateRu(r.date), amount: Number(r.amount), note: r.note, status: r.status,
+      id: r.id, date: isoDate(r.date), dateText: dateRu(r.date), amount: r.amount, paid: r.paid, note: r.note, status: r.status,
       by: users.get(r.createdById) ?? null, createdText: stamp(r.createdAt), closedText: r.closedAt ? stamp(r.closedAt) : null,
       overdue: promiseLateDays(r),
     })),

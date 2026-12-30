@@ -15,13 +15,12 @@ import { r2 } from "./rows";
  *   · prognoz (o'rtacha tushum, kundalik xarajat, yangi xom-ashyo, divident) kirmaydi — faqat aniq qarz va rejalar;
  *   · sanasi kelishilmagan qarz bugunga yig'ilmaydi, «Muddati yo'q» ustunida turadi: mijozning va'dasiz qarzi,
  *     ta'minotchining muddati o'tgan yoki boshlang'ich qarzi. Katakka sana qo'yilsa (`PlannedFlow`) — o'sha kunga o'tadi;
- *   · ta'minotchi bilan kelishilgan to'lov (`DEBT_OUT`) uning hujjat bo'yicha qarzidan ayiriladi — ikki marta sanalmaydi;
  *   · naqd yetmagan kuni yetmagan qismi bankdan naqdga olinadi deb hisoblanadi, shuning uchun yetishmovchilik bankda ko'rinadi.
  */
 export const GRID_PAST_DAYS = 1;
 const DAY = 86_400_000;
 
-export type GridItem = { kind: CalKind; what: string; amount: number; /** Asl muddati, YYYY-MM-DD */ due: string; overdue: boolean; href?: string; ref?: CalRef; /** Reja izohi (tahrir uchun) */ note?: string | null };
+export type GridItem = { kind: CalKind; what: string; amount: number; /** Asl muddati, YYYY-MM-DD */ due: string; overdue: boolean; href?: string; ref?: CalRef; /** Reja izohi (tahrir uchun) */ note?: string | null; /** Rejaning asl summasi va to'langani (`amount` — qolgani) */ full?: number; paid?: number };
 export type GridParty = { who: "customer" | "supplier"; id: string };
 export type GridRow = {
   key: string; name: string; section: PayMethod; flow: "in" | "out"; party?: GridParty;
@@ -52,16 +51,6 @@ export function gridDays(today: Date): number {
   const p = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14);
   const end = new Date(p.getFullYear(), p.getMonth() + 1, 0);
   return Math.round((end.getTime() - today.getTime()) / DAY) + 1;
-}
-
-/** Ta'minotchiga kelishilgan to'lovlar hujjat bo'yicha qarzini yopadi: avval muddatsiz / muddati o'tgani, keyin eng yaqini. */
-export function coverByPromises<T extends { amount: number; day: number }>(docs: T[], promised: number): T[] {
-  let left = promised;
-  return [...docs].sort((a, b) => a.day - b.day).map((d) => {
-    const take = Math.min(left, d.amount);
-    left = r2(left - take);
-    return { ...d, amount: r2(d.amount - take) };
-  }).filter((d) => d.amount > 0.004);
 }
 
 /**
@@ -132,7 +121,7 @@ export async function paymentGrid(now: Date = new Date()): Promise<PaymentGrid> 
     if (!r) rows.set(key, (r = { key, name, section, flow, party, undated: 0, undatedDocs: [], cells: {}, sums: {}, later: 0, laterItems: [], total: 0 }));
     return r;
   };
-  const toItem = (i: CalItem): GridItem => ({ kind: i.kind, what: i.what, amount: i.amount, due: isoDate(i.due), overdue: i.overdue, href: i.href, ref: i.ref, note: i.ref?.refType === "PlannedFlow" ? planNote.get(i.ref.refId) : undefined });
+  const toItem = (i: CalItem): GridItem => ({ kind: i.kind, what: i.what, amount: i.amount, due: isoDate(i.due), overdue: i.overdue, href: i.href, ref: i.ref, note: i.ref?.refType === "PlannedFlow" ? planNote.get(i.ref.refId) : undefined, full: i.full, paid: i.paid });
   const place = (r: GridRow, i: CalItem) => {
     if (i.day >= nDays) { r.laterItems.push(toItem(i)); return; }
     (r.cells[T + i.day] ??= []).push(toItem(i));
@@ -151,7 +140,6 @@ export async function paymentGrid(now: Date = new Date()): Promise<PaymentGrid> 
       continue;
     }
     if (isOutKind(i.kind)) {
-      if (i.kind === "DEBT_OUT") promised.set(i.partyId!, r2((promised.get(i.partyId!) ?? 0) + i.amount));
       const r = i.partyId
         ? row(own ?? supKind.get(i.partyId) ?? "BANK", "out", i.partyId, supName.get(i.partyId) ?? i.who, { who: "supplier", id: i.partyId })
         : row(own ?? "BANK", "out", `n:${i.who.trim().toLowerCase()}`, i.who);
@@ -165,10 +153,8 @@ export async function paymentGrid(now: Date = new Date()): Promise<PaymentGrid> 
     place(r, i);
   }
   for (const [id, docs] of supDocs) {
-    const list = coverByPromises(docs, promised.get(id) ?? 0);
-    if (!list.length) continue;
     const r = row(supKind.get(id) ?? "BANK", "out", id, supName.get(id) ?? docs[0]!.who, { who: "supplier", id });
-    for (const i of list) if (i.overdue || i.opening) r.undatedDocs.push(toItem(i)); else place(r, i);
+    for (const i of docs) if (i.overdue || i.opening) r.undatedDocs.push(toItem(i)); else place(r, i);
     r.undated = sum(r.undatedDocs);
   }
   for (const b of balances.values()) {

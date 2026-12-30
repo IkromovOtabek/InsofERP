@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { date, fmtNum, isoDate, money } from "@/lib/format";
 import { CAL_DAYS, cashCalendar } from "@/lib/fin-report/calendar";
 import { groupSales } from "@/lib/fin-report/cost";
+import { withPlanLeft } from "@/lib/debt-promises";
 import { loadCategories, toTree } from "@/lib/fin-report/categories";
 import { Badge, Card, CardHeader, DL, Empty, Input, Section, Table, Td, Th, Tr } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
   const [settings, recurring, planned, nodes, loans, cal, suppliers] = await Promise.all([
     db.companySettings.findUnique({ where: { id: "main" }, select: { supplierPaymentDays: true, cashPlanFactor: true, dividendPct: true, cashSalesPlan: true, cashMinBalance: true } }),
     db.recurringPayment.findMany({ where: { cancelledAt: null }, orderBy: [{ isActive: "desc" }, { dayOfMonth: "asc" }] }),
-    db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" } }),
+    db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" } }).then(withPlanLeft),
     loadCategories(),
     db.loan.findMany({ where: { cancelledAt: null, closedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     cashCalendar(),
@@ -187,8 +188,8 @@ export async function PaymentPlanView({ canWrite }: { canWrite: boolean }) {
                 <Td>{p.type === "INCOME" ? <Badge color="green">tushum</Badge> : <Badge color="amber">to&apos;lov</Badge>}</Td>
                 <Td>{p.counterparty}</Td>
                 <Td className="text-slate-500">{[p.category, p.note].filter(Boolean).join(" · ") || "—"}</Td>
-                <Td right className={p.type === "INCOME" ? "text-emerald-700" : "text-red-600"}>{p.type === "INCOME" ? "+" : "−"}{fmtNum(Number(p.amount))}</Td>
-                {canWrite && <Td right><div className="flex items-start justify-end gap-1"><PlannedEditForm p={{ id: p.id, type: p.type === "INCOME" ? "INCOME" : "EXPENSE", date: isoDate(p.date), amount: Number(p.amount), counterparty: p.counterparty, category: p.category, note: p.note }} cats={planCats} /><PlannedRowActions id={p.id} /></div></Td>}
+                <Td right className={p.type === "INCOME" ? "text-emerald-700" : "text-red-600"}>{p.type === "INCOME" ? "+" : "−"}{fmtNum(p.amount)}{p.paid > 0 && <div className="text-xs font-normal text-slate-500">{fmtNum(p.full)} dan {fmtNum(p.paid)} to&apos;langan</div>}</Td>
+                {canWrite && <Td right><div className="flex items-start justify-end gap-1"><PlannedEditForm p={{ id: p.id, type: p.type === "INCOME" ? "INCOME" : "EXPENSE", date: isoDate(p.date), amount: p.full, counterparty: p.counterparty, category: p.category, note: p.note }} cats={planCats} /><PlannedRowActions id={p.id} /></div></Td>}
               </Tr>
             ))}
           </tbody>

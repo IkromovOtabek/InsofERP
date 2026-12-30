@@ -1,3 +1,4 @@
+import { planCovers, withPlanLeft } from "@/lib/debt-promises";
 import { db } from "@/lib/db";
 import type { HrCallStatus, Prisma } from "@/generated/prisma";
 import { canDo } from "@/lib/permissions";
@@ -213,7 +214,7 @@ async function assetsList(title: string, q?: string): Promise<MobileList> {
 
 async function planList(title: string): Promise<MobileList> {
   const [flows, rec] = await Promise.all([
-    db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" }, take: TAKE }),
+    db.plannedFlow.findMany({ where: { status: "PLANNED" }, orderBy: { date: "asc" }, take: TAKE }).then(withPlanLeft),
     db.recurringPayment.findMany({ where: { isActive: true, cancelledAt: null }, orderBy: { dayOfMonth: "asc" } }),
   ]);
   return {
@@ -498,9 +499,10 @@ async function planDetail(raw: string): Promise<MobileDetail> {
   if (k === "f") {
     const f = await db.plannedFlow.findUnique({ where: { id } });
     if (!f) return fail("Reja topilmadi", 404);
+    const paid = (await planCovers(f.customerId ? [f.customerId] : [], f.supplierId ? [f.supplierId] : [])).get(f.id)?.paid ?? 0;
     return {
       key: "pay-plan", id: raw, title: `${f.type === "EXPENSE" ? "To'lov" : "Tushum"} · ${f.counterparty}`, subtitle: dateRu(f.date),
-      fields: [{ label: "Summa", value: money(n(f.amount)), tone: "brand" }, ...opt("Kategoriya", f.category), ...opt("Izoh", f.note)],
+      fields: [{ label: "Summa", value: money(n(f.amount)), tone: "brand" }, ...(paid > 0 ? [{ label: "To'langan", value: money(paid) }, { label: "Qoldi", value: money(n(f.amount) - paid) }] : []), ...opt("Kategoriya", f.category), ...opt("Izoh", f.note)],
       sections: [], actions: [],
     };
   }

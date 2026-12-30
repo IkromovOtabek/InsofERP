@@ -12,7 +12,7 @@ import { closeDebtPromiseAction, createDebtPromiseAction } from "./actions";
 import { ReasonButton } from "./debt-dialogs";
 
 export type PromiseRow = {
-  id: string; date: string; dateText: string; amount: number; note: string | null;
+  id: string; date: string; dateText: string; /** Ochiq va'dada — qolgani */ amount: number; /** Qismi to'langan bo'lsa */ paid: number; note: string | null;
   status: "PLANNED" | "DONE" | "CANCELLED"; by: string | null; createdText: string; closedText: string | null;
   /** Necha kun kechikdi: ochiq — bugungacha, bajarilgan — yopilgan kungacha (musbat — kechikkan, manfiy — hali vaqt bor) */
   overdue: number;
@@ -99,6 +99,7 @@ function PromiseItem({ r, who, partyId, canEdit }: { r: PromiseRow; who: "custom
         {late && <Badge color="red">muddati {r.overdue} kun o&apos;tdi</Badge>}
         {r.status === "PLANNED" && !late && <Badge color="blue">{r.overdue === 0 ? "bugun" : `${-r.overdue} kun qoldi`}</Badge>}
       </div>
+      {r.paid > 0 && <div className="mt-1 text-slate-600">{fmtJami(r.amount + r.paid)} dan {fmtJami(r.paid)} to&apos;langan</div>}
       {r.note && <div className="mt-1 text-slate-600">{r.note}</div>}
       <div className="mt-1 text-[12px] text-slate-400">kiritdi: {r.by ?? "—"} · {r.createdText}{r.closedText ? ` · yopildi ${r.closedText}` : ""}</div>
       {canEdit && (
