@@ -32,6 +32,9 @@ export const SCOPE_GROUPS: ScopeGroup[] = [
     { key: "debts", label: "Debitorka", hint: "Kim qancha qarz, muddati o'tgan qismi", sensitive: true },
     { key: "stock", label: "Tayyor mahsulot qoldig'i", hint: "Jami, band va erkin qoldiq" },
   ] },
+  { label: "Ishlab chiqarish", scopes: [
+    { key: "brigades", label: "Brigadalar", hint: "Brigada nomi va boshlig'ining ismi. A'zolar, telefon va ish haqi berilmaydi" },
+  ] },
   { label: "Xodimlar", scopes: [
     { key: "staff", label: "Sotuv xodimlari ro'yxati", hint: "Ismi va lavozimi. Ish haqi, telefon va davomat berilmaydi" },
   ] },
@@ -41,7 +44,7 @@ export const SCOPES: ScopeDef[] = SCOPE_GROUPS.flatMap((g) => g.scopes);
 export const SCOPE_KEYS = new Set(SCOPES.map((s) => s.key));
 export const scopeLabel = (k: string) => SCOPES.find((s) => s.key === k)?.label ?? k;
 
-export type ResourceKey = "deals" | "pipelines" | "calls" | "call-stats" | "contacts" | "tasks" | "customers" | "orders" | "trips" | "products" | "sales" | "payments" | "debts" | "stock" | "staff";
+export type ResourceKey = "deals" | "pipelines" | "calls" | "call-stats" | "contacts" | "tasks" | "customers" | "orders" | "trips" | "products" | "sales" | "payments" | "debts" | "stock" | "brigades" | "staff";
 export type ResourceDef = {
   key: ResourceKey; label: string; scope: string;
   /** Davr filtri qaysi sana bo'yicha; yo'q — davrsiz ro'yxat */
@@ -67,6 +70,7 @@ export const RESOURCES: ResourceDef[] = [
   { key: "payments", label: "Mijoz to'lovlari", scope: "payments", period: "to'lov sanasi" },
   { key: "debts", label: "Debitorka", scope: "debts", heavy: true },
   { key: "stock", label: "Tayyor mahsulot qoldig'i", scope: "stock", heavy: true },
+  { key: "brigades", label: "Brigadalar", scope: "brigades" },
   { key: "staff", label: "Sotuv xodimlari", scope: "staff" },
 ];
 export const resourceLabel = (k: string | null) => (k === null ? "Noma'lum manzil" : k === "index" ? "Ulanishni tekshirish" : RESOURCES.find((r) => r.key === k)?.label ?? k);

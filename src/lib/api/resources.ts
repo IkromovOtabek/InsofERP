@@ -200,9 +200,9 @@ export async function fetchResource(key: ResourceKey, q: Query, has: Has): Promi
     case "products": {
       const rows = await db.product.findMany({
         where: { isActive: true }, orderBy: [{ name: "asc" }, { id: "asc" }], ...paging(q),
-        select: { id: true, code: true, name: true, unit: true, price: true, group: { select: { name: true } } },
+        select: { id: true, code: true, name: true, aliases: true, unit: true, price: true, group: { select: { name: true } } },
       });
-      return cut(rows, q, (p) => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, price: num(p.price), group: p.group?.name ?? null }));
+      return cut(rows, q, (p) => ({ id: p.id, code: p.code, name: p.name, aliases: p.aliases, unit: p.unit, price: num(p.price), group: p.group?.name ?? null }));
     }
     case "sales": {
       // ERP'dagi «Realizatsiya» reestri bilan bitta manba. Tannarx va foyda ustunlari ataylab berilmaydi.
@@ -228,6 +228,13 @@ export async function fetchResource(key: ResourceKey, q: Query, has: Has): Promi
     case "stock": {
       const s = await stockSnapshot();
       return slice([...s.pieces, ...s.concrete].map((p) => ({ id: p.id, name: p.name, unit: p.unit, total: p.total, reserved: p.owned, free: p.free })), q);
+    }
+    case "brigades": {
+      const rows = await db.brigade.findMany({
+        where: { isActive: true, archivedAt: null }, orderBy: [{ name: "asc" }, { id: "asc" }], ...paging(q),
+        select: { id: true, name: true, aliases: true, isBru: true, leader: { select: { fullName: true } } },
+      });
+      return cut(rows, q, (b) => ({ id: b.id, name: b.name, aliases: b.aliases, leader: name(b.leader), isBru: b.isBru }));
     }
     case "staff": {
       const rows = await db.user.findMany({
